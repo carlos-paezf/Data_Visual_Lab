@@ -7,12 +7,12 @@ Actualizado al cierre de la Fase 2. Los identificadores entre paréntesis remite
 
 - **Es una simulación educativa, no un sistema real.** Los tiempos de proceso son parámetros; no miden ningún motor
   (Spark, Flink, Kafka) ni reproducen sus protocolos. Los valores absolutos son ilustrativos.
-- **Costos por arquitectura distintos y declarados**: lote 0,15 s por registro, microlote 0,10 s, Streaming 0,5 s por
-  evento. Con estos valores Microbatch es más barato que Batch por registro en todos los escenarios predefinidos; no
-  hay un escenario predefinido en el que Batch supere a Microbatch en throughput. Se pueden igualar en el laboratorio
-  (DE-04).
+- **Costos por arquitectura distintos y declarados**: Batch y Microbatch 0,15 s por registro (mismo costo desde la
+  Fase 2.1, DE-04); Streaming 0,5 s por evento. Batch y Microbatch difieren en el intervalo y en el costo fijo por
+  ejecución (0,35 s y 0,10 s). Son parámetros del escenario, no mediciones de ningún motor.
 - **Descomposición de la latencia en lotes**: el «proceso» de un registro es la ejecución completa de su lote; no se
-  separa la espera dentro del lote del servicio propio del registro (DE-06).
+  separa la espera dentro del lote del servicio propio del registro (DE-06). Es una simplificación aceptada y
+  declarada en la interfaz: nota bajo la tabla de métricas y descripción emergente de «Espera prom.» y «Proc. prom.».
 - **Watermark**: mínimo entre las particiones que ya entregaron datos. Una partición que aún no entregó nada no retiene
   el watermark, y no hay detección de fuentes inactivas.
 - **Ventanas de sesión**: un evento a distancia igual al gap extiende la sesión (límite inclusivo). Es una convención

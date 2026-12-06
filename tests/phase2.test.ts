@@ -24,10 +24,18 @@ const sumWins = (s: SimState) => s.win.wins.reduce((a, w) => a + w.total, 0);
 const terminal = (s: SimState, a: Arch) => s.pipes[a].n.PUBLISHED + s.pipes[a].n.REJECTED + s.pipes[a].n.FAILED;
 
 describe('comparaciones neutrales (mismas entradas, diferencias declaradas)', () => {
+  it('DE-04: Batch y Microbatch comparten el costo por registro en los escenarios predefinidos; solo difieren el intervalo y el costo fijo', () => {
+    for (const build of [introConfig, microConfig, loadConfig, pressureConfig, windowsConfig, eventTimeConfig]) {
+      const c = build();
+      expect(c.micro.perRecord, c.name).toBe(c.batch.perRecord);
+      expect(c.micro.startup + c.micro.commit).toBeLessThan(c.batch.startup + c.batch.commit);
+      expect(c.micro.interval).toBeLessThan(c.batch.interval);
+    }
+  });
   it('llegadas alineadas con el disparo: Microbatch obtiene menor latencia que Streaming', () => {
     const { trace, end } = run(microConfig);
     const r = readOutcome(end, trace, ['batch', 'micro', 'stream']);
-    expect(computeMetrics(end, trace, 'micro').latencyAvg).toBe(200);
+    expect(computeMetrics(end, trace, 'micro').latencyAvg).toBe(250);
     expect(computeMetrics(end, trace, 'stream').latencyAvg).toBe(500);
     expect(r.lowestLatency).toBe('micro');
   });

@@ -162,7 +162,7 @@ describe('microbatch', () => {
     const end = finalState(runSimulation(cfg));
     const lat = (a: 'micro' | 'stream') => (end.pipes[a].recs.E01.publishedAt as number) - 1300;
     expect(lat('stream')).toBe(500);
-    expect(lat('micro')).toBe(900);
+    expect(lat('micro')).toBe(950); // 700 ms de espera al disparo + 50 + 150 + 50
   });
   it('alcanza el mismo resultado con publicaciones cada intervalo', () => {
     const trace = runSimulation(microConfig());

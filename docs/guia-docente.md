@@ -111,9 +111,10 @@ entrada**; lo que cambia se declara en el texto de la variante y en la lectura d
 Guion recomendado por variante: **predecir → observar → explicar**. Pida la predicción antes de cambiar de variante y
 contraste con la lectura del resultado.
 
-Costos declarados del modelo: el lote cuesta 0,15 s por registro, el microlote 0,10 s y Streaming 0,5 s por evento.
-Son parámetros del escenario, no propiedades de los paradigmas. Con estos valores Microbatch es siempre más barato que
-Batch por registro; en el laboratorio se pueden igualar.
+Costos declarados del modelo: Batch y Microbatch cuestan 0,15 s por registro y Streaming 0,5 s por evento.
+Son parámetros del escenario, no propiedades de los paradigmas. Batch y Microbatch difieren solo en el intervalo y en el costo fijo por ejecución
+(0,35 s el lote; 0,10 s el microlote): Batch amortiza el costo fijo entre más registros y Microbatch publica antes.
+La tabla de métricas declara que «Proc. prom.» de un lote es la duración del lote completo.
 
 ## Evaluación formativa
 

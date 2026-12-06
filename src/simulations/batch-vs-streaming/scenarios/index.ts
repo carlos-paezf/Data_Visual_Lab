@@ -24,7 +24,7 @@ export function introConfig(): SimConfig {
     events: INTRO_EVENTS,
     gen: null,
     batch: { interval: 5000, maxSize: 1000, startup: 200, perRecord: 150, commit: 150 },
-    micro: { enabled: false, interval: 1000, maxSize: 1000, startup: 50, perRecord: 100, commit: 50 },
+    micro: { enabled: false, interval: 1000, maxSize: 1000, startup: 50, perRecord: 150, commit: 50 },
     stream: { serviceTime: 500, consumers: 1, partitions: 1, bufferCapacity: 0, overflow: 'block', delivery: 'at-least-once' },
     dedup: true,
     sinkIdempotent: false,

@@ -100,12 +100,12 @@ export const PARAMS: ParamDef[] = [
   },
   {
     key: 'capacity', label: 'Capacidad por consumidor', group: 'Streaming', kind: 'range', min: 1, max: 200, step: 1, unit: 'ev/s',
-    hint: 'Supuesto del modelo: Batch procesa 3,3× y Microbatch 5× más rápido por registro (trabajo vectorizado).',
+    hint: 'Supuesto del modelo: Batch y Microbatch procesan cada registro 3,3× más rápido que Streaming (trabajo vectorizado). Es un parámetro, no una propiedad del paradigma.',
     get: (c) => Math.round(1000 / c.stream.serviceTime),
     set: (c, v) => {
       c.stream.serviceTime = Math.max(5, Math.round(1000 / num(v)));
       c.batch.perRecord = Math.max(1, Math.round(c.stream.serviceTime * 0.3));
-      c.micro.perRecord = Math.max(1, Math.round(c.stream.serviceTime * 0.2));
+      c.micro.perRecord = c.batch.perRecord;
     },
   },
   {

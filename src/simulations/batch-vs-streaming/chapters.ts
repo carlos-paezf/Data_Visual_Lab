@@ -204,14 +204,14 @@ export const CHAPTERS: Chapter[] = [
       'Algunos motores de streaming se implementan así internamente (por ejemplo, Spark Structured Streaming en su modo por defecto).',
     ],
     teacher: [
-      'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,2 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,9 s) y mismo costo por evento (empate en 0,5 s).',
+      'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,25 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,95 s) y mismo costo por evento (empate en 0,5 s).',
       'Pregunte antes de cambiar de variante qué esperan ver y por qué: el resultado se invierte sin cambiar los eventos, solo su alineación con el disparo o el costo.',
       'Un evento que llegue justo antes del disparo casi no espera: la latencia de Microbatch varía con el instante de llegada; la de Streaming depende de su cola y de su tiempo de servicio.',
       'Modifique el intervalo del microlote en Parámetros: con 5 s dispara con la misma cadencia que Batch (sus costos por lote siguen siendo los del microlote). Requiere el modo Laboratorio.',
     ],
     params: ['microInterval', 'batchInterval'], metrics: true, chart: 'value',
     variants: [
-      { id: 'aligned', label: 'Llegadas en el segundo exacto', apply: () => undefined, diff: 'Escenario base: los eventos llegan justo cuando dispara el microlote (cada 1 s). Microlote de un registro: 0,2 s; evento en Streaming: 0,5 s.' },
+      { id: 'aligned', label: 'Llegadas en el segundo exacto', apply: () => undefined, diff: 'Escenario base: los eventos llegan justo cuando dispara el microlote (cada 1 s). Microlote de un registro: 0,25 s (0,1 s fijos + 0,15 s por registro, el mismo costo por registro que Batch); evento en Streaming: 0,5 s.' },
       { id: 'offset', label: 'Llegadas desfasadas', apply: offsetArrivals, diff: 'Mismos eventos; llegan entre 0,1 s y 0,6 s después de un disparo. Costos sin cambio.' },
       { id: 'equal', label: 'Mismo costo por evento', apply: equalCost, diff: 'Llegadas del escenario base; el microlote de un registro cuesta 0,5 s, igual que un evento en Streaming.' },
     ],

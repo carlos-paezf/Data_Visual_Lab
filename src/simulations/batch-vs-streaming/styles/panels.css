@@ -119,6 +119,7 @@
   /* ── Métricas y gráficas ─────────────────────────────────────────── */
   .metrics { display: grid; grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.4fr); gap: 0; }
   .metric-table-wrap { overflow: auto; border-right: 1px solid var(--border); padding: 4px 10px; }
+  .metric-note { margin: 4px 0 2px; font-size: calc(12px * var(--scale)); color: var(--text-2); line-height: 1.35; }
   .metric-table { width: 100%; border-collapse: collapse; font-size: calc(12px * var(--scale)); }
   .metric-table th, .metric-table td { padding: 1.5px 6px; text-align: right; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
   .metric-table th:first-child { text-align: left; color: var(--text-2); font-weight: 400; cursor: help; }

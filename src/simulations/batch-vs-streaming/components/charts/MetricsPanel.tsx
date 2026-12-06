@@ -22,8 +22,8 @@ const ROWS: { label: string; tip: string; get: (m: Metrics) => string }[] = [
   { label: 'Latencia prom.', tip: 'Promedio de (publicación − llegada) de los eventos publicados.', get: (m) => secs(m.latencyAvg, 2) },
   { label: 'Latencia máx.', tip: 'Máximo de (publicación − llegada).', get: (m) => secs(m.latencyMax, 2) },
   { label: 'Lat. en el sistema', tip: 'Promedio de (publicación − admisión). Excluye la espera aguas arriba por contrapresión.', get: (m) => secs(m.systemLatencyAvg, 2) },
-  { label: 'Espera prom.', tip: 'Promedio de (inicio de procesamiento − llegada).', get: (m) => secs(m.waitAvg, 2) },
-  { label: 'Proc. prom.', tip: 'Promedio de (finalización − inicio).', get: (m) => secs(m.procTimeAvg, 2) },
+  { label: 'Espera prom.', tip: 'Promedio de (inicio de procesamiento − llegada). En Batch y Microbatch el inicio es el arranque del lote.', get: (m) => secs(m.waitAvg, 2) },
+  { label: 'Proc. prom.', tip: 'Promedio de (finalización − inicio). En Batch y Microbatch es la duración del lote completo, no el servicio propio de cada registro.', get: (m) => secs(m.procTimeAvg, 2) },
   { label: 'Throughput', tip: 'Completados en los últimos 2 s ÷ 2 s.', get: (m) => `${num(m.throughput)} ev/s` },
   { label: 'Entregas', tip: 'Lecturas hechas por el procesador. Una reentrega cuenta de nuevo: por eso puede superar a los recibidos.', get: (m) => String(m.deliveries) },
   { label: 'Reentregas', tip: 'Eventos leídos otra vez tras un fallo o un rebalanceo (procesamiento repetido).', get: (m) => String(m.redelivered) },
@@ -71,6 +71,11 @@ export function MetricsPanel() {
             ))}
           </tbody>
         </table>
+        {archs.some((a) => a !== 'stream') && (
+          <p className="metric-note" data-testid="metric-note">
+            Simplificación del modelo: en Batch y Microbatch «Proc. prom.» es la duración del lote completo (todos sus registros se publican juntos), no el servicio propio de cada registro.
+          </p>
+        )}
       </div>
       <div className="chart-box">
         <Tabs className="chart-tabs" label="Gráficas comparativas" value={chart} onChange={(id) => set({ chart: id })} panelId="chart-panel"
