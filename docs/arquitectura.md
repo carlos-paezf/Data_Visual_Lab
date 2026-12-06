@@ -124,6 +124,27 @@ SimConfig ──► runSimulation ──► Trace { events, ops, series, endTime
 - `window.__dvl` (inspección para pruebas) solo existe en desarrollo o con `VITE_DVL_BENCH=1`; no está en la
   compilación de distribución (verificado sobre el paquete).
 
+## Módulo `etl-vs-elt` (Fase 3)
+
+Segundo simulador. Documentación propia en [etl-vs-elt/](etl-vs-elt/arquitectura.md).
+
+```
+src/simulations/etl-vs-elt/
+  domain/      Tipos, reglas, escenario, motor por operaciones tabulares, JOIN, extracción, costos, tablas, métricas, linaje
+  content/     Capítulos, listados de código (pandas y SQL), explicaciones, preguntas, incidentes, notas del docente
+  state/       Almacén (Zustand), reproducción por pasos y sesión de modos del núcleo, vista derivada por paso
+  components/  Carriles, vistas, panel lateral, métricas, panel del docente, cabecera y controles
+  app/         Composición sobre `SimulationShell`
+  styles/      `etl.css`, todo bajo la clase raíz `.etl`
+```
+
+- Motor distinto del de Batch vs. Stream: no hay eventos ni reloj; cada tubería es una lista de operaciones sobre
+  tablas y el estado de cada paso se precalcula. No usa `shared/simulation`.
+- La interfaz no calcula resultados: lee `Comparison` (`domain/engine.ts`) a través de `state/view.ts`.
+- Una sola reproducción recorre una secuencia global de pasos común a ETL y ELT; `PlaybackController` no cambió.
+- Sin persistencia propia: no escribe en `localStorage`. La marca de evaluación usa la clave del núcleo con su identificador.
+- No importa nada de `batch-vs-streaming`, ni al revés.
+
 ## Seguridad
 
 - CSP por `<meta>` inyectada en la compilación de producción (`vite.config.ts`). Sin scripts ni estilos en línea en

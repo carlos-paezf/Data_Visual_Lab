@@ -18,6 +18,7 @@ concreto. Cada módulo decide cómo calcula su estado y lo conecta al armazón m
 | `evaluation/` | `EvalDialog`, `QuestionCard`, `QuestionMenu`, `UnlockAnswersButton`, contrato `QuestionContent` | No (las preguntas son del módulo) |
 | `inspectors/` | `InspectorPanel`, `PropertyList`, `OperationLog`, `OperationHistory` | No (el contenido es del módulo) |
 | `code-viewer/` | `CodeListing` (numeración, instrucción activa, anotación, variables), `tokenize` | No |
+| `teacher/` | `TeacherPanel` (secciones, cierre, aviso de edición) y `QuestionList` | No (el contenido es del módulo) |
 | `ui/` | `FitSvg`, `Splitter`, `Tabs`, glosario, iconos, `hooks`, `sim-shell.css`, `ui.css` | No |
 | `glossary/` | Fuente única de terminología de toda la biblioteca. Es la excepción declarada: contiene términos de cada simulador, etiquetados con su identificador | Sí (datos, no lógica) |
 | `simulation/` | `Kernel` (eventos discretos) y `ReplayHistory`. **Opcionales**: solo para dominios que los necesiten | No |
@@ -195,22 +196,40 @@ retroceso, explicación contextual, inspector especializado, resaltado de códig
 controles según capacidades (no hay velocidad, capítulos ni panel docente) e independencia del motor de
 Batch vs. Stream.
 
-## Arranque de ETL vs. ELT
+## ETL vs. ELT: segundo consumidor del núcleo (Fase 3)
 
-Partir del fixture, no de Batch vs. Stream: copiar la **estructura** de `tests/fixtures/tabular/` (`model.ts`,
-`store.ts`, componente raíz, hoja de estilos, `index.ts`) a `src/simulations/etl-vs-elt/` y sustituir el dominio.
+`src/simulations/etl-vs-elt/` se construyó sobre `shared` sin importar nada de Batch vs. Stream (la guarda de
+`tests/extensibility.test.ts` lo comprueba). Detalle del módulo en [etl-vs-elt/arquitectura.md](etl-vs-elt/arquitectura.md).
 
-| Aspecto | Para ETL vs. ELT |
+| Clasificación | Piezas |
 |---|---|
-| Reutiliza tal cual | `SimulationShell`, `ShellHeader`, `ShellControls`, transporte, línea de progreso, selector de modo, preferencias, diálogo del candado, tarjeta y menú de preguntas, `InspectorPanel`, `PropertyList`, historial, `CodeListing`, `Tabs`, `Splitter`, `FitSvg`, glosario |
-| Contratos que implementa | `SimulationModule` (catálogo), `PlaybackController` (previsiblemente `createStepPlayback`: etapas de extracción, transformación y carga), modos con `createModeSession` o almacén propio, `QuestionContent` para sus preguntas |
-| Adaptadores | Ninguno si usa `createStepPlayback`. Si compara dos tuberías con un reloj común, un adaptador propio como el de Batch vs. Stream |
-| Desarrolla por su cuenta | Modelo de dominio y sus pruebas, escenario (dónde ocurre la transformación), explicación contextual, inspector de fila o de lote, listados de código, métricas (costo, trazabilidad, reproceso), capítulos, términos del glosario, estilos bajo su clase raíz |
-| Límites actuales | Un armazón por página; panel del docente y persistencia de preferencias no compartidos; ranuras de métricas, panel docente y divisores probadas solo con Batch vs. Stream; textos por defecto del modo Laboratorio y del menú de preguntas orientados a Batch vs. Stream; una sola reproducción por módulo |
-| Riesgos | Que dos tuberías en paralelo necesiten dos posiciones lógicas (hoy el contrato tiene una); que el panel del docente acabe copiándose (extraerlo entonces, con dos consumidores reales); que el contrato de reproducción se amplíe sin necesidad |
+| Reutilizado sin cambios | `SimulationShell`, `ShellHeader`, `ShellControls`, `createStepPlayback`, `usePlaybackSnapshot`, `createModeSession`, `answersLocked`, `QuestionCard` y el contrato `QuestionContent`, `InspectorPanel`, `PropertyList`, `OperationLog`, `OperationHistory`, `Tabs`, `Icon`, `COMPACT_QUERY`, `ToggleSpec`, atajos (`ShellShortcuts`), glosario |
+| Adaptado | `tokenize` y `CodeListing`: marca de comentario configurable (`#` o `--`) para listados SQL. Color del comentario (`.tk-com`) con más contraste en la línea activa |
+| Incorporado a `shared` | `shared/teacher/TeacherPanel.tsx` (`TeacherPanel`, `QuestionList`): contenedor del panel del docente con secciones, que ahora usan los dos simuladores. Sus estilos genéricos pasaron de `batch-vs-streaming/styles/panels.css` a `shared/simulation-shell/shell-panels.css` |
+| Específico de ETL vs. ELT | Dominio (`domain/`), contenidos (`content/`), almacén y vista (`state/`), diagrama de carriles, las trece vistas, panel de métricas, contenido del panel docente, estilos bajo `.etl` |
+| No usado | `shared/simulation` (`Kernel`, `ReplayHistory`): el dominio es tabular y por pasos, no de eventos discretos. `Splitter` y `FitSvg` |
 
-Primer paso: la especificación con la [plantilla](plantilla-especificacion-simulador.md); después el dominio puro
-con sus pruebas, y solo entonces la interfaz.
+Cada cambio en `shared` tiene pruebas para los dos simuladores: `tests/shared-core.test.ts` (marca de comentario)
+y `tests/etl-module.test.ts` (panel del docente renderizado por ambos).
+
+### Decisiones sobre hallazgos heredados
+
+| Id | Decisión | Fundamento |
+|---|---|---|
+| ARQ3-02 (textos y colores de Batch vs. Stream en `shared`) | **Mantener y documentar** | Con el segundo consumidor los textos resultan válidos para ambos: ETL vs. ELT también tiene capítulos, incidentes y preguntas por capítulo. Los colores `--batch` y `--micro` se reutilizan como alias locales (`--etl`, `--elt`) en `etl.css`; renombrar las variables globales tocaría la interfaz verificada de Batch vs. Stream sin beneficio funcional. Se revisará si un tercer simulador no encaja |
+| ARQ3-04 (contrato de reproducción más ancho que su uso) | **Mantener y documentar** | `setSteps` ya tiene consumidor real (ETL vs. ELT lo llama al cambiar de capítulo o de escenario). `elapsedMs`, `simulatedMs` y `progress` siguen sin lector fuera del núcleo; retirarlos es un cambio de contrato que dos pipelines no exigen. `PlaybackController` no se modificó en esta fase |
+
+### Cómo se resolvió el riesgo de las dos tuberías
+
+No hicieron falta dos posiciones lógicas: `compare` devuelve una secuencia global (`Comparison.positions`) que
+asigna a cada paso la posición de ETL y la de ELT, y una sola reproducción por pasos la recorre.
+
+### Riesgos vigentes
+
+- `TeacherPanel` tiene dos consumidores con secciones parecidas; un tercero con otra estructura puede pedir ranuras nuevas.
+- Un armazón por página y una sola reproducción por módulo.
+- La persistencia de preferencias (`loadSettings`) sigue siendo de Batch vs. Stream; ETL vs. ELT no persiste preferencias propias.
+- Los estilos genéricos del panel del docente viven en `shell-panels.css`: cambiarlos afecta a los dos simuladores.
 
 ## Qué sigue siendo específico de Batch vs. Stream
 
@@ -221,6 +240,6 @@ con sus pruebas, y solo entonces la interfaz.
 | `adapters/playback.ts` | Adaptador de dominio: tiempo simulado en ms sobre la traza |
 | `Stage`, `WindowsView`, `CasesView`, `NodeDetail`, métricas y gráficas | Visualización del dominio |
 | Contenido de `Inspector`, `CodePanel`, `ExplainPanel`, `Reading`, `StatusAnnouncer` | Usan los contenedores compartidos; el contenido es del dominio |
-| `TeacherDrawer` (parámetros, incidentes, preguntas guiadas) | No conviene generalizar todavía: un solo consumidor |
+| Contenido de `TeacherDrawer` (parámetros, incidentes, preguntas guiadas) | El contenedor es `shared/teacher/TeacherPanel`; el contenido es del dominio |
 | Niveles de profundidad, modalidad temporal o pedagógica | Decisiones pedagógicas de este simulador |
 | Persistencia de preferencias (`loadSettings`) | No conviene generalizar todavía: un solo consumidor |
