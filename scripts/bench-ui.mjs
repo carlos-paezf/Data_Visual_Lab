@@ -1,6 +1,7 @@
 // Benchmark de la interfaz (requiere `npm run dev` activo). Uso: node scripts/bench-ui.mjs [etiqueta]
 // Mide, por volumen de eventos: recálculo al cambiar un parámetro, salto al final, paso a paso,
 // reproducción a 4x (fps y tareas largas), nodos del DOM y memoria (solo Chromium expone el heap).
+// «…_y_pintar» incluye dos fotogramas de espera: su suelo es ≈ 33 ms. Los campos sin «pintar» son solo el trabajo síncrono del motor.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
@@ -43,18 +44,8 @@ for (const n of SIZES) {
       drag.push(performance.now() - t);
     }
     const [injSync, injTotal] = await timed(() => store.getState().inject('capacity'));
-    // Se mide después del incidente: el panel de parámetros reconstruye la carga con los límites del laboratorio,
-    // de modo que por encima de ese tope la traza resultante es menor (se registra su tamaño).
-    // Cambio de parámetro (intervalo de Batch): desde la llamada hasta la nueva traza pintada (incluye el diferido del almacén).
-    const before = store.getState().trace;
-    const tp = performance.now();
-    store.getState().setParam('batchInterval', 3000);
-    while (store.getState().trace === before && performance.now() - tp < 5000) await new Promise((r) => requestAnimationFrame(r));
-    await frame();
-    const paramTotal = performance.now() - tp;
-    const afterParam = { ev: store.getState().trace.events.length, ops: store.getState().trace.ops.length, changed: store.getState().trace !== before };
     // Reproducción a 4x durante 3 s reales.
-    store.getState().seekTime(end * 0.4);
+    store.getState().seekTime(store.getState().trace.endTime * 0.3);
     const long = [];
     const obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); });
     obs.observe({ entryTypes: ['longtask'] });
@@ -65,6 +56,20 @@ for (const n of SIZES) {
     while (performance.now() - t0 < 3000) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(); worst = Math.max(worst, now - last); last = now; frames++; }
     store.getState().pause();
     obs.disconnect();
+    // Lecturas sobre la traza de N eventos, antes de cambiar parámetros. El heap se lee tras forzar el recolector.
+    globalThis.gc?.();
+    const dom = { all: document.querySelectorAll('*').length, svg: document.querySelectorAll('svg *').length };
+    const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    // Se mide al final: el panel de parámetros reconstruye la carga con los límites del laboratorio,
+    // de modo que por encima de ese tope la traza resultante es menor (se registra su tamaño).
+    // Cambio de parámetro (intervalo de Batch): desde la llamada hasta la nueva traza pintada (incluye el diferido del almacén).
+    const before = store.getState().trace;
+    const tp = performance.now();
+    store.getState().setParam('batchInterval', 3);
+    while (store.getState().trace === before && performance.now() - tp < 5000) await new Promise((r) => requestAnimationFrame(r));
+    await frame();
+    const paramTotal = performance.now() - tp;
+    const afterParam = { ev: store.getState().trace.events.length, ops: store.getState().trace.ops.length, changed: store.getState().trace !== before };
     const r1 = (v) => Math.round(v * 10) / 10;
     return {
       eventos: events, operaciones: ops,
@@ -75,8 +80,7 @@ for (const n of SIZES) {
       cambiar_parametro_y_pintar_ms: r1(paramTotal), eventos_tras_parametro: afterParam.ev, operaciones_tras_parametro: afterParam.ops, traza_recalculada: afterParam.changed,
       arrastre_atras_fotogramas_mas_33ms: drag.filter((d) => d > 33.4).length, arrastre_atras_peor_ms: r1(Math.max(...drag)), arrastre_atras_medio_ms: r1(drag.reduce((a, b) => a + b, 0) / drag.length),
       fps_4x: Math.round(frames / 3), peor_frame_ms: r1(worst), tareas_largas: long.length, bloqueo_total_ms: r1(long.reduce((a, b) => a + b, 0)),
-      nodos_dom: document.querySelectorAll('*').length, nodos_svg: document.querySelectorAll('svg *').length,
-      heap_mb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+      nodos_dom: dom.all, nodos_svg: dom.svg, heap_mb: heap,
     };
   }, n);
   rows.push(row);

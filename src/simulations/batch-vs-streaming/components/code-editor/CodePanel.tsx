@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { backlogOf } from '../../engine/simulate';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { consumerLagOf } from '../../engine/simulate';
 import type { Lane, SimState } from '../../engine/types';
 import { listingFor, NON_CODE_KEYS, tokenize } from '../../code';
 import { LANE_NAME, OP_LABEL } from '../../explain';
@@ -8,6 +8,11 @@ import { usePlayer } from '../../stores/player';
 import { cop, secs } from '../format';
 import { Tabs } from '../../../../shared/ui/Tabs';
 import { Reading } from '../pedagogy/Reading';
+
+/** Línea resaltada. Con `memo`, el listado no se vuelve a tokenizar en cada fotograma (FP2-03): solo cambia la línea activa. */
+const CodeText = memo(function CodeText({ text }: { text: string }) {
+  return <code>{tokenize(text).map((tk, j) => (<span key={j} className={`tk-${tk.t}`}>{tk.v}</span>))}</code>;
+});
 
 function variables(lane: Lane, sim: SimState, now: number): [string, string][] {
   if (lane === 'win') {
@@ -19,7 +24,7 @@ function variables(lane: Lane, sim: SimState, now: number): [string, string][] {
   if (lane === 'stream') {
     return [
       ['leído', P.parts.map((x) => x.pos).join(',')], ['commit', P.parts.map((x) => x.committed).join(',')],
-      ['lag', String(backlogOf(P))], ['state.count', String(P.agg.count)], ['state.total', cop(P.agg.total)],
+      ['lag', String(consumerLagOf(P))], ['state.count', String(P.agg.count)], ['state.total', cop(P.agg.total)],
     ];
   }
   return [
@@ -66,7 +71,7 @@ function Editor({ lane, now }: { lane: Lane; now: number }) {
         {listing.lines.map((line, i) => (
           <div key={i} className={`code-line ${i === activeIndex ? 'active' : ''}`}>
             <span className="ln">{i === activeIndex ? '▶' : i + 1}</span>
-            <code>{tokenize(line.text).map((tk, j) => (<span key={j} className={`tk-${tk.t}`}>{tk.v}</span>))}</code>
+            <CodeText text={line.text} />
             {i === activeIndex && op?.note && <span className="annot">{op.note}</span>}
           </div>
         ))}
