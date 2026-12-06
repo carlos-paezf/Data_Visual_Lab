@@ -12,6 +12,10 @@
  *  - `simulatedMs`: tiempo SIMULADO, solo si el dominio tiene un reloj virtual (si no, `undefined`).
  */
 
+/**
+ * `idle`: no hay reproducción en curso que retomar (aún no se ha empezado o el módulo no tiene nada que reproducir en
+ * esta vista); cada módulo lo rotula. `ended`: se alcanzó el final del tramo reproducible.
+ */
 export type PlaybackStatus = 'idle' | 'playing' | 'paused' | 'ended';
 
 /** Qué operaciones ofrece el módulo. El armazón solo dibuja los controles de las que estén en `true`. */
@@ -33,7 +37,7 @@ export interface PlaybackCapabilities {
 /** Estado observable de la reproducción. Inmutable: cada cambio produce un objeto nuevo. */
 export interface PlaybackSnapshot {
   status: PlaybackStatus;
-  /** Posición lógica actual, en la unidad del dominio. */
+  /** Posición lógica actual, en la unidad del dominio. Entera: la línea de progreso la redondea. */
   position: number;
   /** Rango de posiciones navegables (extremos incluidos). */
   min: number;
@@ -48,7 +52,7 @@ export interface PlaybackSnapshot {
   rangeLabel: string;
   /** Velocidad seleccionada (1 si el módulo no ofrece velocidades). */
   speed: number;
-  /** Tiempo real de reproducción desde el último «Reproducir» (ms). */
+  /** Tiempo real de reproducción desde el último «Reproducir» (ms). Informativo: el armazón no lo usa. */
   elapsedMs: number;
   /** Tiempo simulado (ms), solo si el dominio tiene reloj virtual. */
   simulatedMs?: number;

@@ -4,7 +4,7 @@ import type { QuestionContent } from './contracts';
 
 /**
  * Pausa pedagógica: la pregunta se proyecta y la respuesta se revela con un botón independiente.
- * Con el candado de evaluación la respuesta no se puede revelar. `actions` admite botones propios
+ * Con el candado de evaluación la respuesta no se puede revelar ni permanece a la vista si ya se había revelado. `actions` admite botones propios
  * del módulo (por ejemplo, saltar al escenario que demuestra la respuesta).
  */
 export function QuestionCard({ question, revealed, locked, onReveal, onClose, onContinue, actions }: {
@@ -18,7 +18,7 @@ export function QuestionCard({ question, revealed, locked, onReveal, onClose, on
 }) {
   const answer = useRef<HTMLDivElement>(null);
   // Al revelar, el foco pasa a la respuesta para que no se pierda en el documento.
-  useEffect(() => { if (revealed) answer.current?.focus(); }, [revealed]);
+  useEffect(() => { if (revealed && !locked) answer.current?.focus(); }, [revealed, locked]);
   return (
     <div className="question" role="dialog" aria-label="Pregunta para la clase" data-testid="question">
       <header>
@@ -26,7 +26,7 @@ export function QuestionCard({ question, revealed, locked, onReveal, onClose, on
         <button className="icon-btn" onClick={onClose} aria-label="Cerrar pregunta"><Icon name="close" /></button>
       </header>
       <p className="prompt">{question.prompt}</p>
-      {revealed ? (
+      {revealed && !locked ? (
         <div className="answer" data-testid="answer" ref={answer} tabIndex={-1}>
           <p><b>Respuesta de referencia.</b> {question.answer}</p>
           <p><b>Justificación.</b> {question.why}</p>

@@ -9,6 +9,7 @@ import { usePlaybackSnapshot } from '../../../src/shared/playback/usePlayback';
 import { ShellControls } from '../../../src/shared/simulation-shell/ShellControls';
 import { ShellHeader } from '../../../src/shared/simulation-shell/ShellHeader';
 import { SimulationShell } from '../../../src/shared/simulation-shell/SimulationShell';
+import { COMPACT_QUERY } from '../../../src/shared/ui/hooks';
 import { CODE, LINE_OF, QUESTIONS, ROWS, stateAt, type RowState } from './model';
 import { modes, MODULE_ID, playback, STEPS, ui } from './store';
 import './tabular.css';
@@ -55,7 +56,11 @@ export function TabularApp({ libraryHref, meta }: SimulationProps) {
       playback={playback}
       shortcuts={{
         keys: { c: () => ui.set({ side: !ui.getState().side }) },
-        onEscape: () => ui.set({ selected: null, question: null }),
+        onEscape: () => {
+          const v = ui.getState();
+          if (v.selected || v.question) ui.set({ selected: null, question: null });
+          else if (window.matchMedia(COMPACT_QUERY).matches && v.side) ui.set({ side: false });
+        },
       }}
       panels={{ side: view.side, metrics: view.metrics, drawer: view.drawer }}
       onPanels={(patch) => ui.set(patch)}
@@ -109,7 +114,9 @@ export function TabularApp({ libraryHref, meta }: SimulationProps) {
         <ShellControls playback={playback}
           timeline={{ ariaLabel: 'Progreso de la transformación', detail: step ? step.label : 'sin pasos aplicados' }}
           modes={{
-            available: modes.modes, state: mode, setMode: modes.setMode, unlockAnswers: modes.unlockAnswers,
+            available: modes.modes, state: mode, unlockAnswers: modes.unlockAnswers,
+            // Al cambiar de modo se retira la pregunta proyectada: una respuesta revelada no sobrevive al cambio.
+            setMode: (m, code) => { const ok = modes.setMode(m, code); if (ok) ui.set({ question: null }); return ok; },
             questions: QUESTIONS, onShowQuestion: (id) => ui.set({ question: { id, revealed: false } }),
           }}
           toggles={[{ id: 'code', on: view.side, onToggle: () => ui.set({ side: !view.side }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' }]}

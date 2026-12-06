@@ -74,6 +74,7 @@ export function createStepPlayback(options: StepPlaybackOptions): PlaybackContro
     // Sin `this`: el controlador se puede desestructurar o envolver sin perder el comportamiento.
     toggle: () => (playing ? pause() : play()),
     step: (direction) => {
+      if (direction !== 1 && direction !== -1) return;
       if (direction === 1 ? !capabilities.step : !capabilities.stepBack) return;
       move(position + direction);
     },

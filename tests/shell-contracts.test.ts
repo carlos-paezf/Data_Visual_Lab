@@ -14,6 +14,14 @@ function fakeSessionStorage() {
 }
 
 describe('contrato de reproducción: controlador por pasos (sin reloj simulado)', () => {
+  it('QA3-05 · un paso es exactamente ±1: cualquier otro valor se ignora', () => {
+    const p = createStepPlayback({ steps: 11 });
+    p.step(1);
+    for (const bad of [NaN, 5, 0, -3, 1.5]) p.step(bad as 1);
+    expect(p.getSnapshot().position).toBe(1);
+    expect(p.getSnapshot().positionLabel).toBe('Paso 1 de 11');
+  });
+
   it('la posición lógica se mide en pasos y el progreso visual va de 0 a 1', () => {
     const p = createStepPlayback({ steps: 4 });
     expect(p.getSnapshot()).toMatchObject({ status: 'idle', position: 0, min: 0, max: 4, progress: 0, positionLabel: 'Paso 0 de 4', rangeLabel: '4 pasos' });

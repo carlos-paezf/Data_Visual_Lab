@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icons';
 
 export interface ShellOption { id: string; label: string }
 
-const STATUS_LABEL: Record<PlaybackStatus, string> = { idle: 'EN PAUSA', playing: 'REPRODUCIENDO', paused: 'EN PAUSA', ended: 'FIN DEL CAPÍTULO' };
+const STATUS_LABEL: Record<PlaybackStatus, string> = { idle: 'EN PAUSA', playing: 'REPRODUCIENDO', paused: 'EN PAUSA', ended: 'FIN' };
 
 /** Región A del armazón: identidad, capítulo y variante, objetivo, glosario y estado de la reproducción. */
 export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onChapter, variants, variantId, onVariant, objective, locked = false, glossaryModuleId, playback, clock, statusLabels, children }: {

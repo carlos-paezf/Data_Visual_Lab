@@ -11,6 +11,11 @@ const FIXTURE = `${HARNESS}#/sim/fixture-tabular`;
 const BVS = `${HARNESS}#/sim/batch-vs-streaming`;
 
 const ready = (page: Page) => page.locator('.app[data-ready="true"]').waitFor();
+/** Abre un módulo en la página de pruebas y espera a que sea ESE módulo el que está montado (el cambio de fragmento no recarga). */
+const open = async (page: Page, url: string) => {
+  await page.goto(url);
+  await page.locator(`.app[data-module="${url.split('/sim/')[1]}"][data-ready="true"]`).waitFor();
+};
 const fx = <T,>(page: Page, code: string) => page.evaluate(`(() => { const f = window.__fixture; return ${code}; })()`) as Promise<T>;
 const position = (page: Page) => fx<number>(page, 'f.playback.getSnapshot().position');
 
@@ -144,8 +149,7 @@ test('modo evaluación: candado, pregunta proyectada y aislamiento respecto de B
   const keys = await page.evaluate(() => Object.keys(sessionStorage));
   expect(keys).toContain('dvl:fixture-tabular:eval');
   expect(keys).not.toContain('dvl:batch-vs-streaming:eval');
-  await page.goto(BVS);
-  await ready(page);
+  await open(page, BVS);
   await expect(page.locator('.app')).toHaveAttribute('data-module', 'batch-vs-streaming');
   await expect(page.locator('.app')).toHaveAttribute('data-mode', 'exploration');
   expect(await fx(page, 'f.modes.getState().mode')).toBe('evaluation');
@@ -169,8 +173,7 @@ test('cambiar de simulador detiene la reproducción, libera suscripciones y no c
   await page.waitForTimeout(900);
   expect(await position(page)).toBe(left);
   // Batch vs. Stream arranca con su propio estado y sus acciones no tocan el fixture.
-  await page.goto(BVS);
-  await ready(page);
+  await open(page, BVS);
   const bvsStart = await page.evaluate(() => (window as any).__dvl.getState().simTime);
   await page.getByTestId('step-fwd').click();
   await page.keyboard.press('ArrowRight');
@@ -180,8 +183,7 @@ test('cambiar de simulador detiene la reproducción, libera suscripciones y no c
   const bvsAt = await page.evaluate(() => (window as any).__dvl.getState().simTime);
   expect(bvsAt).toBeGreaterThanOrEqual(bvsStart);
   // De vuelta al fixture: conserva su posición y Batch vs. Stream la suya; un solo armazón suscrito.
-  await page.goto(FIXTURE);
-  await ready(page);
+  await open(page, FIXTURE);
   await expect(page.getByTestId('sim-time')).toHaveText(`Paso ${left} de 11`);
   await page.getByTestId('step-fwd').click();
   expect(await position(page)).toBe(left + 1);
@@ -202,6 +204,67 @@ test('maquetación compacta: el panel lateral se superpone bajo demanda y el foc
   await page.keyboard.press('c');
   await expect(page.locator('.side-col')).toHaveCount(0);
   await expect(page.getByTestId('toggle-code')).toBeFocused();
+});
+
+test('QA3-01 · una respuesta revelada no sigue a la vista al volver a entrar en evaluación', async ({ page }) => {
+  await page.getByTestId('mode-evaluation').click();
+  await page.getByTestId('eval-confirm').click();
+  await page.getByTestId('eval-questions').click();
+  await page.locator('.eval-question-list button').first().click();
+  await page.getByTestId('unlock-answers').click();
+  await page.getByTestId('eval-confirm').click();
+  await page.getByTestId('reveal').click();
+  await expect(page.getByTestId('answer')).toBeVisible();
+  // Salir de una evaluación sin código pide confirmación; al volver a entrar, el candado está puesto de nuevo.
+  await page.getByTestId('mode-exploration').click();
+  await page.getByTestId('eval-confirm').click();
+  await expect(page.locator('.app')).toHaveAttribute('data-mode', 'exploration');
+  await expect(page.getByTestId('question'), 'el módulo retira la pregunta al cambiar de modo').toHaveCount(0);
+  await page.getByTestId('mode-evaluation').click();
+  await page.getByTestId('eval-code').fill('aula-9');
+  await page.getByTestId('eval-confirm').click();
+  await expect(page.getByTestId('answer')).toHaveCount(0);
+  // El componente compartido tampoco muestra la respuesta si un módulo conserva la pregunta revelada con el candado puesto.
+  await fx(page, 'f.ui.set({ question: { id: "q-orden", revealed: true } })');
+  await expect(page.getByTestId('question')).toBeVisible();
+  await expect(page.getByTestId('answer')).toHaveCount(0);
+  await expect(page.getByTestId('answer-locked')).toBeVisible();
+  expect(await page.locator('.app').innerText()).not.toContain('ocultaría el defecto');
+});
+
+test('QA3-02 · en compacto, el cierre automático de paneles no mueve el foco: Espacio reproduce', async ({ page }) => {
+  for (const url of [FIXTURE, BVS]) {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, url);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(page.locator('.app')).toHaveClass(/compact/);
+    await expect(page.locator('.side-col')).toHaveCount(0);
+    await expect(page.getByTestId('toggle-code'), url).not.toBeFocused();
+    await page.keyboard.press(' ');
+    await expect(page.getByTestId('status'), url).toContainText('REPRODUCIENDO');
+    await expect(page.locator('.side-col')).toHaveCount(0);
+    await page.keyboard.press(' ');
+  }
+  // Carga directa en compacto.
+  await page.goto(HARNESS);
+  await expect(page.locator('.app')).toHaveCount(0);
+  await open(page, FIXTURE);
+  await expect(page.locator('.side-col')).toHaveCount(0);
+  await expect(page.getByTestId('toggle-code')).not.toBeFocused();
+});
+
+test('QA3-03 / QA3-04 · Esc cierra el panel superpuesto y el estado final no nombra capítulos', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('toggle-code').click();
+  await expect(page.locator('.side-col')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.side-col')).toHaveCount(0);
+  await expect(page.getByTestId('toggle-code')).toBeFocused();
+  await fx(page, 'f.playback.seek(11)');
+  await expect(page.getByTestId('status')).toHaveText(/■\s*FIN$/);
+  await open(page, BVS);
+  await page.evaluate(() => { const s = (window as any).__dvl.getState(); s.setChapter(1); s.seekTime(s.trace.endTime); });
+  await expect(page.getByTestId('status')).toContainText('FIN DEL CAPÍTULO');
 });
 
 for (const [width, height] of [[1920, 1080], [1280, 720]] as const) {

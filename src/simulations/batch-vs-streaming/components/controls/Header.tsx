@@ -41,7 +41,7 @@ export function Header({ libraryHref }: { libraryHref: string }) {
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => setChapter(Number(id))}
       variants={ch.variants} variantId={variantId} onVariant={setVariant}
       objective={ch.objective} locked={locked} glossaryModuleId="batch-vs-streaming"
-      playback={playback} clock={{ label: 'Tiempo simulado', value: playback.positionLabel }} statusLabels={{ idle: 'DISCUSIÓN' }}>
+      playback={playback} clock={{ label: 'Tiempo simulado', value: playback.positionLabel }} statusLabels={{ idle: 'DISCUSIÓN', ended: 'FIN DEL CAPÍTULO' }}>
       {!presentation && ch.view !== 'cases' && (
         <div className="depth" role="group" aria-label="Profundidad conceptual">
           {DEPTHS.map((d) => (
