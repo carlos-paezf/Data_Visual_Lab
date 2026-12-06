@@ -16,9 +16,8 @@ export function Chip({ rec, strategy }: { rec: Rec; strategy: Strategy }) {
   return (
     <button type="button" className={`chip st-${status} ${selected ? 'sel' : ''}`} aria-pressed={selected} data-rid={rec.rid} data-status={status}
       title={`${rec.rid} · ${STATUS[status].label}${rec.issue ? ` · ${rec.issue.ruleId}` : ''}`}
-      aria-label={`Registro ${rec.rid}, ${STATUS[status].label.toLowerCase()}. Inspeccionar en ${STRATEGY_LABEL[strategy]}`}
       onClick={() => set({ selected: selected ? null : { rid: rec.rid, field: null }, focus: strategy })}>
-      <i aria-hidden="true">{STATUS[status].glyph}</i>{rec.rid}
+      <i aria-hidden="true">{STATUS[status].glyph}</i>{rec.rid}<span className="sr-only">, {STATUS[status].label.toLowerCase()}, {STRATEGY_LABEL[strategy]}</span>
     </button>
   );
 }

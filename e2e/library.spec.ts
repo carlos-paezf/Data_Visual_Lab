@@ -1,7 +1,7 @@
 import { tabSkipsLinks } from './helpers';
 import { expect, test } from '@playwright/test';
 
-const PLANNED = ['etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'cdc',
+const PLANNED = ['data-quality', 'integration-vs-federation', 'medallion', 'cdc',
   'warehouse-lake-lakehouse', 'data-lineage', 'data-governance', 'mdm', 'dataops'];
 
 test('la biblioteca es la pantalla principal y no carga el código de la simulación', async ({ page }) => {
@@ -14,9 +14,10 @@ test('la biblioteca es la pantalla principal y no carga el código de la simulac
   expect(errors).toEqual([]);
 });
 
-test('solo el módulo implementado se puede abrir; los planificados no son enlaces', async ({ page }) => {
+test('solo los módulos implementados se pueden abrir; los planificados no son enlaces', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('a.lib-card')).toHaveCount(1);
+  await expect(page.locator('a.lib-card')).toHaveCount(2);
+  await expect(page.getByTestId('open-etl-vs-elt')).toContainText('ETL vs. ELT');
   for (const id of PLANNED) {
     const card = page.getByTestId(`planned-${id}`);
     await expect(card).toContainText('no disponible');
@@ -43,11 +44,11 @@ test('abrir la simulación, volver a la biblioteca y regresar conserva el estado
 });
 
 test('una ruta a un módulo planificado o inexistente muestra la biblioteca con un aviso', async ({ page }) => {
-  for (const id of ['etl-vs-elt', 'no-existe']) {
+  for (const id of ['data-quality', 'no-existe']) {
     await page.goto(`/#/sim/${id}`);
     await page.reload();
     await expect(page.getByRole('alert')).toContainText(id);
-    await expect(page.locator('a.lib-card')).toHaveCount(1);
+    await expect(page.locator('a.lib-card')).toHaveCount(2);
   }
 });
 

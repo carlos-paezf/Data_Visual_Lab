@@ -9,7 +9,8 @@
   .bad { color: var(--error); }
 
   /* ── Escenario: carriles arriba, vistas de detalle abajo ─────────────── */
-  .etl-stage { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; }
+  /* Si la tipografía ampliada no deja sitio, el escenario se desplaza: el área de vistas nunca se colapsa. */
+  .etl-stage { height: 100%; display: grid; grid-template-rows: auto minmax(168px, 1fr); gap: 6px; overflow-y: auto; }
   .lanes { display: grid; gap: 6px; }
   .lane { border: 1px solid var(--border); border-left: 3px solid var(--lane); border-radius: 8px; background: var(--panel-2); padding: 4px 8px 5px; display: grid; gap: 3px; min-width: 0; }
   .lane-head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 0.84em; }
@@ -39,14 +40,14 @@
   .node.current.op-failed { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
   .node-head { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
   .node-head b { font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .node-head small { font-size: 0.72em; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node-head small { font-size: max(0.72em, 10px); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .node-body { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-width: 0; }
   .node-count, .node-note, .node-empty { font-family: var(--mono); font-size: 0.76em; color: var(--text-2); }
   .node-note { color: var(--text); }
 
   /* Fichas de registro: símbolo y texto por estado; el color solo refuerza. */
   .chips { display: flex; flex-wrap: wrap; gap: 3px; }
-  .chip { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 0.74em; line-height: 1.5; padding: 0 5px; min-height: 22px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--bg); color: var(--text); cursor: pointer; animation: etl-chip-in var(--move) ease-out; }
+  .chip { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: max(0.78em, 10.5px); line-height: 1.5; padding: 0 5px; min-height: 24px; min-width: 24px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--bg); color: var(--text); cursor: pointer; animation: etl-chip-in var(--move) ease-out; }
   .chip i { font-style: normal; font-weight: 700; }
   .chip:hover { border-color: var(--text); }
   .chip.sel { outline: 2px solid var(--source); outline-offset: 1px; }
@@ -102,7 +103,7 @@
   .mini .changed { color: var(--transform); font-weight: 600; }
   .mini tr.picked { background: color-mix(in srgb, var(--source) 12%, transparent); }
   .mini tr.bad td:nth-child(3) { color: var(--error); }
-  .link { background: none; border: 0; padding: 0 2px; min-height: 22px; font: inherit; color: var(--source); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link { background: none; border: 0; padding: 0 2px; min-height: 24px; min-width: 24px; font: inherit; color: var(--source); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
   /* ── Panel lateral ───────────────────────────────────────────────────── */
   .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -134,6 +135,8 @@
 /* ── Vistas de detalle, métricas y laboratorio ─────────────────────────── */
 .etl {
   .etl-stage.script { grid-template-rows: minmax(0, 1fr); }
+  /* Las métricas son una tabla, no un gráfico: necesitan menos alto que el valor por defecto del armazón. */
+  &.roomy .metrics { height: min(var(--metrics-h, calc(236px * var(--scale))), 34vh); }
   .etl-stage { position: relative; }
 
   .lens-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; font-size: 0.88em; }
@@ -156,7 +159,7 @@
   .grid td.changed, .grid td.changed .cell { color: var(--transform); font-weight: 600; }
   .grid tr.picked { background: color-mix(in srgb, var(--source) 12%, transparent); }
   .grid tr.st-row-quarantined td:first-child, .grid tr.st-row-dropped td:first-child { box-shadow: inset 3px 0 0 var(--error); }
-  .cell { background: none; border: 0; padding: 0; min-height: 22px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+  .cell { background: none; border: 0; padding: 0; min-height: 24px; min-width: 24px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
   .cell:hover { text-decoration: underline; }
   .pager { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 5px; font-size: 0.86em; color: var(--text-2); }
   .record { display: grid; gap: 8px; }

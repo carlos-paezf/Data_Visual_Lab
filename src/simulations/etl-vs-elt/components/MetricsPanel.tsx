@@ -26,7 +26,7 @@ export function MetricsPanel({ view }: { view: View }) {
   return (
     <section className="metrics etl-metrics" aria-label="Métricas de ETL y ELT" tabIndex={-1} data-testid="metrics">
       <Tabs items={etl.map((g) => ({ id: g.id, label: g.label, testId: `metrics-${g.id}` }))} value={current.id} onChange={setGroup} label="Grupo de métricas" panelId="etl-metrics-panel" />
-      <div id="etl-metrics-panel" role="tabpanel" className="metric-table-wrap">
+      <div id="etl-metrics-panel" role="tabpanel" className="metric-table-wrap" tabIndex={0} aria-label={`Métricas de ${current.label}`}>
         <table className="mini metric-table">
           <caption className="sr-only">Métricas de {current.label} en el paso actual</caption>
           <thead><tr><th scope="col">Métrica</th><th scope="col">ETL</th><th scope="col">ELT</th><th scope="col">Fórmula</th><th scope="col">Alcance</th></tr></thead>

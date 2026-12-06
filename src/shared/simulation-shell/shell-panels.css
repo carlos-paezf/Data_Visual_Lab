@@ -57,7 +57,7 @@
   .tk-kw { color: #c084fc; }
   .tk-str { color: #86efac; }
   .tk-num { color: #fca5a5; }
-  .tk-com { color: #8a98ad; font-style: italic; }
+  .tk-com { color: #9aa8bd; font-style: italic; }
   .tk-fn { color: #7dd3fc; }
   .tk-op { color: #94a3b8; }
   .editor-foot { font-size: 0.74em; color: var(--text-2); padding: 3px 10px; border-top: 1px solid var(--border-soft); flex: none; line-height: 1.35; }
