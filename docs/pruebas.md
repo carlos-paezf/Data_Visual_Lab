@@ -22,9 +22,9 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
-## Matriz de pruebas (cierre de la Fase 2.1)
+## Matriz de pruebas (cierre de la Fase 2.2)
 
-Última ejecución: 6 de diciembre de 2026, Windows 11, Playwright 1.65.
+Última ejecución: 6 de diciembre de 2026, Windows 11, Playwright 1.65, sobre el commit de correcciones `a99cac7`.
 
 | Tipo | Herramienta y archivo | Casos | Estado |
 |---|---|---|---|
@@ -33,17 +33,20 @@ npm run bench
 | Integración y regresión de revisiones | Vitest · `tests/phase2.test.ts` | 53 | **53/53** |
 | Plataforma | Vitest · `tests/platform.test.ts` | 18 | **18/18** |
 | Extensibilidad (módulo mínimo no visible, estilos por capas) | Vitest · `tests/extensibility.test.ts` | 8 | **8/8** |
+| Contratos del núcleo compartido (reproducción por pasos, modos y candado aislados por módulo) | Vitest · `tests/shell-contracts.test.ts` | 10 | **10/10** |
+| Núcleo compartido y fixture (dominio tabular, capacidades, unidades distintas, aislamiento, resultados de Batch vs. Stream por el adaptador, grafo de dependencias sin ciclos) | Vitest · `tests/shared-core.test.ts` | 16 | **16/16** |
 | Flujo de la simulación | Playwright · `e2e/app.spec.ts` | 12 | Chromium y WebKit |
 | Biblioteca y rutas | `e2e/library.spec.ts` | 5 | Chromium y WebKit |
 | Modos, tiempo, pestañas, paneles, teclado | `e2e/phase2.spec.ts` | 18 | Chromium y WebKit |
 | Modo evaluación en uso ordinario | `e2e/evaluation.spec.ts` | 3 | Chromium y WebKit |
 | Resoluciones (5 × 4 estados) | `e2e/layout.spec.ts` | 20 | Chromium y WebKit |
-| Legibilidad efectiva (13 capítulos × 3 modos, 720p, 768p y 1080p; tamaño medido del texto, solapes, recortes, cambio de resolución) | `e2e/legibility.spec.ts` | 100 | Chromium y WebKit |
+| Legibilidad efectiva (13 capítulos × 3 modos, 720p, 768p y 1080p) | `e2e/legibility.spec.ts` | 100 | Chromium y WebKit |
 | Accesibilidad, comprobaciones propias | `e2e/a11y.spec.ts` | 10 | Chromium y WebKit |
 | Accesibilidad con axe-core (WCAG 2.0/2.1/2.2 A y AA) | `e2e/axe.spec.ts` | 33 | Chromium y WebKit: **0 infracciones** |
 | Regresión de la segunda revisión | `e2e/review2.spec.ts` | 15 | Chromium y WebKit |
-| Rendimiento del motor | `npm run bench` | 100 a 10 000 eventos | **Ejecutada**; ver [benchmarks.md](benchmarks.md) |
-| Rendimiento de la interfaz (producción) | `scripts/bench-ui.mjs` | 100 a 10 000 eventos | **Ejecutada** tras las correcciones del revisor de rendimiento |
+| Armazón con un segundo dominio (fixture tabular): integración, paso a paso y retroceso, inspector, evaluación aislada, cambio de simulador, compacto, regresiones QA3-01 a QA3-04 y axe en dos resoluciones | `e2e/shell.spec.ts` | 13 | Chromium y WebKit: axe **0 infracciones** |
+| Rendimiento de la interfaz (producción) | `scripts/bench-ui.mjs` | 100 a 10 000 eventos | **Ejecutada** (dos pasadas) antes de las correcciones de la revisión; ver [benchmarks.md](benchmarks.md) |
+| Rendimiento del motor | `npm run bench` | — | **No repetida**: la fase no modificó `engine/` |
 | Build de producción y CSP | `npm run build`, inspección de `dist/` | — | Ver «Compilación» |
 | Auditoría de dependencias | `npm audit` | — | Ver «Compilación» |
 
@@ -51,22 +54,42 @@ npm run bench
 
 | Navegador | Pruebas | Resultado |
 |---|---:|---|
-| Chromium | 216 | **216 de 216** |
-| WebKit | 216 | **216 de 216** |
-| Firefox | 216 | **Bloqueado, no ejecutado**: el navegador se instaló pero no arranca en este equipo (`spawn UNKNOWN`; error de ensamblado lado a lado de `mozglue`). No hay ningún resultado de Firefox |
+| Chromium | 229 | **229 de 229** |
+| WebKit | 229 | **229 de 229** |
+| Firefox | 229 | **Bloqueado, no ejecutado**: el navegador no arranca en este equipo (`spawn UNKNOWN`). Limitación aceptada; no hay ningún resultado de Firefox |
 
-Totales: **133 pruebas unitarias y de integración** y **216 de extremo a extremo por navegador**.
+Totales de la ejecución final: **159 pruebas unitarias y de integración** y **458 de 458 de extremo a extremo**
+(229 por navegador) en una sola pasada, sin repeticiones.
 
-Aprobar estas pruebas no demuestra la corrección conceptual del modelo ni la conformidad con WCAG: la segunda revisión
-independiente encontró defectos que la suite no detectaba (ver
-[registro-hallazgos-fase-2-1.md](registro-hallazgos-fase-2-1.md)).
+Ejecuciones completas anteriores de esta fase, tal como resultaron:
+
+| Momento | Resultado | Observación |
+|---|---|---|
+| Tras extraer inspectores y visor de código | 431 de 432 | Falló `legibility.spec.ts` «1920×1080 · laboratorio · capítulo 12» con `UNKNOWN: unknown error, open '…laboratorio-cap-12.jpg'`. Repetida sola: pasó |
+| Tras añadir el fixture | 451 de 452 | Falló `legibility.spec.ts` «1280×720 · exploración · capítulo 4» con el mismo error al escribir la captura. Repetida sola: pasó |
+| Tras las correcciones de la revisión (final) | **458 de 458** | Las capturas se escriben ya con reintentos (QA3-06) |
+
+Los dos fallos fueron del entorno (otro proceso tenía abierto el archivo de la captura), no del producto; se conservan
+aquí como ocurrieron. Una repetición correcta de la prueba aislada no convierte aquellas ejecuciones en íntegras.
+
+Las ejecuciones con el proyecto `firefox` incluido (`npm run e2e` sin filtros) registran además todas sus pruebas
+como fallidas por el arranque del navegador; por eso la regresión se ejecuta con
+`npx playwright test --project=chromium --project=webkit`.
+
+Aprobar estas pruebas no demuestra la corrección conceptual del modelo ni la conformidad con WCAG. Los revisores
+independientes encontraron defectos que la suite no detectaba (ver
+[registro-hallazgos-fase-2-1.md](registro-hallazgos-fase-2-1.md) y
+[registro-hallazgos-fase-2-2.md](registro-hallazgos-fase-2-2.md)).
 
 ### Compilación
 
-- `npm run build`: correcta (HTML 0,7 kB; CSS 8,8 kB + 30,4 kB; JS 238,9 kB + 225,3 kB diferidos).
-- CSP: meta presente, sin scripts ni estilos en línea, sin `__dvl` en el paquete. Carga de la compilación en
-  Chromium y WebKit (biblioteca → simulación → reproducir → diálogo de evaluación): 0 errores de consola, 0 peticiones
-  externas, `window.__dvl` indefinido.
+- `npm run build`: correcta (HTML 0,7 kB; CSS 8,8 kB + 30,8 kB; JS 238,9 kB + 231,9 kB diferidos). El fragmento
+  diferido creció 6,6 kB respecto a la Fase 2.1 (225,3 kB).
+- CSP: meta presente, sin scripts ni estilos en línea. En `dist/` no aparecen `__dvl`, `__fixture`, el fixture
+  tabular ni la página de pruebas.
+- Carga de la compilación en Chromium y WebKit (biblioteca → ruta del fixture → simulación → reproducir → diálogo de
+  evaluación): 0 errores de consola, 0 peticiones a otros orígenes, `window.__dvl` y `window.__fixture` indefinidos,
+  un único enlace de simulación en la biblioteca y la ruta `#/sim/fixture-tabular` no abre nada.
 - `npm audit`: 0 vulnerabilidades (6 de diciembre de 2026).
 
 ## Qué cubre cada grupo
@@ -95,6 +118,11 @@ del estado, candado de evaluación (interfaz y almacén, con y sin código, reca
 modalidades de reproducción, pestañas y divisores con teclado, Espacio sobre el control enfocado, selector de capítulo
 con flechas, pausa al volver a la biblioteca, glosario, narrativa, lectura del resultado.
 
+`e2e/shell.spec.ts` usa la página de pruebas `/tests/fixtures/harness.html` (solo servidor de desarrollo), que monta la
+aplicación real con el catálogo ampliado con el fixture tabular. Comprueba que el armazón sirve a un dominio sin reloj
+simulado, que solo dibuja los controles soportados, que cambiar de simulador pausa y libera suscripciones, y que el
+estado y la evaluación de un módulo no afectan al otro.
+
 ### Accesibilidad automatizada
 
 `e2e/a11y.spec.ts`: nombres accesibles, roles, etiquetas, contraste de texto HTML (4,5:1), foco visible, movimiento
@@ -108,7 +136,10 @@ de los criterios.
 
 ## Revisión visual de capturas
 
-Regeneradas el 6 de diciembre de 2026 y revisadas en hojas de contacto:
+Revisadas en hojas de contacto en la Fase 2.1 (6 de diciembre de 2026). Las pruebas las vuelven a escribir en cada
+ejecución; las versionadas son las de la ejecución final de la Fase 2.2. En esta fase no se repitió la revisión en
+hojas de contacto: el revisor de frontend comparó estilos calculados y cajas de todos los elementos antes y después
+de la extracción en 6 estados y 2 resoluciones, sin diferencias.
 
 - `docs/capturas/720p/presentacion-cap-NN.png` y `docs/capturas/modos/720p/{exploracion,laboratorio}-cap-NN.jpg`:
   13 capítulos en 1280×720.
@@ -130,3 +161,4 @@ No realizadas; ninguna puede sustituirse por las pruebas automáticas:
 - Uso táctil y control por voz.
 - Pantalla 4K física, proyector de aula y equipos de gama baja.
 - Firefox (bloqueado) y Safari real (WebKit de Playwright no es Safari).
+- Las ranuras de métricas, panel del docente y divisores del armazón con un módulo distinto de Batch vs. Stream.

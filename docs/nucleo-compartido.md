@@ -19,6 +19,7 @@ concreto. Cada módulo decide cómo calcula su estado y lo conecta al armazón m
 | `inspectors/` | `InspectorPanel`, `PropertyList`, `OperationLog`, `OperationHistory` | No (el contenido es del módulo) |
 | `code-viewer/` | `CodeListing` (numeración, instrucción activa, anotación, variables), `tokenize` | No |
 | `ui/` | `FitSvg`, `Splitter`, `Tabs`, glosario, iconos, `hooks`, `sim-shell.css`, `ui.css` | No |
+| `glossary/` | Fuente única de terminología de toda la biblioteca. Es la excepción declarada: contiene términos de cada simulador, etiquetados con su identificador | Sí (datos, no lógica) |
 | `simulation/` | `Kernel` (eventos discretos) y `ReplayHistory`. **Opcionales**: solo para dominios que los necesiten | No |
 
 Lo que **no** se compartió, y por qué, está en [Qué sigue siendo específico](#qué-sigue-siendo-específico-de-batch-vs-stream).
@@ -57,6 +58,8 @@ Reglas del contrato:
 - `getSnapshot()` devuelve **el mismo objeto** mientras nada cambie (lo exige `useSyncExternalStore`).
 - La unidad de `position` la elige el módulo: milisegundos simulados, índice de paso, fila, estado. El armazón nunca
   la interpreta; para mostrarla usa `positionLabel` y `rangeLabel`.
+- Las posiciones son enteras (la línea de progreso las redondea). `idle` significa que no hay reproducción que
+  retomar: aún no se empezó o la vista no tiene nada que reproducir; cada módulo lo rotula con `statusLabels`.
 - Las capacidades son fijas por módulo; la disponibilidad instantánea va en `can…`. El armazón dibuja un control solo
   si la capacidad está en `true` y lo deshabilita según `can…`.
 - `tick` solo lo llama el bucle del armazón mientras `status === 'playing'`. El armazón pausa al desmontarse.
@@ -76,6 +79,8 @@ Dos formas de cumplirlo:
   solo los modos que tengan sentido para él.
 - El armazón aporta la mecánica (diálogo del candado, menú de preguntas, tarjeta de pregunta). El módulo aporta las
   preguntas (`QuestionContent`) y decide qué oculta con el candado. No hay IA en ejecución.
+- `QuestionCard` nunca muestra la respuesta con el candado puesto, aunque se hubiera revelado antes. Aun así, el
+  módulo **debe** retirar la pregunta proyectada al cambiar de modo y ocultar por su cuenta explicaciones y objetivos.
 - El modo evaluación es un control pedagógico de aula, no una medida de seguridad
   ([limitaciones](limitaciones-y-evolucion.md#modo-evaluación-alcance-y-modelo-de-amenazas)).
 
@@ -97,7 +102,8 @@ Dos formas de cumplirlo:
 objetivo, glosario, reloj, línea de tiempo, velocidades, modos, conmutadores y herramientas de evaluación solo
 aparecen si el módulo los entrega. Un módulo puede pasar su propia cabecera o barra en la ranura correspondiente.
 
-Atajos comunes que resuelve el armazón: Espacio, ← →, R, F y Esc. El resto son del módulo.
+Atajos comunes que resuelve el armazón: Espacio, ← →, R y F. Esc llama a `onEscape`: cada módulo decide qué cierra
+(selección, pregunta, panel superpuesto). El resto de teclas son del módulo (`keys`).
 
 ### 5. Inspectores y código
 
@@ -110,6 +116,12 @@ Atajos comunes que resuelve el armazón: Espacio, ← →, R, F y Esc. El resto 
 - Las clases de `sim-shell.css` y `shell-panels.css` son un contrato compartido, todas bajo `.app`.
 - Las hojas del módulo van bajo su clase raíz (`rootClass`) con anidamiento nativo, y sus `@keyframes` con prefijo.
 - El color de realce del listado y del inspector es la variable `--lane` (por defecto `--source`).
+- Si el módulo usa las ranuras `metrics` o `drawer`, su contenedor **debe** llevar la clase `.metrics` o `.drawer` y
+  ser enfocable (`tabIndex={-1}`): la política de paneles le pasa el foco en la maquetación compacta. El panel
+  lateral (`.side-col`) lo dibuja el armazón. Estas dos ranuras y los divisores (`sizes`) solo los ejercita hoy
+  Batch vs. Stream.
+- Textos por defecto todavía orientados a Batch vs. Stream: la descripción del modo Laboratorio («inyectar
+  incidentes») y el menú «Preguntas del capítulo». El rótulo de estado se cambia con `statusLabels`.
 
 ## Guía: incorporar un simulador
 
@@ -128,11 +140,13 @@ Atajos comunes que resuelve el armazón: Espacio, ← →, R, F y Esc. El resto 
 7. **Catálogo y glosario.** `index.ts` con el `SimulationModule` (carga diferida); cambiar la entrada de
    `platform/catalog.ts` de `planned` a `available`; registrar los términos en `shared/glossary/glossary.ts`.
 8. **Pruebas.** Dominio (determinismo, invariantes, retroceso); contrato de reproducción; E2E en Chromium y WebKit
-   (paso a paso, teclado, modos, evaluación, compacto) y axe. `tests/shared-core.test.ts` verifica solo las reglas de
-   dependencias y la ausencia de ciclos.
+   (paso a paso, teclado, modos, evaluación, compacto) y axe. `tests/shared-core.test.ts` ya vigila para cualquier
+   simulador las reglas de dependencias (solo `shared`, `platform/contracts` y el propio módulo) y la ausencia de
+   ciclos.
 
 Prohibido: importar de otro simulador; importar de `platform` algo distinto de los tipos de `contracts.ts`; añadir a
-`shared` algo que nombre un dominio; escribir estilos fuera de la clase raíz.
+`shared` lógica o componentes que nombren un dominio (los términos del glosario son la única excepción); escribir
+estilos fuera de la clase raíz.
 
 Si falta algo en `shared`, se añade allí **solo** cuando el segundo simulador lo necesita de verdad y se puede
 expresar sin nombrar ningún dominio. Si no, se queda en el módulo.
@@ -180,6 +194,23 @@ Qué demuestra (ver `tests/shared-core.test.ts` y `e2e/shell.spec.ts`): integrac
 retroceso, explicación contextual, inspector especializado, resaltado de código, modo evaluación con estado aislado,
 controles según capacidades (no hay velocidad, capítulos ni panel docente) e independencia del motor de
 Batch vs. Stream.
+
+## Arranque de ETL vs. ELT
+
+Partir del fixture, no de Batch vs. Stream: copiar la **estructura** de `tests/fixtures/tabular/` (`model.ts`,
+`store.ts`, componente raíz, hoja de estilos, `index.ts`) a `src/simulations/etl-vs-elt/` y sustituir el dominio.
+
+| Aspecto | Para ETL vs. ELT |
+|---|---|
+| Reutiliza tal cual | `SimulationShell`, `ShellHeader`, `ShellControls`, transporte, línea de progreso, selector de modo, preferencias, diálogo del candado, tarjeta y menú de preguntas, `InspectorPanel`, `PropertyList`, historial, `CodeListing`, `Tabs`, `Splitter`, `FitSvg`, glosario |
+| Contratos que implementa | `SimulationModule` (catálogo), `PlaybackController` (previsiblemente `createStepPlayback`: etapas de extracción, transformación y carga), modos con `createModeSession` o almacén propio, `QuestionContent` para sus preguntas |
+| Adaptadores | Ninguno si usa `createStepPlayback`. Si compara dos tuberías con un reloj común, un adaptador propio como el de Batch vs. Stream |
+| Desarrolla por su cuenta | Modelo de dominio y sus pruebas, escenario (dónde ocurre la transformación), explicación contextual, inspector de fila o de lote, listados de código, métricas (costo, trazabilidad, reproceso), capítulos, términos del glosario, estilos bajo su clase raíz |
+| Límites actuales | Un armazón por página; panel del docente y persistencia de preferencias no compartidos; ranuras de métricas, panel docente y divisores probadas solo con Batch vs. Stream; textos por defecto del modo Laboratorio y del menú de preguntas orientados a Batch vs. Stream; una sola reproducción por módulo |
+| Riesgos | Que dos tuberías en paralelo necesiten dos posiciones lógicas (hoy el contrato tiene una); que el panel del docente acabe copiándose (extraerlo entonces, con dos consumidores reales); que el contrato de reproducción se amplíe sin necesidad |
+
+Primer paso: la especificación con la [plantilla](plantilla-especificacion-simulador.md); después el dominio puro
+con sus pruebas, y solo entonces la interfaz.
 
 ## Qué sigue siendo específico de Batch vs. Stream
 

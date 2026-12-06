@@ -43,12 +43,13 @@ npm run preview
 | Comando | Qué ejecuta |
 |---|---|
 | `npm run typecheck` | Verificación de tipos (TypeScript estricto) |
-| `npm test` | Pruebas unitarias y de integración (Vitest, 123) |
-| `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright, Chromium, 65) |
+| `npm test` | Pruebas unitarias y de integración (Vitest, 159) |
+| `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright; 229 por navegador). Incluye Firefox, que no arranca en el equipo de desarrollo |
+| `npx playwright test --project=chromium --project=webkit` | La misma batería en los dos navegadores verificados |
 | `npm run bench` | Benchmark del motor |
 | `node scripts/capturas.mjs` | Regenera las capturas de `docs/capturas/` (requiere `npm run dev` activo) |
 
-La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium`.
+La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium webkit`.
 
 ## Atajos de teclado
 

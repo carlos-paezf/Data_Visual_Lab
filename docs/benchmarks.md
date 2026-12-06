@@ -217,8 +217,14 @@ Lectura:
 - Reproducción a 4×: 60 fps, sin tareas largas y con el mismo número de nodos del DOM. No hay trabajo adicional por
   fotograma atribuible al armazón.
 - Las medidas «y pintar» incluyen dos fotogramas de espera y están cuantizadas a ≈ 16,7 ms: «retroceder y pintar» con
-  3 000 eventos pasó de dos fotogramas (33,7 ms) a tres (≈ 48 ms) en las dos pasadas. Es la única medida peor; el
-  resto está igual o mejor dentro del ruido entre pasadas (compárese «cambiar parámetro»: 53,3 y 66,8 ms).
+  3 000 eventos pasó de dos fotogramas (33,7 ms) a tres (≈ 48 ms) en las dos pasadas. **No es una regresión**: el
+  revisor de rendimiento compiló también `114cff8` y repitió la secuencia seis veces por versión, alternadas. Antes:
+  46,7 · 45,3 · 45,6 · 33,1 · 33,9 · 32,9 ms; después: 48,8 · 32,9 · 45,8 · 31,7 · 30,0 · 46,6 ms. El trabajo síncrono
+  (mediana de 48 repeticiones: 17,2 ms antes, 16,8 ms después) cae sobre el presupuesto de un fotograma, de modo
+  que una muestra única vale dos o tres fotogramas en ambas versiones. Detalle en
+  [registro-hallazgos-fase-2-2.md](registro-hallazgos-fase-2-2.md).
+- El resto de medidas está igual o mejor dentro del ruido entre pasadas (compárese «cambiar parámetro»: 53,3 y
+  66,8 ms).
 - El arrastre hacia atrás con 3 000 eventos sigue superando un fotograma en algunos pasos (2 de 120; eran 9), como
   ya se documentó en la Fase 2.1.
 - El límite oficial sigue siendo 3 000 eventos. Con 10 000 (fuera del límite) los resultados son equivalentes a los
