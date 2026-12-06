@@ -67,4 +67,29 @@
   .log-row:hover { background: var(--panel); }
   .log-t, .log-lane { color: var(--text-2); }
   .log-note { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ── Panel del docente: secciones, incidentes, parámetros, preguntas y notas ── */
+  .shortcuts > div { grid-template-columns: 34% 1fr; }
+  .notes { margin: 6px 0; padding-left: 1.1em; display: grid; gap: 7px; line-height: 1.45; }
+  .drawer h4 { margin: 4px 0 0; font-size: 0.95em; display: flex; gap: 6px; align-items: center; }
+  .incident-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .incident-grid .btn { justify-content: flex-start; text-align: left; }
+  .incident-info { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+  .incident-info h4 { color: var(--error); margin: 0 0 6px; }
+  .incident-info dl { margin: 0; display: grid; gap: 5px; }
+  .incident-info dt { font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); }
+  .incident-info dd { margin: 0; font-size: 0.9em; line-height: 1.38; }
+  .injected { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .injected li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 6px; padding: 3px 4px 3px 8px; font-size: 0.88em; }
+  fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 10px; margin: 0; display: grid; gap: 9px; }
+  legend { font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-2); padding: 0 6px; }
+  .field { display: grid; gap: 3px; font-size: 0.92em; }
+  .field b { font-family: var(--mono); color: var(--source); float: right; }
+  .field small { color: var(--text-2); font-size: 0.84em; line-height: 1.3; }
+  .field select { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+  .field input[type='range'] { width: 100%; accent-color: var(--source); }
+  .toggle-field { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+  .toggle-field input { accent-color: var(--source); width: 16px; height: 16px; }
+  .q-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; background: var(--panel); }
+  .q-card summary { cursor: pointer; color: var(--text-2); font-size: 0.9em; }
 }

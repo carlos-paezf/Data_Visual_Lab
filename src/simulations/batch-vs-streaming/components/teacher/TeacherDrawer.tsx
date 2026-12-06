@@ -6,7 +6,7 @@ import { MAX_EVENTS, paramDef, type ParamDef } from '../../params';
 import { usePlayer } from '../../stores/player';
 import { Icon } from '../../../../shared/ui/Icons';
 import { secs } from '../format';
-import { Tabs } from '../../../../shared/ui/Tabs';
+import { QuestionList, TeacherPanel, type TeacherSection } from '../../../../shared/teacher/TeacherPanel';
 
 function Field({ def }: { def: ParamDef }) {
   const config = usePlayer((s) => s.config);
@@ -127,20 +127,10 @@ function Questions() {
   const showQuestion = usePlayer((s) => s.showQuestion);
   const ch = chapterById(chapterId);
   return (
-    <div className="drawer-body">
-      <p className="muted">Proyecte la pregunta; la respuesta permanece oculta hasta que la revele.</p>
-      {ch.questions.map((q) => (
-        <article key={q.id} className="q-card">
-          <p><b>{q.prompt}</b></p>
-          <p className="muted">{q.at !== undefined ? `Pausa automática en t = ${secs(q.at)} (modo guiado).` : 'Pregunta manual.'}</p>
-          <details>
-            <summary>Respuesta (solo docente)</summary>
-            <p>{q.answer}</p>
-          </details>
-          <button className="btn small" onClick={() => showQuestion(q.id)} data-testid={`ask-${q.id}`}>Proyectar pregunta</button>
-        </article>
-      ))}
-    </div>
+    <QuestionList onAsk={showQuestion} questions={ch.questions.map((q) => ({
+      id: q.id, prompt: q.prompt, answer: q.answer,
+      meta: q.at !== undefined ? `Pausa automática en t = ${secs(q.at)} (modo guiado).` : 'Pregunta manual.',
+    }))} />
   );
 }
 
@@ -165,12 +155,12 @@ function Notes() {
   );
 }
 
-const TABS = [
-  { id: 'incidents', label: 'Incidentes', icon: 'alert' },
-  { id: 'params', label: 'Parámetros', icon: 'sliders' },
+const SECTIONS: readonly TeacherSection<'incidents' | 'params' | 'questions' | 'notes'>[] = [
+  { id: 'incidents', label: 'Incidentes', icon: 'alert', editing: true },
+  { id: 'params', label: 'Parámetros', icon: 'sliders', editing: true },
   { id: 'questions', label: 'Preguntas', icon: 'question' },
   { id: 'notes', label: 'Notas', icon: 'note' },
-] as const;
+];
 
 /** Panel privado del docente: no forma parte del contenido proyectado en modo presentación. */
 export function TeacherDrawer() {
@@ -178,27 +168,17 @@ export function TeacherDrawer() {
   const set = usePlayer((s) => s.set);
   const lab = usePlayer((s) => s.mode === 'lab');
   // Modificar la configuración (incidentes y parámetros) es propio del modo Laboratorio.
-  const editing = (id: string) => id === 'incidents' || id === 'params';
-  const current = !lab && editing(tab) ? 'questions' : tab;
   return (
-    <aside className="drawer" aria-label="Panel del docente" tabIndex={-1}>
-      <header>
-        <span className="eyebrow">Panel del docente</span>
-        <button className="icon-btn" onClick={() => set({ teacher: false })} aria-label="Cerrar panel del docente"><Icon name="close" /></button>
-      </header>
-      <Tabs label="Secciones del panel del docente" value={current} onChange={(id) => set({ teacherTab: id })} panelId="drawer-panel"
-        items={TABS.map((t) => ({
-          id: t.id, testId: `tab-${t.id}`, disabled: !lab && editing(t.id),
-          title: !lab && editing(t.id) ? 'Disponible en modo Laboratorio' : undefined,
-          label: <><Icon name={t.icon} size={14} />{t.label}</>,
-        }))} />
-      {!lab && <p className="drawer-hint">Incidentes y parámetros se editan en modo Laboratorio.</p>}
-      <div id="drawer-panel" role="tabpanel" className="drawer-panel">
-        {current === 'incidents' && <Incidents />}
-        {current === 'params' && <Params />}
-        {current === 'questions' && <Questions />}
-        {current === 'notes' && <Notes />}
-      </div>
-    </aside>
+    <TeacherPanel sections={SECTIONS} value={tab} onChange={(id) => set({ teacherTab: id })} onClose={() => set({ teacher: false })}
+      canEdit={lab} editHint="Incidentes y parámetros se editan en modo Laboratorio.">
+      {(current) => (
+        <>
+          {current === 'incidents' && <Incidents />}
+          {current === 'params' && <Params />}
+          {current === 'questions' && <Questions />}
+          {current === 'notes' && <Notes />}
+        </>
+      )}
+    </TeacherPanel>
   );
 }
