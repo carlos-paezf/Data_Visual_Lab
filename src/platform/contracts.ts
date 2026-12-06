@@ -26,6 +26,8 @@ export interface SimulationMeta {
 export interface SimulationProps {
   /** Enlace de regreso a la biblioteca. */
   libraryHref: string;
+  /** Ficha del propio módulo (identificador, título, término): evita repetirlos dentro del módulo. */
+  meta: SimulationMeta;
 }
 
 /** Módulo implementado y verificado: se puede abrir. */

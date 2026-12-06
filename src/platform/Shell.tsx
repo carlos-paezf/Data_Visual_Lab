@@ -17,11 +17,11 @@ export function Shell({ catalog = CATALOG }: { catalog?: readonly CatalogEntry[]
   }, [module]);
 
   if (!module || !View) {
-    return <Library missing={route.name === 'simulation' ? route.id : null} />;
+    return <Library missing={route.name === 'simulation' ? route.id : null} catalog={catalog} />;
   }
   return (
     <Suspense fallback={<p className="shell-loading" role="status">Cargando la simulación…</p>}>
-      <View libraryHref={LIBRARY_HREF} />
+      <View libraryHref={LIBRARY_HREF} meta={module.meta} />
     </Suspense>
   );
 }

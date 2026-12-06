@@ -12,7 +12,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path) : /\.(ts|tsx|css)$/.test(name) ? [path] : [];
 });
-const importsOf = (path: string) => [...readFileSync(path, 'utf8').matchAll(/(?:from|import)\s+'([^']+)'/g)].map((m) => m[1]);
+const importsOf = (path: string) => [...readFileSync(path, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
 
 describe('extensibilidad: un segundo módulo solo necesita el contrato de la plataforma', () => {
   it('el módulo de prueba cumple el contrato y no es visible en la biblioteca', () => {
@@ -31,9 +31,10 @@ describe('extensibilidad: un segundo módulo solo necesita el contrato de la pla
 
   it('la carga diferida entrega un componente que se dibuja con las propiedades del shell', async () => {
     const { default: View } = await fixtureModule.load();
-    const html = renderToStaticMarkup(createElement(View, { libraryHref: LIBRARY_HREF }));
+    const html = renderToStaticMarkup(createElement(View, { libraryHref: LIBRARY_HREF, meta: fixtureModule.meta }));
     expect(html).toContain(`href="${LIBRARY_HREF}"`);
     expect(html).toContain('Atendidos: 0, 1, 2');
+    expect(html).toContain(fixtureModule.meta.title);
   });
 
   it('el núcleo y el historial compartidos sirven a un modelo distinto del de Batch vs. Stream', () => {
@@ -71,6 +72,13 @@ describe('límites entre capas', () => {
       // Fuera de `.bvs { … }` solo puede haber @keyframes con prefijo del módulo.
       const outside = css.replace(/@keyframes\s+bvs-[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').trim();
       expect(outside.startsWith('.bvs {'), f).toBe(true);
+      // Un único bloque: la llave que abre `.bvs` se cierra al final del archivo, sin reglas sueltas después.
+      let depth = 0; let closedAt = -1;
+      for (let i = 0; i < outside.length; i++) {
+        if (outside[i] === '{') depth++;
+        else if (outside[i] === '}' && --depth === 0) { closedAt = i; break; }
+      }
+      expect(closedAt, f).toBe(outside.length - 1);
     }
     for (const f of ['src/styles/tokens.css', 'src/shared/ui/ui.css', 'src/shared/ui/sim-shell.css', 'src/platform/platform.css']) {
       expect(readFileSync(f, 'utf8'), f).not.toMatch(/\.bvs\b|\.lane-(batch|micro|stream)|\.pkt\b|\.stage-svg/);

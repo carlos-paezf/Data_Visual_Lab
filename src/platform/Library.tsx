@@ -28,9 +28,9 @@ function Card({ entry }: { entry: CatalogEntry }) {
 }
 
 /** Pantalla principal: catálogo de simulaciones. Las planificadas se muestran sin enlace. */
-export function Library({ missing }: { missing: string | null }) {
-  const available = CATALOG.filter((e) => e.status === 'available');
-  const planned = CATALOG.filter((e) => e.status === 'planned');
+export function Library({ missing, catalog = CATALOG }: { missing: string | null; catalog?: readonly CatalogEntry[] }) {
+  const available = catalog.filter((e) => e.status === 'available');
+  const planned = catalog.filter((e) => e.status === 'planned');
   return (
     <div className="library">
       <header className="lib-header">

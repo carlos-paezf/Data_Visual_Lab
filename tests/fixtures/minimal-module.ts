@@ -39,11 +39,11 @@ export const queueHistory = (ops: QueueOp[]) => new ReplayHistory<QueueState, Qu
   },
 );
 
-function FixtureApp({ libraryHref }: SimulationProps) {
+function FixtureApp({ libraryHref, meta }: SimulationProps) {
   const end = queueHistory(simulateQueue([0, 100, 200], 150)).seek(Infinity);
   return createElement('main', { className: 'app' },
     createElement('a', { href: libraryHref }, '‹ Biblioteca'),
-    createElement('h1', null, 'Cola de pedidos'),
+    createElement('h1', null, meta.title),
     createElement('p', { 'data-testid': 'served' }, `Atendidos: ${end.served.join(', ')}`));
 }
 
