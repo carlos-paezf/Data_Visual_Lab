@@ -17,6 +17,9 @@ justificándolo en la especificación.
 - Sin dependencias nuevas salvo autorización expresa y justificación en la especificación.
 - El módulo vive en `src/simulations/<id>/` y solo exporta un `SimulationModule` (`src/platform/contracts.ts`).
   Depende de `src/shared` y de los tipos de `src/platform/contracts.ts`; nunca de otro módulo ni del resto del shell.
+- La experiencia común **debe** componerse con el núcleo compartido (`SimulationShell`, `ShellHeader`,
+  `ShellControls`, controles, evaluación, inspectores, visor de código): no se copia de otro simulador. Contratos y
+  guía en [nucleo-compartido.md](nucleo-compartido.md).
 - Se registra en `src/platform/catalog.ts`. Mientras no cumpla los criterios de aceptación (§20) permanece como
   `planned` y la biblioteca no lo enlaza.
 
@@ -77,7 +80,12 @@ justificándolo en la especificación.
   interfaz solo la recorre. Si el modelo es una secuencia de operaciones, puede reutilizar
   `ReplayHistory<S, O>` (`src/shared/simulation/history.ts`).
 - Retroceder, avanzar y saltar **deben** dar el mismo estado que reproducir desde el inicio.
-- El tiempo simulado es entero (ms) y nunca depende del reloj real.
+- Si el dominio tiene tiempo simulado, es entero (ms) y nunca depende del reloj real. Un dominio sin reloj no lo
+  inventa: su posición lógica es un paso, una fila o un estado.
+- La reproducción **debe** entregarse al armazón como `PlaybackController` (`src/shared/playback/contracts.ts`), con
+  `createStepPlayback` o un adaptador propio, declarando solo las capacidades que soporta. La especificación indica
+  la unidad de la posición lógica y distingue posición lógica, progreso visual, tiempo de reproducción y tiempo
+  simulado.
 
 ## 8. Invariantes
 
@@ -188,6 +196,7 @@ Un simulador **debe** entregar:
 | Unitarias | Invariantes (§8), métricas (§14), incidentes (§15), validación de parámetros |
 | Integración | Escenarios completos con resultados esperados; neutralidad de la comparación |
 | Regresión | Una prueba por cada defecto corregido |
+| Contrato | La reproducción cumple `PlaybackController` (instantánea estable, rango, capacidades); el módulo no importa de otro simulador |
 | End-to-end | Recorrido de capítulos, controles, modos, evaluación |
 | Resoluciones | Las cinco resoluciones de §9, con capturas revisadas visualmente |
 | Accesibilidad | Teclado, roles, contraste, movimiento reducido |

@@ -71,6 +71,11 @@ una sección no corresponda; no la elimine.
 - Modelo elegido (eventos discretos, pasos, máquina de estados, cálculo directo, otro) y justificación:
 - Infraestructura compartida que reutiliza (`kernel`, `ReplayHistory`, ninguna):
 - Cómo se garantiza que saltar equivale a reproducir:
+- Reproducción (`PlaybackController`): unidad de la posición lógica (ms simulados, paso, fila, estado), ¿hay tiempo
+  simulado?, `createStepPlayback` o adaptador propio:
+- Capacidades soportadas (reproducción automática, paso, retroceso, salto, reinicio, velocidades):
+- Modos ofrecidos (presentación, exploración, laboratorio, evaluación) y qué cambia cada uno:
+- Regiones del armazón que usa (escenario, explicación, panel lateral, métricas, panel del docente) y atajos propios:
 
 ## 8. Invariantes
 

@@ -95,13 +95,22 @@ en el navegador del estudiante.
 
 ## Deuda de arquitectura
 
-Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md). La única que condiciona el segundo simulador es
-ARQ2-01: no hay un armazón reutilizable (cabecera, controles, modos, bucle de reproducción); hay que decidir si se
-extrae a `shared` o se copia antes de escribir ETL vs. ELT.
+Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md). ARQ2-01 (armazón reutilizable) se resolvió en la
+Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
+[registro-hallazgos-fase-2-2.md](registro-hallazgos-fase-2-2.md).
+
+Límites del núcleo compartido tras la Fase 2.2:
+
+- Tiene dos consumidores: Batch vs. Stream y un fixture de pruebas. El contrato se validó con un reloj simulado y con
+  pasos discretos; un dominio con ramas o con varias reproducciones simultáneas puede necesitar ampliarlo.
+- No se compartieron el panel del docente, la persistencia de preferencias, los niveles de profundidad ni la
+  modalidad pedagógica: tienen un solo consumidor. Se extraerán cuando ETL vs. ELT los necesite de verdad.
+- Un armazón por página: `SimulationShell` usa selectores e identificadores fijos (`.side-col`, `#chapter-select`).
+- El fixture tabular no está en el build; solo se sirve desde el servidor de desarrollo.
 
 ## Recomendaciones de evolución
 
-1. Decidir el armazón del simulador (ARQ2-01) antes de iniciar ETL vs. ELT.
+1. Construir ETL vs. ELT sobre el núcleo compartido, empezando por su especificación y su dominio puro.
 2. Ejecutar la suite en Firefox en otro equipo y repetir la segunda revisión sobre las correcciones posteriores a ella.
 3. Verificación manual de accesibilidad (lector de pantalla, zoom, alto contraste).
 4. Redacción específica por nivel de profundidad (PED-06) y uniformidad terminológica (PED-13).

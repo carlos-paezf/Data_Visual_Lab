@@ -1,12 +1,14 @@
 # Arquitectura
 
 Data Visual Lab es una plataforma de simulaciones educativas que se ejecuta por completo en el navegador: sin backend,
-sin red y sin servicios de IA. Desde la Fase 2 el código está organizado en tres capas.
+sin red y sin servicios de IA. Desde la Fase 2 el código está organizado en tres capas; desde la Fase 2.2 la experiencia
+común de un simulador (armazón, reproducción, modos, evaluación, inspectores, visor de código) está en `shared`
+([nucleo-compartido.md](nucleo-compartido.md)).
 
 ```
 src/
   platform/      Application Shell: arranque, ruteo, catálogo, biblioteca, contratos
-  shared/        Infraestructura reutilizable y opcional: simulación, interfaz, glosario
+  shared/        Núcleo compartido: armazón de simulador, reproducción, modos, evaluación, inspectores, interfaz, glosario
   simulations/   Un directorio autocontenido por simulador
   styles/        Hoja de estilos (ver «Deuda conocida»)
 ```
@@ -19,7 +21,8 @@ src/
 | `shared` | Nada del proyecto | `platform`, `simulations` |
 | `simulations/<id>` | `shared` y **tipos** de `platform/contracts.ts` | Otros módulos, resto de `platform` |
 
-Verificado por revisión independiente (búsqueda de rutas de importación): sin violaciones.
+Verificado por pruebas (`tests/extensibility.test.ts`, `tests/shared-core.test.ts`): grafo de importaciones sin
+violaciones y sin dependencias circulares.
 
 ## Application Shell (`src/platform`)
 
@@ -36,7 +39,7 @@ Verificado por revisión independiente (búsqueda de rutas de importación): sin
 
 ```ts
 interface SimulationMeta   { id; title; term; summary; topics }
-interface SimulationProps  { libraryHref }
+interface SimulationProps  { libraryHref; meta }
 interface SimulationModule { meta: SimulationMeta; load: () => Promise<{ default: ComponentType<SimulationProps> }> }
 type CatalogEntry = { status: 'available'; module: SimulationModule } | { status: 'planned'; meta: SimulationMeta }
 ```
@@ -48,12 +51,20 @@ type CatalogEntry = { status: 'available'; module: SimulationModule } | { status
 
 **Añadir un simulador** = carpeta en `src/simulations/<id>/` con un `index.ts` que exporte su `SimulationModule` +
 cambiar su entrada en `catalog.ts` de `planned` a `available` + registrar sus términos en el glosario. El proceso y los
-criterios están en [simulation-development-standard.md](simulation-development-standard.md).
+criterios están en [simulation-development-standard.md](simulation-development-standard.md); los contratos del
+armazón y la guía paso a paso, en [nucleo-compartido.md](nucleo-compartido.md).
 
 ## Infraestructura compartida (`src/shared`)
 
 | Ruta | Contenido | Estado |
 |---|---|---|
+| `playback/` | Contrato de reproducción independiente del motor (`PlaybackController`), `createStepPlayback`, `usePlaybackSnapshot`, `usePlaybackLoop` | Estable. Dos consumidores (adaptador de Batch vs. Stream y fixture por pasos) |
+| `modes/modes.ts` | Modos docentes, candado de evaluación y marca por módulo; `createModeSession` | Estable |
+| `simulation-shell/` | `SimulationShell` (maquetación, bucle, atajos, política de paneles), `ShellHeader`, `ShellControls`, `shell-panels.css` | Estable. Todo llega por propiedades y ranuras |
+| `controls/` | Transporte, línea de tiempo, velocidad, selector de modo, conmutadores, preferencias | Estable. Solo se dibuja lo que el módulo soporta |
+| `evaluation/` | Diálogo del candado, tarjeta de pregunta, menú de preguntas, contrato `QuestionContent` | Estable. Las preguntas son del módulo |
+| `inspectors/` | Contenedor de inspector, lista de propiedades, historial de operaciones | Estable. El contenido es del módulo |
+| `code-viewer/` | `CodeListing` (numeración, instrucción activa, anotación, variables) y `tokenize` | Estable |
 | `simulation/kernel.ts` | Cola de eventos discretos (heap; orden por tiempo, prioridad y FIFO) | Opcional. Un único consumidor: API no estable |
 | `simulation/history.ts` | `ReplayHistory<S, O>`: puntos de control y búsqueda por cursor | Opcional. No mutar ni retener el estado devuelto por `seek` |
 | `ui/Tabs.tsx` | Pestañas WAI-ARIA con foco itinerante | Estable |
@@ -126,13 +137,14 @@ SimConfig ──► runSimulation ──► Trace { events, ops, series, endTime
 | `src/styles/tokens.css` | Global | Variables (colores, tipografía, espaciado, movimiento), reinicio mínimo | `platform/main.tsx` |
 | `src/shared/ui/ui.css` | Compartida | Botones, controles segmentados, pestañas, divisores, diálogos, `FitSvg` | `platform/main.tsx` |
 | `src/platform/platform.css` | Plataforma | Biblioteca y pantalla de carga | `platform/main.tsx` |
-| `src/shared/ui/sim-shell.css` | Compartida | Armazón de un simulador: `.app`, cabecera, `.stage`, `.side-col`, `.drawer`, `.metrics`, `.caption`, `.controls`, línea de tiempo, maquetación compacta | El módulo (se descarga con su fragmento diferido) |
+| `src/shared/ui/sim-shell.css` | Compartida | Armazón de un simulador: `.app`, cabecera, `.stage`, `.side-col`, `.drawer`, `.metrics`, `.caption`, `.controls`, línea de tiempo, maquetación compacta | `SimulationShell` (se descarga con el fragmento diferido del módulo) |
+| `src/shared/simulation-shell/shell-panels.css` | Compartida | Bajo `.app`: pregunta proyectada, herramientas de evaluación, inspector, visor de código, historial | `SimulationShell` |
 | `simulations/batch-vs-streaming/styles/diagram.css`, `panels.css` | Módulo | Todo bajo `.bvs { … }` (anidamiento nativo); `@keyframes` con prefijo `bvs-` | El módulo |
 
 Reglas: una hoja de módulo no escribe fuera de su clase raíz; las hojas compartidas no nombran clases de un módulo
 (`tests/extensibility.test.ts` lo comprueba). Las clases de `sim-shell.css` son un contrato: cambiarlas afecta a todos
-los simuladores. Los componentes que las usan (cabecera, controles, panel docente) viven todavía dentro del módulo
-(ver ARQ2-01).
+los simuladores. Los componentes que las usan (armazón, cabecera, controles, evaluación, inspector, visor de código)
+están en `shared` desde la Fase 2.2; el panel del docente sigue en el módulo.
 
 ## Lienzo adaptable y maquetación compacta (Fase 2.1)
 
@@ -144,7 +156,7 @@ los simuladores. Los componentes que las usan (cabecera, controles, panel docent
   `DRAWER_OVER_QUERY = (max-width: 2299px)`. En compacto los paneles (código, métricas, docente) son superposiciones
   bajo demanda; bajo el diagrama queda una franja con la explicación de la operación (`Caption`). Por encima del
   umbral se conserva la maquetación acoplada con divisores; hasta 2300 px el panel del docente se superpone.
-- Política de superposiciones (`useOverlayPolicy` en `app/App.tsx`): al entrar en compacto se cierran y al salir se
+- Política de superposiciones (`shared/simulation-shell/useOverlayPolicy.ts`): al entrar en compacto se cierran y al salir se
   restablecen; se abre una a la vez; el detalle de un componente cierra métricas y docente; el foco pasa al panel
   abierto y vuelve a su conmutador al cerrarlo con Esc. Solo cambian indicadores de presentación, nunca el motor.
 - El diagrama reduce información antes que tamaño: fichas compactas, resúmenes de particiones y textos abreviados
@@ -154,7 +166,11 @@ los simuladores. Los componentes que las usan (cabecera, controles, panel docent
 
 - Contrato: `SimulationModule` (`meta` + `load`) y `SimulationProps` (`libraryHref`, `meta`). El shell y la biblioteca
   reciben el catálogo (`Shell({ catalog })`, `findModule`), de modo que un módulo se puede montar en pruebas sin
-  registrarlo. `tests/fixtures/minimal-module.ts` es el ejemplo mínimo (no visible para el usuario).
+  registrarlo. `tests/fixtures/minimal-module.ts` es el ejemplo mínimo del contrato de plataforma y
+  `tests/fixtures/tabular/` el de un simulador completo sobre el armazón con un motor distinto (ninguno es visible
+  para el usuario ni entra en el build).
+- Armazón: el componente raíz compone `SimulationShell`; la reproducción se entrega como `PlaybackController`
+  (`createStepPlayback` o un adaptador sobre el almacén del módulo). Ver [nucleo-compartido.md](nucleo-compartido.md).
 - Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
 - Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
 - Gancho de inspección para pruebas: hoy `window.__dvl` es el almacén de Batch vs. Stream. Un módulo nuevo debe
@@ -170,6 +186,6 @@ los simuladores. Los componentes que las usan (cabecera, controles, panel docent
 | ARQ-05 | El glosario compartido conoce los ids de los módulos | Aceptada: es la fuente única de terminología |
 | ARQ-08 | `cop` duplicado en el módulo; trampa de foco duplicada en dos diálogos | Diferida: extraer un `Dialog` compartido al tercer uso |
 | ARQ-09 | `noUncheckedIndexedAccess` desactivado; algunas aserciones `as` evitables | Diferida: mejora incremental |
-| ARQ-10 | `stores/player.ts` reúne reproducción, modos, preferencias y persistencia | Diferida: es la pieza que más se copiaría (ver ARQ2-01) |
+| ARQ-10 | `stores/player.ts` reúne reproducción, modos, preferencias y persistencia | Parcial (Fase 2.2): las transiciones de modo y el candado son compartidos y la reproducción se expone por un adaptador. El almacén sigue siendo del módulo; no se copia: un simulador nuevo usa `createStepPlayback` y `createModeSession` o su propio almacén |
 | ARQ-11 | `ReplayHistory`: contratos implícitos (orden por `t`, `apply` muta) | Parcial: documentado y ejercitado por el módulo de prueba |
-| ARQ2-01 | No hay armazón de simulador reutilizable como componentes: cabecera, controles, línea de tiempo, modos, panel docente, bucle de reproducción y atajos están en el módulo, atados a su almacén | **Decisión pendiente antes de ETL vs. ELT**: extraer a `shared/` lo mínimo (marco, transporte y línea de tiempo por props, `usePlayback`, `useShortcuts`) o copiar y extraer al cerrar el segundo módulo |
+| ARQ2-01 | No había armazón de simulador reutilizable | **Corregido en la Fase 2.2**: armazón, reproducción por contrato, modos, evaluación, inspectores y visor de código en `shared/`; Batch vs. Stream los compone y un fixture de otro dominio los usa sin importar nada del módulo. Ver [nucleo-compartido.md](nucleo-compartido.md) |

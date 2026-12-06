@@ -77,6 +77,8 @@ La primera vez que se ejecute Playwright en otro equipo: `npx playwright install
 - [Benchmarks](docs/benchmarks.md)
 - [Registro de hallazgos de la Fase 2](docs/registro-hallazgos-fase-2.md) (incluye el informe de QA adversarial)
 - [Registro de hallazgos de la Fase 2.1](docs/registro-hallazgos-fase-2-1.md) (cierre técnico y segunda revisión independiente)
+- [Registro de hallazgos de la Fase 2.2](docs/registro-hallazgos-fase-2-2.md) (extracción del núcleo compartido)
+- [Núcleo compartido y guía para incorporar un simulador](docs/nucleo-compartido.md)
 - [Limitaciones y evolución](docs/limitaciones-y-evolucion.md)
 - [Revisiones de la Fase 1](docs/revisiones.md) (histórico)
 - Capturas: `docs/capturas/`

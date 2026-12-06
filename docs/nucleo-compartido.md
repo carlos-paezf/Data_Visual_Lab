@@ -1,0 +1,195 @@
+# Núcleo compartido y guía para incorporar un simulador
+
+Desde la Fase 2.2 la experiencia común de un simulador (cabecera, escenario, paneles, barra de controles,
+reproducción, modos docentes, evaluación, inspectores y visor de código) vive en `src/shared`. Un simulador nuevo
+se construye **componiendo** esas piezas con su propio dominio; no se copia de Batch vs. Stream Processing.
+
+El núcleo no es un motor de simulación. No impone eventos discretos, un reloj en segundos, capítulos ni un almacén
+concreto. Cada módulo decide cómo calcula su estado y lo conecta al armazón mediante contratos pequeños.
+
+## Mapa de `src/shared`
+
+| Carpeta | Contenido | Depende del dominio |
+|---|---|---|
+| `playback/` | Contrato de reproducción (`PlaybackController`, `PlaybackSnapshot`, `PlaybackCapabilities`), `createStepPlayback`, `usePlaybackSnapshot`, `usePlaybackLoop` | No |
+| `modes/` | Modos docentes, candado de evaluación, marca por módulo en `sessionStorage`, `createModeSession` | No |
+| `simulation-shell/` | `SimulationShell` (maquetación, bucle, atajos, política de paneles), `ShellHeader`, `ShellControls`, `shell-panels.css` | No |
+| `controls/` | `Transport`, `Timeline`, `SpeedSelect`, `ModeSelect`, `Toggle`, `DisplayControls`, pantalla completa | No |
+| `evaluation/` | `EvalDialog`, `QuestionCard`, `QuestionMenu`, `UnlockAnswersButton`, contrato `QuestionContent` | No (las preguntas son del módulo) |
+| `inspectors/` | `InspectorPanel`, `PropertyList`, `OperationLog`, `OperationHistory` | No (el contenido es del módulo) |
+| `code-viewer/` | `CodeListing` (numeración, instrucción activa, anotación, variables), `tokenize` | No |
+| `ui/` | `FitSvg`, `Splitter`, `Tabs`, glosario, iconos, `hooks`, `sim-shell.css`, `ui.css` | No |
+| `simulation/` | `Kernel` (eventos discretos) y `ReplayHistory`. **Opcionales**: solo para dominios que los necesiten | No |
+
+Lo que **no** se compartió, y por qué, está en [Qué sigue siendo específico](#qué-sigue-siendo-específico-de-batch-vs-stream).
+
+## Contratos de extensión
+
+### 1. Módulo y catálogo (`platform/contracts.ts`)
+
+```ts
+interface SimulationModule { meta: SimulationMeta; load: () => Promise<{ default: ComponentType<SimulationProps> }> }
+interface SimulationProps  { libraryHref: string; meta: SimulationMeta }
+```
+
+### 2. Reproducción (`shared/playback/contracts.ts`)
+
+```ts
+interface PlaybackCapabilities { autoplay; step; stepBack; seek; restart: boolean; speeds: readonly number[] }
+interface PlaybackSnapshot {
+  status: 'idle' | 'playing' | 'paused' | 'ended';
+  position; min; max; seekStep: number;      // posición LÓGICA, en la unidad del dominio
+  progress: number;                           // progreso VISUAL, 0 a 1
+  positionLabel; rangeLabel: string;          // «4,60 s», «Paso 2 de 4»
+  speed: number;
+  elapsedMs: number;                          // tiempo REAL de reproducción
+  simulatedMs?: number;                       // tiempo SIMULADO, solo si el dominio tiene reloj
+  canPlay; canStepForward; canStepBack; canSeek; canRestart: boolean;
+}
+interface PlaybackController {
+  capabilities; getSnapshot(); subscribe(listener);
+  play(); pause(); toggle(); step(±1); seek(position); restart(); setSpeed(v); tick(dtMs, wallMs);
+}
+```
+
+Reglas del contrato:
+
+- `getSnapshot()` devuelve **el mismo objeto** mientras nada cambie (lo exige `useSyncExternalStore`).
+- La unidad de `position` la elige el módulo: milisegundos simulados, índice de paso, fila, estado. El armazón nunca
+  la interpreta; para mostrarla usa `positionLabel` y `rangeLabel`.
+- Las capacidades son fijas por módulo; la disponibilidad instantánea va en `can…`. El armazón dibuja un control solo
+  si la capacidad está en `true` y lo deshabilita según `can…`.
+- `tick` solo lo llama el bucle del armazón mientras `status === 'playing'`. El armazón pausa al desmontarse.
+- Qué significa «reiniciar» (inicio del rango, inicio del capítulo) lo decide el módulo.
+
+Dos formas de cumplirlo:
+
+- **`createStepPlayback({ steps, intervalMs, capabilities, unit })`**: para dominios por pasos. Sin React ni almacén.
+- **Un adaptador propio** sobre el almacén del módulo, como `simulations/batch-vs-streaming/adapters/playback.ts`.
+  El almacén sigue siendo la única fuente de verdad; el adaptador solo traduce y guarda en caché la instantánea.
+
+### 3. Modos y evaluación (`shared/modes/modes.ts`, `shared/evaluation`)
+
+- Funciones puras: `changeMode`, `unlockAnswers`, `answersLocked`, `codeMark`; persistencia por módulo con
+  `initialModeState(moduleId)` y `persistModeState(moduleId, state)` (clave `dvl:<id>:eval`).
+- `createModeSession(moduleId, { modes, initial })`: sesión lista para módulos sin almacén propio. Cada módulo ofrece
+  solo los modos que tengan sentido para él.
+- El armazón aporta la mecánica (diálogo del candado, menú de preguntas, tarjeta de pregunta). El módulo aporta las
+  preguntas (`QuestionContent`) y decide qué oculta con el candado. No hay IA en ejecución.
+- El modo evaluación es un control pedagógico de aula, no una medida de seguridad
+  ([limitaciones](limitaciones-y-evolucion.md#modo-evaluación-alcance-y-modelo-de-amenazas)).
+
+### 4. Armazón (`shared/simulation-shell`)
+
+`SimulationShell` recibe todo por propiedades y ranuras:
+
+| Propiedad | Para qué |
+|---|---|
+| `identity`, `rootClass`, `style` | Identidad del módulo, su clase raíz de estilos y sus variables CSS |
+| `mode`, `display` | Modo actual y preferencias de tipografía y movimiento |
+| `playback` | Controlador, o `null` si el módulo no reproduce nada |
+| `shortcuts` | Atajos propios (`keys`), qué cierra Esc (`onEscape`) y regiones desplazables propias |
+| `panels`, `onPanels` | Qué paneles están abiertos y cómo cambiarlos (política de superposición en compacto) |
+| `sizes` | Tamaños de los divisores; sin `sizes` no hay divisores |
+| `header`, `controls`, `stage`, `caption`, `metrics`, `side`, `drawer`, `announcer` | Regiones. Una región sin contenido no se dibuja |
+
+`ShellHeader` y `ShellControls` son opcionales: resuelven la cabecera y la barra habituales. Capítulos, variantes,
+objetivo, glosario, reloj, línea de tiempo, velocidades, modos, conmutadores y herramientas de evaluación solo
+aparecen si el módulo los entrega. Un módulo puede pasar su propia cabecera o barra en la ranura correspondiente.
+
+Atajos comunes que resuelve el armazón: Espacio, ← →, R, F y Esc. El resto son del módulo.
+
+### 5. Inspectores y código
+
+- `InspectorPanel` es un contenedor (rótulo, título, cierre, cuerpo desplazable). El contenido es libre: una tabla,
+  un grafo, un antes y después. `PropertyList` y `OperationHistory` son ayudas, no obligaciones.
+- `CodeListing` recibe las líneas y el índice de la instrucción activa. No sabe quién decide ese índice.
+
+### 6. Estilos
+
+- Las clases de `sim-shell.css` y `shell-panels.css` son un contrato compartido, todas bajo `.app`.
+- Las hojas del módulo van bajo su clase raíz (`rootClass`) con anidamiento nativo, y sus `@keyframes` con prefijo.
+- El color de realce del listado y del inspector es la variable `--lane` (por defecto `--source`).
+
+## Guía: incorporar un simulador
+
+1. **Especificación.** Completar [plantilla-especificacion-simulador.md](plantilla-especificacion-simulador.md)
+   según [simulation-development-standard.md](simulation-development-standard.md).
+2. **Dominio puro.** En `src/simulations/<id>/` escribir el modelo como funciones puras y determinísticas, con sus
+   pruebas unitarias. Sin React. Elegir el motor que convenga: cálculo directo por posición, pasos, máquina de
+   estados, o el `Kernel` de eventos discretos si de verdad hay tiempo simulado.
+3. **Reproducción.** Elegir la unidad de la posición lógica y entregar un `PlaybackController`
+   (`createStepPlayback` o un adaptador). Declarar solo las capacidades reales.
+4. **Estado del módulo.** Paneles abiertos, selección, preferencias y modos en un almacén propio (o
+   `createModeSession`). Toda clave de almacenamiento lleva el identificador del módulo.
+5. **Componer el armazón.** Componente raíz con `SimulationShell`; cabecera y barra con `ShellHeader` y
+   `ShellControls`; escenario, explicación, inspector, código y métricas como componentes del módulo en las ranuras.
+6. **Estilos** bajo la clase raíz del módulo.
+7. **Catálogo y glosario.** `index.ts` con el `SimulationModule` (carga diferida); cambiar la entrada de
+   `platform/catalog.ts` de `planned` a `available`; registrar los términos en `shared/glossary/glossary.ts`.
+8. **Pruebas.** Dominio (determinismo, invariantes, retroceso); contrato de reproducción; E2E en Chromium y WebKit
+   (paso a paso, teclado, modos, evaluación, compacto) y axe. `tests/shared-core.test.ts` verifica solo las reglas de
+   dependencias y la ausencia de ciclos.
+
+Prohibido: importar de otro simulador; importar de `platform` algo distinto de los tipos de `contracts.ts`; añadir a
+`shared` algo que nombre un dominio; escribir estilos fuera de la clase raíz.
+
+Si falta algo en `shared`, se añade allí **solo** cuando el segundo simulador lo necesita de verdad y se puede
+expresar sin nombrar ningún dominio. Si no, se queda en el módulo.
+
+## Ejemplo mínimo con un motor diferente
+
+Fixture real y probado: [`tests/fixtures/tabular/`](../tests/fixtures/tabular). Transforma una tabla fila a fila
+(recibir, validar la estructura, normalizar un campo, publicar o rechazar). No usa reloj simulado, eventos discretos
+ni `shared/simulation`. No está en el catálogo ni en el build; se sirve en desarrollo desde
+`/tests/fixtures/harness.html#/sim/fixture-tabular`.
+
+Motor: el estado es una función pura de la posición.
+
+```ts
+// model.ts
+export function stateAt(rows, steps, position): TableState { /* aplica los primeros `position` pasos */ }
+```
+
+Reproducción, modos y estado de interfaz, sin almacén externo:
+
+```ts
+// store.ts
+export const playback = createStepPlayback({ steps: STEPS.length, intervalMs: 500 });   // sin velocidades
+export const modes = createModeSession('fixture-tabular', { modes: ['presentation', 'exploration', 'evaluation'] });
+```
+
+Composición:
+
+```tsx
+// TabularApp.tsx (resumen)
+const snapshot = usePlaybackSnapshot(playback);
+const mode = useSyncExternalStore(modes.subscribe, modes.getState, modes.getState);
+const state = stateAt(ROWS, STEPS, snapshot.position);
+
+<SimulationShell identity={{ id, term: meta.term }} rootClass="fx-tab" mode={mode.mode} display={display}
+  playback={playback} panels={panels} onPanels={setPanels} shortcuts={{ onEscape: closeInspector }}
+  header={<ShellHeader libraryHref={libraryHref} term={meta.term} playback={snapshot} locked={answersLocked(mode)} />}
+  stage={<RowsTable state={state} />}
+  caption={<p>{explanation}</p>}
+  side={selected ? <RowInspector row={selected} /> : <CodeListing lines={CODE} activeIndex={LINE_OF[step.kind]} … />}
+  controls={<ShellControls playback={playback} modes={…} toggles={…} display={display} onDisplay={setDisplay} />} />
+```
+
+Qué demuestra (ver `tests/shared-core.test.ts` y `e2e/shell.spec.ts`): integración con el armazón, paso a paso y
+retroceso, explicación contextual, inspector especializado, resaltado de código, modo evaluación con estado aislado,
+controles según capacidades (no hay velocidad, capítulos ni panel docente) e independencia del motor de
+Batch vs. Stream.
+
+## Qué sigue siendo específico de Batch vs. Stream
+
+| Pieza | Motivo |
+|---|---|
+| `engine/`, `chapters.ts`, `explain.ts`, `code.ts` (listados) | Dominio |
+| `stores/player.ts` | Traza, capítulos, incidentes, parámetros y ritmo pedagógico. Usa las transiciones de modo compartidas |
+| `adapters/playback.ts` | Adaptador de dominio: tiempo simulado en ms sobre la traza |
+| `Stage`, `WindowsView`, `CasesView`, `NodeDetail`, métricas y gráficas | Visualización del dominio |
+| Contenido de `Inspector`, `CodePanel`, `ExplainPanel`, `Reading`, `StatusAnnouncer` | Usan los contenedores compartidos; el contenido es del dominio |
+| `TeacherDrawer` (parámetros, incidentes, preguntas guiadas) | No conviene generalizar todavía: un solo consumidor |
+| Niveles de profundidad, modalidad temporal o pedagógica | Decisiones pedagógicas de este simulador |
+| Persistencia de preferencias (`loadSettings`) | No conviene generalizar todavía: un solo consumidor |

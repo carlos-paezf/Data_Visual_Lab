@@ -189,3 +189,38 @@ Sin cambios respecto de la Fase 2 más allá del ruido: el motor no se modificó
 - No se introdujeron Web Workers ni virtualización: ninguna medición bajo el tope los justifica.
 - **El tope oficial sigue en 3 000 eventos.** 10 000 es experimental y no se ofrece en la interfaz.
 - No medido: Firefox, WebKit, equipos de gama baja.
+
+## Fase 2.2: extracción del núcleo compartido (6 de diciembre de 2026)
+
+Misma compilación de producción con el gancho de medición, mismo equipo y mismo script. Objetivo: comprobar que mover
+el armazón a `shared` (bucle de reproducción, cabecera, controles, visor de código, inspector) no añade trabajo por
+fotograma. Crudos: `bench-results/f22-ui-produccion.json` y `bench-results/f22-ui-produccion-b.json` (dos pasadas).
+Formato de cada celda: Fase 2.1 → Fase 2.2 pasada 1 / pasada 2.
+
+| Medida | 1 500 eventos | 3 000 eventos |
+|---|---:|---:|
+| Cargar y pintar (ms) | 39,7 → 33,6 / 30,4 | 47,8 → 46,6 / 47,3 |
+| Ir al final y pintar (ms) | 141,3 → 128,9 / 133,6 | 148,7 → 133,5 / 135,6 |
+| Retroceder y pintar (ms) | 34,1 → 33,2 / 32,6 | 33,7 → 48,7 / 47,8 |
+| Paso y pintar (ms) | 33,3 → 33,4 / 33,4 | 33,3 → 33,3 / 33,3 |
+| Cambiar parámetro y pintar (ms) | 44,1 → 40,5 / 39 | 61,5 → 53,3 / 66,8 |
+| Arrastre atrás, peor fotograma (ms) | 26,4 → 29,8 / 25 | 42,8 → 46,9 / 42,4 |
+| Arrastre atrás, fotogramas > 33 ms (de 120) | 0 → 0 / 0 | 9 → 2 / 2 |
+| FPS a 4× | 60 → 61 / 60 | 60 → 61 / 60 |
+| Peor fotograma a 4× (ms) | 26,8 → 18,5 / 20,6 | 21,6 → 19,7 / 18,5 |
+| Tareas largas | 0 → 0 / 0 | 0 → 0 / 0 |
+| Nodos del DOM | 1569 → 1569 / 1569 | 1572 → 1594 / 1572 |
+| Heap tras GC (MB) | 23 → 24 / 23 | 19 → 19 / 19 |
+
+Lectura:
+
+- Reproducción a 4×: 60 fps, sin tareas largas y con el mismo número de nodos del DOM. No hay trabajo adicional por
+  fotograma atribuible al armazón.
+- Las medidas «y pintar» incluyen dos fotogramas de espera y están cuantizadas a ≈ 16,7 ms: «retroceder y pintar» con
+  3 000 eventos pasó de dos fotogramas (33,7 ms) a tres (≈ 48 ms) en las dos pasadas. Es la única medida peor; el
+  resto está igual o mejor dentro del ruido entre pasadas (compárese «cambiar parámetro»: 53,3 y 66,8 ms).
+- El arrastre hacia atrás con 3 000 eventos sigue superando un fotograma en algunos pasos (2 de 120; eran 9), como
+  ya se documentó en la Fase 2.1.
+- El límite oficial sigue siendo 3 000 eventos. Con 10 000 (fuera del límite) los resultados son equivalentes a los
+  de la Fase 2.1 y están en los crudos.
+- No se repitió el benchmark del motor: la fase no modificó `engine/`.
