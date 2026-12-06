@@ -8,7 +8,7 @@ const label = process.argv[2] ?? 'ui';
 const SIZES = [100, 500, 1500, 3000, 10000];
 const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-await page.goto(process.env.BENCH_URL ?? 'http://localhost:5173/');
+await page.goto((process.env.BENCH_URL ?? 'http://localhost:5173/') + '#/sim/batch-vs-streaming');
 await page.waitForFunction(() => Boolean(window.__dvl));
 await page.evaluate(() => { const s = window.__dvl.getState(); s.setChapter(13); s.set({ showMetrics: true, showCode: true, guided: false }); });
 

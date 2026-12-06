@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { buildEvents } from '../src/engine/events/generator';
-import { History } from '../src/engine/history/history';
-import { computeMetrics } from '../src/engine/metrics/metrics';
-import { runSimulation } from '../src/engine/simulate';
-import type { SimConfig } from '../src/engine/types';
-import { labConfig } from '../src/scenarios';
+import { buildEvents } from '../src/simulations/batch-vs-streaming/engine/events/generator';
+import { History } from '../src/simulations/batch-vs-streaming/engine/history/history';
+import { computeMetrics } from '../src/simulations/batch-vs-streaming/engine/metrics/metrics';
+import { runSimulation } from '../src/simulations/batch-vs-streaming/engine/simulate';
+import type { SimConfig } from '../src/simulations/batch-vs-streaming/engine/types';
+import { labConfig } from '../src/simulations/batch-vs-streaming/scenarios';
 
 /**
  * Benchmark reproducible del motor (sin navegador).

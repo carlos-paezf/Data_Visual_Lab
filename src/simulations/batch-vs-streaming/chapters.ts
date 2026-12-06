@@ -1,8 +1,8 @@
-import type { SimConfig } from '../../engine/types';
+import type { SimConfig } from './engine/types';
 import {
   batchSaturated, bothSaturated, equalCost, eventTimeConfig, faultConfig, introConfig, labConfig, loadConfig, microConfig,
   offsetArrivals, pressureConfig, rebalanceConfig, recoveryConfig, windowsConfig,
-} from '../../scenarios';
+} from './scenarios';
 import type { ParamKey } from './params';
 
 export interface Question {

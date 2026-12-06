@@ -1,5 +1,5 @@
-import { computeMetrics, sampleAt, type Metrics } from '../../engine/metrics/metrics';
-import type { Arch, SimConfig, SimState, Trace } from '../../engine/types';
+import { computeMetrics, sampleAt, type Metrics } from './engine/metrics/metrics';
+import type { Arch, SimConfig, SimState, Trace } from './engine/types';
 
 const NAME: Record<Arch, string> = { batch: 'Batch', micro: 'Microbatch', stream: 'Streaming' };
 const s = (ms: number | null) => (ms === null ? '—' : `${(ms / 1000).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`);

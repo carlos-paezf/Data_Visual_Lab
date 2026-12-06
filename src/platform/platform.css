@@ -1,0 +1,40 @@
+/* Application Shell: biblioteca de simulaciones. Reutiliza los tokens de styles/app.css. */
+.shell-loading { margin: 0; height: 100%; display: grid; place-items: center; color: var(--text-2); }
+
+.library { height: 100%; overflow-y: auto; display: flex; flex-direction: column; font-size: clamp(14px, 0.55vw + 8px, 22px); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.lib-header { display: flex; align-items: center; gap: 14px; padding: 22px clamp(20px, 4vw, 72px) 18px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+.lib-header h1 { margin: 0; font-size: 1.45em; letter-spacing: 0.01em; }
+.lib-header p { margin: 2px 0 0; color: var(--text-2); font-size: 0.95em; }
+
+.lib-main { flex: 1; width: 100%; max-width: 1760px; margin: 0 auto; padding: 8px clamp(20px, 4vw, 72px) 32px; box-sizing: border-box; }
+.lib-main h2 { margin: 26px 0 6px; font-size: 0.82em; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+.lib-main h2 span { font-family: var(--mono); font-size: 0.95em; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; letter-spacing: 0; }
+.lib-note { margin: 0 0 12px; color: var(--text-2); font-size: 0.92em; max-width: 75ch; }
+.lib-notice { margin: 18px 0 0; padding: 10px 14px; border: 1px solid var(--error); border-radius: 8px; background: color-mix(in srgb, var(--error) 10%, transparent); }
+
+.lib-grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: 14px; }
+.lib-grid > li { display: flex; }
+.lib-card { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); text-decoration: none; min-height: 11.5em; }
+.lib-card h3 { margin: 4px 0 0; font-size: 1.12em; line-height: 1.25; }
+.lib-term { margin: 0; font-family: var(--mono); font-size: 0.82em; color: var(--text-2); }
+.lib-summary { margin: 4px 0 0; font-size: 0.93em; line-height: 1.45; color: var(--text); }
+.lib-topics { list-style: none; margin: auto 0 0; padding: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-topics li { font-size: 0.78em; padding: 2px 8px; border: 1px solid var(--border-soft); border-radius: 999px; color: var(--text-2); }
+.lib-state { font-size: 0.76em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.lib-state.ok { color: var(--stream); }
+.lib-open { margin-top: 8px; font-weight: 600; color: var(--stream); }
+
+.lib-card.available { border-color: color-mix(in srgb, var(--stream) 45%, var(--border)); transition: border-color 140ms ease-out, background-color 140ms ease-out; }
+.lib-card.available:hover { border-color: var(--stream); background: color-mix(in srgb, var(--stream) 6%, var(--panel)); }
+.lib-card.available:focus-visible { outline: 2px solid var(--source); outline-offset: 3px; }
+.lib-card.planned { background: var(--panel-2); border-style: dashed; }
+.lib-card.planned h3, .lib-card.planned .lib-summary { color: var(--text-2); }
+
+.lib-footer { padding: 12px clamp(20px, 4vw, 72px); border-top: 1px solid var(--border-soft); color: var(--text-2); font-size: 0.82em; }
+
+/* Enlace de regreso a la biblioteca dentro de un módulo. */
+.brand-link { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: 6px; }
+.brand-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.brand-link:focus-visible { outline: 2px solid var(--source); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) { .lib-card.available { transition: none; } }

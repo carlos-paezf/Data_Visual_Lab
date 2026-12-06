@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { History, indexAtTime } from '../src/engine/history/history';
-import { computeMetrics } from '../src/engine/metrics/metrics';
-import { runSimulation } from '../src/engine/simulate';
-import type { Arch, SimConfig, SimState, Trace } from '../src/engine/types';
+import { History, indexAtTime } from '../src/simulations/batch-vs-streaming/engine/history/history';
+import { computeMetrics } from '../src/simulations/batch-vs-streaming/engine/metrics/metrics';
+import { runSimulation } from '../src/simulations/batch-vs-streaming/engine/simulate';
+import type { Arch, SimConfig, SimState, Trace } from '../src/simulations/batch-vs-streaming/engine/types';
 import {
   batchSaturated, bothSaturated, equalCost, eventTimeConfig, introConfig, loadConfig, microConfig, offsetArrivals,
   pressureConfig, rebalanceConfig, recoveryConfig, windowsConfig,
-} from '../src/scenarios';
+} from '../src/simulations/batch-vs-streaming/scenarios';
 import { explain } from '../src/simulations/batch-vs-streaming/explain';
 import { readOutcome } from '../src/simulations/batch-vs-streaming/outcome';
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { History, indexAtTime } from '../src/engine/history/history';
-import { computeMetrics, sampleAt } from '../src/engine/metrics/metrics';
-import { backlogOf, pendingOf, runSimulation } from '../src/engine/simulate';
-import { isValidTransition } from '../src/engine/state';
-import type { Arch, SimConfig, SimState, Trace } from '../src/engine/types';
+import { History, indexAtTime } from '../src/simulations/batch-vs-streaming/engine/history/history';
+import { computeMetrics, sampleAt } from '../src/simulations/batch-vs-streaming/engine/metrics/metrics';
+import { backlogOf, pendingOf, runSimulation } from '../src/simulations/batch-vs-streaming/engine/simulate';
+import { isValidTransition } from '../src/simulations/batch-vs-streaming/engine/state';
+import type { Arch, SimConfig, SimState, Trace } from '../src/simulations/batch-vs-streaming/engine/types';
 import {
   eventTimeConfig, faultConfig, introConfig, labConfig, microConfig, offsetArrivals, pressureConfig, windowsConfig,
-} from '../src/scenarios';
+} from '../src/simulations/batch-vs-streaming/scenarios';
 
 const finalState = (trace: Trace): SimState => new History(trace).seek(trace.ops.length - 1);
 const run = (mutate?: (c: SimConfig) => void) => {

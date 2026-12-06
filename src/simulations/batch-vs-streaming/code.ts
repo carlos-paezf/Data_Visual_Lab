@@ -1,4 +1,4 @@
-import type { Lane, SimConfig } from '../../engine/types';
+import type { Lane, SimConfig } from './engine/types';
 
 export interface CodeLine { text: string; key?: string }
 export interface Listing {

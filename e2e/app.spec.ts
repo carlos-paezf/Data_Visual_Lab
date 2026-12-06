@@ -8,8 +8,10 @@ test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('/');
+  await page.goto('/#/sim/batch-vs-streaming');
+  // El almacén existe antes de que el módulo (carga diferida) termine de montarse: se espera también a la interfaz.
   await page.waitForFunction(() => Boolean((window as any).__dvl));
+  await page.getByTestId('sim-time').waitFor();
   (page as any).__errors = errors;
 });
 

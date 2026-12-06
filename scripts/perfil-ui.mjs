@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 const n = Number(process.argv[2] ?? 10000);
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-await page.goto(process.env.BENCH_URL ?? 'http://localhost:5173/');
+await page.goto((process.env.BENCH_URL ?? 'http://localhost:5173/') + '#/sim/batch-vs-streaming');
 await page.waitForFunction(() => Boolean(window.__dvl));
 await page.evaluate(() => { const s = window.__dvl.getState(); s.setChapter(13); s.set({ showMetrics: true, showCode: true, guided: false }); });
 const cdp = await page.context().newCDPSession(page);

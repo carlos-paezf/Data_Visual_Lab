@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
-const url = process.argv[2] ?? 'http://localhost:5173/';
+const url = (process.argv[2] ?? 'http://localhost:5173/') + '#/sim/batch-vs-streaming';
 const out = new URL('../docs/capturas/', import.meta.url);
 mkdirSync(out, { recursive: true });
 

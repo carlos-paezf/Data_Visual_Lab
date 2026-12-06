@@ -1,7 +1,7 @@
-import { incidentInfo } from '../../engine/incidents/catalog';
-import { cop, sec } from '../../engine/processors/context';
-import { backlogOf } from '../../engine/simulate';
-import type { Arch, Lane, Op, OpType, SimState, Trace } from '../../engine/types';
+import { incidentInfo } from './engine/incidents/catalog';
+import { cop, sec } from './engine/processors/context';
+import { backlogOf } from './engine/simulate';
+import type { Arch, Lane, Op, OpType, SimState, Trace } from './engine/types';
 
 export interface Explanation {
   lane: Lane;

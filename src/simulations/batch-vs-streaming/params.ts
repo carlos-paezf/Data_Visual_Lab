@@ -1,4 +1,4 @@
-import type { SimConfig } from '../../engine/types';
+import type { SimConfig } from './engine/types';
 
 export type ParamKey =
   | 'rate' | 'genDuration' | 'seed' | 'batchInterval' | 'batchMax' | 'capacity' | 'consumers' | 'partitions'
