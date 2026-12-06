@@ -515,3 +515,9 @@ legend { font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.07em; c
 .app-header { flex-wrap: wrap; row-gap: 6px; }
 .chapter { flex: 1 1 320px; }
 .depth { margin-left: auto; }
+
+/* Editores de código: en paneles muy bajos el contenido se recorta en lugar de solaparse. */
+.editor { overflow: hidden; }
+.editors { overflow-y: auto; }
+.editor { min-height: 5.5em; }
+@media (max-height: 800px) { .depth-4 .editor-foot { display: none; } }
