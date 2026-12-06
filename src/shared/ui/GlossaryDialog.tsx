@@ -25,7 +25,15 @@ function GlossaryDialog({ moduleId, definitionsOnly, onClose }: { moduleId?: str
   useEffect(() => {
     opener.current = document.activeElement;
     box.current?.querySelector<HTMLElement>('input')?.focus();
-    return () => { if (opener.current instanceof HTMLElement) opener.current.focus(); };
+    // Si el foco cae fuera del diálogo (en WebKit un clic no enfoca los botones), Esc lo cierra y Tab devuelve el foco.
+    const outside = (e: globalThis.KeyboardEvent) => {
+      if (box.current?.contains(document.activeElement)) return;
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      else if (e.key === 'Tab') { e.preventDefault(); box.current?.querySelector<HTMLElement>('input, button')?.focus(); }
+    };
+    document.addEventListener('keydown', outside, true);
+    return () => { document.removeEventListener('keydown', outside, true); if (opener.current instanceof HTMLElement) opener.current.focus(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -33,7 +41,7 @@ function GlossaryDialog({ moduleId, definitionsOnly, onClose }: { moduleId?: str
     e.stopPropagation();
     if (e.key === 'Escape') { onClose(); return; }
     if (e.key !== 'Tab') return;
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('input, button') ?? [])];
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('input, button, [tabindex="0"]') ?? [])];
     const first = items[0];
     const last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }

@@ -16,11 +16,17 @@ function Field({ def }: { def: ParamDef }) {
   // El deslizador muestra el valor al instante y recalcula la simulación al dejar de moverse.
   const [draft, setDraft] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const pending = useRef<number | null>(null);
+  // Al desmontar (cambio de pestaña del panel) el valor pendiente se aplica en lugar de perderse (QA2-13).
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    if (pending.current !== null) { setParam(def.key, pending.current); pending.current = null; }
+  }, [def.key, setParam]);
   const slide = (v: number) => {
     setDraft(v);
+    pending.current = v;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { setParam(def.key, v); setDraft(null); }, 180);
+    timer.current = window.setTimeout(() => { pending.current = null; setParam(def.key, v); setDraft(null); }, 180);
   };
   if (def.kind === 'toggle') {
     return (
@@ -175,7 +181,7 @@ export function TeacherDrawer() {
   const editing = (id: string) => id === 'incidents' || id === 'params';
   const current = !lab && editing(tab) ? 'questions' : tab;
   return (
-    <aside className="drawer" aria-label="Panel del docente">
+    <aside className="drawer" aria-label="Panel del docente" tabIndex={-1}>
       <header>
         <span className="eyebrow">Panel del docente</span>
         <button className="icon-btn" onClick={() => set({ teacher: false })} aria-label="Cerrar panel del docente"><Icon name="close" /></button>

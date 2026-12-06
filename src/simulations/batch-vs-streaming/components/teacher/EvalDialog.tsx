@@ -43,7 +43,15 @@ export function EvalDialog({ request, onClose }: { request: EvalRequest; onClose
   useEffect(() => {
     opener.current = document.activeElement;
     box.current?.querySelector<HTMLElement>('input, button')?.focus();
-    return () => { if (opener.current instanceof HTMLElement) opener.current.focus(); };
+    // Si el foco cae fuera del diálogo (en WebKit un clic no enfoca los botones), Esc lo cierra y Tab devuelve el foco.
+    const outside = (e: globalThis.KeyboardEvent) => {
+      if (box.current?.contains(document.activeElement)) return;
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      else if (e.key === 'Tab') { e.preventDefault(); box.current?.querySelector<HTMLElement>('input, button')?.focus(); }
+    };
+    document.addEventListener('keydown', outside, true);
+    return () => { document.removeEventListener('keydown', outside, true); if (opener.current instanceof HTMLElement) opener.current.focus(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const submit = (e: FormEvent) => {

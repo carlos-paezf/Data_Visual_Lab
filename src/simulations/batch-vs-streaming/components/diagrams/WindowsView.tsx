@@ -1,3 +1,4 @@
+import { packetKeys } from './Stage';
 import { usePlayer } from '../../stores/player';
 import { FitSvg, fitParts, MONO_EM } from '../../../../shared/ui/FitSvg';
 import { cop, secs } from '../format';
@@ -98,7 +99,7 @@ export function WindowsView() {
         return (
           <g key={e.id}>
           <g className={`evt ${cls} ${selected === e.id ? 'sel' : ''}`} onClick={() => set({ selected: e.id })}
-            role="button" tabIndex={-1} aria-label={`Evento ${e.id}`} onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: e.id }); }}>
+            role="button" tabIndex={i === 0 ? 0 : -1} aria-label={`Evento ${e.id}`} onKeyDown={packetKeys(() => set({ selected: e.id }))}>
             <title>{`${e.id} · ocurrió ${secs(e.eventTime)} · llegó ${secs(e.arrival)}${at !== undefined ? ` · el operador lo recibió en ${secs(at)}` : ''}${fate ? ` · ${fate.text}` : ''}`}</title>
             {seen && <line className={`link ${delayed ? 'delayed' : ''}`} x1={x(at ?? e.arrival)} y1={Y_ARR} x2={x(e.eventTime)} y2={Y_EVT - 6} />}
             {seen && at !== undefined && at > e.arrival && (

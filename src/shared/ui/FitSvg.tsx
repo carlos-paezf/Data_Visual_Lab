@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import { COMPACT_QUERY, useBox, useMedia } from './hooks';
+import { useBox } from './hooks';
 
 /** Ancho aproximado de un carácter monoespaciado respecto del tamaño de fuente. */
 export const MONO_EM = 0.6;
@@ -30,10 +30,10 @@ export function FitSvg({ minW, minH, textScale = 1, className, label, describedB
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const box = useBox(ref);
-  const compact = useMedia(COMPACT_QUERY);
   const W = box.w || minW;
   const H = box.h || minH;
-  const floor = (compact ? 1 : 0.7) * textScale;
+  // Una unidad del lienzo nunca mide menos de 1 px, en ninguna resolución: si no cabe, el lienzo se desplaza (FE2-02).
+  const floor = textScale;
   const k = Math.max(Math.min(W / minW, H / minH), floor);
   const overX = minW * k > W + 1;
   const overY = minH * k > H + 1;

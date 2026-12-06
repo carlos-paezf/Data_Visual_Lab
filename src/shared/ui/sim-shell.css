@@ -62,7 +62,7 @@
 @media (max-height: 800px) { .metrics { height: min(var(--metrics-h, calc(352px * var(--scale))), 40vh); } }
 
 /*
- * Maquetación compacta (ventanas por debajo de 1600 × 860): el escenario conserva todo el espacio y los paneles
+ * Maquetación compacta (ventanas por debajo de 1900 × 1000): el escenario conserva todo el espacio y los paneles
  * secundarios se superponen bajo demanda. Se cierran con su botón de la barra inferior o con Esc.
  */
 .app.compact .app-header { min-height: 46px; padding: 5px 12px; }
@@ -73,9 +73,11 @@
 .app.compact:not(.presentation) .status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .app.compact .depth button:not(.on) span { display: none; }
 .app.compact .side-col { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(480px, 46vw); max-width: none; border-left: 1px solid var(--border-strong); box-shadow: -18px 0 40px rgba(0, 0, 0, 0.6); }
-.app.compact .drawer { position: absolute; top: 0; left: 0; bottom: 0; z-index: 6; width: min(calc(340px * var(--scale)), 44vw); border-right: 1px solid var(--border-strong); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.6); }
+.app.compact .drawer, .app.drawer-over .drawer { position: absolute; top: 0; left: 0; bottom: 0; z-index: 6; width: min(calc(340px * var(--scale)), 44vw); border-right: 1px solid var(--border-strong); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.6); }
 .app.compact .metrics { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: min(var(--metrics-h, 300px), 60%); border-top: 1px solid var(--border-strong); box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.6); }
-.app.compact .modes .btn.toggle span, .app.presentation .modes .btn.toggle span { display: none; }
+/* Solo icono: el texto sigue disponible para las ayudas técnicas (no se usa display: none). */
+.app.compact .modes .btn.toggle span, .app.presentation .modes .btn.toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.side-col:focus, .metrics:focus, .drawer:focus { outline: none; }
 .app.compact .controls { padding: 4px 12px; gap: 4px 12px; }
 .app.compact .controls .icon-btn.primary { height: 2.45em; min-height: 34px; }
 .app.compact .stage { padding: 2px 8px; }
@@ -107,8 +109,10 @@
 
 /* Ventanas muy pequeñas o zoom alto: el documento puede desplazarse y el escenario conserva una altura útil */
 @media (max-height: 540px), (max-width: 760px) {
-  html, body, #root { height: auto; min-height: 100%; }
-  body { overflow: auto; }
+  /* Acotado con :has(.app): esta hoja se carga con el primer simulador y no se descarga; la biblioteca no debe heredar la regla. */
+  html:has(.app), html:has(.app) body, html:has(.app) #root { height: auto; min-height: 100%; }
+  html:has(.app) body { overflow: auto; }
   .app { height: auto; min-height: 100vh; }
-  .stage { min-height: 320px; }
+  /* Altura fija: el lienzo no puede depender de una caja que él mismo dimensiona (FE2-01). */
+  .stage { height: 320px; flex: none; }
 }

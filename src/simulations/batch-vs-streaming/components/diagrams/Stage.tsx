@@ -1,7 +1,9 @@
+import type { KeyboardEvent } from 'react';
 import type { Arch, Comp, Op, PipeState } from '../../engine/types';
 import { consumerLabel, metricsAt } from '../../engine/metrics/metrics';
-import { backlogOf } from '../../engine/simulate';
+import { backlogOf, consumerLagOf } from '../../engine/simulate';
 import { usePlayer } from '../../stores/player';
+import { count } from '../../engine/processors/context';
 import { FitSvg, fitParts, MONO_EM } from '../../../../shared/ui/FitSvg';
 import { ARCH_COLOR, ARCH_TITLE, cop, copShort, secs, statusLook } from '../format';
 
@@ -21,6 +23,19 @@ const PITCH_Y = 24;
 /** Ancho de un espacio en la tipografía monoespaciada de 12 unidades: el texto lleva espacios reales y `dx` conserva la separación. */
 const SPACE = 12 * MONO_EM;
 const arrivalText = (ms: number) => `t = ${(ms / 1000).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+/**
+ * Foco itinerante entre las fichas de evento (UX-11): cada carril tiene una sola parada de tabulador;
+ * las flechas recorren las fichas del diagrama e Intro o Espacio abren el inspector del evento.
+ */
+export const packetKeys = (select: () => void) => (ev: KeyboardEvent<SVGGElement>) => {
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); select(); return; }
+  const dir = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+  if (!dir) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const all = [...(ev.currentTarget.ownerSVGElement?.querySelectorAll<SVGGElement>('.pkt[role="button"]:not(.ghost), .evt[role="button"]') ?? [])];
+  all[(all.indexOf(ev.currentTarget) + dir + all.length) % all.length]?.focus();
+};
 const chipW = (idLen: number) => Math.max(50, Math.ceil(19 + idLen * 12 * MONO_EM));
 const CHIP_H = 18;
 const STATIONS: Comp[] = ['read', 'validate', 'transform', 'aggregate'];
@@ -185,7 +200,7 @@ function Lane({ arch, y0, H, depth, now, X }: {
   ], chars(X.right - stateFrom));
   const procFoot = down ? 'CAÍDO · sin procesar' : fitParts([
     isStream ? `estado: ${P.agg.count} tx · ${cop(P.agg.total)}`
-      : P.sched.current ? `${P.sched.current}: parcial ${P.agg.count} tx · ${cop(P.agg.total)}` : `en espera · ${P.batches.filter((b) => b.status === 'done').length} lotes ejecutados`,
+      : P.sched.current ? `${P.sched.current}: parcial ${P.agg.count} tx · ${cop(P.agg.total)}` : `en espera · ${count(P.batches.filter((b) => b.status === 'done').length, 'lote ejecutado', 'lotes ejecutados')}`,
     P.capFactor > 1 && `capacidad ÷${P.capFactor}`,
     isStream && depth >= 2 && P.generation > 0 && `rebalanceos: ${P.generation}`,
     isStream && depth >= 3 && idle.length > 0 && `sin partición: ${idle.map((i) => `C${i}`).join(', ')}`,
@@ -202,6 +217,8 @@ function Lane({ arch, y0, H, depth, now, X }: {
   // Las filas de paquetes del buffer ceden altura a las líneas de particiones.
   const bufRows = Math.max(1, Math.floor((g.nodeH - 58 - Math.max(0, partShown.length - 1) * 15) / PITCH_Y));
   const { pkts, more } = aggregated ? { pkts: [], more: {} } : layoutPackets(P, sim.generated, g, X, bufRows, CHIP_W);
+  // Fichas del procesador que no caben en sus estaciones: se declaran con «+N más» (QA2-08).
+  const procMore = STATIONS.reduce((n, c) => n + (more[c] ?? 0), 0);
 
   return (
     <g className={`lane lane-${arch}`} style={{ ['--lane' as string]: color }}>
@@ -240,13 +257,13 @@ function Lane({ arch, y0, H, depth, now, X }: {
             tip={isStream ? 'Serializa y publica cada evento en el broker.' : 'Lee, identifica y fecha cada registro.'}
             onClick={() => open('ingest')} active={isOpen('ingest')} />
           <Node x={X.buffer.x} w={X.buffer.w} y={g.nodeY} h={g.nodeH} title={names.buffer}
-            sub={isStream ? `topic "ventas" · lag ${backlog}` : `${backlog} pendientes`}
+            sub={isStream ? `topic "ventas" · lag ${consumerLagOf(P)}` : count(backlog, 'pendiente', 'pendientes')}
             tip={isStream ? 'Log particionado: consumir un evento no lo elimina.' : 'Almacenamiento temporal: los registros esperan al scheduler.'}
             onClick={() => open('buffer')} active={isOpen('buffer')} />
           <Node x={X.proc.x} w={X.proc.w} y={g.nodeY} h={g.nodeH} title={names.proc} cls={down ? 'down' : partlyDown || P.capFactor > 1 ? 'warn' : ''}
             tip="Validación, transformación y agregación." onClick={() => open('proc')} active={isOpen('proc')} />
           <Node x={X.sink.x} w={X.sink.w} y={g.nodeY} h={g.nodeH} title="Data Sink" cls={P.sinkDown ? 'down' : ''}
-            sub={`${P.sink.count} filas`} tip="Persistencia durable de los resultados." onClick={() => open('sink')} active={isOpen('sink')} />
+            sub={count(P.sink.count, 'fila', 'filas')} tip="Persistencia durable de los resultados." onClick={() => open('sink')} active={isOpen('sink')} />
           <Node x={X.dash.x} w={X.dash.w} y={g.nodeY} h={g.nodeH} title="Analytics Dashboard"
             tip="Indicadores visibles para el negocio." onClick={() => open('dash')} active={isOpen('dash')} />
           {/* Estaciones internas del procesador */}
@@ -257,10 +274,10 @@ function Lane({ arch, y0, H, depth, now, X }: {
             </g>
           ))}
           <text className="node-foot" x={X.proc.x + 8} y={foot}>{procFoot}</text>
-          {partShown.map((line, i) => (
+          {!aggregated && partShown.map((line, i) => (
             <text key={i} className="node-foot" x={X.buffer.x + 8} y={foot - (partShown.length - 1 - i) * 15}>{line}</text>
           ))}
-          {partSummary && <text className="node-foot" x={X.buffer.x + 8} y={foot}>{partSummary}</text>}
+          {!aggregated && partSummary && <text className="node-foot" x={X.buffer.x + 8} y={foot}>{partSummary}</text>}
           {depth >= 3 && !isStream && P.sched.current && (
             <text className="node-foot" x={X.buffer.x + 8} y={foot}>{`lote activo: ${P.sched.current}`}</text>
           )}
@@ -323,13 +340,14 @@ function Lane({ arch, y0, H, depth, now, X }: {
         <g>
           {pkts.map((p) => {
             const e = trace.byId[p.id];
+            const firstPkt = pkts.find((x) => !x.ghost)?.id;
             const w = p.chip ? CHIP_W : PW;
             const amount = !p.chip && p.id.length <= 3 ? copShort(e.value).replace('$', '') : '';
             return (
               <g key={p.id} className={`pkt ${p.cls} ${p.chip ? 'chip' : ''} ${p.ghost ? 'ghost' : ''} ${selected === p.id ? 'sel' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)` }} onClick={() => set({ selected: p.id })}
-                role="button" tabIndex={-1} aria-label={`${p.id}${amount ? ` ${amount}` : ''}, evento, ${statusLook(P.recs[p.id]?.status ?? 'GENERATED').text}`}
-                onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: p.id }); }}>
+                role="button" tabIndex={p.id === firstPkt ? 0 : -1} aria-label={`${p.id}${amount ? ` ${amount}` : ''}, evento, ${statusLook(P.recs[p.id]?.status ?? 'GENERATED').text}`}
+                onKeyDown={packetKeys(() => set({ selected: p.id }))}>
                 <title>{`${p.id} · ${e.value === null ? 'sin monto' : cop(e.value)} · ${statusLook(P.recs[p.id]?.status ?? 'GENERATED').text}`}</title>
                 <rect width={w} height={p.chip ? CHIP_H : PH} rx={4} />
                 <text x={4} y={p.chip ? 13.5 : 16}>
@@ -341,6 +359,7 @@ function Lane({ arch, y0, H, depth, now, X }: {
             );
           })}
           {more.buffer && <text className="more" x={X.buffer.x + X.buffer.w - 8} y={g.nodeY + 18} textAnchor="end">+{more.buffer} más</text>}
+          {procMore > 0 && !down && <text className="more" x={X.proc.x + X.proc.w - 8} y={g.nodeY + 18} textAnchor="end">+{procMore} más</text>}
           {more.sink && <text className="more" x={X.sink.x + X.sink.w - 8} y={g.nodeY + 18} textAnchor="end">+{more.sink}</text>}
         </g>
       )}
@@ -376,7 +395,7 @@ function Source({ height, X }: { height: number; X: Cols }) {
       {trace.events.length <= AGGREGATE_ABOVE && upcoming.slice(0, cap).map((e, i) => (
         <g key={e.id} className={`pkt pending ${selected === e.id ? 'sel' : ''}`} style={{ transform: `translate(${x}px, ${90 + i * PITCH_Y}px)` }}
           onClick={() => set({ selected: e.id })} role="button" tabIndex={-1} aria-label={`${e.id} ${arrivalText(e.arrival)}, evento por llegar`}
-          onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: e.id }); }}>
+          onKeyDown={packetKeys(() => set({ selected: e.id }))}>
           <title>{`${e.id} · ${e.value === null ? 'sin monto' : cop(e.value)} · llegará en t = ${secs(e.arrival)}`}</title>
           <rect width={w} height={PH} rx={4} />
           <text x={4} y={16}>

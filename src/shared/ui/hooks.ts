@@ -4,7 +4,9 @@ import { useEffect, useState, type RefObject } from 'react';
  * Maquetación compacta: ventanas por debajo de 1600 × 860 px (1280 × 720, 1366 × 768 y similares).
  * En ella los paneles secundarios se superponen bajo demanda en lugar de quitarle espacio a la visualización.
  */
-export const COMPACT_QUERY = '(max-width: 1599px), (max-height: 859px)';
+export const COMPACT_QUERY = '(max-width: 1899px), (max-height: 999px)';
+/** Por debajo de este ancho el panel del docente se superpone al escenario en lugar de estrecharlo. */
+export const DRAWER_OVER_QUERY = '(max-width: 2299px)';
 
 /** Resultado vivo de una media query. */
 export function useMedia(query: string): boolean {

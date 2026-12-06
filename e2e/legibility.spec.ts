@@ -13,7 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
 const MAIN = '.lane-title, .node-title, .axis-name, .kpi-value, .win-total';
 const CHAPTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 /** Instante representativo de cada capítulo (ms dentro de su escenario): con paquetes en varios componentes. */
-const AT: Record<number, number> = { 1: 3000, 2: 4200, 3: 6200, 4: 5200, 5: 6200, 6: 9000, 7: 9000, 8: 9000, 9: 9000, 10: 9000, 11: 6000, 13: 5000 };
+const AT: Record<number, number> = { 1: 600, 2: 1400, 3: 4600, 4: 5450, 5: 8000, 6: 9000, 7: 9000, 8: 9000, 9: 9000, 10: 9000, 11: 6000, 13: 5000 };
 
 async function open(page: Page, setup: string) {
   await page.goto('/#/sim/batch-vs-streaming');
@@ -94,6 +94,34 @@ for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
   }
 }
 
+// Matriz de revisión visual: 13 capítulos × 3 modos en 720p y 1080p (presentación en 720p ya está arriba).
+// Cada estado se mide y, en Chromium, se guarda en docs/capturas/modos/ para la revisión visual.
+const MODES: { id: string; mode: string; extra: string }[] = [
+  { id: 'presentacion', mode: 'presentation', extra: '' },
+  { id: 'exploracion', mode: 'exploration', extra: 'depth: 3, teacher: false,' },
+  { id: 'laboratorio', mode: 'lab', extra: 'depth: 3, teacher: false,' },
+];
+for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
+  for (const m of MODES) {
+    if (width === 1280 && m.id === 'presentacion') continue;
+    for (const ch of CHAPTERS) {
+      test(`legibilidad ${width}×${height} · ${m.id} · capítulo ${ch}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height });
+        // En 1080p se conserva la experiencia por defecto: panel de código acoplado.
+        await open(page, `s.setMode("${m.mode}"); s.setChapter(${ch}); ${AT[ch] ? `s.seekTime(${AT[ch]});` : ''} s.set({ ${m.extra} showCode: ${width >= 1920 && m.id !== 'presentacion'}, showMetrics: false, fontScale: 1 })`);
+        if (info.project.name === 'chromium') await page.screenshot({ path: `docs/capturas/modos/${height}p/${m.id}-cap-${String(ch).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 80 });
+        expect(await page.evaluate(() => (window as any).__dvl.getState().chapterId), 'la captura corresponde al capítulo').toBe(ch);
+        if (ch === 12) return;
+        const r = await measure(page, MAIN);
+        expect(r.issues).toEqual([]);
+        expect(r.minMain ?? 99, 'rótulos principales').toBeGreaterThanOrEqual(14);
+        expect(r.minOther ?? 99, 'texto secundario').toBeGreaterThanOrEqual(12);
+        if (width === 1280) expect(r.scroll, 'sin desplazamiento del escenario').toBe(false);
+      });
+    }
+  }
+}
+
 // Niveles de profundidad y modos en 720p: el detalle adicional no reduce el tamaño del texto ni provoca solapes.
 const STATES: { id: string; setup: string }[] = [
   { id: 'exploracion-nivel-1', setup: 's.setMode("exploration"); s.setChapter(2); s.seekTime(4200); s.set({ depth: 1, showCode: false, showMetrics: false })' },
@@ -142,7 +170,7 @@ test('cambiar la resolución no reinicia la simulación ni altera el estado del 
   await open(page, 's.setChapter(5); s.seekTime(6200); s.set({ showCode: true, showMetrics: true })');
   const state = () => page.evaluate(() => {
     const s = (window as any).__dvl.getState();
-    return { chapter: s.chapterId, cursor: s.cursor, simTime: s.simTime, showCode: s.showCode, showMetrics: s.showMetrics, total: Object.values(s.sim.pipes).map((p: any) => p.dash.total) };
+    return { chapter: s.chapterId, cursor: s.cursor, simTime: s.simTime, total: Object.values(s.sim.pipes).map((p: any) => p.dash.total) };
   });
   const before = await state();
   for (const [w, h] of [[1280, 720], [3840, 2160], [1366, 768], [2560, 1440], [1920, 1080]]) {
@@ -151,6 +179,8 @@ test('cambiar la resolución no reinicia la simulación ni altera el estado del 
     expect(await state()).toEqual(before);
     await expect(page.locator('.stage-svg')).toBeVisible();
   }
+  // De vuelta en 1920 × 1080 los paneles que estaban abiertos se restablecen.
+  expect(await page.evaluate(() => { const s = (window as any).__dvl.getState(); return [s.showCode, s.showMetrics]; })).toEqual([true, true]);
 });
 
 test('la tipografía ampliada también agranda el texto del diagrama (UX-06)', async ({ page }) => {

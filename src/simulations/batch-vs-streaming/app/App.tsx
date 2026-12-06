@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import '../../../shared/ui/sim-shell.css';
 import '../styles/diagram.css';
 import '../styles/panels.css';
@@ -18,7 +18,7 @@ import { chapterById } from '../chapters';
 import type { SimulationProps } from '../../../platform/contracts';
 import { usePlayer } from '../stores/player';
 import { Splitter } from '../../../shared/ui/Splitter';
-import { COMPACT_QUERY, useMedia, useViewportScale } from '../../../shared/ui/hooks';
+import { COMPACT_QUERY, DRAWER_OVER_QUERY, useMedia, useViewportScale } from '../../../shared/ui/hooks';
 import { StatusAnnouncer } from '../components/pedagogy/StatusAnnouncer';
 
 /** Bucle de reproducción: solo avanza el cursor sobre la traza; nunca calcula lógica. */
@@ -50,6 +50,12 @@ function useShortcuts(): void {
       const slider = kind === 'range';
       const typing = el && ((el.tagName === 'INPUT' && !slider && kind !== 'checkbox') || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       if (typing) return;
+      // Con un diálogo modal abierto los atajos de la simulación no actúan, aunque el foco haya caído fuera de él (QA2-06).
+      if (document.querySelector('[aria-modal="true"]')) return;
+      // Una región desplazable enfocada conserva las teclas con las que se desplaza (FE2-04).
+      const scrollKeys = e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown';
+      if (scrollKeys && el?.matches('.fit-svg.scroll, .code-body, .metric-table-wrap, .explain, .glossary-list, .drawer-body')
+        && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) return;
       // Pestañas, grupos de opciones y divisores usan las flechas para su propia navegación.
       const role = el?.getAttribute('role');
       if ((role === 'tab' || role === 'radio' || role === 'separator') && (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End')) return;
@@ -80,7 +86,7 @@ function useShortcuts(): void {
         // P alterna presentación y exploración; una evaluación protegida solo se abandona desde el selector de modo.
         case 'p': case 'P': if (s.mode !== 'evaluation') s.setMode(s.mode === 'presentation' ? 'exploration' : 'presentation'); break;
         case '1': case '2': case '3': case '4':
-          if (compare) s.set({ depth: Number(e.key) as 1 | 2 | 3 | 4, ...(e.key === '4' ? { showCode: true, showMetrics: true } : {}) });
+          if (compare) s.set({ depth: Number(e.key) as 1 | 2 | 3 | 4, ...(e.key === '4' && !window.matchMedia(COMPACT_QUERY).matches ? { showCode: true, showMetrics: true } : {}) });
           break;
         case 'Escape':
           if (s.selected || s.node || s.question) s.set({ selected: null, node: null, question: null });
@@ -112,6 +118,54 @@ function useShortcuts(): void {
   }, []);
 }
 
+type Panel = 'showCode' | 'showMetrics' | 'teacher';
+const PANEL_EL: Record<Panel, string> = { showCode: '.side-col', showMetrics: '.metrics', teacher: '.drawer' };
+const PANEL_TOGGLE: Record<Panel, string> = { showCode: '[data-testid="toggle-code"]', showMetrics: '[data-testid="toggle-metrics"]', teacher: '[data-testid="toggle-teacher"]' };
+
+/**
+ * Política de paneles en la maquetación compacta: son superposiciones bajo demanda.
+ *  - Al entrar en compacto (carga o cambio de tamaño) se cierran; al salir se restablecen los que estaban abiertos.
+ *  - Se abre uno a la vez: abrir un panel cierra los demás; el detalle de un componente cierra métricas y docente.
+ *  - El foco pasa al panel abierto y vuelve a su conmutador al cerrarlo.
+ * El estado del motor no interviene: solo cambian indicadores de presentación.
+ */
+function useOverlayPolicy(compact: boolean): void {
+  const showCode = usePlayer((s) => s.showCode);
+  const showMetrics = usePlayer((s) => s.showMetrics);
+  const teacher = usePlayer((s) => s.teacher);
+  const node = usePlayer((s) => Boolean(s.node));
+  const saved = useRef<{ showCode: boolean; showMetrics: boolean } | null>(null);
+  const prev = useRef({ showCode: false, showMetrics: false, teacher: false, node: false, compact: false });
+  useEffect(() => {
+    const p = prev.current;
+    const now = { showCode, showMetrics, teacher, node };
+    const st = usePlayer.getState();
+    if (compact && !p.compact) {
+      saved.current = { showCode, showMetrics };
+      if (showCode || showMetrics || teacher) st.set({ showCode: false, showMetrics: false, teacher: false });
+    } else if (!compact && p.compact) {
+      if (saved.current) st.set({ showCode: saved.current.showCode || showCode, showMetrics: saved.current.showMetrics || showMetrics });
+      saved.current = null;
+    } else if (compact) {
+      const opened = (['showCode', 'showMetrics', 'teacher', 'node'] as const).filter((k) => now[k] && !p[k]);
+      const closed = (['showCode', 'showMetrics', 'teacher'] as const).filter((k) => !now[k] && p[k]);
+      if (opened.length === 1) {
+        const k = opened[0];
+        const close: Partial<Record<Panel, boolean>> = {};
+        if (k !== 'showCode' && k !== 'node' && showCode) close.showCode = false;
+        if (k !== 'showMetrics' && showMetrics) close.showMetrics = false;
+        if (k !== 'teacher' && teacher) close.teacher = false;
+        if (Object.keys(close).length) st.set(close);
+        if (k !== 'node') requestAnimationFrame(() => document.querySelector<HTMLElement>(PANEL_EL[k])?.focus({ preventScroll: true }));
+      } else if (closed.length === 1 && !opened.length && (!document.activeElement || document.activeElement === document.body)) {
+        // El panel que contenía el foco se cerró (Esc): el foco vuelve a su conmutador en lugar de perderse.
+        document.querySelector<HTMLElement>(PANEL_TOGGLE[closed[0]])?.focus({ preventScroll: true });
+      }
+    }
+    prev.current = { ...now, compact };
+  }, [compact, showCode, showMetrics, teacher, node]);
+}
+
 export function App({ libraryHref }: SimulationProps) {
   usePlayback();
   useShortcuts();
@@ -135,12 +189,14 @@ export function App({ libraryHref }: SimulationProps) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const compact = useMedia(COMPACT_QUERY);
+  const drawerOver = useMedia(DRAWER_OVER_QUERY);
+  useOverlayPolicy(compact);
   const vp = useViewportScale();
   const side = showCode || Boolean(selected);
   const moveMs = reducedMotion ? 0 : Math.round(Math.min(480, Math.max(70, 200 / speed)));
 
   return (
-    <div className={`app bvs depth-${depth} mode-${mode} ${compact ? 'compact' : 'roomy'} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
+    <div className={`app bvs depth-${depth} mode-${mode} ${compact ? 'compact' : 'roomy'} ${drawerOver && !compact ? 'drawer-over' : ''} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
       data-mode={mode} data-ready={ready}
       style={{
         ['--scale' as string]: (presentation ? fontScale * 1.08 : fontScale) * vp, ['--move' as string]: `${moveMs}ms`,
@@ -173,7 +229,7 @@ export function App({ libraryHref }: SimulationProps) {
             onChange={(px) => set({ sideW: px })} onReset={() => set({ sideW: null })} />
         )}
         {side && (
-          <div className="side-col">
+          <div className="side-col" role="region" aria-label="Panel lateral: código, historial y explicación" tabIndex={-1}>
             {selected ? <Inspector /> : ch.view !== 'cases' && <CodePanel />}
             {!selected && <ExplainPanel />}
           </div>

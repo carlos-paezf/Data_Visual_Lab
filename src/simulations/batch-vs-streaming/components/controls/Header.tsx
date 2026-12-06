@@ -1,3 +1,4 @@
+import { COMPACT_QUERY } from '../../../../shared/ui/hooks';
 import { CHAPTERS, chapterById } from '../../chapters';
 import { segmentOf, usePlayer } from '../../stores/player';
 import { secs } from '../format';
@@ -28,7 +29,7 @@ export function Header({ libraryHref }: { libraryHref: string }) {
   const ch = chapterById(chapterId);
   const ended = simTime >= segmentOf(ch, trace)[1];
   const status = ch.view === 'cases' ? 'DISCUSIÓN' : playing ? 'REPRODUCIENDO' : ended ? 'FIN DEL CAPÍTULO' : 'EN PAUSA';
-  const setDepth = (v: 1 | 2 | 3 | 4) => set({ depth: v, ...(v === 4 ? { showCode: true, showMetrics: true } : {}) });
+  const setDepth = (v: 1 | 2 | 3 | 4) => set({ depth: v, ...(v === 4 && !window.matchMedia(COMPACT_QUERY).matches ? { showCode: true, showMetrics: true } : {}) });
 
   return (
     <header className="app-header">

@@ -42,7 +42,7 @@ function detail(arch: Arch, id: string, sim: SimState, trace: Trace, now: number
       title: 'Event Broker · topic "ventas"', tech: 'Apache Kafka (log distribuido particionado)',
       rows: [
         ...P.parts.map((part, i): [string, string] => [`Partición ${i}`, `fin ${part.log.length} · leído ${part.pos} · commit ${part.committed}`]),
-        ['Consumer lag', String(P.parts.reduce((a, x) => a + x.log.length - x.pos, 0))],
+        ['Consumer lag (fin − commit)', String(P.parts.reduce((a, x) => a + x.log.length - x.committed, 0))],
         ['En espera', waiting(P, trace, now)],
         ['Capacidad', cfg.stream.bufferCapacity ? `${cfg.stream.bufferCapacity} eventos (${cfg.stream.overflow === 'block' ? 'backpressure' : 'descarte'})` : 'sin límite'],
       ],

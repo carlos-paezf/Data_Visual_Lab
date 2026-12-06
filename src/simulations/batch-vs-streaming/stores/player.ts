@@ -1,3 +1,4 @@
+import { COMPACT_QUERY } from '../../../shared/ui/hooks';
 import { create } from 'zustand';
 import { History, indexAtTime } from '../engine/history/history';
 import { runSimulation } from '../engine/simulate';
@@ -132,6 +133,8 @@ function chapterForTime(current: Chapter, t: number): Chapter {
 
 const nextInScenario = (ch: Chapter) => CHAPTERS.find((c) => c.id === ch.id + 1 && c.scenario === ch.scenario);
 
+const isCompact = (): boolean => typeof matchMedia === 'function' && matchMedia(COMPACT_QUERY).matches;
+
 function loadSettings(): Settings {
   // Sin preferencia guardada se respeta la del sistema operativo (prefers-reduced-motion).
   const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -221,7 +224,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const variantId = opts.variant ?? ch.variants?.[0]?.id ?? null;
       const meta: Partial<PlayerState> = {
         chapterId: ch.id, depth: ch.depth, playing: false, question: null, selected: null, node: null,
-        showMetrics: ch.metrics ? true : s.showMetrics, chart: (ch.chart as ChartId | undefined) ?? s.chart,
+        // En la maquetación compacta los paneles se abren solo bajo demanda: el capítulo no abre las métricas.
+        showMetrics: ch.metrics && !isCompact() ? true : s.showMetrics, chart: (ch.chart as ChartId | undefined) ?? s.chart,
       };
       const reuse = !s.custom && ch.scenario === prev.scenario && variantId === s.variantId && !s.overrides.length && (opts.keep || !s.injected.length);
       if (reuse) {
@@ -265,7 +269,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!Number.isFinite(t)) return;
       const time = Math.max(0, Math.min(s.trace.endTime, t));
       const ch = chapterForTime(chapterById(s.chapterId), time);
-      at(indexAtTime(s.trace, time), time, { chapterId: ch.id, question: null });
+      // Un salto invalida la velocidad efectiva medida durante la reproducción anterior (QA-10).
+      at(indexAtTime(s.trace, time), time, { chapterId: ch.id, question: null, ...(s.playing ? {} : { playWall: 0, playSim: 0 }) });
     },
 
     restart: () => {
