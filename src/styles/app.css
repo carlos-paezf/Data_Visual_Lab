@@ -521,3 +521,25 @@ legend { font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.07em; c
 .editors { overflow-y: auto; }
 .editor { min-height: 5.5em; }
 @media (max-height: 800px) { .depth-4 .editor-foot { display: none; } }
+
+/* Evaluación: menú de preguntas del capítulo (solo enunciados) */
+.eval-questions { position: relative; display: inline-flex; }
+.eval-question-list { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; width: min(520px, 80vw); max-height: 50vh; overflow: auto; margin: 0; padding: 6px; list-style: none; display: grid; gap: 4px; background: var(--panel); border: 1px solid var(--source); border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6); }
+.eval-question-list button { width: 100%; text-align: left; white-space: normal; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; line-height: 1.35; font: inherit; cursor: pointer; }
+.eval-question-list button:hover, .eval-question-list button:focus-visible { border-color: var(--border); background: var(--panel-2, rgba(255, 255, 255, 0.05)); }
+
+/* Revisión de accesibilidad: contraste no textual ≥ 3:1 en el diagrama y en los controles */
+.node rect { stroke: #64748b; }
+.edges path { stroke: #64748b; }
+.btn, .icon-btn { border-color: #5b6b82; }
+.splitter { background: #2a3648; }
+.splitter::after { opacity: 0.9; }
+.evt.ghost-evt { opacity: 0.6; }
+.question .answer:focus { outline: none; }
+/* Ventanas muy pequeñas o zoom alto: el documento puede desplazarse y el escenario conserva una altura útil */
+@media (max-height: 540px), (max-width: 760px) {
+  html, body, #root { height: auto; min-height: 100%; }
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .stage { min-height: 320px; }
+}

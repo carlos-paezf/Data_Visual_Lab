@@ -23,6 +23,8 @@ export function Header({ libraryHref }: { libraryHref: string }) {
   const setChapter = usePlayer((s) => s.setChapter);
   const setVariant = usePlayer((s) => s.setVariant);
   const set = usePlayer((s) => s.set);
+  // Con el candado de evaluación, el objetivo y el nombre de las variantes no adelantan respuestas.
+  const locked = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
   const ch = chapterById(chapterId);
   const ended = simTime >= segmentOf(ch, trace)[1];
   const status = ch.view === 'cases' ? 'DISCUSIÓN' : playing ? 'REPRODUCIENDO' : ended ? 'FIN DEL CAPÍTULO' : 'EN PAUSA';
@@ -52,16 +54,18 @@ export function Header({ libraryHref }: { libraryHref: string }) {
           <>
             <label className="sr-only" htmlFor="variant-select">Variante del escenario</label>
             <select id="variant-select" value={variantId ?? ''} onChange={(e) => setVariant(e.target.value)}>
-              {ch.variants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+              {ch.variants.map((v, i) => <option key={v.id} value={v.id}>{locked ? `Variante ${String.fromCharCode(65 + i)}` : v.label}</option>)}
             </select>
           </>
         )}
-        <p className="objective" title={ch.objective}><b>Objetivo:</b> {ch.objective}</p>
+        {locked
+          ? <p className="objective" data-testid="objective-hidden"><b>Modo evaluación:</b> objetivo oculto hasta que el docente autorice.</p>
+          : <p className="objective" title={ch.objective}><b>Objetivo:</b> {ch.objective}</p>}
       </div>
 
-      <GlossaryButton moduleId="batch-vs-streaming" className="btn small glossary-btn" />
+      <GlossaryButton moduleId="batch-vs-streaming" className="btn small glossary-btn" definitionsOnly={locked} />
 
-      <div className="clock" aria-label="Tiempo simulado">
+      <div className="clock" role="group" aria-label="Tiempo simulado">
         <Icon name="clock" size={16} />
         <span className="clock-t" data-testid="sim-time">{secs(simTime, 2)}</span>
         <span className={`status ${playing ? 'run' : ended ? 'end' : ''}`} data-testid="status">{playing ? '▶' : ended ? '■' : '❚❚'} {status}</span>

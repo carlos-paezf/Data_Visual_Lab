@@ -7,7 +7,8 @@ import { LIBRARY_HREF, useRoute } from './router';
 export function Shell() {
   const route = useRoute();
   const module = route.name === 'simulation' ? availableModule(route.id) : undefined;
-  // El componente diferido se crea una vez por módulo: volver a la biblioteca y regresar no reinicia su estado.
+  // El componente diferido se crea una vez por módulo. Al volver a la biblioteca el módulo se desmonta;
+  // si conserva su estado es porque lo guarda en su propio almacén, no por este memo.
   const View = useMemo(() => (module ? lazy(module.load) : null), [module]);
 
   useEffect(() => {

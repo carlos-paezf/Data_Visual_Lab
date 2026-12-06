@@ -1,0 +1,551 @@
+{
+  "base": "http://localhost:4179/",
+  "N": 3000,
+  "MICRO": false,
+  "info": {
+    "events": 3000,
+    "ops": 42035,
+    "end": 74000,
+    "micro": true,
+    "reading": false,
+    "metrics": false
+  },
+  "charts": [
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 58.8,
+      "p50": 16.7,
+      "p95": 18.1,
+      "worst": 80.4,
+      "over33": 4,
+      "long": 1,
+      "longMs": 78,
+      "stillPlaying": true,
+      "simT": 56448,
+      "ids": 2822,
+      "cfg": "--"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 60.3,
+      "p50": 16.6,
+      "p95": 18.2,
+      "worst": 24.1,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56646,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "value",
+      "sideTab": "reading",
+      "fps": 60.3,
+      "p50": 16.7,
+      "p95": 18,
+      "worst": 23,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56678,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "completed",
+      "sideTab": "reading",
+      "fps": 60,
+      "p50": 16.6,
+      "p95": 18,
+      "worst": 20,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56614,
+      "ids": 2830,
+      "cfg": "MC"
+    },
+    {
+      "chart": "pending",
+      "sideTab": "reading",
+      "fps": 60.3,
+      "p50": 16.6,
+      "p95": 18.2,
+      "worst": 20.7,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56679,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "reading",
+      "fps": 59.8,
+      "p50": 16.6,
+      "p95": 18.1,
+      "worst": 33.9,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56681,
+      "ids": 2834,
+      "cfg": "MC"
+    },
+    {
+      "chart": "buffer",
+      "sideTab": "reading",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 17.9,
+      "worst": 20.8,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56611,
+      "ids": 2830,
+      "cfg": "MC"
+    },
+    {
+      "chart": "held",
+      "sideTab": "reading",
+      "fps": 59.8,
+      "p50": 16.6,
+      "p95": 18,
+      "worst": 48,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56605,
+      "ids": 2830,
+      "cfg": "MC"
+    },
+    {
+      "chart": "latency",
+      "sideTab": "reading",
+      "fps": 59.5,
+      "p50": 16.6,
+      "p95": 17.8,
+      "worst": 51.3,
+      "over33": 2,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56624,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "throughput",
+      "sideTab": "reading",
+      "fps": 60.3,
+      "p50": 16.6,
+      "p95": 18,
+      "worst": 24.1,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56646,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "wait",
+      "sideTab": "reading",
+      "fps": 59.8,
+      "p50": 16.7,
+      "p95": 17.9,
+      "worst": 34,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56629,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "gantt",
+      "sideTab": "reading",
+      "fps": 59.5,
+      "p50": 16.7,
+      "p95": 18.3,
+      "worst": 36.8,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56664,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "latency",
+      "sideTab": "log",
+      "fps": 58.8,
+      "p50": 16.8,
+      "p95": 20.5,
+      "worst": 26.7,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56623,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "latency",
+      "sideTab": "code",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 18,
+      "worst": 31.9,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56664,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "gantt",
+      "sideTab": "code",
+      "fps": 60.3,
+      "p50": 16.7,
+      "p95": 18.1,
+      "worst": 22.2,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56652,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 60.3,
+      "p50": 16.6,
+      "p95": 17.9,
+      "worst": 21.1,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56655,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 60.3,
+      "p50": 16.7,
+      "p95": 17.8,
+      "worst": 19.4,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56688,
+      "ids": 2834,
+      "cfg": "--"
+    }
+  ],
+  "step": [
+    {
+      "name": "sin metricas ni lateral",
+      "med_ms": 1.1,
+      "max_ms": 1.7,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral codigo",
+      "med_ms": 3.4,
+      "max_ms": 19.2,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral lectura",
+      "med_ms": 2.9,
+      "max_ms": 3.5,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral historial",
+      "med_ms": 3,
+      "max_ms": 3.4,
+      "flushed": true
+    },
+    {
+      "name": "metricas+value (sin lateral)",
+      "med_ms": 4.9,
+      "max_ms": 6.6,
+      "flushed": true
+    },
+    {
+      "name": "metricas+completed (sin lateral)",
+      "med_ms": 4.6,
+      "max_ms": 7.9,
+      "flushed": true
+    },
+    {
+      "name": "metricas+pending (sin lateral)",
+      "med_ms": 4.8,
+      "max_ms": 6.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+backlog (sin lateral)",
+      "med_ms": 4.5,
+      "max_ms": 10.7,
+      "flushed": true
+    },
+    {
+      "name": "metricas+buffer (sin lateral)",
+      "med_ms": 3.6,
+      "max_ms": 7.4,
+      "flushed": true
+    },
+    {
+      "name": "metricas+held (sin lateral)",
+      "med_ms": 3.6,
+      "max_ms": 5.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+latency (sin lateral)",
+      "med_ms": 3.2,
+      "max_ms": 5,
+      "flushed": true
+    },
+    {
+      "name": "metricas+throughput (sin lateral)",
+      "med_ms": 2.7,
+      "max_ms": 5,
+      "flushed": true
+    },
+    {
+      "name": "metricas+wait (sin lateral)",
+      "med_ms": 3.3,
+      "max_ms": 6.2,
+      "flushed": true
+    },
+    {
+      "name": "metricas+gantt (sin lateral)",
+      "med_ms": 2.6,
+      "max_ms": 4.3,
+      "flushed": true
+    },
+    {
+      "name": "todo: latency+lectura",
+      "med_ms": 3.5,
+      "max_ms": 5.9,
+      "flushed": true
+    }
+  ],
+  "memEvents": 3000,
+  "mem": {
+    "heap_mb_after_gc": [
+      32.9,
+      40.3,
+      40.3,
+      40.4,
+      40.4,
+      40.4,
+      40.4
+    ],
+    "setParam_sync_ms": [
+      84,
+      64,
+      66,
+      51,
+      63,
+      68,
+      63,
+      66,
+      62,
+      54,
+      98,
+      58,
+      90,
+      56,
+      85,
+      95,
+      71,
+      105,
+      58,
+      63,
+      88,
+      62,
+      104,
+      71,
+      61,
+      75,
+      53,
+      87,
+      60,
+      64
+    ],
+    "dom": 596
+  },
+  "clicks": [
+    {
+      "inputDelay": 2.4,
+      "handler": 0.1,
+      "toFrame": 7.9,
+      "toPaint": 9.8,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.6,
+      "handler": 0,
+      "toFrame": 5.8,
+      "toPaint": 7.1,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.5,
+      "handler": 0,
+      "toFrame": 5.9,
+      "toPaint": 7.2,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.7,
+      "handler": 0,
+      "toFrame": 6.6,
+      "toPaint": 8,
+      "playing": false
+    },
+    {
+      "inputDelay": 1.2,
+      "handler": 0,
+      "toFrame": 6.2,
+      "toPaint": 8,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.4,
+      "handler": 0.2,
+      "toFrame": 6.9,
+      "toPaint": 8.7,
+      "playing": false
+    }
+  ],
+  "drag": {
+    "dragMs": 7767,
+    "inputs": 121,
+    "inputDelay": {
+      "n": 121,
+      "p50": 0,
+      "p95": 0.1,
+      "max": 0.2
+    },
+    "inputHandlerPlusRender": {
+      "n": 121,
+      "p50": 0,
+      "p95": 0.1,
+      "max": 0.1
+    },
+    "frames": {
+      "n": 481,
+      "p50": 16.4,
+      "p95": 45.7,
+      "max": 68.3
+    },
+    "over33": 45,
+    "over50": 12,
+    "long": 2,
+    "longMax": 54,
+    "playing": false,
+    "simTime": 10850,
+    "eventTiming": {
+      "pointerout": {
+        "n": 2,
+        "max": 24
+      },
+      "pointerleave": {
+        "n": 4,
+        "max": 24
+      },
+      "pointerover": {
+        "n": 2,
+        "max": 24
+      },
+      "mouseout": {
+        "n": 2,
+        "max": 24
+      },
+      "mouseover": {
+        "n": 2,
+        "max": 24
+      },
+      "pointerenter": {
+        "n": 5,
+        "max": 24
+      },
+      "pointerdown": {
+        "n": 1,
+        "max": 32
+      },
+      "mousedown": {
+        "n": 1,
+        "max": 32
+      },
+      "pointerup": {
+        "n": 1,
+        "max": 32
+      },
+      "mouseup": {
+        "n": 1,
+        "max": 32
+      },
+      "lostpointercapture": {
+        "n": 1,
+        "max": 32
+      },
+      "click": {
+        "n": 1,
+        "max": 32
+      }
+    }
+  },
+  "seek": {
+    "atras_motor": {
+      "n": 23,
+      "p50": 13.7,
+      "max": 27.2
+    },
+    "atras_total": {
+      "n": 23,
+      "p50": 17.5,
+      "max": 33.2
+    },
+    "adelante_motor": {
+      "n": 17,
+      "p50": 5.3,
+      "max": 11.1
+    },
+    "adelante_total": {
+      "n": 17,
+      "p50": 10.3,
+      "max": 17.7
+    }
+  }
+}

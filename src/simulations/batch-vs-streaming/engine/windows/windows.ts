@@ -4,7 +4,7 @@ import { cop, sec, type Ctx } from '../processors/context';
 
 export interface WindowOperator {
   /** Un evento aceptado llega al operador de agregación del pipeline de Streaming. */
-  arrive(e: SimEvent): void;
+  arrive(e: SimEvent, partition?: number): void;
   /** El procesador falló antes de confirmar el evento: su aporte a las ventanas se deshace. */
   retract(e: SimEvent): void;
 }
@@ -19,7 +19,12 @@ type Range = { start: number; end: number };
  * Por eso hereda el retraso por backlog, las pérdidas y los rechazos del pipeline.
  *
  * - Event Time: asigna por la marca de tiempo del evento; una ventana emite cuando el
- *   watermark alcanza su fin. watermark = máx. Event Time observado − retraso (estimación).
+ *   watermark alcanza su fin. Por partición: máx. Event Time observado − retraso (estimación);
+ *   el watermark del operador es el mínimo entre las particiones que ya entregaron datos, de modo
+ *   que una partición atrasada no convierte sus eventos en tardíos. Simplificación declarada:
+ *   una partición que aún no entregó nada no retiene el watermark.
+ * - Reentrega: si el aporte de un evento se retiró por un fallo del consumidor, su reentrega
+ *   corrige la ventana aunque esta ya haya emitido; no se trata como evento tardío.
  * - Processing Time: asigna por el reloj del operador; emite por temporizador.
  * - Evento tardío: su ventana ya emitió. Política: descartar, corregir el resultado
  *   (si watermark < fin + allowed lateness) o derivar a una salida lateral.
@@ -32,7 +37,8 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
   const emit = (op: Omit<Op, 'i' | 't' | 'lane'>) => ctx.emit({ lane: 'win', ...op });
   const eventMode = p.timeMode === 'event';
   const session = p.type === 'session';
-  let maxEt = -Infinity;
+  const maxEtByPart = new Map<number, number>();
+  const retracted = new Set<string>();
   let n = 0;
 
   const range = (w: Range) => `[${sec(w.start)}, ${sec(w.end)})`;
@@ -99,7 +105,8 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
     }
   }
 
-  function arrive(e: SimEvent): void {
+  function arrive(e: SimEvent, partition = 0): void {
+    const redelivered = retracted.delete(e.id);
     const value = e.value ?? 0;
     const ts = eventMode ? e.eventTime : k.now;
     const wm = eventMode ? W.watermark : k.now;
@@ -124,7 +131,7 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
         // La ventana correspondiente ya emitió (o su fin quedó detrás del watermark).
         const end = w ? w.end : c.end;
         const within = wm < end + p.allowedLateness;
-        if (p.latePolicy === 'update' && within) {
+        if ((p.latePolicy === 'update' && within) || redelivered) {
           lateWithin = true;
           let target = w;
           if (!target) {
@@ -136,7 +143,9 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
           if (target) {
             emit({
               type: 'window_update', rec: e.id, line: 'w_late',
-              note: `tardío dentro de allowed lateness → corrige ${target.id}: ${cop(target.total)} → ${cop(target.total + value)}`,
+              note: redelivered
+                ? `reentrega de un evento retirado por un fallo → restituye su aporte en ${target.id}: ${cop(target.total)} → ${cop(target.total + value)}`
+                : `tardío dentro de allowed lateness → corrige ${target.id}: ${cop(target.total)} → ${cop(target.total + value)}`,
               data: { window: target.id, value },
             });
             accepted++;
@@ -157,10 +166,10 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
       }
     }
     if (eventMode) {
-      maxEt = Math.max(maxEt, e.eventTime);
-      const next = maxEt - p.watermarkDelay;
+      maxEtByPart.set(partition, Math.max(maxEtByPart.get(partition) ?? -Infinity, e.eventTime));
+      const next = Math.min(...maxEtByPart.values()) - p.watermarkDelay;
       if (next > W.watermark) {
-        emit({ type: 'watermark', line: 'w_watermark', note: `watermark = max(event_time) − ${sec(p.watermarkDelay)} = ${sec(next)}`, data: { watermark: next } });
+        emit({ type: 'watermark', line: 'w_watermark', note: `watermark = ${maxEtByPart.size > 1 ? 'mín. entre particiones de ' : ''}max(event_time) − ${sec(p.watermarkDelay)} = ${sec(next)}`, data: { watermark: next } });
         closeUpTo(next);
       }
     }
@@ -168,6 +177,7 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
 
   function retract(e: SimEvent): void {
     if (!W.fate[e.id]) return;
+    retracted.add(e.id);
     emit({
       type: 'window_retract', rec: e.id, line: 'w_retract',
       note: `${e.id} no se confirmó: el estado del operador vuelve al checkpoint y su aporte se retira`,

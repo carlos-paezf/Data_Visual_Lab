@@ -145,13 +145,30 @@ function loadSettings(): Settings {
       reducedMotion: typeof saved.reducedMotion === 'boolean' ? saved.reducedMotion : base.reducedMotion,
       fontScale: typeof saved.fontScale === 'number' ? Math.min(1.4, Math.max(0.85, saved.fontScale)) : base.fontScale,
       pacing: saved.pacing === 'temporal' || saved.pacing === 'pedagogical' ? saved.pacing : base.pacing,
-      sideW: typeof saved.sideW === 'number' && Number.isFinite(saved.sideW) ? saved.sideW : null,
-      metricsH: typeof saved.metricsH === 'number' && Number.isFinite(saved.metricsH) ? saved.metricsH : null,
+      // Fuera de un rango razonable se descarta: el panel vuelve a su tamaño por defecto.
+      sideW: typeof saved.sideW === 'number' && saved.sideW >= 280 && saved.sideW <= 1600 ? saved.sideW : null,
+      metricsH: typeof saved.metricsH === 'number' && saved.metricsH >= 140 && saved.metricsH <= 1200 ? saved.metricsH : null,
     };
   } catch {
     return base;
   }
 }
+
+/**
+ * Marca de «evaluación en curso» para esta pestaña: recargar la página no abandona el modo evaluación.
+ * Solo guarda la marca, nunca el código del docente (que vive en memoria y se pierde al recargar).
+ */
+const EVAL_KEY = 'dvl:batch-vs-streaming:eval';
+const evalMark = {
+  read: (): boolean => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(EVAL_KEY) === '1'; } catch { return false; } },
+  write: (on: boolean): void => {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      if (on) sessionStorage.setItem(EVAL_KEY, '1'); else sessionStorage.removeItem(EVAL_KEY);
+    } catch { /* almacenamiento no disponible */ }
+  },
+};
+const resumedEval = evalMark.read();
 
 const first = CHAPTERS[0];
 const initialConfig = compose(first, null, [], []);
@@ -176,10 +193,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
   return {
     ...loadSettings(),
+    ...(resumedEval ? { guided: true } : {}),
     chapterId: first.id, variantId: null, overrides: [], injected: [], custom: null,
     config: initialConfig, trace: initialTrace, sim: { ...history.seek(-1) },
     cursor: -1, simTime: 0, playing: false, depth: first.depth,
-    teacher: false, teacherTab: 'questions', presentation: false, mode: 'exploration', evalCode: null, answersUnlocked: false,
+    teacher: false, teacherTab: 'questions', presentation: false, mode: resumedEval ? 'evaluation' : 'exploration', evalCode: null, answersUnlocked: false,
     playWall: 0, playSim: 0, chart: 'value', sideTab: 'code',
     selected: null, node: null, question: null, asked: [], revealedCases: [],
 
@@ -327,7 +345,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const s = get();
       if (mode === s.mode) return true;
       // Salir de una evaluación protegida exige el código del docente.
-      if (s.mode === 'evaluation' && s.evalCode && code !== s.evalCode) return false;
+      if (s.mode === 'evaluation' && s.evalCode && code?.trim() !== s.evalCode) return false;
       const patch: Partial<PlayerState> = { mode, presentation: mode === 'presentation' };
       if (mode === 'presentation') patch.teacher = false;
       if (mode === 'lab' && (s.teacherTab === 'questions' || s.teacherTab === 'notes')) patch.teacherTab = 'incidents';
@@ -339,12 +357,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
         Object.assign(patch, { evalCode: null, answersUnlocked: false });
       }
       set(patch);
+      evalMark.write(mode === 'evaluation');
       return true;
     },
     unlockAnswers: (code) => {
       const s = get();
       if (s.mode !== 'evaluation') return true;
-      if (s.evalCode && code !== s.evalCode) return false;
+      if (s.evalCode && code?.trim() !== s.evalCode) return false;
       set({ answersUnlocked: true });
       return true;
     },
@@ -362,7 +381,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (s.mode === 'evaluation' && !s.answersUnlocked) return;
       if (s.question) set({ question: { ...s.question, revealed: true } });
     },
-    toggleCase: (id) => set((s) => ({ revealedCases: s.revealedCases.includes(id) ? s.revealedCases.filter((x) => x !== id) : [...s.revealedCases, id] })),
+    // Con el candado de evaluación tampoco se revelan las referencias de los casos.
+    toggleCase: (id) => set((s) => (s.mode === 'evaluation' && !s.answersUnlocked ? {} : { revealedCases: s.revealedCases.includes(id) ? s.revealedCases.filter((x) => x !== id) : [...s.revealedCases, id] })),
   };
 });
 

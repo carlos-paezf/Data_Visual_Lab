@@ -67,6 +67,9 @@ export function ExplainPanel() {
   const depth = usePlayer((s) => s.depth);
   const hidden = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
   const ch = chapterById(chapterId);
+  // En modo guiado no se adelanta «qué ocurrirá» mientras quede una pregunta de predicción por plantear.
+  const predictionPending = usePlayer((s) => s.guided
+    && chapterById(s.chapterId).questions.some((q) => q.at !== undefined && q.at >= s.simTime && !s.asked.includes(q.id)));
   const op = useMemo(() => {
     if (cursor < 0) return null;
     if (ch.view !== 'windows') return trace.ops[cursor];
@@ -106,13 +109,14 @@ export function ExplainPanel() {
       <header><span className="eyebrow lane-tag">{ex.title}</span></header>
       {story && <NarrativeCard n={story} />}
       <dl>
-        {ROWS.filter(([, , from]) => depth >= from || ch.view === 'windows').map(([key, label]) => (
+        {ROWS.filter(([key, , from]) => (depth >= from || ch.view === 'windows') && !(key === 'next' && predictionPending)).map(([key, label]) => (
           <div key={key} className={`q q-${key}`}>
             <dt>{label}</dt>
             <dd>{ex[key]}</dd>
           </div>
         ))}
       </dl>
+      {predictionPending && <p className="muted" data-testid="next-withheld">«¿Qué ocurrirá a continuación?» se muestra después de la pregunta pendiente de este capítulo.</p>}
       {depth < 3 && ch.view !== 'windows' && (
         <p className="muted explain-more">Nivel {depth} · {LEVEL[depth]}. Suba la profundidad (teclas 1–4) para ver {depth === 1 ? 'el componente, el contraste y los datos afectados' : 'los datos afectados'}.</p>
       )}

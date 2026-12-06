@@ -16,7 +16,7 @@ const TEXT = {
   },
   leave: {
     title: 'Salir del modo evaluación',
-    body: 'Esta evaluación está protegida con un código del docente.',
+    body: 'Para salir se pide el código que el docente definió al iniciar la evaluación.',
     action: 'Salir de la evaluación',
   },
 } as const;
@@ -34,7 +34,10 @@ export function EvalDialog({ request, onClose }: { request: EvalRequest; onClose
   const [error, setError] = useState(false);
   const box = useRef<HTMLFormElement>(null);
   const opener = useRef<Element | null>(null);
-  const text = TEXT[request.kind];
+  const base = TEXT[request.kind];
+  const text = request.kind === 'leave' && !hasCode
+    ? { ...base, body: 'Al salir vuelven a estar disponibles las respuestas, las explicaciones y la lectura del resultado. Confirme que la evaluación terminó.' }
+    : base;
   const needsCode = request.kind === 'start' || hasCode;
 
   useEffect(() => {

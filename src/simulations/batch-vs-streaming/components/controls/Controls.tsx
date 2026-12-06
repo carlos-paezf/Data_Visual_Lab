@@ -19,6 +19,34 @@ function Toggle({ on, onClick, icon, label, keyHint, testId }: { on: boolean; on
   );
 }
 
+/** En evaluación el panel docente está cerrado: este menú proyecta cualquier pregunta del capítulo (solo el enunciado). */
+function EvalQuestions() {
+  const chapterId = usePlayer((s) => s.chapterId);
+  const showQuestion = usePlayer((s) => s.showQuestion);
+  const [open, setOpen] = useState(false);
+  const questions = chapterById(chapterId).questions;
+  return (
+    <div className="eval-questions" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
+      <button className={`btn toggle ${open ? 'on' : ''}`} aria-expanded={open} aria-controls="eval-question-list" disabled={!questions.length}
+        onClick={() => setOpen(!open)} data-testid="eval-questions"
+        title={questions.length ? 'Proyectar una pregunta de este capítulo (sin la respuesta)' : 'Este capítulo no tiene preguntas'}>
+        <Icon name="question" size={16} /><span>Preguntas ({questions.length})</span>
+      </button>
+      {open && (
+        <ul id="eval-question-list" className="eval-question-list" aria-label="Preguntas del capítulo">
+          {questions.map((q, i) => (
+            <li key={q.id}>
+              <button onClick={() => { setOpen(false); showQuestion(q.id); }} data-testid={`eval-question-${q.id}`}>
+                <b>{i + 1}.</b> {q.prompt}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Región F: reproducción, navegación, línea de tiempo y modos. */
 export function Controls() {
   const s = usePlayer();
@@ -37,7 +65,7 @@ export function Controls() {
   const chooseMode = (mode: Mode) => {
     if (mode === s.mode) return;
     if (mode === 'evaluation') setDialog({ kind: 'start' });
-    else if (s.mode === 'evaluation' && s.evalCode) setDialog({ kind: 'leave', to: mode });
+    else if (s.mode === 'evaluation') setDialog({ kind: 'leave', to: mode });
     else s.setMode(mode);
   };
 
@@ -103,9 +131,18 @@ export function Controls() {
 
       <span className="controls-break" aria-hidden="true" />
 
-      <div className="mode-select" role="radiogroup" aria-label="Modo de uso">
+      <div className="mode-select" role="radiogroup" aria-label="Modo de uso"
+        onKeyDown={(e) => {
+          // Las flechas mueven el foco entre modos; Espacio o Enter eligen (cambiar a evaluación pide confirmación).
+          const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+          if (!dir) return;
+          e.preventDefault();
+          const radios = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+          const i = radios.indexOf(document.activeElement as HTMLButtonElement);
+          radios[(i + dir + radios.length) % radios.length]?.focus();
+        }}>
         {MODES.map((m) => (
-          <button key={m.id} role="radio" aria-checked={s.mode === m.id} className={s.mode === m.id ? 'on' : ''} title={m.tip}
+          <button key={m.id} role="radio" aria-checked={s.mode === m.id} tabIndex={s.mode === m.id ? 0 : -1} className={s.mode === m.id ? 'on' : ''} title={m.tip}
             onClick={() => chooseMode(m.id)} data-testid={`mode-${m.id}`}>{m.label}</button>
         ))}
       </div>
@@ -119,6 +156,7 @@ export function Controls() {
         {(s.mode === 'exploration' || s.mode === 'lab') && (
           <Toggle on={s.teacher} onClick={() => s.set({ teacher: !s.teacher })} icon="teacher" label="Docente" keyHint="D" testId="toggle-teacher" />
         )}
+        {s.mode === 'evaluation' && <EvalQuestions />}
         {s.mode === 'evaluation' && (
           <button className={`btn toggle ${s.answersUnlocked ? 'on' : ''}`} onClick={() => !s.answersUnlocked && setDialog({ kind: 'unlock' })}
             aria-pressed={s.answersUnlocked} disabled={s.answersUnlocked} data-testid="unlock-answers"

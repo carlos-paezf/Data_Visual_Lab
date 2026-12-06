@@ -105,7 +105,7 @@ export const INCIDENTS: IncidentInfo[] = [
   {
     type: 'consumer_restart', label: 'Reinicio de un consumidor', duration: 800,
     cause: 'Un consumidor se reinicia (rebalanceo, despliegue).',
-    component: 'Consumer 0 del grupo.',
+    component: 'Un consumidor del grupo (por defecto C0; el índice se ajusta al último consumidor si no existe).',
     impact: 'Reanuda desde el último offset confirmado; el evento en curso se reprocesa o se pierde.',
     mitigation: 'Confirmar offsets después de procesar y usar destinos idempotentes.',
     governance: 'Integridad: el offset confirmado define qué se reprocesa.',

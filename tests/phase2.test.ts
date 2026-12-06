@@ -68,7 +68,7 @@ describe('comparaciones neutrales (mismas entradas, diferencias declaradas)', ()
     expect(readOutcome(at(5000), trace, ['batch', 'stream']).saturated).not.toContain('stream');
     const r = readOutcome(at(17000), trace, ['batch', 'stream']);
     expect(r.saturated).toContain('stream');
-    expect(r.findings.join(' ')).toMatch(/genera 4 ev\/s y su capacidad actual es 2 ev\/s/);
+    expect(r.findings.join(' ')).toMatch(/generó 4 ev\/s y su capacidad actual es 2 ev\/s/);
   });
 });
 
@@ -330,5 +330,89 @@ describe('semánticas: entrega, procesamiento y efecto en el destino', () => {
     const ex = explain(trace.ops[i], h.seek(i), trace);
     expect(ex.what).toContain('P1 → C0');
     expect(ex.why).toContain('último offset confirmado');
+  });
+});
+
+describe('hallazgos de la revisión independiente (regresión)', () => {
+  it('DE-01: carga sostenida informa media y máxima, y avisa cuando ordenan distinto', () => {
+    const { trace, end } = run(loadConfig);
+    const text = readOutcome(end, trace, ['batch', 'stream']).findings.join(' ');
+    expect(text).toMatch(/Menor latencia media: Streaming/);
+    expect(text).toMatch(/La latencia máxima ordena distinto: la menor es la de Batch/);
+  });
+  it('DE-01: con eventos antiguos sin publicar la latencia es provisional y no se declara ganador', () => {
+    const trace = runSimulation(loadConfig());
+    const r = readOutcome(new History(trace).seek(indexAtTime(trace, 9000)), trace, ['batch', 'stream']);
+    expect(r.lowestLatency).toBeNull();
+    expect(r.findings[0]).toMatch(/^Latencia provisional/);
+  });
+  it('DE-02: sin saturación no se atribuye mayor throughput a quien termina antes', () => {
+    const { trace, end } = run(introConfig);
+    const text = readOutcome(end, trace, ['batch', 'stream']).findings.join(' ');
+    expect(text).not.toContain('mayor throughput efectivo');
+    expect(text).toContain('el throughput lo fija la fuente');
+  });
+  it('DE-02: si no completaron lo mismo, el throughput no se compara', () => {
+    const { trace, end } = run(pressureConfig, (c) => { c.stream.bufferCapacity = 4; c.stream.overflow = 'drop'; });
+    const text = readOutcome(end, trace, ['batch', 'stream']).findings.join(' ');
+    expect(text).toContain('no completaron lo mismo');
+    expect(text).not.toContain('mayor throughput efectivo');
+  });
+  it('DE-07: espera + proceso suma la latencia media en cualquier instante', () => {
+    const trace = runSimulation(loadConfig());
+    const h = new History(trace);
+    for (const t of [3000, 6000, 9000, 14000]) {
+      const st = h.seek(indexAtTime(trace, t));
+      for (const a of ['batch', 'stream'] as Arch[]) {
+        const m = computeMetrics(st, trace, a);
+        if (m.latencyAvg === null) continue;
+        expect((m.pubWaitAvg as number) + (m.pubProcAvg as number)).toBeCloseTo(m.latencyAvg, 6);
+      }
+    }
+  });
+  it('DE-03: entrada ordenada con varias particiones no fabrica eventos tardíos', () => {
+    const { end } = run(eventTimeConfig, (c) => {
+      c.events = Array.from({ length: 40 }, (_, i) => ev(i + 1, 500 + i * 250, 10000));
+      c.stream.consumers = 2; c.stream.partitions = 3; c.duration = 30000;
+    });
+    expect(end.win.dropped).toEqual([]);
+    expect(sumWins(end)).toBe(400000);
+  });
+  it('DS-01: la reentrega de un evento retirado restituye su aporte a la ventana', () => {
+    for (const delivery of ['at-least-once', 'exactly-once'] as const) {
+      const { end } = run(windowsConfig, (c) => {
+        c.stream.consumers = 2; c.stream.partitions = 2; c.stream.rebalanceDelay = 5000; c.stream.delivery = delivery;
+        c.sinkIdempotent = true;
+        c.incidents = [{ type: 'consumer_restart', consumer: 1, at: 2350, duration: 3000 }];
+      });
+      expect(end.win.dropped).toEqual([]);
+      expect(sumWins(end)).toBe(end.pipes.stream.dash.total);
+    }
+  });
+  it('DS-02: at-most-once no duplica la escritura cuando se pierde la confirmación', () => {
+    const { end } = run(introConfig, (c) => { c.stream.delivery = 'at-most-once'; c.incidents = [{ type: 'publish_retry', at: 900 }]; });
+    expect(end.pipes.stream.sink.dupWrites).toBe(0);
+  });
+  it('DS-03: un incidente corto no termina uno más largo del mismo recurso', () => {
+    const sink = run(introConfig, (c) => { c.incidents = [{ type: 'sink_down', at: 1100, duration: 6000 }, { type: 'sink_down', at: 1200, duration: 500 }]; });
+    const up = sink.trace.ops.filter((o) => o.type === 'sink_up' && o.lane === 'stream').map((o) => o.t);
+    expect(up).toEqual([7100]);
+    const out = run(introConfig, (c) => { c.incidents = [{ type: 'outage', at: 1100, duration: 6000 }, { type: 'consumer_restart', at: 1500, duration: 800 }]; });
+    const published = out.trace.ops.filter((o) => o.lane === 'stream' && o.type === 'publish' && o.t > 1100 && o.t < 7100);
+    expect(published).toEqual([]);
+  });
+  it('DS-04 y DS-06: la conservación se mantiene en cada operación con pérdida y contrapresión', () => {
+    const { trace } = run(pressureConfig, (c) => { c.stream.bufferCapacity = 1; c.incidents = [{ type: 'loss', at: 4250 }]; });
+    const h = new History(trace);
+    for (let i = 0; i < trace.ops.length; i++) {
+      const st = h.seek(i);
+      const P = st.pipes.stream;
+      const sum = Object.values(P.n).reduce((a, b) => a + b, 0);
+      const generated = trace.events.filter((e) => e.arrival <= st.now).length;
+      expect(sum).toBeLessThanOrEqual(trace.events.length);
+      expect(P.held.every((id) => P.recs[id].status === 'GENERATED')).toBe(true);
+      expect(P.n.PUBLISHED + P.n.REJECTED + P.n.FAILED + P.n.BUFFERED + P.n.QUEUED + P.held.length
+        + P.n.PROCESSING + P.n.VALIDATED + P.n.TRANSFORMED + P.n.PROCESSED + P.n.RETRYING + P.n.INGESTED).toBeLessThanOrEqual(generated);
+    }
   });
 });

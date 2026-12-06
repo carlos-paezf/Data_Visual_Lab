@@ -66,6 +66,8 @@ export function runSimulation(config: SimConfig): Trace {
     });
   }
 
+  /** Causas activas por recurso: incidentes solapados no se cancelan entre sí. */
+  const active = { outage: 0, sink: 0, restart: [] as number[] };
   for (const inc of config.incidents) {
     const info = incidentInfo(inc.type);
     // Un cambio de capacidad con factor explícito es permanente hasta el siguiente cambio (permite perfiles escalonados).
@@ -73,12 +75,13 @@ export function runSimulation(config: SimConfig): Trace {
     const each = (type: Op['type'], note: string, data?: Op['data']) => {
       for (const [lane] of pipes) emit({ lane, type, line: 'incident', note, data });
     };
+    const target = Math.min(Math.max(0, inc.consumer ?? 0), config.stream.consumers - 1);
     k.at(inc.at, Prio.CONTROL, () => {
       emit({ lane: 'source', type: 'incident', line: 'incident', note: info.label, data: { incident: inc.type } });
       switch (inc.type) {
-        case 'outage': for (const [, s] of pipes) s.crash(); break;
-        case 'consumer_restart': stream.crashConsumer(Math.min(inc.consumer ?? 0, config.stream.consumers - 1)); break;
-        case 'sink_down': each('sink_down', 'destino no disponible'); break;
+        case 'outage': active.outage++; for (const [, s] of pipes) s.crash(); break;
+        case 'consumer_restart': active.restart[target] = (active.restart[target] ?? 0) + 1; stream.crashConsumer(target); break;
+        case 'sink_down': if (active.sink++ === 0) each('sink_down', 'destino no disponible'); break;
         case 'capacity': {
           const f = inc.factor ?? 3;
           each('capacity', f > 1 ? `capacidad reducida: servicio ${f}× más lento` : 'capacidad nominal restablecida', { factor: f });
@@ -98,9 +101,17 @@ export function runSimulation(config: SimConfig): Trace {
     if (dur > 0) {
       k.at(inc.at + dur, Prio.CONTROL, () => {
         switch (inc.type) {
-          case 'outage': for (const [, s] of pipes) s.recover(); break;
-          case 'consumer_restart': stream.recoverConsumer(Math.min(inc.consumer ?? 0, config.stream.consumers - 1)); break;
-          case 'sink_down': each('sink_up', 'destino disponible de nuevo'); break;
+          // Un recurso se recupera cuando termina el último incidente que lo mantiene caído.
+          case 'outage':
+            if (--active.outage > 0) break;
+            for (const [, s] of pipes) s.recover();
+            active.restart.forEach((n, c) => { if (n > 0) stream.crashConsumer(c); });
+            break;
+          case 'consumer_restart':
+            if (--active.restart[target] > 0 || active.outage > 0) break;
+            stream.recoverConsumer(target);
+            break;
+          case 'sink_down': if (--active.sink === 0) each('sink_up', 'destino disponible de nuevo'); break;
           case 'capacity': each('capacity', 'capacidad restablecida', { factor: 1 }); break;
           default: break;
         }

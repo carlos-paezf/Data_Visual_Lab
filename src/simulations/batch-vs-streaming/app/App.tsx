@@ -33,6 +33,8 @@ function usePlayback(): void {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
+  // Al salir de la simulación (volver a la biblioteca) la reproducción se detiene: no sigue «reproduciendo» sin pantalla.
+  useEffect(() => () => usePlayer.getState().pause(), []);
 }
 
 function useShortcuts(): void {
@@ -52,12 +54,15 @@ function useShortcuts(): void {
       if (slider && e.key.startsWith('Arrow')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const s = usePlayer.getState();
-      // Espacio activa el control enfocado solo dentro de paneles y diálogos; en el resto reproduce o pausa.
-      const onButton = (el?.tagName === 'BUTTON' || el?.getAttribute('role') === 'button')
-        && Boolean(el?.closest('.drawer, .question, .cases, .inspector, .node-detail, [data-testid="play"]'));
+      // Espacio activa el control enfocado (botón, enlace o elemento con rol de botón); sin control enfocado, reproduce o pausa.
+      const svgButton = role === 'button' && el?.tagName !== 'BUTTON';
+      const onButton = el?.tagName === 'BUTTON' || el?.tagName === 'A' || role === 'button' || role === 'tab' || role === 'radio';
       const compare = chapterById(s.chapterId).view === 'compare';
       switch (e.key) {
-        case ' ': if (onButton) return; e.preventDefault(); s.toggle(); break;
+        case ' ':
+          if (svgButton) { e.preventDefault(); el?.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
+          if (onButton) return;
+          e.preventDefault(); s.toggle(); break;
         case 'ArrowRight': e.preventDefault(); s.step(1); break;
         case 'ArrowLeft': e.preventDefault(); s.step(-1); break;
         case 'r': case 'R': s.restart(); break;
@@ -78,11 +83,22 @@ function useShortcuts(): void {
         default: break;
       }
     };
-    // Tras elegir en un selector se libera el foco para que los atajos vuelvan a responder.
-    const onChange = (e: Event) => { if ((e.target as HTMLElement | null)?.tagName === 'SELECT') (e.target as HTMLElement).blur(); };
+    // Tras elegir en un selector con el ratón se libera el foco para que los atajos vuelvan a responder.
+    // Con teclado el foco se conserva: las flechas siguen recorriendo las opciones.
+    let pointer = false;
+    const onPointer = () => { pointer = true; };
+    const onAnyKey = () => { pointer = false; };
+    const onChange = (e: Event) => { if (pointer && (e.target as HTMLElement | null)?.tagName === 'SELECT') (e.target as HTMLElement).blur(); };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onAnyKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('change', onChange);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('change', onChange); };
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onAnyKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('change', onChange);
+    };
   }, []);
 }
 
@@ -114,6 +130,7 @@ export function App({ libraryHref }: SimulationProps) {
         ['--scale' as string]: presentation ? fontScale * 1.08 : fontScale, ['--move' as string]: `${moveMs}ms`,
         ...(sideW ? { ['--side-w' as string]: `${sideW}px` } : {}), ...(metricsH ? { ['--metrics-h' as string]: `${metricsH}px` } : {}),
       }}>
+      <h1 className="sr-only">Simulación: Batch vs. Stream Processing</h1>
       <StatusAnnouncer />
       <Header libraryHref={libraryHref} />
       <main className={`main ${showCode || selected ? '' : 'no-side'}`}>

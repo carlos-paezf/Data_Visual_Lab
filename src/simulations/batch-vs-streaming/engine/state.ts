@@ -14,7 +14,7 @@ const TRANSITIONS: Record<Status, Status[]> = {
   VALIDATED: ['TRANSFORMED', 'BUFFERED', 'QUEUED', 'FAILED'],
   TRANSFORMED: ['PROCESSED', 'BUFFERED', 'QUEUED', 'FAILED'],
   PROCESSED: ['PUBLISHED', 'RETRYING', 'PROCESSED', 'BUFFERED', 'QUEUED', 'FAILED'],
-  RETRYING: ['INGESTED', 'QUEUED', 'PROCESSED', 'BUFFERED', 'FAILED', 'RETRYING'],
+  RETRYING: ['INGESTED', 'QUEUED', 'PROCESSED', 'BUFFERED', 'FAILED', 'RETRYING', 'GENERATED'],
   PUBLISHED: [],
   REJECTED: [],
   FAILED: [],
@@ -256,6 +256,8 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
       r.partition = d.partition as number;
       r.offset = d.offset as number;
       if (r.ingestedAt === null) { r.ingestedAt = t; P.counters.admitted++; }
+      // Un evento retenido por contrapresión deja de estarlo en el mismo paso en que entra al log.
+      if (P.held[0] === r.id) { P.held.shift(); P.backpressure = P.held.length > 0; }
       P.parts[r.partition].log.push(r.id);
       break;
     }
@@ -396,14 +398,16 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
       P.counters.lost++;
       break;
     }
-    case 'backpressure':
-      ensure(P, op.rec as string, i);
+    case 'backpressure': {
+      const r = ensure(P, op.rec as string, i);
+      // Si venía de un reintento del productor vuelve a «generado»: no se cuenta a la vez en proceso y retenido.
+      if (r.status === 'RETRYING') move(P, r, 'GENERATED', r.comp, i);
       P.held.push(op.rec as string);
       P.backpressure = true;
       break;
+    }
     case 'release':
-      P.held.shift();
-      P.backpressure = P.held.length > 0;
+      // Solo anuncia la reanudación; el evento sale de «retenidos» en su `enqueue`.
       break;
     default: break;
   }

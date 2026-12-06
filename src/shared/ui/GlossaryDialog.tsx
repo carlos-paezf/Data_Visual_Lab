@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { searchGlossary } from '../glossary/glossary';
 
 /** Botón que abre el glosario centralizado. `moduleId` limita los términos a los de una simulación. */
-export function GlossaryButton({ moduleId, className = 'btn small' }: { moduleId?: string; className?: string }) {
+export function GlossaryButton({ moduleId, className = 'btn small', definitionsOnly = false }: { moduleId?: string; className?: string; definitionsOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -10,12 +10,13 @@ export function GlossaryButton({ moduleId, className = 'btn small' }: { moduleId
         title="Glosario: términos en español con su nombre técnico en inglés">
         <span aria-hidden="true">Aa</span> Glosario
       </button>
-      {open && <GlossaryDialog moduleId={moduleId} onClose={() => setOpen(false)} />}
+      {open && <GlossaryDialog moduleId={moduleId} definitionsOnly={definitionsOnly} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function GlossaryDialog({ moduleId, onClose }: { moduleId?: string; onClose: () => void }) {
+/** `definitionsOnly` omite las notas (precisiones y confusiones frecuentes): se usa mientras una evaluación está bloqueada. */
+function GlossaryDialog({ moduleId, definitionsOnly, onClose }: { moduleId?: string; definitionsOnly: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -50,12 +51,12 @@ function GlossaryDialog({ moduleId, onClose }: { moduleId?: string; onClose: () 
           <span>Buscar en español o en inglés</span>
           <input id="glossary-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" data-testid="glossary-search" />
         </label>
-        <p className="glossary-count" role="status">{terms.length} término{terms.length === 1 ? '' : 's'}</p>
+        <p className="glossary-count" role="status">{terms.length} término{terms.length === 1 ? '' : 's'}{definitionsOnly ? ' · solo definiciones (evaluación en curso)' : ''}</p>
         <dl className="glossary-list" tabIndex={0} aria-label="Términos">
           {terms.map((t) => (
             <div key={t.id}>
               <dt>{t.es} <span lang="en">({t.en})</span></dt>
-              <dd>{t.definition}{t.note && <small>{t.note}</small>}</dd>
+              <dd>{t.definition}{t.note && !definitionsOnly && <small>{t.note}</small>}</dd>
             </div>
           ))}
         </dl>

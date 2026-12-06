@@ -123,7 +123,7 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
       emit({ type: 'transform', rec: id, line: 'transform', note: `amount_cop = ${e.value}` });
       k.at(k.now + step, Prio.STEP, guard(c, () => {
         emit({ type: 'aggregate', rec: id, line: 'aggregate', note: `state.total = ${cop(S.agg.total + (e.value ?? 0))}` });
-        ctx.win?.arrive(e);
+        ctx.win?.arrive(e, S.recs[id].partition ?? 0);
         k.at(k.now + step, Prio.STEP, guard(c, () => persist(c, id, step)));
       }));
     }));
@@ -140,7 +140,11 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
       note: eo ? 'pre-commit: escritura en transacción (aún no visible)' : 'fila escrita en el sink',
     });
     const finish = () => k.at(k.now + step, Prio.STEP, guard(c, () => publish(c, id)));
-    if (lostAckArmed) {
+    if (lostAckArmed && amo) {
+      // At-most-once no reintenta: sin confirmación, la fila queda escrita una vez y no se repite.
+      lostAckArmed = false;
+      finish();
+    } else if (lostAckArmed) {
       lostAckArmed = false;
       k.at(k.now + 300, Prio.STEP, guard(c, () => {
         emit({ type: 'retry', rec: id, line: 'persist', note: 'sin confirmación (timeout) → reintento', data: { reason: 'ack' } });

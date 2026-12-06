@@ -34,6 +34,7 @@ function Editor({ lane, now }: { lane: Lane; now: number }) {
   const listing = useMemo(() => listingFor(lane, trace.config), [lane, trace.config]);
   const body = useRef<HTMLDivElement>(null);
   const reduced = usePlayer((s) => s.reducedMotion);
+  const fast = usePlayer((s) => s.speed >= 2);
   const op = sim.last[lane];
   const activeKey = op?.line;
   const external = activeKey && NON_CODE_KEYS.includes(activeKey);
@@ -43,9 +44,10 @@ function Editor({ lane, now }: { lane: Lane; now: number }) {
     const el = body.current?.querySelector<HTMLElement>('.code-line.active');
     if (el && body.current) {
       const top = el.offsetTop - body.current.clientHeight / 2 + el.clientHeight / 2;
-      body.current.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
+      body.current.scrollTo({ top, behavior: reduced || fast ? 'auto' : 'smooth' });
     }
-  }, [activeIndex, op?.i, reduced]);
+    // Solo se desplaza cuando cambia la línea activa, no en cada operación.
+  }, [activeIndex, listing, reduced, fast]);
 
   if (!listing) return null;
   return (

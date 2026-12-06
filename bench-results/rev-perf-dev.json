@@ -1,0 +1,565 @@
+{
+  "base": "http://localhost:5173/",
+  "N": 3000,
+  "MICRO": false,
+  "info": {
+    "events": 3000,
+    "ops": 42035,
+    "end": 74000,
+    "micro": true,
+    "reading": false,
+    "metrics": false
+  },
+  "charts": [
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 58.5,
+      "p50": 16.7,
+      "p95": 18.1,
+      "worst": 98.6,
+      "over33": 2,
+      "long": 1,
+      "longMs": 96,
+      "stillPlaying": true,
+      "simT": 56153,
+      "ids": 2807,
+      "cfg": "--"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "code",
+      "fps": 54.3,
+      "p50": 16.7,
+      "p95": 36.2,
+      "worst": 56.1,
+      "over33": 13,
+      "long": 1,
+      "longMs": 56,
+      "stillPlaying": true,
+      "simT": 56558,
+      "ids": 2827,
+      "cfg": "MC"
+    },
+    {
+      "chart": "value",
+      "sideTab": "reading",
+      "fps": 58.8,
+      "p50": 16.8,
+      "p95": 20.2,
+      "worst": 25.4,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56648,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "completed",
+      "sideTab": "reading",
+      "fps": 59,
+      "p50": 16.8,
+      "p95": 19.6,
+      "worst": 29,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56656,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "pending",
+      "sideTab": "reading",
+      "fps": 58.5,
+      "p50": 16.9,
+      "p95": 20.1,
+      "worst": 46.6,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56667,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "backlog",
+      "sideTab": "reading",
+      "fps": 58.8,
+      "p50": 16.8,
+      "p95": 20.5,
+      "worst": 23.6,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56633,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "buffer",
+      "sideTab": "reading",
+      "fps": 59.8,
+      "p50": 16.8,
+      "p95": 19.7,
+      "worst": 23.5,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56666,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "held",
+      "sideTab": "reading",
+      "fps": 59.8,
+      "p50": 16.8,
+      "p95": 19.1,
+      "worst": 23.6,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56647,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "latency",
+      "sideTab": "reading",
+      "fps": 59,
+      "p50": 16.7,
+      "p95": 21.6,
+      "worst": 45.4,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56628,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "throughput",
+      "sideTab": "reading",
+      "fps": 60.3,
+      "p50": 16.6,
+      "p95": 17.9,
+      "worst": 23,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56674,
+      "ids": 2833,
+      "cfg": "MC"
+    },
+    {
+      "chart": "wait",
+      "sideTab": "reading",
+      "fps": 59.3,
+      "p50": 16.7,
+      "p95": 19.5,
+      "worst": 24.9,
+      "over33": 0,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56660,
+      "ids": 2832,
+      "cfg": "MC"
+    },
+    {
+      "chart": "gantt",
+      "sideTab": "reading",
+      "fps": 58.5,
+      "p50": 16.7,
+      "p95": 21.7,
+      "worst": 35.7,
+      "over33": 1,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56632,
+      "ids": 2831,
+      "cfg": "MC"
+    },
+    {
+      "chart": "latency",
+      "sideTab": "log",
+      "fps": 56.5,
+      "p50": 16.7,
+      "p95": 25.4,
+      "worst": 38.5,
+      "over33": 2,
+      "long": 0,
+      "longMs": 0,
+      "stillPlaying": true,
+      "simT": 56629,
+      "ids": 2831,
+      "cfg": "MC"
+    }
+  ],
+  "step": [
+    {
+      "name": "sin metricas ni lateral",
+      "med_ms": 2,
+      "max_ms": 5.2,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral codigo",
+      "med_ms": 7.2,
+      "max_ms": 32.4,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral lectura",
+      "med_ms": 3.5,
+      "max_ms": 5.4,
+      "flushed": true
+    },
+    {
+      "name": "solo lateral historial",
+      "med_ms": 4.4,
+      "max_ms": 6.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+value (sin lateral)",
+      "med_ms": 6.6,
+      "max_ms": 16.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+completed (sin lateral)",
+      "med_ms": 6.8,
+      "max_ms": 9.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+pending (sin lateral)",
+      "med_ms": 6.1,
+      "max_ms": 15.8,
+      "flushed": true
+    },
+    {
+      "name": "metricas+backlog (sin lateral)",
+      "med_ms": 6.6,
+      "max_ms": 14.9,
+      "flushed": true
+    },
+    {
+      "name": "metricas+buffer (sin lateral)",
+      "med_ms": 6.2,
+      "max_ms": 7.8,
+      "flushed": true
+    },
+    {
+      "name": "metricas+held (sin lateral)",
+      "med_ms": 6.1,
+      "max_ms": 8.6,
+      "flushed": true
+    },
+    {
+      "name": "metricas+latency (sin lateral)",
+      "med_ms": 5.8,
+      "max_ms": 14.3,
+      "flushed": true
+    },
+    {
+      "name": "metricas+throughput (sin lateral)",
+      "med_ms": 4.9,
+      "max_ms": 9,
+      "flushed": true
+    },
+    {
+      "name": "metricas+wait (sin lateral)",
+      "med_ms": 6.5,
+      "max_ms": 9.2,
+      "flushed": true
+    },
+    {
+      "name": "metricas+gantt (sin lateral)",
+      "med_ms": 6.2,
+      "max_ms": 16.2,
+      "flushed": true
+    },
+    {
+      "name": "todo: latency+lectura",
+      "med_ms": 6.9,
+      "max_ms": 9.4,
+      "flushed": true
+    }
+  ],
+  "profile": {
+    "frames": 293,
+    "busy_ms": 4101,
+    "idle_ms": 1055,
+    "self": [
+      "1080 ms  (program) :0",
+      "376 ms  computeMetrics metrics.ts:21",
+      "298 ms  exports.jsxDEV react_jsx-dev-runtime.js:191",
+      "248 ms  jsxDEVImpl react_jsx-dev-runtime.js:148",
+      "194 ms  (anon) Chart.tsx:234",
+      "146 ms  (anon) Chart.tsx:211",
+      "125 ms  updateProperties react-dom_client.js:10685",
+      "100 ms  secs format.ts:3",
+      "79 ms  configLines outcome.ts:23",
+      "76 ms  Source Stage.tsx:1006",
+      "56 ms  now :0",
+      "52 ms  run :0",
+      "47 ms  validateProperty react-dom_client.js:1971",
+      "43 ms  (garbage collector) :0",
+      "42 ms  parts outcome.ts:52",
+      "42 ms  (anon) Chart.tsx:229",
+      "41 ms  setAttribute :0",
+      "40 ms  get MetricsPanel.tsx:68",
+      "37 ms  readOutcome outcome.ts:40",
+      "36 ms  runWithFiberInDEV react-dom_client.js:937",
+      "36 ms  Controls Controls.tsx:41",
+      "35 ms  (anon) Stage.tsx:1013",
+      "34 ms  Chart Chart.tsx:181",
+      "33 ms  pushHostContext react-dom_client.js:652",
+      "31 ms  get MetricsPanel.tsx:78"
+    ],
+    "incl_app": [
+      "670 ms  MetricsPanel MetricsPanel.tsx:142",
+      "436 ms  Chart Chart.tsx:181",
+      "376 ms  computeMetrics metrics.ts:21",
+      "359 ms  (anon) MetricsPanel.tsx:227",
+      "348 ms  Reading Reading.tsx:13",
+      "325 ms  (anon) Reading.tsx:28",
+      "324 ms  readOutcome outcome.ts:40",
+      "317 ms  (anon) MetricsPanel.tsx:235",
+      "274 ms  (anon) MetricsPanel.tsx:154",
+      "272 ms  Lane Stage.tsx:224",
+      "250 ms  (anon) Chart.tsx:229",
+      "198 ms  (anon) Chart.tsx:234",
+      "148 ms  (anon) Chart.tsx:211",
+      "138 ms  (anon) outcome.ts:42",
+      "117 ms  Source Stage.tsx:1006",
+      "100 ms  secs format.ts:3",
+      "81 ms  Controls Controls.tsx:41",
+      "79 ms  configLines outcome.ts:23",
+      "69 ms  parts outcome.ts:52",
+      "53 ms  Node Stage.tsx:169",
+      "52 ms  Header Header.tsx:32",
+      "43 ms  frame App.tsx:29",
+      "42 ms  tick player.ts:255",
+      "40 ms  get MetricsPanel.tsx:68",
+      "35 ms  (anon) Stage.tsx:1013",
+      "31 ms  ExplainPanel ExplainPanel.tsx:239",
+      "31 ms  (anon) Stage.tsx:490",
+      "31 ms  get MetricsPanel.tsx:78",
+      "31 ms  get MetricsPanel.tsx:73",
+      "28 ms  seek history.ts:35",
+      "27 ms  get MetricsPanel.tsx:98",
+      "27 ms  s outcome.ts:7",
+      "27 ms  get MetricsPanel.tsx:83",
+      "25 ms  applyOp state.ts:344",
+      "22 ms  get MetricsPanel.tsx:88",
+      "21 ms  get MetricsPanel.tsx:103",
+      "21 ms  Stage Stage.tsx:1172",
+      "20 ms  Frame Chart.tsx:79",
+      "19 ms  get MetricsPanel.tsx:93",
+      "17 ms  get MetricsPanel.tsx:138"
+    ]
+  },
+  "memEvents": 3000,
+  "mem": {
+    "heap_mb_after_gc": [
+      36.5,
+      59.5,
+      59.6,
+      59.6,
+      59.7,
+      59.7,
+      59.7
+    ],
+    "setParam_sync_ms": [
+      61,
+      56,
+      42,
+      49,
+      39,
+      54,
+      41,
+      42,
+      44,
+      43,
+      56,
+      44,
+      39,
+      71,
+      41,
+      54,
+      53,
+      41,
+      57,
+      40,
+      54,
+      47,
+      39,
+      59,
+      43,
+      53,
+      44,
+      38,
+      59,
+      40
+    ],
+    "dom": 598
+  },
+  "clicks": [
+    {
+      "inputDelay": 1.7,
+      "handler": 0,
+      "toFrame": 8.6,
+      "toPaint": 9.9,
+      "playing": false
+    },
+    {
+      "inputDelay": 10.5,
+      "handler": 0.1,
+      "toFrame": 19.9,
+      "toPaint": 21.1,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.3,
+      "handler": 0,
+      "toFrame": 7.5,
+      "toPaint": 8.6,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.4,
+      "handler": 0,
+      "toFrame": 7.7,
+      "toPaint": 8.9,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.4,
+      "handler": 0,
+      "toFrame": 7.9,
+      "toPaint": 9.1,
+      "playing": false
+    },
+    {
+      "inputDelay": 0.8,
+      "handler": 0,
+      "toFrame": 15.8,
+      "toPaint": 18.4,
+      "playing": false
+    }
+  ],
+  "drag": {
+    "dragMs": 7016,
+    "inputs": 121,
+    "inputDelay": {
+      "n": 121,
+      "p50": 0,
+      "p95": 0.1,
+      "max": 0.2
+    },
+    "inputHandlerPlusRender": {
+      "n": 121,
+      "p50": 0,
+      "p95": 0.1,
+      "max": 0.2
+    },
+    "frames": {
+      "n": 417,
+      "p50": 15.1,
+      "p95": 49.6,
+      "max": 64.7
+    },
+    "over33": 83,
+    "over50": 20,
+    "long": 1,
+    "longMax": 50,
+    "playing": false,
+    "simTime": 10850,
+    "eventTiming": {
+      "pointerout": {
+        "n": 2,
+        "max": 32
+      },
+      "pointerleave": {
+        "n": 4,
+        "max": 32
+      },
+      "pointerover": {
+        "n": 2,
+        "max": 32
+      },
+      "mouseout": {
+        "n": 2,
+        "max": 32
+      },
+      "mouseover": {
+        "n": 2,
+        "max": 32
+      },
+      "pointerenter": {
+        "n": 5,
+        "max": 32
+      },
+      "pointerdown": {
+        "n": 1,
+        "max": 32
+      },
+      "mousedown": {
+        "n": 1,
+        "max": 32
+      },
+      "pointerup": {
+        "n": 1,
+        "max": 24
+      },
+      "mouseup": {
+        "n": 1,
+        "max": 24
+      },
+      "lostpointercapture": {
+        "n": 1,
+        "max": 24
+      },
+      "click": {
+        "n": 1,
+        "max": 24
+      }
+    }
+  },
+  "seek": {
+    "atras_motor": {
+      "n": 23,
+      "p50": 9.6,
+      "max": 20.4
+    },
+    "atras_total": {
+      "n": 23,
+      "p50": 19.7,
+      "max": 41.5
+    },
+    "adelante_motor": {
+      "n": 17,
+      "p50": 3.9,
+      "max": 11.6
+    },
+    "adelante_total": {
+      "n": 17,
+      "p50": 13.7,
+      "max": 25.9
+    }
+  }
+}

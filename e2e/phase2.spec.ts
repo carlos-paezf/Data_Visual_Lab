@@ -133,10 +133,10 @@ test('pestañas: las flechas cambian de pestaña y no mueven la simulación', as
 test('lectura del resultado: derivada del motor y acotada a la configuración', async ({ page }) => {
   await act(page, 's.setChapter(7, { variant: "aligned" }); s.seekTime(s.trace.endTime); s.set({ sideTab: "reading", showCode: true })');
   const aligned = await page.getByTestId('reading-findings').innerText();
-  expect(aligned).toMatch(/Menor latencia media hasta ahora: Microbatch/);
+  expect(aligned).toMatch(/Menor latencia media: Microbatch/);
   await act(page, 's.setVariant("offset"); s.seekTime(s.trace.endTime)');
   const offset = await page.getByTestId('reading-findings').innerText();
-  expect(offset).toMatch(/Menor latencia media hasta ahora: Streaming/);
+  expect(offset).toMatch(/Menor latencia media: Streaming/);
   await act(page, 's.setVariant("equal"); s.seekTime(s.trace.endTime)');
   await expect(page.getByTestId('reading-findings')).toContainText('empate');
   await expect(page.getByTestId('reading')).toContainText('Vale solo para esta configuración');
@@ -220,4 +220,87 @@ test('narrativa visual: antes/después, condición evaluada, condición pendient
   await act(page, 's.setChapter(11)');
   await goto('o.type === "crash"');
   await expect(page.getByTestId('narrative-failure')).toBeVisible();
+});
+
+test('evaluación sin código: salir pide confirmación y el candado cubre casos, objetivo, variantes y glosario', async ({ page }) => {
+  await act(page, 's.setChapter(11)');
+  await page.getByTestId('mode-evaluation').click();
+  await page.getByTestId('eval-confirm').click();
+  expect(await state(page, 's.mode')).toBe('evaluation');
+  await expect(page.getByTestId('objective-hidden')).toBeVisible();
+  await expect(page.locator('#variant-select option').first()).toHaveText('Variante A');
+  await page.getByTestId('glossary-open').click();
+  await expect(page.getByTestId('glossary')).toContainText('solo definiciones');
+  await expect(page.locator('[data-testid="glossary"] dd small')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Capítulo de casos: la referencia no se revela ni desde la interfaz ni desde el almacén.
+  await act(page, 's.setChapter(12); s.toggleCase("c1")');
+  expect(await state(page, 's.revealedCases.length')).toBe(0);
+  await expect(page.locator('.case-answer')).toHaveCount(0);
+  await expect(page.locator('.case button').first()).toBeDisabled();
+
+  // Salir sin código no es inmediato: se pide confirmación.
+  await page.getByTestId('mode-exploration').click();
+  await expect(page.getByTestId('eval-dialog')).toContainText('Confirme que la evaluación terminó');
+  expect(await state(page, 's.mode')).toBe('evaluation');
+  await page.getByTestId('eval-confirm').click();
+  expect(await state(page, 's.mode')).toBe('exploration');
+});
+
+test('evaluación: todas las preguntas del capítulo se pueden proyectar y recargar no abandona el modo', async ({ page }) => {
+  await act(page, 's.setChapter(6)');
+  await page.getByTestId('mode-evaluation').click();
+  await page.getByTestId('eval-code').fill('  clave-7 ');
+  await page.getByTestId('eval-confirm').click();
+  await page.getByTestId('eval-questions').click();
+  const items = page.locator('#eval-question-list button');
+  expect(await items.count()).toBeGreaterThan(0);
+  await items.first().click();
+  await expect(page.getByTestId('question')).toBeVisible();
+  await expect(page.getByTestId('answer-locked')).toBeVisible();
+  // El código se compara sin espacios sobrantes.
+  expect(await state(page, 's.unlockAnswers("clave-7 ")')).toBe(true);
+
+  await page.reload();
+  await page.getByTestId('sim-time').waitFor();
+  expect(await state(page, 's.mode')).toBe('evaluation');
+  expect(await state(page, 's.answersUnlocked')).toBe(false);
+  await expect(page.getByTestId('toggle-teacher')).toHaveCount(0);
+});
+
+test('teclado: Espacio activa el control enfocado y el selector de capítulo se recorre con flechas', async ({ page }) => {
+  const code = page.getByTestId('toggle-code');
+  const before = await state(page, 's.showCode');
+  await code.focus();
+  await page.keyboard.press('Space');
+  expect(await state(page, 's.showCode')).toBe(!before);
+  expect(await state(page, 's.playing')).toBe(false);
+
+  await page.locator('#chapter-select').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  expect(await state(page, 's.chapterId')).toBe(3);
+  await expect(page.locator('#chapter-select')).toBeFocused();
+
+  // Sin control enfocado, Espacio sigue reproduciendo.
+  await page.locator('#chapter-select').blur();
+  await page.keyboard.press('Space');
+  expect(await state(page, 's.playing')).toBe(true);
+  await page.keyboard.press('Space');
+
+  // Las flechas recorren los modos sin cambiarlos; el modo activo es el único en el orden de tabulación.
+  await page.getByTestId('mode-exploration').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('mode-lab')).toBeFocused();
+  expect(await state(page, 's.mode')).toBe('exploration');
+});
+
+test('volver a la biblioteca detiene la reproducción', async ({ page }) => {
+  await act(page, 's.play()');
+  expect(await state(page, 's.playing')).toBe(true);
+  const store = await page.evaluateHandle('window.__dvl');
+  await page.getByTestId('library-link').click();
+  await expect(page.locator('.library')).toBeVisible();
+  expect(await store.evaluate((s: any) => s.getState().playing)).toBe(false);
 });

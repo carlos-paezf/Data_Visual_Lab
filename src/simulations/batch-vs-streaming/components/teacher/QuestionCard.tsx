@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { CHAPTERS } from '../../chapters';
 import { usePlayer } from '../../stores/player';
 import { Icon } from '../../../../shared/ui/Icons';
@@ -10,18 +11,22 @@ export function QuestionCard() {
   const setChapter = usePlayer((s) => s.setChapter);
   const play = usePlayer((s) => s.play);
   const locked = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
+  const answer = useRef<HTMLDivElement>(null);
+  const revealed = Boolean(question?.revealed);
+  // Al revelar, el foco pasa a la respuesta para que no se pierda en el documento.
+  useEffect(() => { if (revealed) answer.current?.focus(); }, [revealed]);
   if (!question) return null;
   const q = CHAPTERS.flatMap((c) => c.questions).find((x) => x.id === question.id);
   if (!q) return null;
   return (
-    <div className="question" role="dialog" aria-modal="true" aria-label="Pregunta para la clase" data-testid="question">
+    <div className="question" role="dialog" aria-label="Pregunta para la clase" data-testid="question">
       <header>
         <span className="eyebrow"><Icon name="question" size={15} /> Pregunta para la clase</span>
         <button className="icon-btn" onClick={() => showQuestion(null)} aria-label="Cerrar pregunta"><Icon name="close" /></button>
       </header>
       <p className="prompt">{q.prompt}</p>
       {question.revealed ? (
-        <div className="answer" data-testid="answer">
+        <div className="answer" data-testid="answer" ref={answer} tabIndex={-1}>
           <p><b>Respuesta de referencia.</b> {q.answer}</p>
           <p><b>Justificación.</b> {q.why}</p>
           <div>

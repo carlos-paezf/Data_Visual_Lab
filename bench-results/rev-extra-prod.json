@@ -1,0 +1,386 @@
+[
+  {
+    "n": 3000,
+    "sat": true,
+    "series": {
+      "batch": 4269,
+      "micro": 5072,
+      "stream": 3672
+    },
+    "charts": {
+      "value/reading": {
+        "svg": true,
+        "fps": 58,
+        "p95": 19,
+        "worst": 38,
+        "long": 0
+      },
+      "value/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 18,
+        "long": 0
+      },
+      "backlog/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "backlog/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 36,
+        "long": 0
+      },
+      "latency/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 23,
+        "long": 0
+      },
+      "latency/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "wait/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "wait/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 22,
+        "long": 0
+      },
+      "throughput/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "throughput/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "gantt/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 22,
+        "long": 0
+      },
+      "gantt/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      }
+    },
+    "errors": []
+  },
+  {
+    "n": 3000,
+    "sat": false,
+    "series": {
+      "batch": 4269,
+      "micro": 5072,
+      "stream": 13140
+    },
+    "charts": {
+      "value/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 34,
+        "long": 0
+      },
+      "value/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "backlog/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "backlog/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 22,
+        "long": 0
+      },
+      "latency/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 18,
+        "long": 0
+      },
+      "latency/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "wait/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "wait/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 21,
+        "long": 0
+      },
+      "throughput/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      },
+      "throughput/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "gantt/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      },
+      "gantt/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 36,
+        "long": 0
+      }
+    },
+    "errors": []
+  },
+  {
+    "n": 10000,
+    "sat": false,
+    "series": {
+      "batch": 13804,
+      "micro": 15885,
+      "stream": 43839
+    },
+    "charts": {
+      "value/reading": {
+        "svg": true,
+        "fps": 55,
+        "p95": 21,
+        "worst": 71,
+        "long": 1
+      },
+      "value/code": {
+        "svg": true,
+        "fps": 54,
+        "p95": 22,
+        "worst": 27,
+        "long": 0
+      },
+      "backlog/reading": {
+        "svg": true,
+        "fps": 59,
+        "p95": 21,
+        "worst": 25,
+        "long": 0
+      },
+      "backlog/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 20,
+        "worst": 26,
+        "long": 0
+      },
+      "latency/reading": {
+        "svg": true,
+        "fps": 58,
+        "p95": 23,
+        "worst": 27,
+        "long": 0
+      },
+      "latency/code": {
+        "svg": true,
+        "fps": 59,
+        "p95": 22,
+        "worst": 26,
+        "long": 0
+      },
+      "wait/reading": {
+        "svg": true,
+        "fps": 55,
+        "p95": 26,
+        "worst": 33,
+        "long": 0
+      },
+      "wait/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 20,
+        "worst": 22,
+        "long": 0
+      },
+      "throughput/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 35,
+        "long": 0
+      },
+      "throughput/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 19,
+        "worst": 28,
+        "long": 0
+      },
+      "gantt/reading": {
+        "svg": true,
+        "fps": 59,
+        "p95": 20,
+        "worst": 30,
+        "long": 0
+      },
+      "gantt/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      }
+    },
+    "errors": []
+  },
+  {
+    "n": 10000,
+    "sat": true,
+    "series": {
+      "batch": 13804,
+      "micro": 15885,
+      "stream": 11894
+    },
+    "charts": {
+      "value/reading": {
+        "svg": true,
+        "fps": 59,
+        "p95": 18,
+        "worst": 51,
+        "long": 1
+      },
+      "value/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      },
+      "backlog/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 23,
+        "long": 0
+      },
+      "backlog/code": {
+        "svg": true,
+        "fps": 59,
+        "p95": 18,
+        "worst": 54,
+        "long": 0
+      },
+      "latency/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "latency/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 28,
+        "long": 0
+      },
+      "wait/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 22,
+        "long": 0
+      },
+      "wait/code": {
+        "svg": true,
+        "fps": 59,
+        "p95": 18,
+        "worst": 34,
+        "long": 0
+      },
+      "throughput/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 19,
+        "long": 0
+      },
+      "throughput/code": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 23,
+        "long": 0
+      },
+      "gantt/reading": {
+        "svg": true,
+        "fps": 60,
+        "p95": 18,
+        "worst": 20,
+        "long": 0
+      },
+      "gantt/code": {
+        "svg": true,
+        "fps": 59,
+        "p95": 19,
+        "worst": 58,
+        "long": 0
+      }
+    },
+    "errors": []
+  }
+]

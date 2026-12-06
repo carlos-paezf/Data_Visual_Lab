@@ -27,6 +27,8 @@ export interface Metrics {
   systemLatencyAvg: number | null; genRate: number; ingestRate: number;
   buffer: number; held: number; consumerLag: number | null;
   deliveries: number; redelivered: number; lost: number; dupWrites: number; dedupedWrites: number;
+  /** Espera y proceso medios calculados solo sobre los publicados: suman exactamente la latencia media. */
+  pubWaitAvg: number | null; pubProcAvg: number | null;
 }
 
 /** Ventana por defecto para el throughput instantáneo (ms). */
@@ -55,7 +57,7 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
   const P = state.pipes[arch];
   const now = state.now;
   let latSum = 0, latMax = 0, origin = 0, waitSum = 0, waitN = 0, recent = 0, received = 0, oldest: number | null = null;
-  let sysSum = 0, admittedRecent = 0;
+  let sysSum = 0, admittedRecent = 0, pubWait = 0;
   const span = Math.min(window, Math.max(now, 1));
   for (const id of P.ids) {
     const r = P.recs[id];
@@ -67,6 +69,7 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
       if (lat > latMax) latMax = lat;
       origin += r.publishedAt - e.eventTime;
       sysSum += r.publishedAt - (r.ingestedAt ?? e.arrival);
+      pubWait += (r.procStart ?? r.publishedAt) - e.arrival;
       if (r.publishedAt > now - span) recent++;
     } else if (r.status !== 'REJECTED' && r.status !== 'FAILED') {
       const age = now - e.arrival;
@@ -95,6 +98,7 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
     consumerLag: arch === 'stream' ? P.parts.reduce((a, x) => a + x.log.length - x.committed, 0) : null,
     deliveries: P.counters.deliveries, redelivered: P.counters.redelivered, lost: P.counters.lost,
     dupWrites: P.sink.dupWrites, dedupedWrites: P.sink.dedupedWrites,
+    pubWaitAvg: done ? pubWait / done : null, pubProcAvg: done ? (latSum - pubWait) / done : null,
   };
 }
 

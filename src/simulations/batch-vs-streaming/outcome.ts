@@ -1,4 +1,4 @@
-import { computeMetrics, sampleAt, type Metrics } from './engine/metrics/metrics';
+import { computeMetrics, countArrivals, type Metrics } from './engine/metrics/metrics';
 import type { Arch, SimConfig, SimState, Trace } from './engine/types';
 
 const NAME: Record<Arch, string> = { batch: 'Batch', micro: 'Microbatch', stream: 'Streaming' };
@@ -10,7 +10,7 @@ export interface Reading {
   config: string[];
   /** Hallazgos calculados desde el estado del motor en el instante actual. */
   findings: string[];
-  /** Arquitectura con menor latencia media hasta ahora (null si hay empate o aún no hay datos). */
+  /** Arquitectura con menor latencia media (null si hay empate, aún no hay datos o quedan eventos antiguos sin publicar). */
   lowestLatency: Arch | null;
   saturated: Arch[];
 }
@@ -58,37 +58,52 @@ export function readOutcome(state: SimState, trace: Trace, archs: Arch[]): Readi
   if (!done.length) {
     findings.push('Todavía no hay resultados publicados: la comparación empieza con la primera publicación.');
   } else {
-    const order = [...done].sort((a, b) => (m[a].latencyAvg as number) - (m[b].latencyAvg as number));
+    const avg = (a: Arch) => m[a].latencyAvg as number;
+    const max = (a: Arch) => m[a].latencyMax as number;
+    // En Batch y Microbatch el «proceso» de un registro es la ejecución completa de su lote, no su costo individual.
+    const parts = (a: Arch) => `media ${s(avg(a))} = ${s(m[a].pubWaitAvg)} de espera + ${s(m[a].pubProcAvg)} ${a === 'stream' ? 'de proceso' : 'de ejecución de su lote'}; máxima ${s(max(a))}`;
+    const order = [...done].sort((a, b) => avg(a) - avg(b));
     const best = order[0];
-    const tie = order.length > 1 && Math.abs((m[order[1]].latencyAvg as number) - (m[best].latencyAvg as number)) < 1;
-    const parts = (a: Arch) => `${s(m[a].latencyAvg)} = ${s(m[a].waitAvg)} de espera + ${s(m[a].procTimeAvg)} de proceso`;
-    if (tie) {
-      findings.push(`Latencia media hasta ahora: empate entre ${order.filter((a) => Math.abs((m[a].latencyAvg as number) - (m[best].latencyAvg as number)) < 1).map((a) => NAME[a]).join(' y ')} (${parts(best)}).`);
+    const tied = order.filter((a) => Math.abs(avg(a) - avg(best)) < 1);
+    // Los eventos en espera aún no cuentan en la latencia: si alguno lleva más tiempo que la media publicada, la cifra subestima.
+    const censored = archs.filter((a) => m[a].oldestPendingAge !== null && m[a].latencyAvg !== null && (m[a].oldestPendingAge as number) > avg(a));
+    if (censored.length) {
+      findings.push(`Latencia provisional (solo cuenta lo ya publicado): ${order.map((a) => `${NAME[a]} ${s(avg(a))}`).join('; ')}. `
+        + censored.map((a) => `${NAME[a]} tiene ${m[a].backlog + m[a].held} evento(s) sin publicar y el más antiguo lleva ${s(m[a].oldestPendingAge)}`).join('; ')
+        + '. No se declara cuál es menor hasta que se publiquen.');
+    } else if (tied.length > 1) {
+      findings.push(`Latencia media: empate entre ${tied.map((a) => NAME[a]).join(' y ')} (${parts(best)}).`);
     } else {
       lowestLatency = best;
-      findings.push(`Menor latencia media hasta ahora: ${NAME[best]} (${parts(best)}).`);
+      findings.push(`Menor latencia media: ${NAME[best]} (${parts(best)}).`);
     }
-    for (const a of order.slice(1)) {
-      if (Math.abs((m[a].latencyAvg as number) - (m[best].latencyAvg as number)) < 1) continue;
-      const dWait = (m[a].waitAvg ?? 0) - (m[best].waitAvg ?? 0);
-      const dProc = (m[a].procTimeAvg ?? 0) - (m[best].procTimeAvg ?? 0);
-      const cause = Math.abs(dWait) >= Math.abs(dProc)
-        ? `la diferencia viene sobre todo de la espera (${s(dWait)} más)`
-        : `la diferencia viene sobre todo del tiempo de proceso (${s(dProc)} más)`;
-      findings.push(`${NAME[a]}: ${parts(a)}; ${cause}.`);
+    if (!censored.length) {
+      for (const a of order.slice(1)) {
+        if (Math.abs(avg(a) - avg(best)) < 1) continue;
+        const dWait = (m[a].pubWaitAvg ?? 0) - (m[best].pubWaitAvg ?? 0);
+        const dProc = (m[a].pubProcAvg ?? 0) - (m[best].pubProcAvg ?? 0);
+        const cause = Math.abs(dWait) >= Math.abs(dProc)
+          ? `la diferencia de la media viene sobre todo de la espera (${s(dWait)} más)`
+          : `la diferencia de la media viene sobre todo del tiempo ${a === 'stream' ? 'de proceso' : 'de ejecución del lote'} (${s(dProc)} más)`;
+        findings.push(`${NAME[a]}: ${parts(a)}; ${cause}.`);
+      }
+      const byMax = [...done].sort((a, b) => max(a) - max(b))[0];
+      if (done.length > 1 && byMax !== best && max(best) - max(byMax) >= 1) {
+        findings.push(`La latencia máxima ordena distinto: la menor es la de ${NAME[byMax]} (${s(max(byMax))}) frente a ${s(max(best))} de ${NAME[best]}. Media y máxima responden a preguntas diferentes (caso típico frente a peor caso).`);
+      }
     }
   }
 
   const saturated: Arch[] = [];
+  const SUSTAINED = 4000;
+  const span = Math.min(SUSTAINED, Math.max(state.now, 1));
+  const sustainedRate = (countArrivals(trace, state.now) - countArrivals(trace, state.now - span)) / (span / 1000);
   for (const a of archs) {
     const cap = nominalCapacity(cfg, a, state.pipes[a].capFactor);
-    const series = trace.series[a];
-    const nowS = sampleAt(series, state.now);
-    const before = sampleAt(series, Math.max(0, state.now - 2000));
-    const growing = nowS !== null && before !== null && nowS.backlog > before.backlog && nowS.backlog >= 3;
-    if (growing && m[a].genRate > cap) {
+    // Saturación: la fuente supera la capacidad de forma sostenida y hay trabajo sin atender (en cola o retenido).
+    if (sustainedRate > cap && m[a].backlog + m[a].held >= 3) {
       saturated.push(a);
-      findings.push(`${NAME[a]} está saturado: la fuente genera ${rate(m[a].genRate)} y su capacidad actual es ${rate(cap)}. Trabajo acumulado: ${m[a].backlog} eventos y creciendo.`);
+      findings.push(`${NAME[a]} está saturado: en los últimos ${s(span)} la fuente generó ${rate(sustainedRate)} y su capacidad actual es ${rate(cap)}. Trabajo acumulado: ${m[a].backlog} eventos${m[a].held ? ` más ${m[a].held} retenidos aguas arriba` : ''}.`);
     }
     if (m[a].held > 0) {
       findings.push(`Contrapresión en ${NAME[a]}: el buffer interno tiene ${m[a].buffer} eventos (límite ${cfg.stream.bufferCapacity}) y el productor retiene ${m[a].held} aguas arriba. Entrada efectiva: ${rate(m[a].ingestRate)} frente a ${rate(m[a].genRate)} generados.`);
@@ -101,12 +116,25 @@ export function readOutcome(state: SimState, trace: Trace, archs: Arch[]): Readi
     }
   }
 
-  const finished = archs.filter((a) => m[a].completed + m[a].rejected + m[a].failed === trace.events.length && trace.events.length > 0 && state.now >= trace.events[trace.events.length - 1].arrival);
-  if (finished.length === archs.length && archs.length > 1) {
+  const n = trace.events.length;
+  const finished = n > 0 && state.now >= trace.events[n - 1].arrival && archs.every((a) => m[a].completed + m[a].rejected + m[a].failed === n);
+  if (finished && archs.length > 1) {
+    const first = trace.events[0].arrival;
     const last = (a: Arch) => Math.max(0, ...state.pipes[a].ids.map((id) => state.pipes[a].recs[id].publishedAt ?? 0));
-    const order = [...archs].sort((a, b) => last(a) - last(b));
-    if (last(order[0]) !== last(order[order.length - 1])) {
-      findings.push(`Todo procesado: ${order.map((a) => `${NAME[a]} terminó en t = ${s(last(a))}`).join('; ')}. Terminar antes con la misma entrada equivale a mayor throughput efectivo en este escenario.`);
+    // Throughput efectivo = completados ÷ (última publicación − primera llegada).
+    const eff = (a: Arch) => m[a].completed / (Math.max(1, last(a) - first) / 1000);
+    const arrivalSpan = Math.max(1, trace.events[n - 1].arrival - first) / 1000;
+    const arrivalRate = n > 1 ? (n - 1) / arrivalSpan : 0;
+    const limited = archs.filter((a) => arrivalRate > nominalCapacity(cfg, a));
+    const sameWork = archs.every((a) => m[a].completed === m[archs[0]].completed);
+    const list = archs.map((a) => `${NAME[a]} ${m[a].completed} en ${s(last(a) - first)} → ${rate(eff(a))}`).join('; ');
+    if (!sameWork) {
+      findings.push(`Todo resuelto, pero no completaron lo mismo (${list}): el throughput no es comparable directamente porque alguna arquitectura descartó, rechazó o perdió eventos.`);
+    } else if (!limited.length) {
+      findings.push(`Todo procesado (${list}). La tasa media de llegada (${rate(arrivalRate)}) no supera la capacidad de ninguna arquitectura: el throughput lo fija la fuente, y la diferencia final se debe a cuándo se ejecuta el último lote o evento, no a la capacidad.`);
+    } else {
+      const top = [...archs].sort((a, b) => eff(b) - eff(a))[0];
+      findings.push(`Todo procesado (${list}). La tasa media de llegada (${rate(arrivalRate)}) superó la capacidad de ${limited.map((a) => NAME[a]).join(' y ')}: con el mismo trabajo completado, el mayor throughput efectivo en este escenario fue el de ${NAME[top]}.`);
     }
   }
 
