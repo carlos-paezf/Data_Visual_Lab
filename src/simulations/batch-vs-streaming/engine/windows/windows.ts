@@ -1,4 +1,4 @@
-import { Prio } from '../../../../shared/simulation/kernel';
+import { Prio } from '../prio';
 import type { Op, SimEvent, WinInfo, WindowParams } from '../types';
 import { cop, sec, type Ctx } from '../processors/context';
 

@@ -8,7 +8,10 @@ import { PARAMS, paramDef, type ParamKey } from '../params';
 export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 /** Pausa visual (ms reales a 1x) entre operaciones que comparten instante simulado. */
 const SAME_INSTANT_DWELL = 260;
-const STORAGE_KEY = 'dvl:settings:v1';
+/** Toda clave de almacenamiento lleva el identificador del módulo: dos simuladores no comparten preferencias. */
+const STORAGE_KEY = 'dvl:batch-vs-streaming:settings:v1';
+/** Clave anterior a la Fase 2.1 (sin identificador de módulo): solo se lee si no existe la nueva. */
+const LEGACY_STORAGE_KEY = 'dvl:settings:v1';
 
 export type ChartId = 'value' | 'pending' | 'completed' | 'latency' | 'throughput' | 'wait' | 'backlog' | 'buffer' | 'held' | 'gantt';
 
@@ -134,7 +137,7 @@ function loadSettings(): Settings {
   const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const base: Settings = { speed: 1, guided: true, showCode: true, showMetrics: false, reducedMotion: systemReduced, fontScale: 1, pacing: 'pedagogical', sideW: null, metricsH: null };
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY) : null;
     if (!raw) return base;
     const saved = JSON.parse(raw) as Partial<Settings>;
     return {

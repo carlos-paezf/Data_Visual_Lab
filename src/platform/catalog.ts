@@ -42,7 +42,10 @@ export const CATALOG: CatalogEntry[] = [
     ['Frescura', 'Volumen', 'Esquema', 'Alertas']),
 ];
 
-export const availableModule = (id: string): SimulationModule | undefined => {
-  const entry = CATALOG.find((e) => e.status === 'available' && e.module.meta.id === id);
+/** Módulo disponible con ese identificador dentro de un catálogo. */
+export const findModule = (catalog: readonly CatalogEntry[], id: string): SimulationModule | undefined => {
+  const entry = catalog.find((e) => e.status === 'available' && e.module.meta.id === id);
   return entry?.status === 'available' ? entry.module : undefined;
 };
+
+export const availableModule = (id: string): SimulationModule | undefined => findModule(CATALOG, id);

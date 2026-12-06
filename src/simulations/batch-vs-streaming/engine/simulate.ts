@@ -1,4 +1,5 @@
-import { Kernel, Prio } from '../../../shared/simulation/kernel';
+import { Kernel } from '../../../shared/simulation/kernel';
+import { Prio } from './prio';
 import { buildEvents } from './events/generator';
 import { incidentInfo } from './incidents/catalog';
 import { batchStrategy } from './processors/batch';

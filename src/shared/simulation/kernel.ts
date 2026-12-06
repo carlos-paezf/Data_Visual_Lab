@@ -3,23 +3,10 @@
  *
  * Orden determinístico cuando varias operaciones coinciden en el mismo instante:
  *   1. tiempo virtual (ms)
- *   2. prioridad (ver Prio)
+ *   2. prioridad (número menor primero; cada módulo define las suyas)
  *   3. orden de planificación (FIFO)
  * No utiliza temporizadores reales: el estado lógico no depende de la reproducción.
  */
-export const Prio = {
-  /** Incidentes y control (caídas, recuperaciones, cambios de capacidad). */
-  CONTROL: 0,
-  /** La fuente genera el evento. */
-  GENERATE: 1,
-  /** El evento llega a cada arquitectura. */
-  ARRIVE: 2,
-  /** Disparo de schedulers y temporizadores de ventanas. */
-  TRIGGER: 3,
-  /** Pasos de procesamiento. */
-  STEP: 4,
-} as const;
-
 interface Item { t: number; prio: number; seq: number; fn: () => void }
 
 const before = (a: Item, b: Item) =>

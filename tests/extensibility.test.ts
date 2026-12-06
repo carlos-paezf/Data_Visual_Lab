@@ -1,0 +1,79 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CATALOG, availableModule, findModule } from '../src/platform/catalog';
+import { metaOf } from '../src/platform/contracts';
+import { LIBRARY_HREF, parseRoute, simulationHref } from '../src/platform/router';
+import { fixtureEntry, fixtureModule, queueHistory, simulateQueue } from './fixtures/minimal-module';
+
+const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name);
+  return statSync(path).isDirectory() ? files(path) : /\.(ts|tsx|css)$/.test(name) ? [path] : [];
+});
+const importsOf = (path: string) => [...readFileSync(path, 'utf8').matchAll(/(?:from|import)\s+'([^']+)'/g)].map((m) => m[1]);
+
+describe('extensibilidad: un segundo módulo solo necesita el contrato de la plataforma', () => {
+  it('el módulo de prueba cumple el contrato y no es visible en la biblioteca', () => {
+    expect(metaOf(fixtureEntry).id).toMatch(/^[a-z0-9-]+$/);
+    expect(CATALOG.some((e) => metaOf(e).id === fixtureModule.meta.id)).toBe(false);
+    expect(availableModule(fixtureModule.meta.id)).toBeUndefined();
+  });
+
+  it('un catálogo con dos módulos resuelve cada uno por su ruta, sin interferencias', () => {
+    const catalog = [...CATALOG, fixtureEntry];
+    expect(findModule(catalog, 'fixture-cola')).toBe(fixtureModule);
+    expect(findModule(catalog, 'batch-vs-streaming')?.meta.id).toBe('batch-vs-streaming');
+    expect(findModule(catalog, 'etl-vs-elt')).toBeUndefined();
+    expect(parseRoute(simulationHref('fixture-cola'))).toEqual({ name: 'simulation', id: 'fixture-cola' });
+  });
+
+  it('la carga diferida entrega un componente que se dibuja con las propiedades del shell', async () => {
+    const { default: View } = await fixtureModule.load();
+    const html = renderToStaticMarkup(createElement(View, { libraryHref: LIBRARY_HREF }));
+    expect(html).toContain(`href="${LIBRARY_HREF}"`);
+    expect(html).toContain('Atendidos: 0, 1, 2');
+  });
+
+  it('el núcleo y el historial compartidos sirven a un modelo distinto del de Batch vs. Stream', () => {
+    const ops = simulateQueue([0, 100, 200], 150);
+    expect(ops.map((o) => `${o.t}:${o.kind}${o.id}`)).toEqual(['0:arrive0', '100:arrive1', '150:serve0', '200:arrive2', '300:serve1', '450:serve2']);
+    const h = queueHistory(ops);
+    expect(h.seek(3)).toEqual({ waiting: [1, 2], served: [0] });
+    expect(h.seek(1)).toEqual({ waiting: [0, 1], served: [] }); // retroceso
+    expect(h.seek(Infinity)).toEqual({ waiting: [], served: [0, 1, 2] });
+    expect(simulateQueue([0, 100, 200], 150)).toEqual(ops); // determinismo
+  });
+});
+
+describe('límites entre capas', () => {
+  it('shared/ no importa de platform/ ni de simulations/', () => {
+    for (const f of files('src/shared')) {
+      for (const i of importsOf(f)) expect(i, f).not.toMatch(/platform\/|simulations\//);
+    }
+  });
+
+  it('platform/ solo conoce los módulos a través del catálogo', () => {
+    for (const f of files('src/platform')) {
+      if (f.endsWith('catalog.ts')) continue;
+      for (const i of importsOf(f)) expect(i, f).not.toMatch(/simulations\//);
+    }
+  });
+
+  it('el módulo de prueba no depende de Batch vs. Stream', () => {
+    for (const i of importsOf('tests/fixtures/minimal-module.ts')) expect(i).not.toMatch(/simulations\//);
+  });
+
+  it('los estilos compartidos no contienen reglas del módulo y los del módulo están bajo su clase raíz', () => {
+    for (const f of files('src/simulations/batch-vs-streaming/styles')) {
+      const css = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      // Fuera de `.bvs { … }` solo puede haber @keyframes con prefijo del módulo.
+      const outside = css.replace(/@keyframes\s+bvs-[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').trim();
+      expect(outside.startsWith('.bvs {'), f).toBe(true);
+    }
+    for (const f of ['src/styles/tokens.css', 'src/shared/ui/ui.css', 'src/shared/ui/sim-shell.css', 'src/platform/platform.css']) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/\.bvs\b|\.lane-(batch|micro|stream)|\.pkt\b|\.stage-svg/);
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import { Prio } from '../../../../shared/simulation/kernel';
+import { Prio } from '../prio';
 import type { BatchParams, Op, SimEvent, Status } from '../types';
 import { cop, sec, type Ctx, type Strategy } from './context';
 import { failingRule } from './rules';
