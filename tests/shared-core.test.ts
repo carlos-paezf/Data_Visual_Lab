@@ -224,6 +224,23 @@ describe('9. grafo de dependencias', () => {
     expect(cycles).toEqual([]);
   });
 
+  it('las importaciones de solo tipos tampoco cruzan de un simulador a otro ni salen de shared/', () => {
+    const typeImports = (path: string) => [...readFileSync(path, 'utf8').matchAll(/(?:import|export)\s+type\s+[^'";]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    for (const f of all) {
+      const rel = normalize(resolve(f)).split(/src[\\/]/)[1].replace(/\\/g, '/');
+      for (const spec of typeImports(f)) {
+        const target = resolveImport(f, spec);
+        if (!target) continue;
+        const to = target.split(/src[\\/]/)[1].replace(/\\/g, '/');
+        if (rel.startsWith('shared/')) expect(to, rel).toMatch(/^shared\//);
+        if (rel.startsWith('simulations/')) {
+          const own = rel.split('/').slice(0, 2).join('/');
+          expect(to.startsWith('shared/') || to.startsWith('platform/contracts') || to.startsWith(`${own}/`), `${rel} → ${to}`).toBe(true);
+        }
+      }
+    }
+  });
+
   it('shared/ no depende de platform/ ni de simulations/, y platform/ solo alcanza los módulos por el catálogo', () => {
     for (const [file, deps] of graph) {
       const rel = file.split(/src[\\/]/)[1].replace(/\\/g, '/');
@@ -231,7 +248,11 @@ describe('9. grafo de dependencias', () => {
         const to = d.split(/src[\\/]/)[1].replace(/\\/g, '/');
         if (rel.startsWith('shared/')) expect(to, rel).toMatch(/^shared\//);
         if (rel.startsWith('platform/') && rel !== 'platform/catalog.ts') expect(to, rel).not.toMatch(/^simulations\//);
-        if (rel.startsWith('simulations/')) expect(to, rel).toMatch(/^(shared\/|platform\/contracts|simulations\/batch-vs-streaming\/)/);
+        if (rel.startsWith('simulations/')) {
+          // Un simulador solo importa de shared, de los contratos de la plataforma y de sí mismo: nunca de otro simulador.
+          const own = rel.split('/').slice(0, 2).join('/');
+          expect(to.startsWith('shared/') || to.startsWith('platform/contracts') || to.startsWith(`${own}/`), `${rel} → ${to}`).toBe(true);
+        }
       }
     }
   });
