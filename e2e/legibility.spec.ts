@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saveShot } from './helpers';
 
 /**
  * Legibilidad del diagrama (hallazgo UX-01). Se mide el texto tal como queda en pantalla:
@@ -78,7 +79,7 @@ for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
     test(`legibilidad ${width}×${height} · presentación · capítulo ${ch}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height });
       await open(page, `s.setMode("presentation"); s.setChapter(${ch}); ${AT[ch] ? `s.seekTime(${AT[ch]});` : ''} s.set({ showCode: false, showMetrics: false, fontScale: 1 })`);
-      if (info.project.name === 'chromium' && width === 1280) await page.screenshot({ path: `docs/capturas/720p/presentacion-cap-${String(ch).padStart(2, '0')}.png` });
+      if (info.project.name === 'chromium' && width === 1280) await saveShot(page, `docs/capturas/720p/presentacion-cap-${String(ch).padStart(2, '0')}.png`);
       if (ch === 12) {
         // Capítulo de casos: HTML, sin diagrama. Se comprueba el tamaño del texto de las tarjetas.
         const px = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.case p, .case h3')].map((e) => parseFloat(getComputedStyle(e).fontSize))));
@@ -109,7 +110,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
         await page.setViewportSize({ width, height });
         // En 1080p se conserva la experiencia por defecto: panel de código acoplado.
         await open(page, `s.setMode("${m.mode}"); s.setChapter(${ch}); ${AT[ch] ? `s.seekTime(${AT[ch]});` : ''} s.set({ ${m.extra} showCode: ${width >= 1920 && m.id !== 'presentacion'}, showMetrics: false, fontScale: 1 })`);
-        if (info.project.name === 'chromium') await page.screenshot({ path: `docs/capturas/modos/${height}p/${m.id}-cap-${String(ch).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 80 });
+        if (info.project.name === 'chromium') await saveShot(page, `docs/capturas/modos/${height}p/${m.id}-cap-${String(ch).padStart(2, '0')}.jpg`, { type: 'jpeg', quality: 80 });
         expect(await page.evaluate(() => (window as any).__dvl.getState().chapterId), 'la captura corresponde al capítulo').toBe(ch);
         if (ch === 12) return;
         const r = await measure(page, MAIN);
@@ -134,7 +135,7 @@ for (const st of STATES) {
   test(`legibilidad 1280×720 · ${st.id}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await open(page, st.setup);
-    if (info.project.name === 'chromium') await page.screenshot({ path: `docs/capturas/720p/${st.id}.png` });
+    if (info.project.name === 'chromium') await saveShot(page, `docs/capturas/720p/${st.id}.png`);
     const m = await measure(page, MAIN);
     expect(m.issues).toEqual([]);
     expect(m.minMain ?? 99).toBeGreaterThanOrEqual(14);
@@ -156,7 +157,7 @@ test('720p: los paneles se abren bajo demanda sobre el diagrama y no cambian su 
     await page.getByTestId(toggle).click();
     await expect(page.locator(panel)).toBeVisible();
     expect(await snapshot()).toEqual(before);
-    if (info.project.name === 'chromium') await page.screenshot({ path: `docs/capturas/720p/panel-${toggle.replace('toggle-', '')}.png` });
+    if (info.project.name === 'chromium') await saveShot(page, `docs/capturas/720p/panel-${toggle.replace('toggle-', '')}.png`);
     // Esc cierra el panel superpuesto y el foco no queda atrapado.
     await page.locator('body').click({ position: { x: 640, y: 20 } });
     await page.keyboard.press('Escape');

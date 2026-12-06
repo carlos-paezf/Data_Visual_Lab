@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saveShot } from './helpers';
 
 /** Resoluciones obligatorias de la Fase 2. */
 const SIZES: [number, number][] = [[1280, 720], [1366, 768], [1920, 1080], [2560, 1440], [3840, 2160]];
@@ -57,7 +58,7 @@ for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
       await open(page, state.setup);
       const issues = await audit(page);
-      await page.screenshot({ path: `docs/capturas/resoluciones/${width}x${height}-${state.id}.png` });
+      await saveShot(page, `docs/capturas/resoluciones/${width}x${height}-${state.id}.png`);
       expect(issues).toEqual([]);
     });
   }
