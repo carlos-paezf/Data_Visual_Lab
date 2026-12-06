@@ -1,0 +1,107 @@
+import { Kernel, Prio } from './clock/kernel';
+import { buildEvents } from './events/generator';
+import { incidentInfo } from './incidents/catalog';
+import { batchStrategy } from './processors/batch';
+import type { Ctx, Strategy } from './processors/context';
+import { streamStrategy } from './processors/stream';
+import { applyOp, createState } from './state';
+import type { Arch, Op, PipeState, Sample, SimConfig, SimEvent, Trace } from './types';
+import { windowStrategy } from './windows/windows';
+
+export const pendingOf = (P: PipeState) => P.n.GENERATED + P.n.INGESTED + P.n.BUFFERED + P.n.QUEUED;
+export const backlogOf = (P: PipeState) => P.n.BUFFERED + P.n.QUEUED + P.held.length;
+export const inProcOf = (P: PipeState) => P.n.PROCESSING + P.n.VALIDATED + P.n.TRANSFORMED + P.n.PROCESSED + P.n.RETRYING;
+
+function sample(P: PipeState, t: number): Sample {
+  return {
+    t, pending: pendingOf(P), backlog: backlogOf(P), inProc: inProcOf(P),
+    completed: P.n.PUBLISHED, value: P.dash.total, rejected: P.n.REJECTED,
+  };
+}
+
+/**
+ * Ejecuta la simulación completa y devuelve su traza: la lista ordenada de
+ * operaciones. Es una función pura de la configuración: misma entrada, misma traza.
+ * La reproducción (play, pausa, velocidad, retroceso) solo recorre esta traza.
+ */
+export function runSimulation(config: SimConfig): Trace {
+  const events = buildEvents(config);
+  const byId: Record<string, SimEvent> = Object.fromEntries(events.map((e) => [e.id, e]));
+  const k = new Kernel();
+  const state = createState(config);
+  const ops: Op[] = [];
+  const opsByRec: Record<string, number[]> = {};
+  const series: Record<Arch, Sample[]> = { batch: [], micro: [], stream: [] };
+
+  const emit: Ctx['emit'] = (partial) => {
+    const op: Op = { ...partial, i: ops.length, t: k.now };
+    ops.push(op);
+    applyOp(state, op, byId, config.dedup);
+    for (const id of op.recs ?? (op.rec ? [op.rec] : [])) (opsByRec[id] ??= []).push(op.i);
+    if (op.lane !== 'source' && op.lane !== 'win') {
+      const s = series[op.lane];
+      const point = sample(state.pipes[op.lane], op.t);
+      if (s.length && s[s.length - 1].t === op.t) s[s.length - 1] = point;
+      else s.push(point);
+    }
+    return op;
+  };
+
+  const ctx: Ctx = { k, cfg: config, byId, state, emit };
+  const batch = batchStrategy(ctx, 'batch', config.batch);
+  const micro = config.micro.enabled ? batchStrategy(ctx, 'micro', config.micro) : null;
+  const stream = streamStrategy(ctx, config.stream);
+  const win = config.windows.enabled ? windowStrategy(ctx, config.windows) : null;
+  const pipes: [Arch, Strategy][] = [['batch', batch], ...(micro ? [['micro', micro] as [Arch, Strategy]] : []), ['stream', stream]];
+
+  // La fuente entrega copias lógicas del mismo evento a todas las arquitecturas.
+  for (const e of events) {
+    k.at(e.arrival, Prio.GENERATE, () => {
+      emit({ lane: 'source', type: 'generate', rec: e.id, line: 'source', note: `${e.id} · ${e.value === null ? 'sin amount' : e.value}` });
+    });
+    k.at(e.arrival, Prio.ARRIVE, () => {
+      for (const [, s] of pipes) s.arrive(e);
+      win?.arrive(e);
+    });
+  }
+
+  for (const inc of config.incidents) {
+    const info = incidentInfo(inc.type);
+    const dur = inc.duration ?? info.duration ?? 0;
+    const each = (type: Op['type'], note: string, data?: Op['data']) => {
+      for (const [lane] of pipes) emit({ lane, type, line: 'incident', note, data });
+    };
+    k.at(inc.at, Prio.CONTROL, () => {
+      emit({ lane: 'source', type: 'incident', line: 'incident', note: info.label, data: { incident: inc.type } });
+      switch (inc.type) {
+        case 'outage': for (const [, s] of pipes) s.crash(); break;
+        case 'consumer_restart': stream.crashConsumer(0); break;
+        case 'sink_down': each('sink_down', 'destino no disponible'); break;
+        case 'capacity': each('capacity', 'capacidad reducida: servicio 3× más lento', { factor: 3 }); break;
+        case 'publish_retry':
+          for (const [, s] of pipes) s.arm('lostAck');
+          each('arm', 'la próxima confirmación de escritura se perderá', { armed: 'lostAck' });
+          break;
+        case 'loss':
+          for (const [, s] of pipes) s.arm('loss');
+          each('arm', 'la próxima entrega desde el origen fallará', { armed: 'loss' });
+          break;
+        default: break;
+      }
+    });
+    if (dur > 0) {
+      k.at(inc.at + dur, Prio.CONTROL, () => {
+        switch (inc.type) {
+          case 'outage': for (const [, s] of pipes) s.recover(); break;
+          case 'consumer_restart': stream.recoverConsumer(0); break;
+          case 'sink_down': each('sink_up', 'destino disponible de nuevo'); break;
+          case 'capacity': each('capacity', 'capacidad restablecida', { factor: 1 }); break;
+          default: break;
+        }
+      });
+    }
+  }
+
+  k.run(config.duration);
+  return { config, events, byId, ops, opsByRec, series, endTime: config.duration };
+}

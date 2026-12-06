@@ -1,0 +1,80 @@
+# Motor de simulación
+
+Motor de eventos discretos, determinístico, sin dependencias de React ni del navegador. Código en `src/engine/`.
+
+## Tiempo y orden
+
+- El tiempo simulado es un entero en milisegundos. No se usa el reloj real.
+- `Kernel` (`clock/kernel.ts`) es una cola de prioridad. El orden de ejecución es:
+  1. tiempo;
+  2. prioridad: `CONTROL` (incidentes) → `GENERATE` → `ARRIVE` → `TRIGGER` → `STEP`;
+  3. orden de inserción (FIFO).
+- La aleatoriedad (laboratorio) proviene de un generador con semilla (`mulberry32`): misma configuración, misma traza.
+
+## Traza y estado
+
+- `runSimulation(config)` devuelve `Trace { config, events, ops, series, endTime }`.
+- Cada `Op` describe un hecho: instante, carril (`source`, `batch`, `micro`, `stream`, `win`), tipo, registro y datos.
+- `applyOp(state, op)` es la única función que modifica `SimState`. La usa el motor al simular y `History` al reproducir, de modo que lo simulado y lo mostrado no pueden divergir.
+- `History` guarda checkpoints periódicos (`structuredClone`) y reconstruye el estado en cualquier cursor reaplicando operaciones desde el checkpoint anterior. Retroceder es exacto.
+
+## Ciclo de vida de un registro
+
+- Batch y Microbatch: `GENERATED → INGESTED → BUFFERED → PROCESSING → VALIDATED → TRANSFORMED → PROCESSED → PUBLISHED`.
+- Streaming: `GENERATED → QUEUED → PROCESSING → VALIDATED → TRANSFORMED → PROCESSED → PUBLISHED`.
+- Estados terminales alternos: `REJECTED` (validación o duplicado) y `FAILED` (perdido o descartado). `RETRYING` marca reintentos; tras un fallo el registro vuelve a `BUFFERED` o `QUEUED`.
+
+`isValidTransition` define las transiciones permitidas; `applyOp` lanza un error ante una transición inválida y las pruebas comprueban que ninguna traza las viola.
+
+## Estrategias
+
+### Batch y Microbatch (`processors/batch.ts`)
+
+- El planificador dispara cada `interval`. Si no hay registros, omite la ejecución; si la anterior sigue en curso o el procesador está caído, la deja pendiente.
+- Un lote toma hasta `maxSize` registros de la zona de espera y recorre: arranque (`startup`), validación/transformación (`perRecord` por registro), agregación, escritura y publicación atómica (`commit`).
+- La escritura del lote es atómica: las filas quedan en pre-commit y solo son visibles al confirmar. Un lote interrumpido se reejecuta completo sin duplicar, aunque el destino no sea idempotente.
+- Microbatch usa la misma estrategia con otros parámetros; es un lote pequeño y frecuente, no procesamiento evento a evento.
+
+### Streaming (`processors/stream.ts`)
+
+- Particiones con offset, consumidores con posición confirmada. Cada evento recorre: extraer, validar, transformar, agregar, persistir, publicar + confirmar offset.
+- Garantías de entrega:
+  - **at-most-once**: confirma el offset antes de procesar; ante un fallo el evento en curso se pierde.
+  - **at-least-once**: confirma después de publicar; ante un fallo el evento se reprocesa y puede duplicar el efecto si el destino no es idempotente.
+  - **exactly-once**: escritura en preparación (*staged*) y confirmación conjunta con el offset, previa a la publicación visible; requiere cooperación del destino, no solo del broker.
+- Deduplicación por `tx_id` y destino idempotente son controles independientes.
+- Buffer acotado: `block` (backpressure, frena al productor) o `drop` (descarta).
+
+### Ventanas (`windows/windows.ts`)
+
+- Tipos: tumbling, sliding y session. En session, un evento a distancia exactamente igual al gap pertenece a la misma sesión (límite inclusivo).
+- Las ventanas leen directamente de la fuente (como si consumieran del broker): aplican validación y deduplicación propias, pero no heredan pérdidas, descartes ni retrasos del pipeline de Streaming.
+- Semántica: *Processing Time* (asigna por llegada; cierra con el reloj) o *Event Time* (asigna por ocurrencia; cierra con el watermark).
+- `watermark = máximo event time observado − retraso`. Es una estimación: pueden llegar eventos anteriores.
+- Un evento que llega tras el cierre de su ventana es tardío. Dentro de *allowed lateness* se aplica la política: descartar, corregir el resultado emitido o desviar a salida lateral.
+
+## Incidentes (`incidents/catalog.ts`)
+
+Duplicado, estructura inválida, valor fuera de dominio, evento tardío, fuera de orden, interrupción del procesador, saturación de la cola, reducción de capacidad, fallo del destino, reintento de publicación, pérdida de un evento y reinicio de un consumidor. Cada uno documenta causa, componente, impacto, mitigación y lectura de gobernanza.
+
+## Métricas (`metrics/metrics.ts`)
+
+Todas se calculan a partir del estado y de la traza; ninguna está escrita a mano:
+
+- **Latencia de extremo a extremo**: publicación − llegada (promedio, máximo).
+- **Espera**: inicio de procesamiento − ingestión. Si hubo reintentos, se mide hasta el último intento.
+- **Throughput**: publicados en una ventana móvil de 2 s.
+- **Dashboard**: siempre se lee del destino (filas confirmadas), no del estado en memoria del procesador.
+- **Pendientes / backlog**, completados, rechazados, duplicados, perdidos, reintentos.
+- **Valor disponible**: total publicado en el destino en cada instante.
+
+## Invariantes verificadas
+
+- Determinismo: dos ejecuciones de la misma configuración producen trazas idénticas.
+- Conservación: cada evento generado termina en exactamente un estado final contabilizado.
+- Escenario base: Batch publica $225.000 en t = 5,8 s y $400.000 en t = 10,8 s; Streaming publica cada evento 0,5 s después de su llegada y alcanza $400.000 en t = 9,5 s.
+- Inyectar un incidente no altera el prefijo de la traza.
+
+## Escala
+
+Por encima de 150 eventos el comparador pasa a representación agregada (contadores por etapa en lugar de paquetes). El laboratorio limita la generación a 1500 eventos.

@@ -1,0 +1,28 @@
+# Dependencias y compilaciones
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Resultados de pruebas y temporales
+test-results
+playwright-report
+bench-results/*.tmp
+*.log
+*.tmp
+.cache
+
+# Secretos y configuración privada
+.env
+.env.*
+*.local
+*.pem
+*.key
+.claude/settings.local.json
+
+# Herramientas y sistema
+.impeccable
+.vscode
+.idea
+.DS_Store
+Thumbs.db
