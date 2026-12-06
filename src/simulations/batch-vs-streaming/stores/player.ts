@@ -1,5 +1,6 @@
 import { COMPACT_QUERY } from '../../../shared/ui/hooks';
 import { create } from 'zustand';
+import { changeMode, initialModeState, persistModeState, unlockAnswers as unlockModeAnswers, type Mode } from '../../../shared/modes/modes';
 import { History, indexAtTime } from '../engine/history/history';
 import { runSimulation } from '../engine/simulate';
 import type { Incident, IncidentType, Lane, SimConfig, SimState, Trace } from '../engine/types';
@@ -14,22 +15,9 @@ const STORAGE_KEY = 'dvl:batch-vs-streaming:settings:v1';
 /** Clave anterior a la Fase 2.1 (sin identificador de módulo): solo se lee si no existe la nueva. */
 const LEGACY_STORAGE_KEY = 'dvl:settings:v1';
 
-export type ChartId = 'value' | 'pending' | 'completed' | 'latency' | 'throughput' | 'wait' | 'backlog' | 'buffer' | 'held' | 'gantt';
+export { MODES, type Mode } from '../../../shared/modes/modes';
 
-/**
- * Modos de uso. Cambiar de modo nunca recalcula ni mueve el cursor: solo cambia qué se muestra y qué se puede editar.
- *  - presentation: proyección en clase; solo reproducción, tipografía ampliada.
- *  - exploration: navegar, inspeccionar y cambiar profundidad o variante; la configuración no se edita.
- *  - lab: además, parámetros e incidentes.
- *  - evaluation: preguntas con respuestas y explicaciones ocultas hasta que el docente las autorice.
- */
-export type Mode = 'presentation' | 'exploration' | 'lab' | 'evaluation';
-export const MODES: { id: Mode; label: string; tip: string }[] = [
-  { id: 'presentation', label: 'Presentación', tip: 'Proyección en clase: solo reproducción y tipografía ampliada.' },
-  { id: 'exploration', label: 'Exploración', tip: 'Navegar, inspeccionar y comparar. La configuración no se edita.' },
-  { id: 'lab', label: 'Laboratorio', tip: 'Además, modificar parámetros e inyectar incidentes.' },
-  { id: 'evaluation', label: 'Evaluación', tip: 'Preguntas con respuestas y explicaciones ocultas hasta que el docente las autorice.' },
-];
+export type ChartId = 'value' | 'pending' | 'completed' | 'latency' | 'throughput' | 'wait' | 'backlog' | 'buffer' | 'held' | 'gantt';
 
 /**
  * Modalidades de reproducción.
@@ -160,31 +148,11 @@ function loadSettings(): Settings {
   }
 }
 
-/**
- * Marca de «evaluación en curso» para esta pestaña: recargar la página no abandona el modo evaluación
- * ni su protección. Guarda la huella del código del docente, nunca el código.
- */
-const EVAL_KEY = 'dvl:batch-vs-streaming:eval';
-/** Huella del código (FNV-1a). No es criptografía: evita guardar o comparar el código en claro, nada más. */
-const codeMark = (code: string | undefined): string | null => {
-  const text = code?.trim();
-  if (!text) return null;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return `h${(h >>> 0).toString(16)}`;
-};
-const evalMark = {
-  /** null = sin evaluación; '' = evaluación sin código; otro valor = huella del código. */
-  read: (): string | null => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(EVAL_KEY) : null; } catch { return null; } },
-  write: (mark: string | null): void => {
-    try {
-      if (typeof sessionStorage === 'undefined') return;
-      if (mark === null) sessionStorage.removeItem(EVAL_KEY); else sessionStorage.setItem(EVAL_KEY, mark);
-    } catch { /* almacenamiento no disponible */ }
-  },
-};
-const resumedMark = evalMark.read();
-const resumedEval = resumedMark !== null;
+/** Identificador del módulo: prefijo de todas sus claves de almacenamiento. */
+const MODULE_ID = 'batch-vs-streaming';
+/** Estado de modos al cargar: si la pestaña se recargó en plena evaluación, se retoma con su candado. */
+const resumed = initialModeState(MODULE_ID);
+const resumedEval = resumed.mode === 'evaluation';
 
 const first = CHAPTERS[0];
 const initialConfig = compose(first, null, [], []);
@@ -213,7 +181,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     chapterId: first.id, variantId: null, overrides: [], injected: [], custom: null,
     config: initialConfig, trace: initialTrace, sim: { ...history.seek(-1) },
     cursor: -1, simTime: 0, playing: false, depth: first.depth,
-    teacher: false, teacherTab: 'questions', presentation: false, mode: resumedEval ? 'evaluation' : 'exploration', evalCode: resumedMark || null, answersUnlocked: false,
+    teacher: false, teacherTab: 'questions', presentation: false, mode: resumed.mode, evalCode: resumed.evalCode, answersUnlocked: false,
     playWall: 0, playSim: 0, chart: 'value', sideTab: 'code',
     selected: null, node: null, question: null, asked: [], revealedCases: [],
 
@@ -362,27 +330,26 @@ export const usePlayer = create<PlayerState>((set, get) => {
     setMode: (mode, code) => {
       const s = get();
       if (mode === s.mode) return true;
-      // Salir de una evaluación protegida exige el código del docente.
-      if (s.mode === 'evaluation' && s.evalCode && codeMark(code) !== s.evalCode) return false;
-      const patch: Partial<PlayerState> = { mode, presentation: mode === 'presentation' };
+      // Transición y candado: reglas compartidas (salir de una evaluación protegida exige el código del docente).
+      const next = changeMode(s, mode, code);
+      if (!next) return false;
+      // Lo que cada modo abre o cierra en este simulador.
+      const patch: Partial<PlayerState> = { ...next, presentation: mode === 'presentation' };
       if (mode === 'presentation') patch.teacher = false;
       if (mode === 'lab' && (s.teacherTab === 'questions' || s.teacherTab === 'notes')) patch.teacherTab = 'incidents';
       if (mode === 'exploration' && (s.teacherTab === 'incidents' || s.teacherTab === 'params')) patch.teacherTab = 'questions';
       if (mode === 'evaluation') {
-        Object.assign(patch, { teacher: false, guided: true, answersUnlocked: false, evalCode: codeMark(code), question: null, selected: null });
+        Object.assign(patch, { teacher: false, guided: true, question: null, selected: null });
         if (s.sideTab === 'reading') patch.sideTab = 'code';
-      } else if (s.mode === 'evaluation') {
-        Object.assign(patch, { evalCode: null, answersUnlocked: false });
       }
       set(patch);
-      evalMark.write(mode === 'evaluation' ? get().evalCode ?? '' : null);
+      persistModeState(MODULE_ID, next);
       return true;
     },
     unlockAnswers: (code) => {
-      const s = get();
-      if (s.mode !== 'evaluation') return true;
-      if (s.evalCode && codeMark(code) !== s.evalCode) return false;
-      set({ answersUnlocked: true });
+      const next = unlockModeAnswers(get(), code);
+      if (!next) return false;
+      set({ answersUnlocked: next.answersUnlocked });
       return true;
     },
 

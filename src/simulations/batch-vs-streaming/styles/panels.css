@@ -7,10 +7,10 @@
 .bvs {
   /* ── Detalle de componente e inspector ───────────────────────────── */
   .node-detail { position: absolute; left: 14px; bottom: 12px; width: min(430px, 44%); max-height: 78%; overflow: auto; background: var(--panel); border: 1px solid var(--lane); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow-overlay); animation: bvs-rise 0.18s ease-out; z-index: 3; }
-  .node-detail header, .inspector > header, .question header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .node-detail header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .node-detail h3, .inspector h2 { margin: 2px 0 8px; font-size: 1.1em; }
   .inspector h2 small { font-size: 0.7em; color: var(--batch); font-weight: 500; margin-left: 8px; }
-  .node-detail .icon-btn, .inspector .icon-btn, .drawer .icon-btn, .question .icon-btn { width: 2em; height: 2em; min-width: 28px; min-height: 28px; }
+  .node-detail .icon-btn { width: 2em; height: 2em; min-width: 28px; min-height: 28px; }
   .steps { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; }
   .steps li { display: flex; align-items: center; gap: 8px; font-size: 0.9em; color: var(--text-2); padding: 3px 6px; border-radius: 5px; border: 1px solid transparent; }
   .steps li.on { color: var(--text); border-color: var(--lane); background: color-mix(in srgb, var(--lane) 10%, transparent); }
@@ -89,7 +89,6 @@
   .q-contrast dd { color: var(--text-2); }
   .notes { margin: 6px 0; padding-left: 1.1em; display: grid; gap: 7px; line-height: 1.45; }
   .explain-more { margin: 10px 0 0; font-size: 0.84em; }
-  .locked { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--text); background: var(--panel); line-height: 1.4; }
 
   .narrative { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 0.92em; line-height: 1.4; }
   .narrative h3 { margin: 0 0 5px; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--lane, var(--text-2)); }
@@ -165,19 +164,6 @@
   .q-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; background: var(--panel); }
   .q-card summary { cursor: pointer; color: var(--text-2); font-size: 0.9em; }
 
-  /* ── Pregunta proyectada y menú de preguntas de la evaluación ────── */
-  .question { position: absolute; right: 16px; bottom: 14px; width: min(620px, 62%); max-height: 88%; overflow: auto; background: var(--panel); border: 1px solid var(--source); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow-overlay); animation: bvs-rise 0.2s ease-out; z-index: 7; }
-  .question .eyebrow { color: var(--source); }
-  .question .prompt { font-size: 1.3em; font-weight: 600; line-height: 1.35; margin: 8px 0 10px; }
-  .question .answer { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; line-height: 1.45; }
-  .question .answer:focus { outline: none; }
-  .question .answer p { margin: 0; }
-  .question .answer ul { margin: 4px 0 0; padding-left: 1.2em; color: var(--text-2); }
-  .question footer { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .eval-questions { position: relative; display: inline-flex; }
-  .eval-question-list { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 8; width: min(520px, 80vw); max-height: 50vh; overflow: auto; margin: 0; padding: 6px; list-style: none; display: grid; gap: 4px; background: var(--panel); border: 1px solid var(--source); border-radius: 10px; box-shadow: var(--shadow-overlay); }
-  .eval-question-list button { width: 100%; text-align: left; white-space: normal; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; line-height: 1.35; font: inherit; cursor: pointer; }
-  .eval-question-list button:hover, .eval-question-list button:focus-visible { border-color: var(--border-strong); background: var(--panel-2); }
 
   /* ── Casos (capítulo 12) ─────────────────────────────────────────── */
   .cases { padding: 10px 14px 20px; max-width: calc(1500px * var(--scale)); margin: 0 auto; }

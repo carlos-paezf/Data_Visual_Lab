@@ -2,8 +2,8 @@ import { CHAPTERS, chapterById } from '../../chapters';
 import { useState } from 'react';
 import { MODES, segmentOf, usePlayer, type Mode } from '../../stores/player';
 import { num } from '../format';
-import { EvalDialog, type EvalRequest } from '../teacher/EvalDialog';
-import { Icon } from '../../../../shared/ui/Icons';
+import { EvalDialog, type EvalRequest } from '../../../../shared/evaluation/EvalDialog';
+import { QuestionMenu, UnlockAnswersButton } from '../../../../shared/evaluation/EvaluationTools';
 import { DisplayControls } from '../../../../shared/controls/DisplayControls';
 import { ModeSelect } from '../../../../shared/controls/ModeSelect';
 import { SpeedSelect } from '../../../../shared/controls/SpeedSelect';
@@ -12,34 +12,6 @@ import { Toggle } from '../../../../shared/controls/Toggle';
 import { Transport } from '../../../../shared/controls/Transport';
 import { usePlaybackSnapshot } from '../../../../shared/playback/usePlayback';
 import { bvsPlayback } from '../../adapters/playback';
-
-/** En evaluación el panel docente está cerrado: este menú proyecta cualquier pregunta del capítulo (solo el enunciado). */
-function EvalQuestions() {
-  const chapterId = usePlayer((s) => s.chapterId);
-  const showQuestion = usePlayer((s) => s.showQuestion);
-  const [open, setOpen] = useState(false);
-  const questions = chapterById(chapterId).questions;
-  return (
-    <div className="eval-questions" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button className={`btn toggle ${open ? 'on' : ''}`} aria-expanded={open} aria-controls="eval-question-list" disabled={!questions.length}
-        onClick={() => setOpen(!open)} data-testid="eval-questions"
-        title={questions.length ? 'Proyectar una pregunta de este capítulo (sin la respuesta)' : 'Este capítulo no tiene preguntas'}>
-        <Icon name="question" size={16} /><span>Preguntas ({questions.length})</span>
-      </button>
-      {open && (
-        <ul id="eval-question-list" className="eval-question-list" aria-label="Preguntas del capítulo">
-          {questions.map((q, i) => (
-            <li key={q.id}>
-              <button onClick={() => { setOpen(false); showQuestion(q.id); }} data-testid={`eval-question-${q.id}`}>
-                <b>{i + 1}.</b> {q.prompt}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 /** Región F: reproducción, navegación, línea de tiempo y modos. */
 export function Controls() {
@@ -110,17 +82,14 @@ export function Controls() {
         {(s.mode === 'exploration' || s.mode === 'lab') && (
           <Toggle on={s.teacher} onToggle={() => s.set({ teacher: !s.teacher })} icon="teacher" label="Docente" keyHint="D" testId="toggle-teacher" />
         )}
-        {s.mode === 'evaluation' && <EvalQuestions />}
-        {s.mode === 'evaluation' && (
-          <button className={`btn toggle ${s.answersUnlocked ? 'on' : ''}`} onClick={() => !s.answersUnlocked && setDialog({ kind: 'unlock' })}
-            aria-pressed={s.answersUnlocked} disabled={s.answersUnlocked} data-testid="unlock-answers"
-            title="Solo el docente: permite mostrar respuestas y explicaciones durante la evaluación">
-            <Icon name="teacher" size={16} /><span>{s.answersUnlocked ? '🔓 Respuestas autorizadas' : '🔒 Autorizar respuestas'}</span>
-          </button>
-        )}
+        {s.mode === 'evaluation' && <QuestionMenu questions={ch.questions} onPick={s.showQuestion} />}
+        {s.mode === 'evaluation' && <UnlockAnswersButton unlocked={s.answersUnlocked} onRequest={() => setDialog({ kind: 'unlock' })} />}
         <DisplayControls prefs={{ fontScale: s.fontScale, reducedMotion: s.reducedMotion }} onChange={(patch) => s.set(patch)} />
       </div>
-      {dialog && <EvalDialog request={dialog} onClose={() => setDialog(null)} />}
+      {dialog && (
+        <EvalDialog request={dialog} hasCode={Boolean(s.evalCode)} onClose={() => setDialog(null)}
+          onSubmit={(request, code) => (request.kind === 'start' ? s.setMode('evaluation', code) : request.kind === 'unlock' ? s.unlockAnswers(code) : s.setMode(request.to, code))} />
+      )}
     </footer>
   );
 }

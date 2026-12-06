@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { usePlayer, type Mode } from '../../stores/player';
+import type { Mode } from '../modes/modes';
 
 export type EvalRequest = { kind: 'start' } | { kind: 'unlock' } | { kind: 'leave'; to: Mode };
 
@@ -25,11 +25,16 @@ const TEXT = {
  * Diálogo del candado de evaluación. El código es opcional, vive solo en memoria y no se guarda.
  * Es un control de aula (evita revelar respuestas por accidente o sin permiso), no un mecanismo de
  * seguridad: toda la aplicación se ejecuta en el navegador del usuario.
+ *
+ * No conoce ningún almacén: `onSubmit` aplica la petición y devuelve si se aceptó.
  */
-export function EvalDialog({ request, onClose }: { request: EvalRequest; onClose: () => void }) {
-  const hasCode = usePlayer((s) => Boolean(s.evalCode));
-  const setMode = usePlayer((s) => s.setMode);
-  const unlockAnswers = usePlayer((s) => s.unlockAnswers);
+export function EvalDialog({ request, hasCode, onSubmit, onClose }: {
+  request: EvalRequest;
+  /** La evaluación en curso está protegida con código. */
+  hasCode: boolean;
+  onSubmit: (request: EvalRequest, code: string) => boolean;
+  onClose: () => void;
+}) {
   const [code, setCode] = useState('');
   const [error, setError] = useState(false);
   const box = useRef<HTMLFormElement>(null);
@@ -56,10 +61,7 @@ export function EvalDialog({ request, onClose }: { request: EvalRequest; onClose
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const ok = request.kind === 'start' ? setMode('evaluation', code)
-      : request.kind === 'unlock' ? unlockAnswers(code)
-        : setMode(request.to, code);
-    if (ok) onClose();
+    if (onSubmit(request, code)) onClose();
     else setError(true);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {

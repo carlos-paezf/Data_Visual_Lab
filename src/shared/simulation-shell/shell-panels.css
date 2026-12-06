@@ -1,0 +1,25 @@
+/*
+ * Paneles compartidos del armazón: pregunta proyectada, herramientas de evaluación, visor de código,
+ * inspector e historial. Todas las reglas están bajo .app (la raíz del armazón), con la misma
+ * especificidad que las reglas de un módulo bajo su clase raíz. No contiene nada de un dominio concreto.
+ */
+@keyframes shell-rise { from { opacity: 0; transform: translateY(8px); } }
+
+.app {
+  /* ── Pregunta proyectada y herramientas de evaluación ────────────────── */
+  .inspector > header, .question header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .inspector .icon-btn, .drawer .icon-btn, .question .icon-btn { width: 2em; height: 2em; min-width: 28px; min-height: 28px; }
+  .locked { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--text); background: var(--panel); line-height: 1.4; }
+  .question { position: absolute; right: 16px; bottom: 14px; width: min(620px, 62%); max-height: 88%; overflow: auto; background: var(--panel); border: 1px solid var(--source); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow-overlay); animation: shell-rise 0.2s ease-out; z-index: 7; }
+  .question .eyebrow { color: var(--source); }
+  .question .prompt { font-size: 1.3em; font-weight: 600; line-height: 1.35; margin: 8px 0 10px; }
+  .question .answer { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 6px; line-height: 1.45; }
+  .question .answer:focus { outline: none; }
+  .question .answer p { margin: 0; }
+  .question .answer ul { margin: 4px 0 0; padding-left: 1.2em; color: var(--text-2); }
+  .question footer { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .eval-questions { position: relative; display: inline-flex; }
+  .eval-question-list { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 8; width: min(520px, 80vw); max-height: 50vh; overflow: auto; margin: 0; padding: 6px; list-style: none; display: grid; gap: 4px; background: var(--panel); border: 1px solid var(--source); border-radius: 10px; box-shadow: var(--shadow-overlay); }
+  .eval-question-list button { width: 100%; text-align: left; white-space: normal; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; line-height: 1.35; font: inherit; cursor: pointer; }
+  .eval-question-list button:hover, .eval-question-list button:focus-visible { border-color: var(--border-strong); background: var(--panel-2); }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import '../../../shared/ui/sim-shell.css';
+import '../../../shared/simulation-shell/shell-panels.css';
 import '../styles/diagram.css';
 import '../styles/panels.css';
 import { MetricsPanel } from '../components/charts/MetricsPanel';
