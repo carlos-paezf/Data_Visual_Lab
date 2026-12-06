@@ -22,4 +22,49 @@
   .eval-question-list { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 8; width: min(520px, 80vw); max-height: 50vh; overflow: auto; margin: 0; padding: 6px; list-style: none; display: grid; gap: 4px; background: var(--panel); border: 1px solid var(--source); border-radius: 10px; box-shadow: var(--shadow-overlay); }
   .eval-question-list button { width: 100%; text-align: left; white-space: normal; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; line-height: 1.35; font: inherit; cursor: pointer; }
   .eval-question-list button:hover, .eval-question-list button:focus-visible { border-color: var(--border-strong); background: var(--panel-2); }
+  /* ── Inspector y propiedades ─────────────────────────────────────────── */
+  /* Color de realce del listado y del inspector: cada módulo puede fijar --lane en su contenedor. */
+  .editor, .inspector { --lane: var(--source); }
+  .inspector h2 { margin: 2px 0 8px; font-size: 1.1em; }
+  .kv { margin: 0; display: grid; gap: 4px; }
+  .kv > div { display: grid; grid-template-columns: 42% 1fr; gap: 8px; font-size: 0.88em; }
+  .kv dt { color: var(--text-2); }
+  .kv dd { margin: 0; font-family: var(--mono); font-size: 0.95em; word-break: break-word; }
+  .kv.cols { grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+  .inspector { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px; }
+  .insp-scroll { overflow: auto; min-height: 0; display: grid; gap: 10px; align-content: start; padding-right: 4px; }
+  .hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 0.86em; }
+  /* ── Visor de código ─────────────────────────────────────────────────── */
+  .editors { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .editor { flex: 1; min-height: 5.5em; display: flex; flex-direction: column; overflow: hidden; border-bottom: 1px solid var(--border-soft); }
+  .editor:last-child { border-bottom: 0; }
+  .editor-head { display: flex; align-items: center; gap: 10px; padding: 5px 10px; background: var(--panel); font-size: 0.84em; flex: none; }
+  .dots { display: flex; gap: 4px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+  .file { font-family: var(--mono); font-weight: 600; color: var(--lane); }
+  .kind { font-size: 0.82em; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; color: var(--text-2); cursor: help; }
+  .exec { margin-left: auto; font-family: var(--mono); font-size: 0.9em; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vars { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 4px 10px; font-family: var(--mono); font-size: 0.8em; color: var(--text-2); border-bottom: 1px solid var(--border-soft); flex: none; }
+  .vars i { font-style: normal; }
+  .vars b { color: var(--text); font-weight: 600; }
+  .external { padding: 4px 10px; font-size: 0.82em; color: var(--error); border-bottom: 1px solid var(--border-soft); font-family: var(--mono); flex: none; }
+  .code-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; font-family: var(--mono); font-size: calc(12.5px * var(--scale)); line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--border) transparent; position: relative; }
+  .code-line { display: flex; align-items: baseline; padding: 0 10px 0 0; position: relative; white-space: pre; border-left: 3px solid transparent; }
+  .code-line .ln { width: 2.6em; text-align: right; padding-right: 0.8em; color: #8593a8; flex: none; user-select: none; }
+  .code-line.active { background: color-mix(in srgb, var(--lane) 16%, transparent); border-left-color: var(--lane); }
+  .code-line.active .ln { color: var(--lane); }
+  .annot { margin-left: auto; font-size: 0.86em; color: var(--lane); border: 1px solid color-mix(in srgb, var(--lane) 55%, transparent); border-radius: 4px; padding: 0 6px; background: var(--panel-2); position: sticky; right: 6px; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
+  .tk-kw { color: #c084fc; }
+  .tk-str { color: #86efac; }
+  .tk-num { color: #fca5a5; }
+  .tk-com { color: #8a98ad; font-style: italic; }
+  .tk-fn { color: #7dd3fc; }
+  .tk-op { color: #94a3b8; }
+  .editor-foot { font-size: 0.74em; color: var(--text-2); padding: 3px 10px; border-top: 1px solid var(--border-soft); flex: none; line-height: 1.35; }
+  /* ── Historial de operaciones ────────────────────────────────────────── */
+  .log { flex: 1; min-height: 0; overflow: auto; padding: 6px; display: grid; gap: 2px; align-content: start; }
+  .log-row { display: grid; grid-template-columns: 4.6em 6.5em 11em 1fr; gap: 8px; background: none; border: 0; border-left: 3px solid var(--border); text-align: left; padding: 3px 8px; font-family: var(--mono); font-size: 0.8em; border-radius: 3px; width: 100%; min-height: 24px; align-items: center; }
+  .log-row:hover { background: var(--panel); }
+  .log-t, .log-lane { color: var(--text-2); }
+  .log-note { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

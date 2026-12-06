@@ -2,7 +2,8 @@ import { rawPayload, RULE_LABEL, transformPayload } from '../../engine/processor
 import type { Arch, Comp, Rec } from '../../engine/types';
 import { LANE_NAME, OP_LABEL } from '../../explain';
 import { usePlayer } from '../../stores/player';
-import { Icon } from '../../../../shared/ui/Icons';
+import { InspectorPanel, PropertyList } from '../../../../shared/inspectors/InspectorPanel';
+import { OperationHistory } from '../../../../shared/inspectors/OperationLog';
 import { ARCH_TITLE, secs, statusLook } from '../format';
 
 const COMP_NAME: Record<Arch, Record<Comp, string>> = {
@@ -52,21 +53,14 @@ export function Inspector() {
   );
 
   return (
-    <section className="inspector" aria-label={`Inspector del evento ${id}`}>
-      <header>
-        <div>
-          <span className="eyebrow">Inspector de registro · linaje</span>
-          <h2>{e.id} {e.txId !== e.id && <small>duplicado de {e.txId}</small>}</h2>
-        </div>
-        <button className="icon-btn" onClick={() => set({ selected: null })} aria-label="Cerrar inspector"><Icon name="close" /></button>
-      </header>
-      <div className="insp-scroll">
-        <dl className="kv cols">
-          <div><dt>Tipo de evento</dt><dd>{e.kind} · canal {e.channel}</dd></div>
-          <div><dt>Event Time</dt><dd>{secs(e.eventTime)}</dd></div>
-          <div><dt>Arrival Time</dt><dd>{secs(e.arrival)}{!generated && ' (aún no generado)'}</dd></div>
-          <div><dt>Retraso de origen</dt><dd>{secs(e.arrival - e.eventTime)}</dd></div>
-        </dl>
+    <InspectorPanel label={`Inspector del evento ${id}`} eyebrow="Inspector de registro · linaje" onClose={() => set({ selected: null })}
+      title={<>{e.id} {e.txId !== e.id && <small>duplicado de {e.txId}</small>}</>}>
+        <PropertyList items={[
+          { label: 'Tipo de evento', value: <>{e.kind} · canal {e.channel}</> },
+          { label: 'Event Time', value: secs(e.eventTime) },
+          { label: 'Arrival Time', value: <>{secs(e.arrival)}{!generated && ' (aún no generado)'}</> },
+          { label: 'Retraso de origen', value: secs(e.arrival - e.eventTime) },
+        ]} />
         <div className="payloads">
           <div>
             <span className="eyebrow">Payload original</span>
@@ -104,20 +98,10 @@ export function Inspector() {
           {fate && <li><b>Ventanas:</b> {fate}</li>}
         </ul>
         <span className="eyebrow">Historial de operaciones ({history.length})</span>
-        <ol className="hist">
-          {history.map((op) => (
-            <li key={op.i}>
-              <button className={`log-row lane-${op.lane}`} onClick={() => seekTime(op.t)} title="Ir a este instante">
-                <span className="log-t">{secs(op.t, 2)}</span>
-                <span className="log-lane">{LANE_NAME[op.lane]}</span>
-                <span className="log-op">{OP_LABEL[op.type]}</span>
-                <span className="log-note">{op.note ?? ''}</span>
-              </button>
-            </li>
-          ))}
-          {!history.length && <li className="muted">Sin operaciones todavía.</li>}
-        </ol>
-      </div>
-    </section>
+        <OperationHistory empty="Sin operaciones todavía." entries={history.map((op) => ({
+          key: op.i, at: secs(op.t, 2), source: LANE_NAME[op.lane], sourceClass: `lane-${op.lane}`, label: OP_LABEL[op.type],
+          note: op.note ?? '', onSelect: () => seekTime(op.t),
+        }))} />
+    </InspectorPanel>
   );
 }
