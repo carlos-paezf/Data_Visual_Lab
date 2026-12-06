@@ -16,6 +16,7 @@ function sample(P: PipeState, t: number): Sample {
   return {
     t, pending: pendingOf(P), backlog: backlogOf(P), inProc: inProcOf(P),
     completed: P.n.PUBLISHED, value: P.dash.total, rejected: P.n.REJECTED,
+    held: P.held.length, buffer: P.n.QUEUED,
   };
 }
 
@@ -50,8 +51,9 @@ export function runSimulation(config: SimConfig): Trace {
   const ctx: Ctx = { k, cfg: config, byId, state, emit };
   const batch = batchStrategy(ctx, 'batch', config.batch);
   const micro = config.micro.enabled ? batchStrategy(ctx, 'micro', config.micro) : null;
+  // Las ventanas son un operador del pipeline de Streaming: reciben los eventos en su punto de agregación.
+  if (config.windows.enabled) ctx.win = windowStrategy(ctx, config.windows);
   const stream = streamStrategy(ctx, config.stream);
-  const win = config.windows.enabled ? windowStrategy(ctx, config.windows) : null;
   const pipes: [Arch, Strategy][] = [['batch', batch], ...(micro ? [['micro', micro] as [Arch, Strategy]] : []), ['stream', stream]];
 
   // La fuente entrega copias lógicas del mismo evento a todas las arquitecturas.
@@ -61,13 +63,13 @@ export function runSimulation(config: SimConfig): Trace {
     });
     k.at(e.arrival, Prio.ARRIVE, () => {
       for (const [, s] of pipes) s.arrive(e);
-      win?.arrive(e);
     });
   }
 
   for (const inc of config.incidents) {
     const info = incidentInfo(inc.type);
-    const dur = inc.duration ?? info.duration ?? 0;
+    // Un cambio de capacidad con factor explícito es permanente hasta el siguiente cambio (permite perfiles escalonados).
+    const dur = inc.duration ?? (inc.type === 'capacity' && inc.factor !== undefined ? 0 : info.duration ?? 0);
     const each = (type: Op['type'], note: string, data?: Op['data']) => {
       for (const [lane] of pipes) emit({ lane, type, line: 'incident', note, data });
     };
@@ -75,9 +77,13 @@ export function runSimulation(config: SimConfig): Trace {
       emit({ lane: 'source', type: 'incident', line: 'incident', note: info.label, data: { incident: inc.type } });
       switch (inc.type) {
         case 'outage': for (const [, s] of pipes) s.crash(); break;
-        case 'consumer_restart': stream.crashConsumer(0); break;
+        case 'consumer_restart': stream.crashConsumer(Math.min(inc.consumer ?? 0, config.stream.consumers - 1)); break;
         case 'sink_down': each('sink_down', 'destino no disponible'); break;
-        case 'capacity': each('capacity', 'capacidad reducida: servicio 3× más lento', { factor: 3 }); break;
+        case 'capacity': {
+          const f = inc.factor ?? 3;
+          each('capacity', f > 1 ? `capacidad reducida: servicio ${f}× más lento` : 'capacidad nominal restablecida', { factor: f });
+          break;
+        }
         case 'publish_retry':
           for (const [, s] of pipes) s.arm('lostAck');
           each('arm', 'la próxima confirmación de escritura se perderá', { armed: 'lostAck' });
@@ -93,7 +99,7 @@ export function runSimulation(config: SimConfig): Trace {
       k.at(inc.at + dur, Prio.CONTROL, () => {
         switch (inc.type) {
           case 'outage': for (const [, s] of pipes) s.recover(); break;
-          case 'consumer_restart': stream.recoverConsumer(0); break;
+          case 'consumer_restart': stream.recoverConsumer(Math.min(inc.consumer ?? 0, config.stream.consumers - 1)); break;
           case 'sink_down': each('sink_up', 'destino disponible de nuevo'); break;
           case 'capacity': each('capacity', 'capacidad restablecida', { factor: 1 }); break;
           default: break;

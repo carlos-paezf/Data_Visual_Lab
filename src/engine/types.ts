@@ -56,6 +56,8 @@ export interface StreamParams {
   bufferCapacity: number;
   overflow: 'block' | 'drop';
   delivery: Delivery;
+  /** Tiempo (ms) que tarda el grupo en detectar un consumidor caído y reasignar sus particiones. */
+  rebalanceDelay?: number;
 }
 
 export interface WindowParams {
@@ -78,7 +80,13 @@ export type IncidentType =
   | 'duplicate' | 'invalid' | 'domain' | 'late' | 'out_of_order' | 'outage'
   | 'saturation' | 'capacity' | 'sink_down' | 'publish_retry' | 'loss' | 'consumer_restart';
 
-export interface Incident { type: IncidentType; at: number; duration?: number }
+export interface Incident {
+  type: IncidentType; at: number; duration?: number;
+  /** Solo 'capacity': multiplicador del tiempo de servicio (3 = tres veces más lento). */
+  factor?: number;
+  /** Solo 'consumer_restart': consumidor afectado (por defecto, el 0). */
+  consumer?: number;
+}
 
 export interface SimConfig {
   name: string;
@@ -102,7 +110,7 @@ export type OpType =
   | 'persist' | 'publish' | 'ack' | 'retry' | 'crash' | 'recover' | 'sink_down' | 'sink_up'
   | 'capacity' | 'drop' | 'backpressure' | 'release' | 'incident' | 'arm'
   | 'window_open' | 'window_assign' | 'watermark' | 'window_emit' | 'window_update'
-  | 'late_drop' | 'late_side';
+  | 'late_drop' | 'late_side' | 'window_merge' | 'window_retract' | 'rebalance';
 
 export interface OpData {
   rule?: 'structure' | 'domain' | 'duplicate';
@@ -113,6 +121,8 @@ export interface OpData {
   factor?: number; incident?: IncidentType; armed?: 'loss' | 'lostAck';
   window?: string; start?: number; end?: number; watermark?: number;
   count?: number; total?: number; value?: number; final?: boolean;
+  /** 'rebalance': consumidor dueño de cada partición (-1 = sin dueño). 'window_merge': sesión absorbida. */
+  assign?: number[]; from?: string;
 }
 
 /** Operación atómica del motor: única vía para mutar el estado. */
@@ -176,12 +186,19 @@ export interface PipeState {
   batches: BatchInfo[];
   parts: { log: string[]; committed: number; pos: number }[];
   consumers: { status: 'idle' | 'busy' | 'down'; rec: string | null }[];
+  /** Asignación partición → consumidor (-1 = sin dueño) y número de generación del grupo. */
+  assign: number[];
+  generation: number;
   procDown: boolean;
   sinkDown: boolean;
   capFactor: number;
   backpressure: boolean;
   held: string[];
-  counters: { duplicates: number; retries: number; lost: number; redelivered: number; procTime: number; procDone: number };
+  counters: {
+    duplicates: number; retries: number; lost: number; redelivered: number; procTime: number; procDone: number;
+    /** Entregas al procesador (lecturas), admisiones al sistema y sumas para latencias incrementales. */
+    deliveries: number; admitted: number;
+  };
 }
 
 export interface WinInfo {
@@ -194,6 +211,9 @@ export interface WinState {
   wins: WinInfo[];
   watermark: number;
   fate: Record<string, 'assigned' | 'late_update' | 'late_drop' | 'late_side' | 'invalid'>;
+  /** Instante en que el operador de ventanas recibió cada evento (su Processing Time). */
+  at: Record<string, number>;
+  merges: number;
   side: string[];
   dropped: string[];
 }
@@ -211,6 +231,8 @@ export interface SimState {
 export interface Sample {
   t: number; pending: number; backlog: number; inProc: number;
   completed: number; value: number; rejected: number;
+  /** Eventos retenidos aguas arriba por contrapresión y eventos en el buffer interno. */
+  held: number; buffer: number;
 }
 
 export interface Trace {

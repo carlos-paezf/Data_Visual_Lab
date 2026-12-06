@@ -5,7 +5,7 @@ import { backlogOf, pendingOf, runSimulation } from '../src/engine/simulate';
 import { isValidTransition } from '../src/engine/state';
 import type { Arch, SimConfig, SimState, Trace } from '../src/engine/types';
 import {
-  eventTimeConfig, faultConfig, introConfig, labConfig, microConfig, pressureConfig, windowsConfig,
+  eventTimeConfig, faultConfig, introConfig, labConfig, microConfig, offsetArrivals, pressureConfig, windowsConfig,
 } from '../src/scenarios';
 
 const finalState = (trace: Trace): SimState => new History(trace).seek(trace.ops.length - 1);
@@ -156,8 +156,10 @@ describe('escenario introductorio', () => {
 });
 
 describe('microbatch', () => {
-  it('la latencia de Microbatch incluye la espera al disparo y supera a la de Streaming', () => {
-    const end = finalState(runSimulation(microConfig()));
+  it('con llegadas desfasadas la latencia de Microbatch incluye la espera al disparo', () => {
+    const cfg = microConfig();
+    offsetArrivals(cfg);
+    const end = finalState(runSimulation(cfg));
     const lat = (a: 'micro' | 'stream') => (end.pipes[a].recs.E01.publishedAt as number) - 1300;
     expect(lat('stream')).toBe(500);
     expect(lat('micro')).toBe(900);

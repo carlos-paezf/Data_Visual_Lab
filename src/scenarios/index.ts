@@ -41,10 +41,58 @@ export function microConfig(): SimConfig {
   const c = introConfig();
   c.name = 'Batch, Microbatch y Streaming';
   c.micro.enabled = true;
-  // Llegadas desfasadas respecto del disparo de 1 s: así se observa la espera hasta el próximo microlote.
-  const at = [1300, 2400, 4100, 6300, 7600, 9200];
-  c.events = INTRO_EVENTS.map((e, i) => ({ ...e, arrival: at[i], eventTime: at[i] }));
   return c;
+}
+
+/**
+ * Variantes de comparación del capítulo de Microbatch. Todas parten de las mismas seis
+ * transacciones; cada una cambia UNA condición y la declara. Ninguna es "el resultado correcto".
+ */
+export const OFFSET_ARRIVALS = [1300, 2400, 4100, 6300, 7600, 9200];
+/** Mismos eventos, llegadas desfasadas respecto del disparo de 1 s. */
+export function offsetArrivals(c: SimConfig): void {
+  c.events = INTRO_EVENTS.map((e, i) => ({ ...e, arrival: OFFSET_ARRIVALS[i], eventTime: OFFSET_ARRIVALS[i] }));
+}
+/** El microlote de un registro cuesta lo mismo que un evento en Streaming (0,5 s). */
+export function equalCost(c: SimConfig): void {
+  c.micro = { ...c.micro, startup: 150, perRecord: 200, commit: 150 };
+}
+
+/** Misma carga que `loadConfig`, con Batch más costoso (0,4 s/registro) y Streaming escalado a 3 consumidores. */
+export function batchSaturated(c: SimConfig): void {
+  Object.assign(c, loadConfig());
+  c.name = 'Batch saturado';
+  c.batch = { ...c.batch, perRecord: 400 };
+  c.stream = { ...c.stream, consumers: 3, partitions: 3 };
+  c.duration = 40000;
+}
+/** Misma carga, con ambos por debajo de la tasa de llegada: Batch 0,4 s/registro y un consumidor de 2 ev/s. */
+export function bothSaturated(c: SimConfig): void {
+  Object.assign(c, loadConfig());
+  c.name = 'Ambas saturadas';
+  c.batch = { ...c.batch, perRecord: 400 };
+  c.duration = 40000;
+}
+
+/** Capacidad degradada y recuperación progresiva con productor regulado (buffer de 6). */
+export function recoveryConfig(c: SimConfig): void {
+  c.name = 'Recuperación progresiva de capacidad';
+  c.events = [];
+  c.duration = 36000;
+  c.gen = { segments: [{ from: 0, to: 24000, rate: 1.5 }], seed: 11, errorProb: 0, dupProb: 0, delayProb: 0, maxDelay: 0 };
+  c.stream = { ...c.stream, bufferCapacity: 6, overflow: 'block' };
+  c.incidents = [
+    { type: 'capacity', at: 4000, factor: 3 },
+    { type: 'capacity', at: 12000, factor: 2 },
+    { type: 'capacity', at: 18000, factor: 1 },
+  ];
+}
+
+/** Dos consumidores y dos particiones; el consumidor 1 cae con E04 en curso y vuelve 3 s después. */
+export function rebalanceConfig(c: SimConfig): void {
+  c.name = 'Rebalanceo del grupo de consumidores';
+  c.stream = { ...c.stream, consumers: 2, partitions: 2 };
+  c.incidents = [{ type: 'consumer_restart', consumer: 1, at: 6250, duration: 3000 }];
 }
 
 /** Carga sostenida de 4 eventos/s frente a un consumidor de 2 eventos/s. */

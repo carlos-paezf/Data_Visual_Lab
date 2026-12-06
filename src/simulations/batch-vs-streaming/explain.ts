@@ -29,6 +29,7 @@ export const OP_LABEL: Record<OpType, string> = {
   incident: 'incidente', arm: 'incidente armado', window_open: 'abrir ventana', window_assign: 'asignar a ventana',
   watermark: 'avanzar watermark', window_emit: 'cerrar y emitir ventana', window_update: 'corregir ventana',
   late_drop: 'descartar tardío', late_side: 'tardío a salida lateral',
+  window_merge: 'fusionar sesiones', window_retract: 'retirar aporte no confirmado', rebalance: 'rebalancear particiones',
 };
 
 interface Parts { what: string; why: string; component: string }
@@ -237,6 +238,11 @@ function streamParts(op: Op, s: SimState, trace: Trace): Parts {
       why: 'El consumidor avanzó un offset, así que la cola admite un evento más.',
       component: 'Event Producer',
     };
+    case 'rebalance': return {
+      what: `El grupo de consumidores reasigna las particiones: ${(op.data?.assign ?? []).map((c, p) => `P${p} → ${c < 0 ? 'sin dueño' : `C${c}`}`).join(', ')}.`,
+      why: 'Cada partición tiene un único consumidor dueño. Cuando un consumidor cae o vuelve, el grupo reparte de nuevo; el nuevo dueño reanuda desde el último offset confirmado, por lo que lo no confirmado se reprocesa. Modelo simplificado: no reproduce el protocolo de ninguna plataforma.',
+      component: 'Consumer Group',
+    };
     case 'sink_down': return { what: 'El destino deja de aceptar escrituras.', why: 'Simula una caída del almacenamiento.', component: 'Data Sink' };
     case 'sink_up': return { what: 'El destino vuelve a aceptar escrituras.', why: 'Las escrituras en reintento podrán completarse.', component: 'Data Sink' };
     case 'capacity': return { what: `Cambia la capacidad: ${op.note}.`, why: 'El tiempo de servicio depende de los recursos disponibles.', component: 'Stream Processor' };
@@ -283,6 +289,16 @@ function winParts(op: Op, s: SimState, trace: Trace): Parts {
       what: `${op.rec} llegó tarde y se deriva a una salida lateral.`,
       why: 'No altera el resultado publicado; un proceso posterior (a menudo batch) lo reprocesa.',
       component: 'Late Data Handling · side output',
+    };
+    case 'window_merge': return {
+      what: `El evento queda a distancia ≤ gap de dos sesiones abiertas: ${op.data?.from} se fusiona con ${op.data?.window}.`,
+      why: 'Una sesión agrupa actividad sin pausas mayores al gap. Si un evento (a menudo fuera de orden) llena el hueco entre dos sesiones, en realidad eran una sola.',
+      component: 'Window Operator',
+    };
+    case 'window_retract': return {
+      what: `El aporte de ${op.rec} se retira de sus ventanas.`,
+      why: 'El consumidor falló antes de confirmar el evento. El estado del operador retrocede al último checkpoint junto con el offset; al reprocesarse, el evento se asignará de nuevo. Así no se cuenta dos veces.',
+      component: 'Window Operator · checkpoint',
     };
     case 'reject': return { what: `${op.rec} es inválido y no entra a ninguna ventana.`, why: 'Solo los registros válidos se agregan.', component: 'Data Validation' };
     default: return { what: op.note ?? '', why: `Watermark actual: ${sec(s.win.watermark)}.`, component: 'Ventanas' };

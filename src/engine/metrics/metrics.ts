@@ -7,7 +7,14 @@ import type { Arch, PipeState, Rec, Sample, SimEvent, SimState, Trace } from '..
  *  - Latencia desde el origen      = publicación − Event Time.
  *  - Tiempo de espera              = inicio de procesamiento − llegada.
  *  - Tiempo de procesamiento       = finalización − inicio.
+ *  - Latencia dentro del sistema   = publicación − admisión (excluye la espera aguas arriba por contrapresión).
  *  - Throughput                    = completados en un intervalo ÷ duración del intervalo.
+ *  - Tasa de generación            = eventos emitidos por la fuente en el intervalo (demanda externa).
+ *  - Tasa de entrada efectiva      = eventos admitidos por la arquitectura en el intervalo.
+ *  - Buffer interno                = eventos admitidos que esperan lectura (staging o broker).
+ *  - Retenidos aguas arriba        = eventos que el productor no ha podido enviar por contrapresión.
+ *  - Consumer lag                  = mensajes escritos en el log − offset confirmado (solo Streaming).
+ *  - Entregas                      = lecturas hechas por el procesador (una reentrega cuenta de nuevo).
  * Los eventos no publicados no aportan a la latencia: solo se informa su tiempo transcurrido.
  */
 export interface Metrics {
@@ -17,6 +24,9 @@ export interface Metrics {
   originLatencyAvg: number | null; waitAvg: number | null;
   throughput: number; backlog: number; batches: number;
   consumer: string; value: number; oldestPendingAge: number | null;
+  systemLatencyAvg: number | null; genRate: number; ingestRate: number;
+  buffer: number; held: number; consumerLag: number | null;
+  deliveries: number; redelivered: number; lost: number; dupWrites: number; dedupedWrites: number;
 }
 
 /** Ventana por defecto para el throughput instantáneo (ms). */
@@ -45,16 +55,18 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
   const P = state.pipes[arch];
   const now = state.now;
   let latSum = 0, latMax = 0, origin = 0, waitSum = 0, waitN = 0, recent = 0, received = 0, oldest: number | null = null;
+  let sysSum = 0, admittedRecent = 0;
   const span = Math.min(window, Math.max(now, 1));
   for (const id of P.ids) {
     const r = P.recs[id];
     const e = trace.byId[id];
-    if (r.ingestedAt !== null) received++;
+    if (r.ingestedAt !== null) { received++; if (r.ingestedAt > now - span) admittedRecent++; }
     if (r.publishedAt !== null) {
       const lat = r.publishedAt - e.arrival;
       latSum += lat;
       if (lat > latMax) latMax = lat;
       origin += r.publishedAt - e.eventTime;
+      sysSum += r.publishedAt - (r.ingestedAt ?? e.arrival);
       if (r.publishedAt > now - span) recent++;
     } else if (r.status !== 'REJECTED' && r.status !== 'FAILED') {
       const age = now - e.arrival;
@@ -63,6 +75,7 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
     if (r.procStart !== null) { waitSum += r.procStart - e.arrival; waitN++; }
   }
   const done = P.n.PUBLISHED;
+  const generated = countArrivals(trace, now) - countArrivals(trace, now - span);
   return {
     received,
     pending: pendingOf(P), inProcess: inProcOf(P), completed: done,
@@ -76,7 +89,25 @@ export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window
     throughput: recent / (span / 1000),
     backlog: backlogOf(P), batches: P.batches.filter((b) => b.status === 'done').length,
     consumer: consumerLabel(P), value: P.dash.total, oldestPendingAge: oldest,
+    systemLatencyAvg: done ? sysSum / done : null,
+    genRate: generated / (span / 1000), ingestRate: admittedRecent / (span / 1000),
+    buffer: P.n.BUFFERED + P.n.QUEUED, held: P.held.length,
+    consumerLag: arch === 'stream' ? P.parts.reduce((a, x) => a + x.log.length - x.committed, 0) : null,
+    deliveries: P.counters.deliveries, redelivered: P.counters.redelivered, lost: P.counters.lost,
+    dupWrites: P.sink.dupWrites, dedupedWrites: P.sink.dedupedWrites,
   };
+}
+
+/** Número de eventos de la fuente con llegada ≤ t (los eventos están ordenados por llegada). */
+export function countArrivals(trace: Trace, t: number): number {
+  let lo = 0;
+  let hi = trace.events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (trace.events[mid].arrival <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /** Valor de una serie escalonada en el instante t (último punto con sample.t ≤ t). */

@@ -1,5 +1,6 @@
 import type { Kernel } from '../clock/kernel';
 import type { Op, SimConfig, SimEvent, SimState } from '../types';
+import type { WindowOperator } from '../windows/windows';
 
 export type Emit = (op: Omit<Op, 'i' | 't'>) => Op;
 
@@ -10,6 +11,8 @@ export interface Ctx {
   byId: Record<string, SimEvent>;
   state: SimState;
   emit: Emit;
+  /** Operador de ventanas del pipeline de Streaming (si el escenario lo activa). */
+  win?: WindowOperator;
 }
 
 /** Contrato común de una estrategia de procesamiento. */

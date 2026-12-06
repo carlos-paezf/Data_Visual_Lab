@@ -42,13 +42,15 @@ function createPipe(arch: Arch, cfg: SimConfig): PipeState {
     batches: [],
     parts: arch === 'stream' ? Array.from({ length: cfg.stream.partitions }, () => ({ log: [], committed: 0, pos: 0 })) : [],
     consumers: arch === 'stream' ? Array.from({ length: cfg.stream.consumers }, () => ({ status: 'idle' as const, rec: null })) : [],
+    assign: arch === 'stream' ? Array.from({ length: cfg.stream.partitions }, (_, i) => i % Math.max(1, cfg.stream.consumers)) : [],
+    generation: 0,
     procDown: false, sinkDown: false, capFactor: 1, backpressure: false, held: [],
-    counters: { duplicates: 0, retries: 0, lost: 0, redelivered: 0, procTime: 0, procDone: 0 },
+    counters: { duplicates: 0, retries: 0, lost: 0, redelivered: 0, procTime: 0, procDone: 0, deliveries: 0, admitted: 0 },
   };
 }
 
 export function createState(cfg: SimConfig): SimState {
-  const win: WinState = { wins: [], watermark: 0, fate: {}, side: [], dropped: [] };
+  const win: WinState = { wins: [], watermark: 0, fate: {}, side: [], dropped: [], at: {}, merges: 0 };
   return {
     now: 0, generated: [],
     pipes: { batch: createPipe('batch', cfg), micro: createPipe('micro', cfg), stream: createPipe('stream', cfg) },
@@ -139,6 +141,7 @@ function applyWin(W: WinState, op: Op): void {
     case 'window_assign':
     case 'window_update':
       if (w && op.rec) {
+        W.at[op.rec] ??= op.t;
         w.recs.push(op.rec);
         w.count++;
         w.total += d.value ?? 0;
@@ -152,8 +155,37 @@ function applyWin(W: WinState, op: Op): void {
     case 'window_emit':
       if (w) { w.status = 'closed'; w.emittedAt = op.t; w.emittedTotal = w.total; }
       break;
-    case 'late_drop': if (op.rec) { W.dropped.push(op.rec); W.fate[op.rec] = 'late_drop'; } break;
-    case 'late_side': if (op.rec) { W.side.push(op.rec); W.fate[op.rec] = 'late_side'; } break;
+    case 'late_drop': if (op.rec) { W.dropped.push(op.rec); W.fate[op.rec] = 'late_drop'; W.at[op.rec] ??= op.t; } break;
+    case 'late_side': if (op.rec) { W.side.push(op.rec); W.fate[op.rec] = 'late_side'; W.at[op.rec] ??= op.t; } break;
+    case 'window_merge': {
+      const from = W.wins.find((x) => x.id === d.from);
+      if (w && from) {
+        w.recs.push(...from.recs);
+        w.count += from.count;
+        w.total += from.total;
+        w.start = d.start as number;
+        w.end = d.end as number;
+        W.wins.splice(W.wins.indexOf(from), 1);
+        W.merges++;
+      }
+      break;
+    }
+    case 'window_retract':
+      if (op.rec) {
+        for (const x of W.wins) {
+          const at = x.recs.indexOf(op.rec);
+          if (at < 0) continue;
+          x.recs.splice(at, 1);
+          x.count--;
+          x.total -= d.value ?? 0;
+          if (x.status === 'closed') { x.updates++; x.emittedTotal = x.total; }
+        }
+        W.dropped = W.dropped.filter((id) => id !== op.rec);
+        W.side = W.side.filter((id) => id !== op.rec);
+        delete W.fate[op.rec];
+        delete W.at[op.rec];
+      }
+      break;
     case 'reject': if (op.rec) W.fate[op.rec] = 'invalid'; break;
     default: break;
   }
@@ -184,6 +216,7 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
       const r = ensure(P, op.rec as string, i);
       move(P, r, 'INGESTED', 'ingest', i);
       r.ingestedAt = t;
+      P.counters.admitted++;
       break;
     }
     case 'append': move(P, P.recs[op.rec as string], 'BUFFERED', 'buffer', i); break;
@@ -214,6 +247,7 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
         r.procStart = t;
         r.attempts++;
         r.rules = [];
+        P.counters.deliveries++;
       }
       break;
     case 'enqueue': {
@@ -221,7 +255,7 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
       move(P, r, 'QUEUED', 'buffer', i);
       r.partition = d.partition as number;
       r.offset = d.offset as number;
-      r.ingestedAt ??= t;
+      if (r.ingestedAt === null) { r.ingestedAt = t; P.counters.admitted++; }
       P.parts[r.partition].log.push(r.id);
       break;
     }
@@ -232,6 +266,7 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
       r.attempts++;
       r.rules = [];
       r.consumer = d.consumer as number;
+      P.counters.deliveries++;
       P.parts[r.partition as number].pos = (r.offset as number) + 1;
       P.consumers[r.consumer] = { status: 'busy', rec: r.id };
       break;
@@ -346,6 +381,10 @@ export function applyOp(s: SimState, op: Op, byId: Record<string, SimEvent>, ded
     case 'recover':
       if (P.arch === 'stream') P.consumers[d.consumer as number] = { status: 'idle', rec: null };
       else P.procDown = false;
+      break;
+    case 'rebalance':
+      P.assign = d.assign as number[];
+      P.generation++;
       break;
     case 'sink_down': P.sinkDown = true; break;
     case 'sink_up': P.sinkDown = false; break;

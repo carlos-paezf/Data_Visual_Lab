@@ -4,18 +4,25 @@ import { cop, sec, type Ctx, type Strategy } from './context';
 import { failingRule } from './rules';
 
 /**
- * Estrategia de streaming: log particionado + grupo de consumidores.
- * Cada consumidor procesa un evento a la vez; el paralelismo efectivo es
- * min(consumidores, particiones), como en un consumer group de Kafka.
+ * Estrategia de streaming: log particionado + grupo de consumidores (modelo educativo
+ * inspirado en los consumer groups de Kafka; no reproduce su protocolo).
+ *
+ * - Cada partición tiene un único consumidor dueño; un consumidor sin particiones queda ocioso.
+ *   El paralelismo efectivo es min(consumidores activos, particiones).
+ * - Rebalanceo simplificado: cuando un consumidor cae, el grupo lo detecta tras `rebalanceDelay`
+ *   y reparte sus particiones entre los activos; al volver, se reparte de nuevo. Es cooperativo:
+ *   el dueño anterior termina el registro que tiene en curso antes de ceder la partición.
+ * - Contrapresión: con buffer acotado y política `block`, el productor deja de enviar y retiene
+ *   los eventos aguas arriba hasta que haya espacio; con `drop`, los descarta de forma contabilizada.
  *
  * Reparto del tiempo de servicio por evento (serviceTime):
  *   0 % dequeue · 20 % validate · 40 % transform · 60 % aggregate · 80 % persist · 100 % publish + ack
  */
-export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashConsumer(c: number): void; recoverConsumer(c: number): void } {
+export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashConsumer(c: number, quiet?: boolean): void; recoverConsumer(c: number, quiet?: boolean): void } {
   const { k, cfg, byId } = ctx;
   const S = ctx.state.pipes.stream;
   const emit = (op: Omit<Op, 'i' | 't' | 'lane'>) => ctx.emit({ lane: 'stream', ...op });
-  const active = Math.max(1, Math.min(p.consumers, p.partitions));
+  const REBALANCE_DELAY = p.rebalanceDelay ?? 600;
   const epochs = S.consumers.map(() => 0);
   let rr = 0;
   let lossArmed = false;
@@ -23,8 +30,12 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
   const amo = p.delivery === 'at-most-once';
   const eo = p.delivery === 'exactly-once';
 
-  const owner = (partition: number) => partition % active;
+  const owner = (partition: number) => S.assign[partition];
+  /** Ocupación del buffer interno: mensajes escritos y aún no leídos por su consumidor. */
   const lag = () => S.parts.reduce((a, x) => a + x.log.length - x.pos, 0);
+  /** Una partición no se lee mientras otro consumidor termina un registro suyo (cesión cooperativa). */
+  const inFlight = (partition: number, c: number) => S.consumers.some((x, i) => i !== c && x.rec !== null && S.recs[x.rec].partition === partition);
+  const poke = (partition: number | null) => { if (partition !== null && owner(partition) >= 0) tryPoll(owner(partition)); };
   const guard = (c: number, fn: () => void) => {
     const my = epochs[c];
     return () => { if (my === epochs[c]) fn(); };
@@ -60,15 +71,15 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
     const partition = rr++ % p.partitions;
     const offset = S.parts[partition].log.length;
     emit({ type: 'enqueue', rec: id, line: 'produce', note: `→ ventas[${partition}] offset ${offset}`, data: { partition, offset } });
-    tryPoll(owner(partition));
+    poke(partition);
   }
 
   function tryPoll(c: number): void {
-    if (S.consumers[c].status !== 'idle') return;
+    if (c < 0 || S.consumers[c].status !== 'idle') return;
     let best = -1;
     let bestSeq = Infinity;
     S.parts.forEach((part, pi) => {
-      if (owner(pi) !== c || part.pos >= part.log.length) return;
+      if (owner(pi) !== c || part.pos >= part.log.length || inFlight(pi, c)) return;
       const seq = byId[part.log[part.pos]].seq;
       if (seq < bestSeq) { bestSeq = seq; best = pi; }
     });
@@ -104,6 +115,7 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
       }
       commit(id);
       tryPoll(c);
+      poke(S.recs[id].partition);
       return;
     }
     emit({ type: 'validate', rec: id, line: 'validate', note: 'is_valid: true', data: { newKey: !S.seen[e.txId] } });
@@ -111,6 +123,7 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
       emit({ type: 'transform', rec: id, line: 'transform', note: `amount_cop = ${e.value}` });
       k.at(k.now + step, Prio.STEP, guard(c, () => {
         emit({ type: 'aggregate', rec: id, line: 'aggregate', note: `state.total = ${cop(S.agg.total + (e.value ?? 0))}` });
+        ctx.win?.arrive(e);
         k.at(k.now + step, Prio.STEP, guard(c, () => persist(c, id, step)));
       }));
     }));
@@ -160,17 +173,38 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
     emit({ type: 'publish', rec: id, line: 'publish', note });
     if (!eo) commit(id);
     tryPoll(c);
+    poke(S.recs[id].partition);
   }
 
-  function crashConsumer(c: number): void {
+  /** Reparte las particiones entre los consumidores activos (por turnos, determinístico). */
+  function rebalance(reason: string): void {
+    if (p.consumers < 2) return;
+    const live = S.consumers.map((x, i) => (x.status !== 'down' ? i : -1)).filter((i) => i >= 0);
+    const next = S.parts.map((_, pi) => (live.length ? live[pi % live.length] : -1));
+    if (next.every((v, i) => v === S.assign[i])) return;
+    const idle = live.filter((i) => !next.includes(i));
+    emit({
+      type: 'rebalance', line: 'rebalance', data: { assign: next, reason },
+      note: live.length
+        ? `rebalanceo (${reason}): ${next.map((cns, pi) => `P${pi}→C${cns}`).join(', ')}${idle.length ? ` · sin partición: ${idle.map((i) => `C${i}`).join(', ')}` : ''}`
+        : `rebalanceo (${reason}): ningún consumidor activo; las particiones quedan sin dueño`,
+    });
+    live.forEach((i) => tryPoll(i));
+  }
+
+  function crashConsumer(c: number, quiet = false): void {
     if (S.consumers[c].status === 'down') return;
     epochs[c]++;
+    if (!quiet) {
+      k.at(k.now + REBALANCE_DELAY, Prio.CONTROL, () => { if (S.consumers[c].status === 'down') rebalance(`C${c} no responde`); });
+    }
     const id = S.consumers[c].rec;
     if (!id) {
       emit({ type: 'crash', line: 'crash', note: `consumidor ${c} detenido (sin evento en curso)`, data: { consumer: c } });
       return;
     }
     const r = S.recs[id];
+    const inWindows = r.aggregated;
     const persisted = r.comp === 'sink' && r.status === 'PROCESSED' && !S.sink.staged[id];
     if (amo) {
       emit(persisted
@@ -182,19 +216,29 @@ export function streamStrategy(ctx: Ctx, p: StreamParams): Strategy & { crashCon
         note: persisted ? `${id} escrito pero sin commit: se reprocesará` : `${id} sin commit: se reprocesará`,
       });
     }
+    // El estado del operador de ventanas retrocede junto con el del procesador.
+    if (inWindows && !(amo && persisted)) ctx.win?.retract(byId[id]);
   }
 
-  function recoverConsumer(c: number): void {
+  function recoverConsumer(c: number, quiet = false): void {
     if (S.consumers[c].status !== 'down') return;
     const committed = S.parts.map((x) => x.committed).join(', ');
     emit({ type: 'recover', line: 'poll', note: `reanuda desde offset confirmado [${committed}]`, data: { consumer: c } });
+    if (!quiet) rebalance(`C${c} se reincorpora`);
     tryPoll(c);
   }
 
   return {
     arrive,
-    crash() { S.consumers.forEach((_, c) => crashConsumer(c)); },
-    recover() { S.consumers.forEach((_, c) => recoverConsumer(c)); },
+    crash() {
+      S.consumers.forEach((_, c) => crashConsumer(c, true));
+      k.at(k.now + REBALANCE_DELAY, Prio.CONTROL, () => rebalance('el grupo no responde'));
+    },
+    recover() {
+      S.consumers.forEach((_, c) => recoverConsumer(c, true));
+      rebalance('el grupo se reincorpora');
+      S.consumers.forEach((_, c) => tryPoll(c));
+    },
     crashConsumer,
     recoverConsumer,
     arm(kind) { if (kind === 'loss') lossArmed = true; else lostAckArmed = true; },

@@ -1,6 +1,7 @@
 import type { SimConfig } from '../../engine/types';
 import {
-  eventTimeConfig, faultConfig, introConfig, labConfig, loadConfig, microConfig, pressureConfig, windowsConfig,
+  batchSaturated, bothSaturated, equalCost, eventTimeConfig, faultConfig, introConfig, labConfig, loadConfig, microConfig,
+  offsetArrivals, pressureConfig, rebalanceConfig, recoveryConfig, windowsConfig,
 } from '../../scenarios';
 import type { ParamKey } from './params';
 
@@ -16,7 +17,11 @@ export interface Question {
   demo: { label: string; chapter: number; t: number; variant?: string };
 }
 
-export interface Variant { id: string; label: string; apply: (c: SimConfig) => void }
+export interface Variant {
+  id: string; label: string; apply: (c: SimConfig) => void;
+  /** Qué cambia respecto del escenario base del capítulo. Se muestra junto al resultado. */
+  diff?: string;
+}
 
 export interface Chapter {
   id: number;
@@ -176,8 +181,10 @@ export const CHAPTERS: Chapter[] = [
     ],
     params: ['capacity', 'batchInterval'], metrics: true, chart: 'gantt',
     variants: [
-      { id: 'base', label: 'Escenario base', apply: () => undefined },
-      { id: 'load', label: 'Carga sostenida (4 ev/s)', apply: (c) => Object.assign(c, loadConfig()) },
+      { id: 'base', label: 'Escenario base', apply: () => undefined, diff: 'Seis eventos en 9 s. Batch cada 5 s (0,15 s por registro); Streaming con un consumidor de 0,5 s por evento.' },
+      { id: 'load', label: 'Carga sostenida (4 ev/s)', apply: (c) => Object.assign(c, loadConfig()), diff: 'Entrada de 4 ev/s durante 10 s. Batch procesa hasta 6,7 ev/s; el consumidor de Streaming, 2 ev/s.' },
+      { id: 'batchsat', label: 'Batch saturado', apply: batchSaturated, diff: 'Misma entrada de 4 ev/s. Batch con 0,4 s por registro (2,5 ev/s); Streaming con 3 consumidores y 3 particiones (6 ev/s).' },
+      { id: 'bothsat', label: 'Ambas saturadas', apply: bothSaturated, diff: 'Misma entrada de 4 ev/s. Batch con 0,4 s por registro (2,5 ev/s); Streaming con un consumidor (2 ev/s).' },
     ],
     questions: [{
       id: 'q6', prompt: '¿Qué arquitectura presenta mayor latencia?',
@@ -201,6 +208,11 @@ export const CHAPTERS: Chapter[] = [
       'Modifique el intervalo del microlote en Parámetros: con 5 s se comporta como Batch.',
     ],
     params: ['microInterval', 'batchInterval'], metrics: true, chart: 'value',
+    variants: [
+      { id: 'aligned', label: 'Llegadas en el segundo exacto', apply: () => undefined, diff: 'Escenario base: los eventos llegan justo cuando dispara el microlote (cada 1 s). Microlote de un registro: 0,2 s; evento en Streaming: 0,5 s.' },
+      { id: 'offset', label: 'Llegadas desfasadas', apply: offsetArrivals, diff: 'Mismos eventos; llegan entre 0,1 s y 0,6 s después de un disparo. Costos sin cambio.' },
+      { id: 'equal', label: 'Mismo costo por evento', apply: equalCost, diff: 'Llegadas del escenario base; el microlote de un registro cuesta 0,5 s, igual que un evento en Streaming.' },
+    ],
     questions: [{
       id: 'q7', prompt: 'Si reduzco el intervalo del microlote a 100 ms, ¿se convierte en streaming evento a evento?',
       answer: 'Se aproxima en latencia, pero sigue siendo procesamiento por grupos: cada evento espera hasta el próximo disparo (como máximo un intervalo; en promedio, la mitad) y cada disparo paga un costo fijo aunque traiga un solo evento. Con 100 ms ese costo fijo domina y se desperdicia cómputo en disparos casi vacíos.',
@@ -227,9 +239,11 @@ export const CHAPTERS: Chapter[] = [
     ],
     params: ['capacity', 'consumers', 'partitions', 'buffer', 'overflow', 'batchInterval'], metrics: true, chart: 'backlog',
     variants: [
-      { id: 'unbounded', label: 'Cola sin límite', apply: () => undefined },
-      { id: 'bounded', label: 'Buffer acotado (backpressure)', apply: (c) => { c.stream.bufferCapacity = 6; } },
-      { id: 'scaled', label: 'Escalar a 3 consumidores', apply: (c) => { c.stream.consumers = 3; c.stream.partitions = 3; } },
+      { id: 'unbounded', label: 'Productor sin regulación', apply: () => undefined, diff: 'El productor envía todo lo que recibe y el buffer no tiene límite: el exceso se acumula como consumer lag.' },
+      { id: 'bounded', label: 'Productor regulado (contrapresión)', apply: (c) => { c.stream.bufferCapacity = 6; c.stream.overflow = 'block'; }, diff: 'Buffer de 6 eventos. Cuando se llena, el productor deja de enviar y retiene los eventos aguas arriba hasta que hay espacio.' },
+      { id: 'shed', label: 'Buffer limitado con descarte', apply: (c) => { c.stream.bufferCapacity = 6; c.stream.overflow = 'drop'; }, diff: 'Buffer de 6 eventos y productor sin regulación: lo que no cabe se descarta, y cada descarte queda contabilizado con su causa.' },
+      { id: 'recovery', label: 'Recuperación progresiva', apply: recoveryConfig, diff: 'Entrada constante de 1,5 ev/s. La capacidad cae a un tercio en t = 4 s, sube a la mitad en t = 12 s y vuelve a 2 ev/s en t = 18 s. Buffer de 6 con productor regulado.' },
+      { id: 'scaled', label: 'Escalar a 3 consumidores', apply: (c) => { c.stream.consumers = 3; c.stream.partitions = 3; }, diff: 'Tres particiones y tres consumidores: capacidad de 6 ev/s frente a una entrada máxima de 4 ev/s.' },
     ],
     questions: [{
       id: 'q8', at: 12000, prompt: 'La tasa de llegada va a superar la capacidad de consumo. ¿Qué ocurrirá?',
@@ -313,6 +327,7 @@ export const CHAPTERS: Chapter[] = [
       { id: 'idem', label: 'At-least-once + idempotencia', apply: (c) => { c.sinkIdempotent = true; } },
       { id: 'amo', label: 'At-most-once', apply: (c) => { c.stream.delivery = 'at-most-once'; c.incidents = [{ type: 'outage', at: 4250, duration: 2000 }]; } },
       { id: 'eo', label: 'Exactly-once', apply: (c) => { c.stream.delivery = 'exactly-once'; } },
+      { id: 'rebalance', label: 'Rebalanceo (2 consumidores)', apply: rebalanceConfig, diff: 'Dos consumidores y dos particiones. El consumidor 1 cae en t = 6,25 s con E04 en curso y vuelve 3 s después; el grupo reasigna su partición.' },
     ],
     questions: [
       {

@@ -10,7 +10,7 @@ export interface Listing {
 }
 
 /** Claves de operación que no corresponden a una instrucción del programa (eventos externos). */
-export const NON_CODE_KEYS = ['incident', 'crash', 'source'];
+export const NON_CODE_KEYS = ['incident', 'crash', 'source', 'rebalance', 'w_retract'];
 
 const L = (text: string, key?: string): CodeLine => ({ text, key });
 
@@ -110,11 +110,12 @@ function windowListing(cfg: SimConfig): Listing {
     lines: [
       L(`# ventanas ${w.type} · ${event ? 'event time' : 'processing time'}`),
       L('al llegar evento e:'),
-      L('    si e no es válido o está duplicado: descartar', 'w_filter'),
-      L(`    t ← ${event ? 'e.event_time' : 'reloj_del_sistema()'}`),
+      L('# recibe los eventos que el consumidor ya validó y deduplicó'),
+      L(`    t ← ${event ? 'e.event_time' : 'reloj_del_operador()'}`),
       L('    para cada ventana w que contiene t:'),
       L('        si w no existe: abrir w', 'w_open'),
       L('        si w está abierta: w.total += e.amount', 'w_assign'),
+      ...(w.type === 'session' ? [L('        si e conecta dos sesiones abiertas: fusionarlas', 'w_merge')] : []),
       L(`        si w ya emitió: aplicar política "${w.latePolicy}"`, 'w_late'),
       ...(event
         ? [L(`    watermark ← max(event_time) − ${w.watermarkDelay / 1000} s`, 'w_watermark')]
