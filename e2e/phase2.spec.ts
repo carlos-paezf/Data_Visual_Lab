@@ -188,3 +188,36 @@ test('ventanas: se muestra cuándo recibió el operador cada evento', async ({ p
   expect(await page.locator('.op-at').count()).toBe(Object.entries(at).filter(([, t]) => (t as number) > 0).length);
   await expect(page.locator('.evt', { hasText: 'E01' }).locator('title')).toContainText('el operador lo recibió');
 });
+
+test('glosario: se abre con teclado, busca en ambos idiomas y devuelve el foco', async ({ page }) => {
+  const cursor = await state(page, 's.cursor');
+  await page.getByTestId('glossary-open').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('glossary')).toBeVisible();
+  await expect(page.getByTestId('glossary-search')).toBeFocused();
+  await page.keyboard.type('contrapresion');
+  await expect(page.locator('.glossary-list')).toContainText('Contrapresión (Backpressure)');
+  await expect(page.locator('.glossary-list')).not.toContainText('Watermark');
+  await page.getByTestId('glossary-search').fill('watermark');
+  await expect(page.locator('.glossary-list')).toContainText('Marca de agua (Watermark)');
+  // Las teclas escritas en el glosario no accionan los atajos de la simulación.
+  await page.keyboard.press('ArrowRight');
+  expect(await state(page, 's.cursor')).toBe(cursor);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('glossary')).toHaveCount(0);
+  await expect(page.getByTestId('glossary-open')).toBeFocused();
+});
+
+test('narrativa visual: antes/después, condición evaluada, condición pendiente y consecuencias', async ({ page }) => {
+  const goto = (pred: string) => act(page, `const i = s.trace.ops.findIndex((o) => ${pred}); s.seekTime(s.trace.ops[i].t); while (window.__dvl.getState().cursor < i) window.__dvl.getState().step(1); while (window.__dvl.getState().cursor > i) window.__dvl.getState().step(-1);`);
+  await act(page, 's.setChapter(5); s.set({ showCode: true, depth: 3 })');
+  await goto('o.type === "transform" && o.lane === "stream"');
+  await expect(page.getByTestId('narrative-transform')).toContainText('amount → amount_cop');
+  await goto('o.type === "validate" && o.lane === "stream"');
+  await expect(page.getByTestId('narrative-decision')).toContainText('0 < amount');
+  await goto('o.type === "append" && o.lane === "batch"');
+  await expect(page.getByTestId('narrative-waiting')).toContainText('scheduler');
+  await act(page, 's.setChapter(11)');
+  await goto('o.type === "crash"');
+  await expect(page.getByTestId('narrative-failure')).toBeVisible();
+});

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { chapterById } from '../../chapters';
 import { explain } from '../../explain';
+import { narrate, type Narrative } from '../../narrative';
 import { segmentOf, usePlayer } from '../../stores/player';
 
 /** Cada fila declara desde qué nivel de profundidad se muestra: la explicación crece con el nivel elegido. */
@@ -13,6 +14,49 @@ const ROWS: [keyof ReturnType<typeof explain>, string, 1 | 2 | 3][] = [
   ['data', '¿Qué datos se afectan?', 3],
 ];
 const LEVEL = ['', 'Conceptual', 'Arquitectónico', 'Operacional', 'Implementación'];
+
+const NARRATIVE_TITLE: Record<Narrative['kind'], string> = {
+  transform: 'Antes y después',
+  decision: 'Condición evaluada',
+  waiting: 'Condición pendiente',
+  failure: 'Consecuencias',
+};
+
+/** Narrativa visual de la operación: qué cambió, qué se evaluó, qué falta o qué consecuencias tiene. */
+function NarrativeCard({ n }: { n: Narrative }) {
+  return (
+    <div className={`narrative n-${n.kind}`} data-testid={`narrative-${n.kind}`}>
+      <h3>{NARRATIVE_TITLE[n.kind]}</h3>
+      {n.kind === 'transform' && (
+        <table>
+          <thead><tr><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead>
+          <tbody>
+            {n.rows.map((r) => (
+              <tr key={r.field} className={r.changed ? 'changed' : ''}>
+                <th scope="row">{r.field}</th><td>{r.before}</td><td>{r.changed ? '→ ' : '= '}{r.after}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {n.kind === 'decision' && (
+        <>
+          <ul>
+            {n.checks.map((c) => (
+              <li key={c.condition} className={c.ok ? 'ok' : 'ko'}>
+                <span className="mark" aria-hidden="true">{c.ok ? '✓' : '✕'}</span>
+                <span><code>{c.condition}</code><span className="sr-only">{c.ok ? ': se cumple' : ': no se cumple'}</span> <small>{c.values}</small></span>
+              </li>
+            ))}
+          </ul>
+          <p>{n.outcome}</p>
+        </>
+      )}
+      {n.kind === 'waiting' && (<><p><span aria-hidden="true">⏳ </span>{n.condition}</p><p className="muted">{n.progress}</p></>)}
+      {n.kind === 'failure' && <ul>{n.consequences.map((c) => <li key={c}><span className="mark" aria-hidden="true">⚠</span><span>{c}</span></li>)}</ul>}
+    </div>
+  );
+}
 
 /** Región E: explicación derivada de la operación en curso; nunca texto independiente del motor. */
 export function ExplainPanel() {
@@ -35,6 +79,7 @@ export function ExplainPanel() {
   }, [cursor, trace, ch.view]);
   const started = op !== null && op.t > segmentOf(ch, trace)[0] - (ch.segment ? 0 : 1) && ch.view !== 'cases';
   const ex = useMemo(() => (op && started ? explain(op, sim, trace) : null), [op, started, sim, trace]);
+  const story = useMemo(() => (op && started ? narrate(op, sim, trace) : null), [op, started, sim, trace]);
 
   if (hidden) {
     return (
@@ -59,6 +104,7 @@ export function ExplainPanel() {
   return (
     <section className="explain" aria-label="Explicación de la operación en curso" style={{ ['--lane' as string]: `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` }}>
       <header><span className="eyebrow lane-tag">{ex.title}</span></header>
+      {story && <NarrativeCard n={story} />}
       <dl>
         {ROWS.filter(([, , from]) => depth >= from || ch.view === 'windows').map(([key, label]) => (
           <div key={key} className={`q q-${key}`}>

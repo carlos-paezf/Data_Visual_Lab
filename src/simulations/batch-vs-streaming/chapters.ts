@@ -58,8 +58,8 @@ export const CHAPTERS: Chapter[] = [
     objective: 'Entender qué problema resuelve cada paradigma y cuándo se procesa la información.',
     notes: [
       'Problema común: convertir transacciones de compra en indicadores de negocio confiables.',
-      'Batch: los datos se acumulan y se procesan juntos cuando un reloj o condición lo indica. Opera sobre un conjunto acotado.',
-      'Streaming: cada evento se procesa cuando está disponible. Opera sobre un flujo potencialmente no acotado.',
+      'Procesamiento por lotes (Batch Processing): los datos se acumulan y se procesan juntos cuando un reloj o condición lo indica. Opera sobre un conjunto acotado.',
+      'Procesamiento de flujos (Stream Processing): cada evento se procesa cuando está disponible. Opera sobre un flujo potencialmente no acotado.',
       'En este escenario la lógica (validar, transformar, agregar) es la misma: cambia CUÁNDO se ejecuta. Más adelante veremos que un flujo no acotado añade problemas propios: ventanas, desorden, estado y reentregas.',
     ],
     teacher: [
@@ -195,16 +195,18 @@ export const CHAPTERS: Chapter[] = [
     }],
   },
   {
-    id: 7, title: 'Microbatch Processing', view: 'compare', scenario: 'micro', build: microConfig, depth: 2,
-    objective: 'Ubicar el microlote como punto intermedio entre Batch y Streaming.',
+    id: 7, title: 'Procesamiento por microlotes (Microbatch Processing)', view: 'compare', scenario: 'micro', build: microConfig, depth: 2,
+    objective: 'Comparar el microlote con Batch y Streaming y observar de qué depende su latencia.',
     notes: [
-      'Microbatch procesa pequeños grupos de eventos a intervalos cortos (aquí, cada 1 s).',
+      'El microlote procesa pequeños grupos de eventos a intervalos cortos (aquí, cada 1 s).',
+      'Cuál publica antes depende de dos condiciones que las variantes de este capítulo cambian: cuánto falta para el disparo cuando llega el evento y cuánto cuesta procesarlo en cada arquitectura. Ningún resultado es general.',
       'Conserva la mecánica de lote —acumular, disparar, publicar una vez—. Su latencia es la espera hasta el próximo disparo (entre 0 y un intervalo completo) más el costo del microlote.',
       'Algunos motores de streaming se implementan así internamente (por ejemplo, Spark Structured Streaming en su modo por defecto).',
     ],
     teacher: [
-      'Pause en t ≈ 2,0 s: Streaming ya publicó E01 (t = 1,8 s); Microbatch lo hará en t = 2,2 s, tras esperar su disparo; Batch espera hasta t = 5 s.',
-      'Un evento que llegue justo antes del disparo casi no espera: la latencia de Microbatch varía con el instante de llegada; la de Streaming, no.',
+      'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,2 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,9 s) y mismo costo por evento (empate en 0,5 s).',
+      'Pregunte antes de cambiar de variante qué esperan ver y por qué: el resultado se invierte sin cambiar los eventos, solo su alineación con el disparo o el costo.',
+      'Un evento que llegue justo antes del disparo casi no espera: la latencia de Microbatch varía con el instante de llegada; la de Streaming depende de su cola y de su tiempo de servicio.',
       'Modifique el intervalo del microlote en Parámetros: con 5 s se comporta como Batch.',
     ],
     params: ['microInterval', 'batchInterval'], metrics: true, chart: 'value',
@@ -223,11 +225,11 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 8, title: 'Arquitecturas bajo presión', view: 'compare', scenario: 'pressure', build: pressureConfig, depth: 2,
-    objective: 'Observar backlog, consumer lag y backpressure cuando la entrada supera la capacidad.',
+    objective: 'Observar backlog, consumer lag y contrapresión (Backpressure) cuando la entrada supera la capacidad.',
     notes: [
       'La tasa de llegada sube: 1 → 2 → 4 eventos/s. La capacidad del consumidor es 2 eventos/s.',
       'Entrada < capacidad: la cola se vacía. Entrada = capacidad: equilibrio frágil. Entrada > capacidad: el lag crece sin límite.',
-      'Backlog: trabajo pendiente en cualquier arquitectura. Consumer lag: el backlog de Streaming medido en offsets (último escrito − último confirmado). Backpressure no es acumulación: es el mecanismo que frena o adapta la producción.',
+      'Backlog: trabajo pendiente en cualquier arquitectura. Consumer lag: el backlog de Streaming medido en offsets (último escrito − último confirmado). La contrapresión no es acumulación: es el mecanismo que frena o adapta la producción.',
       'Escalar exige particiones: el paralelismo efectivo es min(consumidores, particiones).',
       'Batch también tiene un límite: si procesar un lote tarda más que el intervalo, los lotes se encolan y su latencia crece igual. Aquí no ocurre porque el escenario le asigna menor costo por registro (0,15 s frente a 0,5 s).',
     ],
@@ -276,12 +278,12 @@ export const CHAPTERS: Chapter[] = [
     }],
   },
   {
-    id: 10, title: 'Event Time vs. Processing Time', view: 'windows', scenario: 'eventtime', build: eventTimeConfig, depth: 3,
+    id: 10, title: 'Tiempo del evento (Event Time) y tiempo de procesamiento (Processing Time)', view: 'windows', scenario: 'eventtime', build: eventTimeConfig, depth: 3,
     objective: 'Diferenciar cuándo ocurrió un evento de cuándo se procesa, y manejar eventos tardíos.',
     notes: [
-      'Event Time: cuándo ocurrió. Processing Time: cuándo lo observa el sistema.',
+      'Tiempo del evento: cuándo ocurrió el hecho. Tiempo de procesamiento: cuándo lo procesa el operador, según su propio reloj.',
       'E04 llega fuera de orden; E08 ocurrió en t = 2,5 s pero llega en t = 9 s.',
-      'Watermark: estimación del progreso del Event Time. No garantiza que no lleguen eventos anteriores.',
+      'Marca de agua (Watermark): estimación del progreso del Event Time. No garantiza que no lleguen eventos anteriores.',
       'Allowed lateness: tiempo adicional durante el cual un resultado ya emitido puede corregirse.',
     ],
     teacher: [

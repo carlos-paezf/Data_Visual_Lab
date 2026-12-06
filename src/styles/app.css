@@ -479,3 +479,39 @@ legend { font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.07em; c
 /* Foco visible dentro del diagrama (SVG): el contorno se dibuja en el rectángulo del nodo. */
 .node:focus-visible, .sched:focus-visible, .evt:focus-visible, .pkt:focus-visible { outline: none; }
 .node:focus-visible rect, .sched:focus-visible rect, .evt:focus-visible rect { stroke: var(--source); stroke-width: 2.4; transition: none; }
+
+/* ── Narrativa visual de la operación ──────────────────────────────── */
+.narrative { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 0.92em; line-height: 1.4; }
+.narrative h3 { margin: 0 0 5px; font-size: 0.76em; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--lane, var(--text-2)); }
+.narrative p { margin: 4px 0 0; }
+.narrative ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.narrative li { display: grid; grid-template-columns: 1.3em 1fr; gap: 4px; align-items: baseline; }
+.narrative code, .narrative td, .narrative tbody th { font-family: var(--mono); font-size: 0.92em; }
+.narrative small { color: var(--text-2); font-family: var(--mono); margin-left: 4px; }
+.narrative .ok .mark { color: var(--done); }
+.narrative .ko .mark, .narrative.n-failure .mark { color: var(--error); font-weight: 700; }
+.narrative.n-failure { border-color: color-mix(in srgb, var(--error) 55%, var(--border)); }
+.narrative.n-waiting { border-style: dashed; }
+.narrative table { width: 100%; border-collapse: collapse; }
+.narrative th, .narrative td { text-align: left; padding: 2px 6px 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+.narrative thead th { font-size: 0.78em; color: var(--text-2); font-weight: 600; border-bottom: 1px solid var(--border-soft); }
+.narrative tbody th { font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.narrative tr.changed td:last-child { color: var(--transform); font-weight: 600; }
+
+/* ── Glosario ──────────────────────────────────────────────────────── */
+.dialog.glossary { width: min(760px, calc(100vw - 32px)); max-height: min(82vh, 900px); grid-template-rows: auto auto auto minmax(0, 1fr); border-color: var(--border); }
+.dialog.glossary header { display: flex; justify-content: space-between; align-items: center; }
+.glossary-count { font-size: 0.82em; }
+.glossary-list { margin: 0; overflow: auto; display: grid; gap: 10px; align-content: start; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.glossary-list dt { font-weight: 600; color: var(--text); }
+.glossary-list dt span { font-family: var(--mono); font-weight: 400; font-size: 0.88em; color: var(--source); }
+.glossary-list dd { margin: 2px 0 0; color: var(--text); line-height: 1.45; }
+.glossary-list dd small { display: block; margin-top: 2px; color: var(--text-2); font-size: 0.9em; }
+.glossary-btn { flex: none; }
+.lib-glossary { margin-left: auto; }
+@media (max-width: 1500px) { .chapter select { max-width: 250px; } }
+
+/* Cabecera: si no cabe en una fila (pantalla estrecha con tipografía ampliada), el selector de profundidad baja a otra. */
+.app-header { flex-wrap: wrap; row-gap: 6px; }
+.chapter { flex: 1 1 320px; }
+.depth { margin-left: auto; }

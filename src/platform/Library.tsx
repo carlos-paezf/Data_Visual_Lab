@@ -1,6 +1,7 @@
 import { CATALOG } from './catalog';
 import { metaOf, type CatalogEntry } from './contracts';
 import { simulationHref } from './router';
+import { GlossaryButton } from '../shared/ui/GlossaryDialog';
 
 function Card({ entry }: { entry: CatalogEntry }) {
   const meta = metaOf(entry);
@@ -41,6 +42,7 @@ export function Library({ missing }: { missing: string | null }) {
           <h1>Data Visual Lab</h1>
           <p>Biblioteca de simulaciones para la cátedra de Gobernanza de Datos</p>
         </div>
+        <GlossaryButton className="btn lib-glossary" />
       </header>
       <main className="lib-main">
         {missing && (

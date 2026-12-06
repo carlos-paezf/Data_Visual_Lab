@@ -2,6 +2,7 @@ import { CHAPTERS, chapterById } from '../../chapters';
 import { segmentOf, usePlayer } from '../../stores/player';
 import { secs } from '../format';
 import { Icon } from '../../../../shared/ui/Icons';
+import { GlossaryButton } from '../../../../shared/ui/GlossaryDialog';
 
 const DEPTHS: { v: 1 | 2 | 3 | 4; label: string; tip: string }[] = [
   { v: 1, label: 'Conceptual', tip: 'Solo fuente, procesamiento y destino.' },
@@ -57,6 +58,8 @@ export function Header({ libraryHref }: { libraryHref: string }) {
         )}
         <p className="objective" title={ch.objective}><b>Objetivo:</b> {ch.objective}</p>
       </div>
+
+      <GlossaryButton moduleId="batch-vs-streaming" className="btn small glossary-btn" />
 
       <div className="clock" aria-label="Tiempo simulado">
         <Icon name="clock" size={16} />

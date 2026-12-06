@@ -52,6 +52,9 @@ test('una ruta a un módulo planificado o inexistente muestra la biblioteca con 
 
 test('la biblioteca se recorre con teclado', async ({ page }) => {
   await page.goto('/');
+  // Orden de tabulación: glosario y, después, la simulación disponible. Las planificadas no reciben foco.
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('glossary-open')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('open-batch-vs-streaming')).toBeFocused();
   await page.keyboard.press('Enter');
