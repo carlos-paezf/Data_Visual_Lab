@@ -1,0 +1,40 @@
+import type { ToggleSpec } from '../../../shared/controls/Toggle';
+import type { ModeState } from '../../../shared/modes/modes';
+import { ShellControls } from '../../../shared/simulation-shell/ShellControls';
+import { CHAPTERS } from '../content/chapters';
+import { modes, playback, segmentOf, useEtl } from '../state/store';
+import type { View } from '../state/view';
+
+/** Región F: transporte por operaciones, línea de progreso, modos y conmutadores de paneles. */
+export function Controls({ view, mode }: { view: View; mode: ModeState }) {
+  const showSide = useEtl((s) => s.showSide);
+  const fontScale = useEtl((s) => s.fontScale);
+  const reducedMotion = useEtl((s) => s.reducedMotion);
+  const set = useEtl((s) => s.set);
+  const setChapter = useEtl((s) => s.setChapter);
+  const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
+  const { etl, elt } = view;
+  const toggles: ToggleSpec[] = [
+    { id: 'code', on: showSide, onToggle: () => set({ showSide: !showSide }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' },
+  ];
+  return (
+    <ShellControls playback={playback}
+      chapters={{
+        hasPrev: index > 0, hasNext: index < CHAPTERS.length - 1,
+        onPrev: () => setChapter(CHAPTERS[Math.max(0, index - 1)].id),
+        onNext: () => setChapter(CHAPTERS[Math.min(CHAPTERS.length - 1, index + 1)].id),
+      }}
+      transportLabels={{ stepBack: 'Operación anterior', stepForward: 'Siguiente operación', restart: 'Volver al inicio de la ejecución' }}
+      timeline={{
+        segment: segmentOf(view.chapter, view.comparison), ariaLabel: 'Progreso de la ejecución de las dos tuberías',
+        detail: view.chapter.script ? undefined : etl.op && elt.op ? (etl.op.title === elt.op.title ? etl.op.title : `ETL: ${etl.op.title} · ELT: ${elt.op.title}`) : 'sin operaciones aplicadas',
+      }}
+      modes={{
+        available: modes.modes, state: mode, unlockAnswers: modes.unlockAnswers,
+        // Al cambiar de modo se retira la pregunta proyectada: una respuesta revelada no sobrevive al cambio.
+        setMode: (m, code) => { const ok = modes.setMode(m, code); if (ok) set({ question: null, ...(m === 'presentation' || m === 'evaluation' ? { teacher: false } : {}) }); return ok; },
+      }}
+      toggles={toggles}
+      display={{ fontScale, reducedMotion }} onDisplay={(patch) => set(patch)} />
+  );
+}

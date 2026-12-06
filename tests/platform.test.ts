@@ -13,9 +13,9 @@ import { narrate } from '../src/simulations/batch-vs-streaming/narrative';
 import { eventTimeConfig, introConfig, pressureConfig } from '../src/simulations/batch-vs-streaming/scenarios';
 
 describe('plataforma: catálogo y rutas', () => {
-  it('solo hay un módulo disponible y diez planificados, con identificadores únicos', () => {
-    expect(CATALOG.filter((e) => e.status === 'available').map((e) => metaOf(e).id)).toEqual(['batch-vs-streaming']);
-    expect(CATALOG.filter((e) => e.status === 'planned')).toHaveLength(10);
+  it('hay dos módulos disponibles y nueve planificados, con identificadores únicos', () => {
+    expect(CATALOG.filter((e) => e.status === 'available').map((e) => metaOf(e).id)).toEqual(['batch-vs-streaming', 'etl-vs-elt']);
+    expect(CATALOG.filter((e) => e.status === 'planned')).toHaveLength(9);
     const ids = CATALOG.map((e) => metaOf(e).id);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -26,6 +26,7 @@ describe('plataforma: catálogo y rutas', () => {
       expect(availableModule(metaOf(e).id)).toBeUndefined();
     }
     expect(availableModule('batch-vs-streaming')?.meta.term).toBe('Batch vs. Stream Processing');
+    expect(availableModule('etl-vs-elt')?.meta.term).toBe('ETL vs. ELT');
   });
 
   it('toda ficha declara título en español, término en inglés, resumen y conceptos', () => {

@@ -1,18 +1,17 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
+import { etlVsElt } from '../simulations/etl-vs-elt';
 import type { CatalogEntry, SimulationMeta, SimulationModule } from './contracts';
 
 const planned = (id: string, title: string, term: string, summary: string, topics: string[]): CatalogEntry =>
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. Solo `batch-vs-streaming` está implementado.
+ * Catálogo de la biblioteca. `batch-vs-streaming` y `etl-vs-elt` están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: batchVsStreaming },
-  planned('etl-vs-elt', 'ETL frente a ELT', 'ETL vs. ELT',
-    'Dónde ocurre la transformación y qué implica para el costo, la trazabilidad y el reproceso.',
-    ['Extracción', 'Transformación', 'Carga', 'Reproceso']),
+  { status: 'available', module: etlVsElt },
   planned('data-quality', 'Calidad e integridad de datos', 'Data Quality & Integrity',
     'Reglas de validación, dimensiones de calidad y efecto de los datos defectuosos aguas abajo.',
     ['Completitud', 'Unicidad', 'Validez', 'Integridad referencial']),

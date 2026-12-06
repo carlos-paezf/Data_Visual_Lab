@@ -21,11 +21,12 @@ describe('extensibilidad: un segundo módulo solo necesita el contrato de la pla
     expect(availableModule(fixtureModule.meta.id)).toBeUndefined();
   });
 
-  it('un catálogo con dos módulos resuelve cada uno por su ruta, sin interferencias', () => {
+  it('un catálogo con varios módulos resuelve cada uno por su ruta, sin interferencias', () => {
     const catalog = [...CATALOG, fixtureEntry];
     expect(findModule(catalog, 'fixture-cola')).toBe(fixtureModule);
     expect(findModule(catalog, 'batch-vs-streaming')?.meta.id).toBe('batch-vs-streaming');
-    expect(findModule(catalog, 'etl-vs-elt')).toBeUndefined();
+    expect(findModule(catalog, 'etl-vs-elt')?.meta.id).toBe('etl-vs-elt');
+    expect(findModule(catalog, 'data-quality')).toBeUndefined();
     expect(parseRoute(simulationHref('fixture-cola'))).toEqual({ name: 'simulation', id: 'fixture-cola' });
   });
 
