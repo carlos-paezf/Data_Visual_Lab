@@ -68,7 +68,8 @@ function injected(base: SimEvent[], incidents: Incident[]): SimEvent[] {
     const at = inc.at;
     switch (inc.type) {
       case 'duplicate': {
-        const prev = [...base].filter((e) => e.arrival <= at && !e.flags.duplicate).pop() ?? base[0];
+        const prev = [...base].filter((e) => e.arrival <= at && !e.flags.duplicate).pop();
+        // Sin un evento previo no hay nada que duplicar: el incidente no genera copia.
         if (prev) {
           out.push(mk(at, {
             txId: prev.txId, value: prev.value, channel: prev.channel, eventTime: prev.eventTime,

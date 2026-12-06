@@ -267,6 +267,22 @@ test('evaluación: todas las preguntas del capítulo se pueden proyectar y recar
   expect(await state(page, 's.mode')).toBe('evaluation');
   expect(await state(page, 's.answersUnlocked')).toBe(false);
   await expect(page.getByTestId('toggle-teacher')).toHaveCount(0);
+  // La protección sobrevive a la recarga: sin el código no se autoriza ni se sale.
+  expect(await state(page, 's.unlockAnswers()')).toBe(false);
+  expect(await state(page, 's.setMode("exploration", "otra")')).toBe(false);
+  // La tecla G no desactiva las pausas guiadas durante la evaluación.
+  await page.keyboard.press('g');
+  expect(await state(page, 's.guided')).toBe(true);
+  expect(await state(page, 's.setMode("exploration", "clave-7")')).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('dvl:batch-vs-streaming:eval'))).toBeNull();
+});
+
+test('las tasas de la tabla usan el reloj simulado y coinciden con la gráfica al final', async ({ page }) => {
+  await act(page, 's.setChapter(5); s.seekTime(s.trace.endTime)');
+  await act(page, 's.set({ showMetrics: true })');
+  const row = page.locator('.metric-table tr').filter({ hasText: 'Tasa de generación' });
+  await expect(row).toContainText('0 ev/s');
+  await expect(row).not.toContainText('0,5 ev/s');
 });
 
 test('teclado: Espacio activa el control enfocado y el selector de capítulo se recorre con flechas', async ({ page }) => {

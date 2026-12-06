@@ -1,8 +1,16 @@
-# Data Visual Lab — Batch vs. Stream Processing
+# Data Visual Lab
 
-Simulación visual e interactiva para explicar en clase las diferencias entre Batch, Microbatch y Stream Processing. Pensada para proyectarse a 1920×1080 en la asignatura *Adquisición, Gestión y Gobernanza de Datos* (Especialización en Ciencia de Datos).
+Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisición, Gestión y Gobernanza de Datos*
+(Especialización en Ciencia de Datos). La pantalla inicial es una **biblioteca de simulaciones**.
 
-Todo lo que se ve —paquetes, código resaltado, explicaciones, métricas y gráficas— se deriva de un único motor de eventos discretos determinístico. No hay backend, IA ni peticiones a red externa.
+| Simulación | Estado |
+|---|---|
+| Batch vs. Stream Processing (Batch, Microbatch, Streaming, ventanas, garantías de entrega) | **Disponible** |
+| ETL vs. ELT · Calidad e integridad de datos · Integración vs. federación · Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
+
+Todo lo que se ve —paquetes, código resaltado, explicaciones, métricas y gráficas— se deriva de un motor de eventos
+discretos determinístico. No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
+1920×1080 o superior.
 
 ## Requisitos
 
@@ -35,8 +43,9 @@ npm run preview
 | Comando | Qué ejecuta |
 |---|---|
 | `npm run typecheck` | Verificación de tipos (TypeScript estricto) |
-| `npm test` | Pruebas unitarias del motor (Vitest) |
-| `npm run e2e` | Pruebas de extremo a extremo (Playwright, Chromium) |
+| `npm test` | Pruebas unitarias y de integración (Vitest, 123) |
+| `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright, Chromium, 65) |
+| `npm run bench` | Benchmark del motor |
 | `node scripts/capturas.mjs` | Regenera las capturas de `docs/capturas/` (requiere `npm run dev` activo) |
 
 La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium`.
@@ -45,25 +54,30 @@ La primera vez que se ejecute Playwright en otro equipo: `npx playwright install
 
 | Tecla | Acción |
 |---|---|
-| `Espacio` | Reproducir / pausar |
+| `Espacio` | Reproducir / pausar (con un botón enfocado, lo activa) |
 | `←` `→` | Retroceder / avanzar una operación |
 | `R` | Reiniciar el capítulo |
 | `F` | Pantalla completa |
 | `C` | Mostrar / ocultar código |
 | `M` | Mostrar / ocultar métricas |
-| `G` | Modo guiado (pausas con pregunta) |
-| `D` | Panel del docente |
-| `P` | Modo presentación |
+| `G` | Modo guiado (pausas con pregunta; no disponible en evaluación) |
+| `D` | Panel del docente (modos Exploración y Laboratorio) |
+| `P` | Alternar Presentación / Exploración |
 | `1`–`4` | Nivel de profundidad |
 | `Esc` | Cerrar inspector / paneles |
 
 ## Documentación
 
-- [Arquitectura](docs/arquitectura.md)
-- [Motor de simulación](docs/motor-de-simulacion.md)
-- [Guía del docente y capítulos](docs/guia-docente.md)
-- [Escenarios](docs/escenarios.md)
-- [Pruebas](docs/pruebas.md)
-- [Resultados de las revisiones](docs/revisiones.md)
+- [Arquitectura y contratos de extensión](docs/arquitectura.md)
+- [Estándar de desarrollo de simuladores](docs/simulation-development-standard.md) y [plantilla de especificación](docs/plantilla-especificacion-simulador.md)
+- [Guía del docente](docs/guia-docente.md)
+- [Glosario](docs/glosario.md)
+- [Motor de simulación](docs/motor-de-simulacion.md) y [escenarios](docs/escenarios.md)
+- [Pruebas y matriz de cierre](docs/pruebas.md)
+- [Benchmarks](docs/benchmarks.md)
+- [Registro de hallazgos de la Fase 2](docs/registro-hallazgos-fase-2.md) (incluye el informe de QA adversarial)
 - [Limitaciones y evolución](docs/limitaciones-y-evolucion.md)
+- [Revisiones de la Fase 1](docs/revisiones.md) (histórico)
 - Capturas: `docs/capturas/`
+
+Navegadores: verificada solo en Chromium. Firefox y WebKit no se han probado.

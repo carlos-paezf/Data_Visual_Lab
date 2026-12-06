@@ -42,7 +42,7 @@ export function MetricsPanel() {
   const chart = usePlayer((s) => s.chart);
   const set = usePlayer((s) => s.set);
   const archs: Arch[] = trace.config.micro.enabled ? ['batch', 'micro', 'stream'] : ['batch', 'stream'];
-  const metrics = archs.map((a) => computeMetrics(sim, trace, a));
+  const metrics = archs.map((a) => computeMetrics(sim, trace, a, undefined, now));
   const info = CHARTS.find((c) => c.id === chart) ?? CHARTS[0];
   return (
     <section className="metrics" aria-label="Métricas en tiempo simulado">

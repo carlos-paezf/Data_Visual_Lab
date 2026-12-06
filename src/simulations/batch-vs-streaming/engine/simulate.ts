@@ -25,7 +25,34 @@ function sample(P: PipeState, t: number): Sample {
  * operaciones. Es una función pura de la configuración: misma entrada, misma traza.
  * La reproducción (play, pausa, velocidad, retroceso) solo recorre esta traza.
  */
+/** Rechaza configuraciones que no pueden simularse (evita bucles sin fin y estados inválidos). */
+export function assertConfig(c: SimConfig): void {
+  const bad: string[] = [];
+  const pos = (v: number, name: string, min = 1) => { if (!Number.isFinite(v) || v < min) bad.push(`${name} = ${v}`); };
+  const int = (v: number, name: string) => { if (!Number.isInteger(v) || v < 1) bad.push(`${name} = ${v}`); };
+  pos(c.duration, 'duration');
+  if (c.duration > 3_600_000) bad.push(`duration = ${c.duration}`);
+  pos(c.batch.interval, 'batch.interval', 100);
+  if (c.micro.enabled) pos(c.micro.interval, 'micro.interval', 100);
+  pos(c.stream.serviceTime, 'stream.serviceTime');
+  int(c.stream.consumers, 'stream.consumers');
+  int(c.stream.partitions, 'stream.partitions');
+  for (const s of c.gen?.segments ?? []) { if (!Number.isFinite(s.rate) || s.rate < 0 || s.rate > 1000) bad.push(`gen.rate = ${s.rate}`); pos(s.to, 'gen.to'); }
+  if (c.windows.enabled) {
+    pos(c.windows.size, 'windows.size', 100);
+    if (c.windows.type === 'sliding') pos(c.windows.slide, 'windows.slide', 100);
+    if (c.windows.type === 'session') pos(c.windows.gap, 'windows.gap', 100);
+  }
+  for (const inc of c.incidents) {
+    if (!Number.isFinite(inc.at) || inc.at < 0) bad.push(`incident.at = ${inc.at}`);
+    if (inc.factor !== undefined && (!Number.isFinite(inc.factor) || inc.factor <= 0)) bad.push(`incident.factor = ${inc.factor}`);
+    if (inc.consumer !== undefined && (!Number.isInteger(inc.consumer) || inc.consumer < 0)) bad.push(`incident.consumer = ${inc.consumer}`);
+  }
+  if (bad.length) throw new Error(`Configuración no simulable: ${bad.join(', ')}`);
+}
+
 export function runSimulation(config: SimConfig): Trace {
+  assertConfig(config);
   const events = buildEvents(config);
   const byId: Record<string, SimEvent> = Object.fromEntries(events.map((e) => [e.id, e]));
   const k = new Kernel();

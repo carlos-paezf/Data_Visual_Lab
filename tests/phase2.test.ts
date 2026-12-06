@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { History, indexAtTime } from '../src/simulations/batch-vs-streaming/engine/history/history';
 import { computeMetrics } from '../src/simulations/batch-vs-streaming/engine/metrics/metrics';
-import { runSimulation } from '../src/simulations/batch-vs-streaming/engine/simulate';
+import { assertConfig, runSimulation } from '../src/simulations/batch-vs-streaming/engine/simulate';
 import type { Arch, SimConfig, SimState, Trace } from '../src/simulations/batch-vs-streaming/engine/types';
 import {
   batchSaturated, bothSaturated, equalCost, eventTimeConfig, introConfig, loadConfig, microConfig, offsetArrivals,
@@ -414,5 +414,29 @@ describe('hallazgos de la revisión independiente (regresión)', () => {
       expect(P.n.PUBLISHED + P.n.REJECTED + P.n.FAILED + P.n.BUFFERED + P.n.QUEUED + P.held.length
         + P.n.PROCESSING + P.n.VALIDATED + P.n.TRANSFORMED + P.n.PROCESSED + P.n.RETRYING + P.n.INGESTED).toBeLessThanOrEqual(generated);
     }
+  });
+});
+
+describe('hallazgos de QA adversarial (regresión)', () => {
+  it('QA-11: una configuración no simulable se rechaza con un mensaje claro en lugar de colgarse', () => {
+    const broken: ((c: SimConfig) => void)[] = [
+      (c) => { c.batch.interval = 0; },
+      (c) => { c.duration = Infinity; },
+      (c) => { c.stream.consumers = 0; },
+      (c) => { c.stream.partitions = 0; },
+      (c) => { c.incidents = [{ type: 'capacity', at: 1000, factor: NaN }]; },
+      (c) => { c.incidents = [{ type: 'consumer_restart', at: 1000, consumer: 0.5 }]; },
+      (c) => { c.windows.enabled = true; c.windows.type = 'sliding'; c.windows.slide = 0; },
+    ];
+    for (const mutate of broken) {
+      const c = introConfig();
+      mutate(c);
+      expect(() => runSimulation(c)).toThrow(/Configuración no simulable/);
+    }
+    for (const f of [introConfig, microConfig, loadConfig, pressureConfig, windowsConfig, eventTimeConfig]) expect(() => assertConfig(f())).not.toThrow();
+  });
+  it('QA-05: un duplicado inyectado antes de la primera llegada no crea una copia sin original', () => {
+    const { trace } = run(introConfig, (c) => { c.incidents = [{ type: 'duplicate', at: 1 }]; });
+    expect(trace.events.length).toBe(6);
   });
 });

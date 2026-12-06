@@ -1,94 +1,192 @@
 # Guía del docente
 
+Simulación «Batch vs. Stream Processing» de Data Visual Lab.
+
 ## Antes de la clase
 
-1. `npm run dev` y abrir http://localhost:5173 (o servir la carpeta `dist/` tras `npm run build`).
-2. Pantalla completa con `F`. La interfaz está diseñada para 1920×1080.
-3. Elegir el nivel de profundidad (`1`–`4`):
-   - **1 Conceptual**: solo flujo y resultado.
-   - **2 Operativo**: etapas, colas y métricas básicas.
-   - **3 Técnico**: offsets, commits, watermarks, garantías.
-   - **4 Experto**: todos los detalles y contadores internos.
-4. Activar el modo guiado (`G`) si se quiere que la reproducción se detenga en cada pregunta.
+1. `npm run dev` y abrir http://localhost:5173 (o servir la carpeta `dist/` tras `npm run build`). La pantalla inicial
+   es la biblioteca; abra «Batch vs. Stream Processing».
+2. Pantalla completa con `F`. La resolución recomendada para proyectar es **1920×1080 o superior**. En 1280×720 y
+   1366×768 la aplicación funciona, pero las etiquetas pequeñas del diagrama no son legibles desde el aula: en esas
+   resoluciones trabaje con el panel de métricas cerrado y apóyese en el inspector y en las explicaciones.
+3. Elija el modo de uso y el nivel de profundidad (abajo).
+4. El botón **Glosario** (cabecera) muestra cada término en español con su nombre técnico en inglés.
+
+## Modos de uso
+
+El modo se elige en la barra inferior. Cambiar de modo **conserva** el capítulo, el instante y los resultados.
+
+| Modo | Para qué | Qué permite | Qué oculta o bloquea |
+|---|---|---|---|
+| **Presentación** | Proyectar | Reproducción, pasos, variantes | Panel del docente; tipografía mayor |
+| **Exploración** (por defecto) | Explicar y preguntar | Todo lo anterior + panel del docente con preguntas y notas | Edición de parámetros e incidentes |
+| **Laboratorio** | Experimentar | Parámetros editables e incidentes inyectables | — |
+| **Evaluación** | Evaluación formativa | Reproducción, diagrama, código, métricas, preguntas sin respuesta | Respuestas, explicaciones, lectura del resultado, objetivo, notas del glosario, nombres de variantes, referencias de casos |
+
+Las instrucciones «cambie… en Parámetros» o «inyecte…» de esta guía y de las notas de los capítulos requieren el modo
+**Laboratorio**.
+
+### Niveles de profundidad (`1`–`4`)
+
+| Nivel | Nombre | Qué añade la explicación |
+|---|---|---|
+| 1 | Conceptual | Qué ocurre, por qué y qué ocurrirá |
+| 2 | Arquitectónico | Componente que interviene y contraste con la otra arquitectura |
+| 3 | Operacional | Datos afectados |
+| 4 | Implementación | Abre además código y métricas |
+
+El contenido avanzado no desaparece: se muestra al subir de nivel. Limitación conocida: el nivel filtra qué filas se
+ven, pero la redacción de cada fila es la misma en todos los niveles (algunas frases del nivel 1 ya mencionan
+particiones u offsets).
+
+### Modalidades de reproducción
+
+- **Pedagógica** (escenarios con pocos eventos): la reproducción se detiene brevemente entre operaciones que ocurren en
+  el mismo instante para poder leerlas. La velocidad elegida es *nominal*; la barra muestra la velocidad *efectiva*.
+- **Temporal**: el tiempo simulado avanza proporcional al tiempo real, sin pausas. Es la única disponible con carga
+  generada.
+
+La velocidad nunca altera la lógica ni las métricas.
 
 ## Durante la clase
 
-- `Espacio` reproduce o pausa; `←` `→` avanzan operación por operación. Cada paso resalta la línea de código y actualiza la explicación.
-- Clic en un paquete abre el **inspector**: campos del registro, estado en cada arquitectura y su recorrido con tiempos.
-- Clic en un componente (planificador, cola, procesador, destino) abre su detalle.
-- `M` muestra métricas y gráficas; `C` oculta el código cuando sobra.
-- `D` abre el **panel del docente**: notas del capítulo, incidentes inyectables y parámetros. `P` (modo presentación) lo oculta.
-- Las preguntas muestran la respuesta de referencia solo al pulsar *Revelar*.
+- `Espacio` reproduce o pausa (si hay un botón enfocado, lo activa); `←` `→` avanzan operación por operación. Cada paso
+  resalta la línea de código y actualiza la explicación.
+- La explicación incluye una tarjeta de **narrativa**: antes y después, condición evaluada, condición pendiente o
+  consecuencias de un fallo.
+- Clic en un paquete abre el **inspector**; clic en un componente abre su detalle.
+- `M` muestra métricas y gráficas; `C` oculta el código. Los paneles se redimensionan arrastrando el divisor o con las
+  flechas del teclado.
+- `D` abre el panel del docente. `P` alterna presentación y exploración.
+- En modo guiado (`G`) la reproducción se detiene en cada pregunta, y «¿Qué ocurrirá a continuación?» no se muestra
+  mientras quede una pregunta de predicción pendiente en el capítulo.
 - `R` reinicia el capítulo y retira los incidentes inyectados.
+
+### Lectura del resultado
+
+Pestaña del panel lateral (no disponible en evaluación). Todas sus frases se calculan desde las métricas del instante
+actual; ninguna está escrita a mano. Para leerla:
+
+- **Vale solo para la configuración mostrada**, que se enumera arriba (capacidades y costos de cada arquitectura).
+- Informa latencia **media y máxima**. Si ordenan distinto, lo dice: la media describe el caso típico y la máxima el
+  peor caso.
+- Mientras haya eventos antiguos sin publicar, la latencia es **provisional** y no se declara cuál es menor.
+- El **throughput efectivo** (completados ÷ tiempo desde la primera llegada hasta la última publicación) solo se
+  compara cuando todas las arquitecturas completaron lo mismo y alguna estuvo limitada por su capacidad. Si no, la
+  lectura indica que el throughput lo fijó la fuente.
+- En Batch y Microbatch, el «proceso» de un registro es la ejecución completa de su lote.
 
 ## Capítulos
 
 | # | Capítulo | Idea central | Pregunta formativa |
 |---|---|---|---|
-| 1 | Introducción conceptual | Misma fuente y misma lógica; cambia *cuándo* se procesa | ¿En qué se diferencian realmente? |
-| 2 | Llegada de eventos | Batch almacena; Streaming procesa de inmediato | ¿Por qué el dashboard de Batch sigue en cero? |
+| 1 | Introducción conceptual | Misma fuente y misma lógica; cambia *cuándo* se ejecuta | ¿En qué se diferencian realmente? |
+| 2 | Llegada de eventos | Batch almacena; Streaming procesa cada evento cuando está disponible | ¿Por qué el dashboard de Batch sigue en cero? |
 | 3 | Acumulación de registros | Los datos existen pero aún no son información | ¿Qué ocurrirá en t = 5 s? |
 | 4 | Ejecución del primer lote | Disparo, lectura, proceso y publicación atómica | ¿Cuándo quedó disponible el resultado y cuál fue la latencia de E01? |
 | 5 | Segundo ciclo | Ambos convergen en $400.000 por caminos distintos | ¿Qué mostrará Batch al terminar B2? |
-| 6 | Latencia y throughput | Son métricas distintas; mejorar una no implica la otra | ¿Qué arquitectura presenta mayor latencia? |
-| 7 | Microbatch | Lotes pequeños y frecuentes: un punto intermedio | ¿Un intervalo de 100 ms lo convierte en streaming? |
-| 8 | Arquitecturas bajo presión | Backlog, consumer lag y backpressure | ¿Qué ocurre si la llegada supera la capacidad? |
+| 6 | Latencia y throughput | El resultado depende de la relación entre carga y capacidad | ¿Qué arquitectura presenta mayor latencia? |
+| 7 | Microbatch | Lotes pequeños y frecuentes; su latencia depende de la alineación con el disparo | ¿Un intervalo de 100 ms lo convierte en streaming? |
+| 8 | Arquitecturas bajo presión | Backlog, consumer lag, contrapresión, descarte | ¿Qué ocurre si la llegada supera la capacidad? |
 | 9 | Ventanas temporales | Tumbling, sliding y session sobre un flujo no acotado | ¿En cuántas ventanas sliding cae cada venta? |
-| 10 | Event Time vs. Processing Time | Watermark, fuera de orden, tardíos y allowed lateness | ¿Qué hacer con E08, cuya ventana ya publicó? ¿Cuál cifra es la oficial ante un auditor? |
+| 10 | Event Time vs. Processing Time | Watermark, fuera de orden, tardíos y allowed lateness | ¿Qué hacer con E08? ¿Cuál cifra es la oficial ante un auditor? |
 | 11 | Tolerancia a fallos | At-most / at-least / exactly-once e idempotencia | ¿Cómo evitar contar E03 dos veces? ¿Basta el broker para exactly-once? |
-| 12 | Aplicaciones empresariales | Ocho casos para decidir arquitectura con criterios | El gerente pide ver la liquidación diaria "en tiempo real": ¿qué proponer? |
+| 12 | Aplicaciones empresariales | Ocho casos para decidir con criterios | El gerente pide la liquidación diaria «en tiempo real»: ¿qué proponer? |
 | 13 | Laboratorio experimental | Todos los parámetros editables | ¿Qué cambio único devuelve la latencia por debajo de 1 s? |
 
-Los capítulos 1–5 forman una sola secuencia continua (0–12 s): al terminar un capítulo la reproducción entra en el siguiente.
+Los capítulos 1–5 forman una sola secuencia continua (0–12 s).
 
-### Variantes
+### Variantes: la comparación es neutral
 
-Varios capítulos tienen un selector de variante en el encabezado (por ejemplo: carga sostenida en el 6, tipo de ventana en el 9, política de tardíos en el 10, garantía de entrega en el 11). Cambiar de variante recalcula la simulación con esa configuración.
+Los capítulos 6, 7, 8 y 11 tienen un selector de variante (en los capítulos 9 y 10 el tipo de ventana y la política de tardíos se cambian como parámetros, en modo Laboratorio). Todas las variantes de un capítulo usan **la misma
+entrada**; lo que cambia se declara en el texto de la variante y en la lectura del resultado.
 
-## Secuencia sugerida (sesión de 90 minutos)
-
-| Tiempo | Actividad |
+| Capítulo | Qué muestran las variantes |
 |---|---|
-| 0–10 | Capítulo 1 en nivel 1: plantear el problema de negocio |
-| 10–35 | Capítulos 2–5 en modo guiado; pedir predicciones antes de revelar |
-| 35–45 | Capítulo 6: leer latencia y throughput en las gráficas |
-| 45–55 | Capítulos 7 y 8: Microbatch y presión; inyectar *Reducción de capacidad* |
-| 55–70 | Capítulos 9 y 10 en nivel 3: ventanas, watermark y tardíos |
-| 70–80 | Capítulo 11: comparar las tres garantías con y sin destino idempotente |
-| 80–90 | Capítulo 12: discusión de casos; cierre con criterios de decisión |
+| 6 | Escenario base (Streaming con menor latencia), carga sostenida (Streaming saturado: Batch termina antes), Batch saturado, ambas saturadas |
+| 7 | Llegadas alineadas con el disparo (Microbatch con menor latencia), desfasadas (Streaming con menor latencia), costos iguales |
+| 8 | Productor sin regulación, productor regulado (contrapresión), buffer limitado con descarte, recuperación progresiva, escalar a 3 consumidores |
+| 11 | At-least-once, + idempotencia, at-most-once (cambia también el instante del fallo: está declarado), exactly-once, rebalanceo con 2 consumidores |
 
-El capítulo 13 sirve para taller: que los estudiantes propongan una configuración y predigan el resultado antes de ejecutarla.
+Guion recomendado por variante: **predecir → observar → explicar**. Pida la predicción antes de cambiar de variante y
+contraste con la lectura del resultado.
 
-## Incidentes inyectables
+Costos declarados del modelo: el lote cuesta 0,15 s por registro, el microlote 0,10 s y Streaming 0,5 s por evento.
+Son parámetros del escenario, no propiedades de los paradigmas. Con estos valores Microbatch es siempre más barato que
+Batch por registro; en el laboratorio se pueden igualar.
 
-Se aplican en el instante actual y solo afectan lo que ocurre después. Cada uno muestra causa, componente afectado, impacto, mitigación y lectura de gobernanza.
+## Evaluación formativa
+
+1. Elija **Evaluación**. Defina un **código** (recomendado): se pedirá para autorizar respuestas y para salir. Sin
+   código, salir pide solo una confirmación.
+2. Con **Preguntas (n)** proyecte cualquier pregunta del capítulo; se muestra solo el enunciado.
+3. Los estudiantes responden por fuera de la aplicación (papel, votación): **la aplicación no registra respuestas**.
+4. **Autorizar respuestas** habilita respuestas, explicaciones y objetivo sin salir del modo.
+
+Qué sigue visible durante la evaluación (es evidencia observable, no la respuesta): diagrama, código resaltado,
+historial de operaciones con sus notas, métricas y gráficas.
+
+Límites del candado: es un **control de aula, no una medida de seguridad**. Toda la aplicación se ejecuta en el
+navegador y las respuestas viajan en el paquete; un estudiante con las herramientas de desarrollo puede leerlas.
+Recargar la página mantiene el modo evaluación y su código (se guarda una huella, no el código) mientras la pestaña siga abierta.
+Úselo en el equipo del docente o proyectado, no como examen en equipos de estudiantes.
+
+## Secuencia sugerida
+
+Dos sesiones de 90 minutos (una sola sesión no alcanza para las variantes de los capítulos 6 a 8).
+
+| Sesión 1 | Actividad |
+|---|---|
+| 0–10 | Capítulo 1, nivel 1: el problema de negocio |
+| 10–40 | Capítulos 2–5 en modo guiado; predicción antes de cada revelación |
+| 40–65 | Capítulo 6: cuatro variantes con predecir → observar → explicar |
+| 65–90 | Capítulo 7: tres variantes; cierre con «el resultado depende de las condiciones» |
+
+| Sesión 2 | Actividad |
+|---|---|
+| 0–25 | Capítulo 8: presión, contrapresión, descarte, escalado |
+| 25–50 | Capítulos 9 y 10, nivel 3: ventanas, watermark y tardíos |
+| 50–65 | Capítulo 11: garantías con y sin destino idempotente |
+| 65–80 | Capítulo 12: discusión de casos |
+| 80–90 | Evaluación formativa o taller con el capítulo 13 (modo Laboratorio) |
+
+## Incidentes inyectables (modo Laboratorio)
+
+Se aplican en el instante actual y solo afectan lo que ocurre después.
 
 | Incidente | Qué demuestra |
 |---|---|
 | Evento duplicado | Deduplicación por clave e idempotencia |
 | Estructura inválida / Valor fuera de dominio | Validación, cuarentena y calidad de datos |
-| Evento tardío / fuera de orden | Event time, watermark y política de tardíos |
+| Evento tardío / fuera de orden | Event Time, watermark y política de tardíos |
 | Interrupción del procesador | Recuperación y garantías de entrega |
-| Saturación de la cola | Buffer acotado: backpressure o descarte |
+| Saturación de la cola | Buffer acotado: contrapresión o descarte |
 | Reducción de capacidad | Crecimiento de latencia y lag |
 | Fallo del destino | Reintentos sin pérdida |
 | Reintento de publicación | Por qué el destino debe ser idempotente |
 | Pérdida de un evento | Costo de at-most-once |
-| Reinicio de un consumidor | Reanudación desde el offset confirmado |
+| Reinicio de un consumidor | Rebalanceo y reanudación desde el offset confirmado |
 
 ## Conexión con gobernanza de datos
 
 - **Calidad**: reglas de validación con causa explícita de rechazo.
 - **Linaje y trazabilidad**: el inspector muestra el recorrido completo de cada registro.
-- **Acuerdos de nivel de servicio**: la latencia y la frescura del dato dependen de la arquitectura elegida.
+- **Acuerdos de nivel de servicio**: la latencia y la frescura del dato dependen de la relación entre carga, capacidad
+  y diseño, no solo del paradigma.
 - **Auditoría y reproceso**: Batch reprocesa lotes completos; Streaming depende de offsets, retención e idempotencia.
 - **Completitud**: los tardíos obligan a decidir entre publicar pronto o publicar completo.
 
 ## Mensajes que conviene dejar claros
 
-- Los tiempos de proceso son parámetros del escenario, no propiedades del paradigma (Batch está configurado con menor costo por registro).
-- Streaming no es "mejor": cambia latencia por complejidad operativa y de garantías.
-- Baja latencia no implica alto throughput, ni al revés.
+- Ninguna arquitectura es mejor en general: la latencia depende de la relación entre tasa de llegada y capacidad; el
+  paradigma cambia cuándo se ejecuta la lógica y qué problemas hay que gestionar (estado, tardíos, reentregas).
+- Los tiempos de proceso son parámetros del escenario, no propiedades del paradigma.
+- «Streaming» no es sinónimo de «tiempo real».
+- Baja latencia no implica alto throughput, ni al revés. Media y máxima responden a preguntas distintas.
 - Microbatch no es streaming evento a evento, aunque el intervalo sea pequeño.
-- Exactly-once es una propiedad de extremo a extremo: requiere cooperación del destino.
+- La contrapresión no es la cola llena: es el mecanismo que regula a quien envía.
+- Exactly-once es una garantía sobre los efectos, de extremo a extremo; no significa que cada mensaje se entregue una
+  sola vez.
+- Idempotencia no es deduplicación.
 - El watermark es una estimación de completitud, no una garantía.
+- Lo que se observa es un modelo educativo: no reproduce el protocolo de ningún producto.

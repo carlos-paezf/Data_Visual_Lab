@@ -58,6 +58,8 @@ function useShortcuts(): void {
       const svgButton = role === 'button' && el?.tagName !== 'BUTTON';
       const onButton = el?.tagName === 'BUTTON' || el?.tagName === 'A' || role === 'button' || role === 'tab' || role === 'radio';
       const compare = chapterById(s.chapterId).view === 'compare';
+      // Mantener pulsada una tecla no repite los atajos de alternancia; solo las flechas se repiten.
+      if (e.repeat && !e.key.startsWith('Arrow')) { if (e.key === ' ') e.preventDefault(); return; }
       switch (e.key) {
         case ' ':
           if (svgButton) { e.preventDefault(); el?.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
@@ -69,7 +71,7 @@ function useShortcuts(): void {
         case 'f': case 'F': toggleFullscreen(); break;
         case 'c': case 'C': s.set({ showCode: !s.showCode }); break;
         case 'm': case 'M': s.set({ showMetrics: !s.showMetrics }); break;
-        case 'g': case 'G': s.set({ guided: !s.guided }); break;
+        case 'g': case 'G': if (s.mode !== 'evaluation') s.set({ guided: !s.guided }); break;
         case 'd': case 'D': if (s.mode === 'exploration' || s.mode === 'lab') s.set({ teacher: !s.teacher }); break;
         // P alterna presentación y exploración; una evaluación protegida solo se abandona desde el selector de modo.
         case 'p': case 'P': if (s.mode !== 'evaluation') s.setMode(s.mode === 'presentation' ? 'exploration' : 'presentation'); break;

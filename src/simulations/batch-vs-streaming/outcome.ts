@@ -48,9 +48,10 @@ function configLines(cfg: SimConfig, archs: Arch[]): string[] {
  * Lectura del resultado. Cada frase se calcula desde las métricas del motor en el cursor
  * actual; no hay conclusiones escritas a mano. Vale solo para la configuración mostrada.
  */
-export function readOutcome(state: SimState, trace: Trace, archs: Arch[]): Reading {
+export function readOutcome(state: SimState, trace: Trace, archs: Arch[], clock = state.now): Reading {
   const cfg = trace.config;
-  const m = Object.fromEntries(archs.map((a) => [a, computeMetrics(state, trace, a)])) as Record<Arch, Metrics>;
+  const now = Math.max(state.now, clock);
+  const m = Object.fromEntries(archs.map((a) => [a, computeMetrics(state, trace, a, undefined, now)])) as Record<Arch, Metrics>;
   const findings: string[] = [];
   const done = archs.filter((a) => m[a].completed > 0 && m[a].latencyAvg !== null);
 
@@ -96,8 +97,8 @@ export function readOutcome(state: SimState, trace: Trace, archs: Arch[]): Readi
 
   const saturated: Arch[] = [];
   const SUSTAINED = 4000;
-  const span = Math.min(SUSTAINED, Math.max(state.now, 1));
-  const sustainedRate = (countArrivals(trace, state.now) - countArrivals(trace, state.now - span)) / (span / 1000);
+  const span = Math.min(SUSTAINED, Math.max(now, 1));
+  const sustainedRate = (countArrivals(trace, now) - countArrivals(trace, now - span)) / (span / 1000);
   for (const a of archs) {
     const cap = nominalCapacity(cfg, a, state.pipes[a].capFactor);
     // Saturación: la fuente supera la capacidad de forma sostenida y hay trabajo sin atender (en cola o retenido).
@@ -117,7 +118,7 @@ export function readOutcome(state: SimState, trace: Trace, archs: Arch[]): Readi
   }
 
   const n = trace.events.length;
-  const finished = n > 0 && state.now >= trace.events[n - 1].arrival && archs.every((a) => m[a].completed + m[a].rejected + m[a].failed === n);
+  const finished = n > 0 && now >= trace.events[n - 1].arrival && archs.every((a) => m[a].completed + m[a].rejected + m[a].failed === n);
   if (finished && archs.length > 1) {
     const first = trace.events[0].arrival;
     const last = (a: Arch) => Math.max(0, ...state.pipes[a].ids.map((id) => state.pipes[a].recs[id].publishedAt ?? 0));

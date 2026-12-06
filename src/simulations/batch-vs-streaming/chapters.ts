@@ -55,7 +55,7 @@ export const CHAPTERS: Chapter[] = [
   {
     id: 1, title: 'Introducción conceptual', view: 'compare', scenario: 'intro', build: introConfig,
     segment: [0, 900], depth: 1,
-    objective: 'Entender qué problema resuelve cada paradigma y cuándo se procesa la información.',
+    objective: 'Explicar, con el mismo conjunto de eventos, en qué instante ejecuta la lógica cada paradigma.',
     notes: [
       'Problema común: convertir transacciones de compra en indicadores de negocio confiables.',
       'Procesamiento por lotes (Batch Processing): los datos se acumulan y se procesan juntos cuando un reloj o condición lo indica. Opera sobre un conjunto acotado.',
@@ -139,7 +139,7 @@ export const CHAPTERS: Chapter[] = [
     questions: [{
       id: 'q4', at: 5900, prompt: 'El lote se activó en t = 5 s. ¿En qué instante quedó disponible su resultado y cuál fue la latencia de E01?',
       answer: 'En t = 5,8 s. E01 llegó en t = 1 s, así que su latencia de extremo a extremo fue de 4,8 s. E03 llegó en t = 4 s: la suya fue de solo 1,8 s.',
-      why: 'Latencia = publicación − llegada. Incluye la espera en staging (4 s) y el tiempo de servicio del lote (0,8 s).',
+      why: 'Latencia = publicación − llegada. Incluye la espera en la zona de preparación (staging) hasta el disparo y la ejecución completa de su lote; la «Lectura del resultado» muestra el desglose exacto.',
       misconceptions: ['"La latencia de Batch es igual al intervalo".', '"Todos los registros del lote tienen la misma latencia".'],
       demo: { label: 'Ver líneas de tiempo por evento', chapter: 6, t: 12000 },
     }],
@@ -172,7 +172,7 @@ export const CHAPTERS: Chapter[] = [
     notes: [
       'Latencia de extremo a extremo = publicación − llegada. Se compone de espera + servicio.',
       'Throughput = eventos completados ÷ intervalo. Es la tasa lograda; la capacidad es su techo. Con poca carga iguala a la tasa de llegada, no a la capacidad.',
-      'Batch reparte su costo fijo entre muchos registros: puede lograr mayor throughput.',
+      'En este modelo el lote tiene un costo fijo por ejecución y un costo por registro (0,15 s) menor que el servicio por evento de Streaming (0,5 s): esa diferencia declarada, no el paradigma en sí, es la que le da mayor throughput bajo carga. Iguale los costos en el laboratorio y compruebe qué cambia.',
       'Streaming no garantiza menor latencia: si la entrada supera su capacidad, la cola crece.',
     ],
     teacher: [
@@ -188,7 +188,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     questions: [{
       id: 'q6', prompt: '¿Qué arquitectura presenta mayor latencia?',
-      answer: 'Depende de la carga. En el escenario base, Batch (hasta 4,8 s frente a 0,5 s). Con carga sostenida, los últimos eventos de Streaming esperan más que en Batch (máximo ≈ 10 s frente a ≈ 8 s) porque su consumidor no da abasto, y la diferencia crece mientras dure la ráfaga.',
+      answer: 'Depende de la carga. En el escenario base, Batch (hasta 4,8 s frente a 0,5 s). Con carga sostenida, los últimos eventos de Streaming esperan más que en Batch (máximo ≈ 10 s frente a ≈ 8 s) porque su consumidor no da abasto, y la diferencia crece mientras dure la ráfaga. La latencia media, en cambio, sigue siendo algo menor en Streaming (≈ 5,3 s frente a ≈ 5,8 s): media y máxima responden a preguntas distintas.',
       why: 'La latencia depende de la espera, y la espera depende de la relación entre tasa de llegada y capacidad, no del nombre del paradigma.',
       misconceptions: ['"Streaming siempre tiene menor latencia".', '"Throughput alto implica latencia baja".'],
       demo: { label: 'Ver carga sostenida', chapter: 6, t: 0, variant: 'load' },
@@ -207,7 +207,7 @@ export const CHAPTERS: Chapter[] = [
       'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,2 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,9 s) y mismo costo por evento (empate en 0,5 s).',
       'Pregunte antes de cambiar de variante qué esperan ver y por qué: el resultado se invierte sin cambiar los eventos, solo su alineación con el disparo o el costo.',
       'Un evento que llegue justo antes del disparo casi no espera: la latencia de Microbatch varía con el instante de llegada; la de Streaming depende de su cola y de su tiempo de servicio.',
-      'Modifique el intervalo del microlote en Parámetros: con 5 s se comporta como Batch.',
+      'Modifique el intervalo del microlote en Parámetros: con 5 s dispara con la misma cadencia que Batch (sus costos por lote siguen siendo los del microlote). Requiere el modo Laboratorio.',
     ],
     params: ['microInterval', 'batchInterval'], metrics: true, chart: 'value',
     variants: [
@@ -225,11 +225,11 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 8, title: 'Arquitecturas bajo presión', view: 'compare', scenario: 'pressure', build: pressureConfig, depth: 2,
-    objective: 'Observar backlog, consumer lag y contrapresión (Backpressure) cuando la entrada supera la capacidad.',
+    objective: 'Predecir la evolución del trabajo acumulado (backlog) y del retraso del consumidor (consumer lag) a partir de la tasa de llegada y la capacidad, y distinguir entre escalar, regular con Contrapresión (Backpressure) y descartar.',
     notes: [
       'La tasa de llegada sube: 1 → 2 → 4 eventos/s. La capacidad del consumidor es 2 eventos/s.',
       'Entrada < capacidad: la cola se vacía. Entrada = capacidad: equilibrio frágil. Entrada > capacidad: el lag crece sin límite.',
-      'Backlog: trabajo pendiente en cualquier arquitectura. Consumer lag: el backlog de Streaming medido en offsets (último escrito − último confirmado). La contrapresión no es acumulación: es el mecanismo que frena o adapta la producción.',
+      'Backlog: trabajo pendiente en cualquier arquitectura. Consumer lag: mensajes escritos en el log menos offset confirmado; se parece al backlog de Streaming pero no coincide con él (incluye el evento en proceso y no incluye los retenidos aguas arriba). La contrapresión no es acumulación: es el mecanismo que frena o adapta la producción.',
       'Escalar exige particiones: el paralelismo efectivo es min(consumidores, particiones).',
       'Batch también tiene un límite: si procesar un lote tarda más que el intervalo, los lotes se encolan y su latencia crece igual. Aquí no ocurre porque el escenario le asigna menor costo por registro (0,15 s frente a 0,5 s).',
     ],
@@ -289,7 +289,7 @@ export const CHAPTERS: Chapter[] = [
     teacher: [
       'Las líneas inclinadas unen el instante de llegada con el Event Time: cuanto más inclinadas, mayor retraso.',
       'Cambie la política de tardíos (descartar, corregir, salida lateral) y compare el resultado de W1.',
-      'Cambie a Processing Time: E08 se cuenta en la ventana equivocada.',
+      'Cambie a Processing Time: E08 se cuenta en la ventana de su llegada, no en la de su ocurrencia. Requiere el modo Laboratorio.',
     ],
     params: ['timeMode', 'wmDelay', 'lateness', 'latePolicy', 'winSize'],
     questions: [{
@@ -325,10 +325,10 @@ export const CHAPTERS: Chapter[] = [
     ],
     params: ['delivery', 'idempotent', 'dedup'], metrics: true, chart: 'value',
     variants: [
-      { id: 'alo', label: 'At-least-once', apply: () => undefined },
-      { id: 'idem', label: 'At-least-once + idempotencia', apply: (c) => { c.sinkIdempotent = true; } },
-      { id: 'amo', label: 'At-most-once', apply: (c) => { c.stream.delivery = 'at-most-once'; c.incidents = [{ type: 'outage', at: 4250, duration: 2000 }]; } },
-      { id: 'eo', label: 'Exactly-once', apply: (c) => { c.stream.delivery = 'exactly-once'; } },
+      { id: 'alo', label: 'At-least-once', apply: () => undefined, diff: 'Garantía at-least-once con destino no idempotente. El consumidor falla en t = 4,45 s, después de escribir y antes de confirmar el offset.' },
+      { id: 'idem', label: 'At-least-once + idempotencia', apply: (c) => { c.sinkIdempotent = true; }, diff: 'Mismo fallo y misma garantía; solo cambia el destino, que ahora es idempotente (upsert por tx_id).' },
+      { id: 'amo', label: 'At-most-once', apply: (c) => { c.stream.delivery = 'at-most-once'; c.incidents = [{ type: 'outage', at: 4250, duration: 2000 }]; }, diff: 'Garantía at-most-once. Cambian dos cosas: la garantía y el instante del fallo, que se adelanta a t = 4,25 s para que ocurra después de confirmar el offset y antes de escribir.' },
+      { id: 'eo', label: 'Exactly-once', apply: (c) => { c.stream.delivery = 'exactly-once'; }, diff: 'Mismo fallo que en at-least-once; la escritura y la confirmación del offset forman una transacción.' },
       { id: 'rebalance', label: 'Rebalanceo (2 consumidores)', apply: rebalanceConfig, diff: 'Dos consumidores y dos particiones. El consumidor 1 cae en t = 6,25 s con E04 en curso y vuelve 3 s después; el grupo reasigna su partición.' },
     ],
     questions: [
@@ -372,7 +372,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 13, title: 'Laboratorio experimental', view: 'compare', scenario: 'lab', build: labConfig, depth: 2,
-    objective: 'Experimentar libremente con carga, capacidad, garantías e incidentes.',
+    objective: 'Formular una hipótesis sobre el efecto de un cambio de parámetro y contrastarla con las métricas.',
     notes: [
       'Modo libre: modifique los parámetros en el panel del docente y observe las consecuencias.',
       'Los escenarios aleatorios son reproducibles mediante la semilla.',

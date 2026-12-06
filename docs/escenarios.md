@@ -1,6 +1,6 @@
 # Escenarios
 
-Definidos en `src/scenarios/index.ts`. Todos parten de la configuración base y cambian solo lo indicado.
+Definidos en `src/simulations/batch-vs-streaming/scenarios/index.ts`. Todos parten de la configuración base y cambian solo lo indicado.
 
 ## Configuración base (`introConfig`)
 

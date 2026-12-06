@@ -1,6 +1,6 @@
 # Motor de simulación
 
-Motor de eventos discretos, determinístico, sin dependencias de React ni del navegador. Código en `src/engine/`.
+Motor de eventos discretos, determinístico, sin dependencias de React ni del navegador. Código en `src/simulations/batch-vs-streaming/engine/` (la cola de eventos y el historial genérico están en `src/shared/simulation/`).
 
 ## Tiempo y orden
 
@@ -48,9 +48,10 @@ Motor de eventos discretos, determinístico, sin dependencias de React ni del na
 ### Ventanas (`windows/windows.ts`)
 
 - Tipos: tumbling, sliding y session. En session, un evento a distancia exactamente igual al gap pertenece a la misma sesión (límite inclusivo).
-- Las ventanas leen directamente de la fuente (como si consumieran del broker): aplican validación y deduplicación propias, pero no heredan pérdidas, descartes ni retrasos del pipeline de Streaming.
+- Las ventanas se alimentan desde el paso de agregación del pipeline de Streaming: heredan su retraso por trabajo acumulado, sus rechazos y sus pérdidas. Si el consumidor falla antes de confirmar un evento, su aporte se retira (`window_retract`) y la reentrega lo restituye aunque la ventana ya haya emitido.
 - Semántica: *Processing Time* (asigna por llegada; cierra con el reloj) o *Event Time* (asigna por ocurrencia; cierra con el watermark).
-- `watermark = máximo event time observado − retraso`. Es una estimación: pueden llegar eventos anteriores.
+- Watermark: por partición, máximo Event Time observado − retraso; el del operador es el mínimo entre las particiones que ya entregaron datos. Es una estimación: pueden llegar eventos anteriores.
+- Sesiones: un evento que conecta dos sesiones abiertas las fusiona (`window_merge`).
 - Un evento que llega tras el cierre de su ventana es tardío. Dentro de *allowed lateness* se aplica la política: descartar, corregir el resultado emitido o desviar a salida lateral.
 
 ## Incidentes (`incidents/catalog.ts`)
@@ -77,4 +78,13 @@ Todas se calculan a partir del estado y de la traza; ninguna está escrita a man
 
 ## Escala
 
-Por encima de 150 eventos el comparador pasa a representación agregada (contadores por etapa en lugar de paquetes). El laboratorio limita la generación a 1500 eventos.
+Por encima de 150 eventos el comparador pasa a representación agregada (contadores por etapa en lugar de paquetes). El laboratorio limita la generación a 3 000 eventos (ver [benchmarks.md](benchmarks.md)).
+
+## Cambios de la Fase 2
+
+- **Contrapresión cooperativa**: con buffer acotado y política `block`, el productor retiene eventos aguas arriba (`backpressure` / `release`); con `drop`, cada descarte queda contabilizado. Métricas separadas: tasa de generación, entrada efectiva, buffer interno, retenidos, backlog y consumer lag.
+- **Consumidores y particiones**: asignación partición → consumidor y rebalanceo educativo tras un retardo (`rebalance`). No reproduce el protocolo de ningún producto.
+- **Incidentes solapados**: un recurso se recupera cuando termina el último incidente que lo mantiene caído.
+- **At-most-once** no reintenta una escritura sin confirmación.
+- **Validación**: `assertConfig` rechaza configuraciones no simulables (intervalos nulos, cero consumidores, valores no finitos) antes de simular.
+- **Métricas**: `computeMetrics` y `readOutcome` reciben el reloj simulado; `pubWaitAvg + pubProcAvg = latencyAvg` en todo instante.

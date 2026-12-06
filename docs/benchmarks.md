@@ -107,3 +107,30 @@ Perfil saturado (después): simular 2,6 / 8,9 / 23,0 / 61,6 / 136,7 ms y reprodu
 - Por encima de 10 000 eventos **no hay medición**.
 - No se midió en Firefox ni WebKit, ni en equipos de gama baja.
 - Volumen lógico y visual están separados: el motor procesa todos los eventos; el diagrama dibuja paquetes individuales hasta 150 eventos y contadores agregados por etapa a partir de ahí.
+
+## Verificación independiente (revisor de rendimiento)
+
+Un revisor distinto del implementador repitió las mediciones (crudos en `bench-results/rev-*.json`).
+
+| Medición (3 000 eventos, 4x) | Desarrollo | Producción |
+|---|---|---|
+| FPS con 10 gráficas + Lectura del resultado | 58,5–60,3 (repetición: 40–55) | 59,5–60,3 |
+| Peor fotograma / tareas largas | 23–47 ms / 0 (repetición: hasta 77 ms / 14) | 20–51 ms / 0 |
+| Perfil saturado, 6 gráficas × 2 pestañas | — | 58–60 fps, 0 tareas largas |
+| 10 000 eventos (no ofrecido) | 33 fps | 54–60 fps, ≤ 1 tarea larga |
+| Clic en pausa hasta pintar | 9–21 ms | 7–10 ms |
+| Heap tras GC, 0 → 30 recálculos | 36,5 → 59,7 MB (estable) | 32,9 → 40,4 MB (estable) |
+| `setParam` síncrono | 38–71 ms | 51–105 ms |
+
+Precisiones que corrigen este documento:
+
+- La cifra «56–60 fps» de la reproducción **vale para la compilación de producción**. En desarrollo el revisor obtuvo
+  43–53 fps con `scripts/bench-ui.mjs` (y 33 fps con 10 000 eventos); depende de la carga del equipo.
+- `scripts/bench-ui.mjs` solo mide la gráfica de backlog con la pestaña Código durante 3 s. La cobertura del resto de
+  gráficas y de la Lectura del resultado procede de la medición del revisor, no de ese script.
+- La causa raíz y el orden de magnitud del motor se reprodujeron (3 000 eventos: simular 80,6 ms frente a 72).
+- Sin fugas de memoria en 30 recálculos.
+- Pendiente: arrastrar la línea de tiempo hacia atrás pierde fotogramas (45 de 481 por encima de 33 ms; máximo 68 ms).
+
+Estas mediciones son anteriores a las correcciones de la revisión (lectura del resultado, desplazamiento del editor);
+no se repitió el benchmark de interfaz después de ellas.

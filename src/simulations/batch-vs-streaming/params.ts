@@ -31,7 +31,14 @@ const gen = (c: SimConfig) => {
 
 /** La duración total deja margen para que los pendientes se procesen tras la última llegada. */
 function fitDuration(c: SimConfig): void {
-  if (!c.gen) return;
+  if (!c.gen) {
+    // Eventos explícitos: la duración alcanza al menos el disparo de lote posterior a la última llegada.
+    if (!c.events.length) return;
+    const last = Math.max(...c.events.map((e) => e.arrival));
+    const interval = Math.max(1, c.batch.interval);
+    c.duration = Math.max(c.duration, Math.ceil((last + 1) / interval) * interval + 2000);
+    return;
+  }
   const seg = c.gen.segments;
   const end = seg[seg.length - 1].to;
   const rate = Math.max(...seg.map((s) => s.rate));

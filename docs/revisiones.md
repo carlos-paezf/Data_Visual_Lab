@@ -1,3 +1,6 @@
+> **Documento histórico de la Fase 1.** Los resultados vigentes están en [pruebas.md](pruebas.md) y en
+> [registro-hallazgos-fase-2.md](registro-hallazgos-fase-2.md).
+
 # Resultados de las revisiones
 
 Fecha: 5 de diciembre de 2026.

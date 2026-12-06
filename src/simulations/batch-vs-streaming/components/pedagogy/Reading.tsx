@@ -11,6 +11,7 @@ import { secs } from '../format';
  */
 export function Reading() {
   const sim = usePlayer((s) => s.sim);
+  const simTime = usePlayer((s) => s.simTime);
   const trace = usePlayer((s) => s.trace);
   const chapterId = usePlayer((s) => s.chapterId);
   const variantId = usePlayer((s) => s.variantId);
@@ -19,7 +20,7 @@ export function Reading() {
   const ch = chapterById(chapterId);
   const variant = ch.variants?.find((v) => v.id === variantId);
   const archs = useMemo<Arch[]>(() => (trace.config.micro.enabled ? ['batch', 'micro', 'stream'] : ['batch', 'stream']), [trace]);
-  const reading = useMemo(() => readOutcome(sim, trace, archs), [sim, trace, archs]);
+  const reading = useMemo(() => readOutcome(sim, trace, archs, simTime), [sim, trace, archs, simTime]);
 
   return (
     <section className="reading" aria-label="Lectura del resultado" data-testid="reading">

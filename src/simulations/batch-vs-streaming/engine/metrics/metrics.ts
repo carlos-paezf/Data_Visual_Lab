@@ -53,9 +53,13 @@ export function consumerLabel(P: PipeState): string {
   return busy ? `ACTIVO (${busy}/${P.consumers.length})` : 'INACTIVO';
 }
 
-export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window = THROUGHPUT_WINDOW): Metrics {
+/**
+ * `clock` es el reloj simulado de quien consulta. El estado solo conoce el instante de su última operación;
+ * sin reloj, las tasas «en los últimos N s» quedarían congeladas cuando ya no ocurre nada.
+ */
+export function computeMetrics(state: SimState, trace: Trace, arch: Arch, window = THROUGHPUT_WINDOW, clock = state.now): Metrics {
   const P = state.pipes[arch];
-  const now = state.now;
+  const now = Math.max(state.now, clock);
   let latSum = 0, latMax = 0, origin = 0, waitSum = 0, waitN = 0, recent = 0, received = 0, oldest: number | null = null;
   let sysSum = 0, admittedRecent = 0, pubWait = 0;
   const span = Math.min(window, Math.max(now, 1));

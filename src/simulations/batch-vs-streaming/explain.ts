@@ -318,7 +318,7 @@ function contrast(lane: Lane, s: SimState, trace: Trace): string {
   if (lane === 'win') {
     return trace.config.windows.timeMode === 'event'
       ? 'Con Processing Time el mismo evento se asignaría según su hora de llegada: más simple, pero el resultado depende de los retrasos de la red.'
-      : 'Con Event Time el evento se asignaría según cuándo ocurrió: resultado reproducible, a costa de esperar al watermark.';
+      : 'Con Event Time el evento se asignaría según cuándo ocurrió: resultado reproducible para los eventos que llegan antes del watermark, a costa de esperarlo.';
   }
   return `Batch lo almacenará a la espera del scheduler (t = ${sec(b.sched.nextRun)}); Streaming lo encola y su consumidor lo toma en cuanto esté libre.`;
 }
