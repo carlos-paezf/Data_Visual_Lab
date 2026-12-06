@@ -1,0 +1,122 @@
+[
+  {
+    "perfil": "equilibrado",
+    "eventos": 100,
+    "operaciones": 1808,
+    "generar_ms": 0.5,
+    "simular_ms": 5.9,
+    "reproducir_todo_ms": 23.6,
+    "retroceder_ms": 0.8,
+    "paso_ms": 0.005,
+    "metricas_ms": 0.09,
+    "heap_mb": 4
+  },
+  {
+    "perfil": "equilibrado",
+    "eventos": 500,
+    "operaciones": 7284,
+    "generar_ms": 0.6,
+    "simular_ms": 19,
+    "reproducir_todo_ms": 138.5,
+    "retroceder_ms": 3.2,
+    "paso_ms": 0.018,
+    "metricas_ms": 0.41,
+    "heap_mb": 25
+  },
+  {
+    "perfil": "equilibrado",
+    "eventos": 1500,
+    "operaciones": 20883,
+    "generar_ms": 1.5,
+    "simular_ms": 53.6,
+    "reproducir_todo_ms": 237.3,
+    "retroceder_ms": 8.5,
+    "paso_ms": 0.043,
+    "metricas_ms": 0.5,
+    "heap_mb": 23
+  },
+  {
+    "perfil": "equilibrado",
+    "eventos": 3000,
+    "operaciones": 41312,
+    "generar_ms": 3.4,
+    "simular_ms": 65.5,
+    "reproducir_todo_ms": 222.5,
+    "retroceder_ms": 17.2,
+    "paso_ms": 0.105,
+    "metricas_ms": 0.94,
+    "heap_mb": 99
+  },
+  {
+    "perfil": "equilibrado",
+    "eventos": 10000,
+    "operaciones": 136540,
+    "generar_ms": 2.5,
+    "simular_ms": 213.3,
+    "reproducir_todo_ms": 863.8,
+    "retroceder_ms": 61.1,
+    "paso_ms": 0.28,
+    "metricas_ms": 2.47,
+    "heap_mb": 198
+  },
+  {
+    "perfil": "saturado",
+    "eventos": 100,
+    "operaciones": 1352,
+    "generar_ms": 0.1,
+    "simular_ms": 14.2,
+    "reproducir_todo_ms": 17.3,
+    "retroceder_ms": 0.7,
+    "paso_ms": 0.005,
+    "metricas_ms": 0.08,
+    "heap_mb": 7
+  },
+  {
+    "perfil": "saturado",
+    "eventos": 500,
+    "operaciones": 4196,
+    "generar_ms": 2.2,
+    "simular_ms": 6.5,
+    "reproducir_todo_ms": 109.4,
+    "retroceder_ms": 2.6,
+    "paso_ms": 0.012,
+    "metricas_ms": 0.3,
+    "heap_mb": 15
+  },
+  {
+    "perfil": "saturado",
+    "eventos": 1500,
+    "operaciones": 11273,
+    "generar_ms": 0.3,
+    "simular_ms": 17,
+    "reproducir_todo_ms": 329,
+    "retroceder_ms": 6.8,
+    "paso_ms": 0.034,
+    "metricas_ms": 0.15,
+    "heap_mb": 68
+  },
+  {
+    "perfil": "saturado",
+    "eventos": 3000,
+    "operaciones": 21920,
+    "generar_ms": 0.5,
+    "simular_ms": 37.9,
+    "reproducir_todo_ms": 360.4,
+    "retroceder_ms": 13.5,
+    "paso_ms": 0.065,
+    "metricas_ms": 0.31,
+    "heap_mb": 88
+  },
+  {
+    "perfil": "saturado",
+    "eventos": 10000,
+    "operaciones": 71486,
+    "generar_ms": 4.5,
+    "simular_ms": 141.6,
+    "reproducir_todo_ms": 547.3,
+    "retroceder_ms": 47.2,
+    "paso_ms": 0.236,
+    "metricas_ms": 2.55,
+    "heap_mb": -340
+  }
+]

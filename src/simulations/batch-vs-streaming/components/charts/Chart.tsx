@@ -25,6 +25,9 @@ export const CHARTS: { id: ChartId; label: string; unit: string; help: string }[
 
 type Pt = [number, number];
 
+/** Máximo de las ordenadas sin expandir la serie como argumentos (FP-07: `Math.max(...serie)` tiene un límite de argumentos). */
+const maxY = (data: number[][][], floor: number) => data.reduce((m, serie) => serie.reduce((n, p) => Math.max(n, p[1]), m), floor);
+
 function Frame({ xMax, yMax, yFmt, now, children }: { xMax: number; yMax: number; yFmt: (v: number) => string; now: number; children: ReactNode }) {
   const x = (t: number) => M.l + (t / xMax) * PW;
   const y = (v: number) => M.t + PH - (v / yMax) * PH;
@@ -81,7 +84,7 @@ export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arc
 
   if (id === 'value' || id === 'completed' || id === 'pending' || id === 'backlog' || id === 'buffer' || id === 'held') {
     const pick = (s: Sample) => s[id];
-    const yMax = niceMax(Math.max(1, ...archs.flatMap((a) => trace.series[a].map(pick))));
+    const yMax = niceMax(archs.reduce((m, a) => trace.series[a].reduce((n, s) => Math.max(n, pick(s)), m), 1));
     return (
       <Frame xMax={xMax} yMax={yMax} now={now} yFmt={id === 'value' ? (v) => `${Math.round(v / 1000)}k` : (v) => String(Math.round(v))}>
         {archs.map((a) => (
@@ -103,7 +106,7 @@ export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arc
       }
       return pts.sort((p, q) => p[0] - q[0]);
     });
-    const yMax = niceMax(Math.max(500, ...data.flat().map((p) => p[1])));
+    const yMax = niceMax(maxY(data, 500));
     const { x, y } = scale(xMax, yMax);
     return (
       <Frame xMax={xMax} yMax={yMax} now={now} yFmt={sec1}>
@@ -137,7 +140,7 @@ export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arc
       }
       return pts;
     });
-    const yMax = niceMax(Math.max(1, ...data.flat().map((p) => p[1])));
+    const yMax = niceMax(maxY(data, 1));
     const { x, y } = scale(xMax, yMax);
     return (
       <Frame xMax={xMax} yMax={yMax} now={now} yFmt={(v) => v.toFixed(1)}>

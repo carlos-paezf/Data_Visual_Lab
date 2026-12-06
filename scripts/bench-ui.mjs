@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 await page.goto((process.env.BENCH_URL ?? 'http://localhost:5173/') + '#/sim/batch-vs-streaming');
 await page.waitForFunction(() => Boolean(window.__dvl));
-await page.evaluate(() => { const s = window.__dvl.getState(); s.setChapter(13); s.set({ showMetrics: true, showCode: true, guided: false }); });
+await page.evaluate(() => { const s = window.__dvl.getState(); s.setMode('lab'); s.setChapter(13); s.set({ showMetrics: true, showCode: true, guided: false }); });
 
 const rows = [];
 for (const n of SIZES) {
@@ -32,7 +32,27 @@ for (const n of SIZES) {
     const [backSync, backTotal] = await timed(() => store.getState().seekTime(end * 0.4));
     let stepTotal = 0;
     for (let i = 0; i < 10; i++) stepTotal += (await timed(() => store.getState().step(1)))[1];
+    // Arrastre de la línea de tiempo hacia atrás: un salto por fotograma, del final al 10 %, en 120 pasos.
+    store.getState().seekTime(end);
+    await frame();
+    const drag = [];
+    for (let i = 1; i <= 120; i++) {
+      const t = performance.now();
+      store.getState().seekTime(end * (1 - (0.9 * i) / 120));
+      await new Promise((r) => requestAnimationFrame(r));
+      drag.push(performance.now() - t);
+    }
     const [injSync, injTotal] = await timed(() => store.getState().inject('capacity'));
+    // Se mide después del incidente: el panel de parámetros reconstruye la carga con los límites del laboratorio,
+    // de modo que por encima de ese tope la traza resultante es menor (se registra su tamaño).
+    // Cambio de parámetro (intervalo de Batch): desde la llamada hasta la nueva traza pintada (incluye el diferido del almacén).
+    const before = store.getState().trace;
+    const tp = performance.now();
+    store.getState().setParam('batchInterval', 3000);
+    while (store.getState().trace === before && performance.now() - tp < 5000) await new Promise((r) => requestAnimationFrame(r));
+    await frame();
+    const paramTotal = performance.now() - tp;
+    const afterParam = { ev: store.getState().trace.events.length, ops: store.getState().trace.ops.length, changed: store.getState().trace !== before };
     // Reproducción a 4x durante 3 s reales.
     store.getState().seekTime(end * 0.4);
     const long = [];
@@ -52,6 +72,8 @@ for (const n of SIZES) {
       ir_al_final_ms: r1(seekSync), ir_al_final_y_pintar_ms: r1(seekTotal),
       retroceder_y_pintar_ms: r1(backTotal), paso_y_pintar_ms: r1(stepTotal / 10),
       inyectar_ms: r1(injSync), inyectar_y_pintar_ms: r1(injTotal),
+      cambiar_parametro_y_pintar_ms: r1(paramTotal), eventos_tras_parametro: afterParam.ev, operaciones_tras_parametro: afterParam.ops, traza_recalculada: afterParam.changed,
+      arrastre_atras_fotogramas_mas_33ms: drag.filter((d) => d > 33.4).length, arrastre_atras_peor_ms: r1(Math.max(...drag)), arrastre_atras_medio_ms: r1(drag.reduce((a, b) => a + b, 0) / drag.length),
       fps_4x: Math.round(frames / 3), peor_frame_ms: r1(worst), tareas_largas: long.length, bloqueo_total_ms: r1(long.reduce((a, b) => a + b, 0)),
       nodos_dom: document.querySelectorAll('*').length, nodos_svg: document.querySelectorAll('svg *').length,
       heap_mb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
