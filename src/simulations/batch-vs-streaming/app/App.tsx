@@ -4,7 +4,10 @@ import '../styles/diagram.css';
 import '../styles/panels.css';
 import { MetricsPanel } from '../components/charts/MetricsPanel';
 import { CodePanel } from '../components/code-editor/CodePanel';
-import { Controls, toggleFullscreen } from '../components/controls/Controls';
+import { Controls } from '../components/controls/Controls';
+import { toggleFullscreen } from '../../../shared/controls/fullscreen';
+import { usePlaybackLoop } from '../../../shared/playback/usePlayback';
+import { bvsPlayback } from '../adapters/playback';
 import { Header } from '../components/controls/Header';
 import { CasesView } from '../components/diagrams/CasesView';
 import { NodeDetail } from '../components/diagrams/NodeDetail';
@@ -20,26 +23,6 @@ import { usePlayer } from '../stores/player';
 import { Splitter } from '../../../shared/ui/Splitter';
 import { COMPACT_QUERY, DRAWER_OVER_QUERY, useMedia, useViewportScale } from '../../../shared/ui/hooks';
 import { StatusAnnouncer } from '../components/pedagogy/StatusAnnouncer';
-
-/** Bucle de reproducción: solo avanza el cursor sobre la traza; nunca calcula lógica. */
-function usePlayback(): void {
-  const playing = usePlayer((s) => s.playing);
-  useEffect(() => {
-    if (!playing) return undefined;
-    let raf = 0;
-    let prev = performance.now();
-    const frame = (t: number) => {
-      const dt = Math.min(100, t - prev);
-      prev = t;
-      usePlayer.getState().tick(dt, t);
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [playing]);
-  // Al salir de la simulación (volver a la biblioteca) la reproducción se detiene: no sigue «reproduciendo» sin pantalla.
-  useEffect(() => () => usePlayer.getState().pause(), []);
-}
 
 function useShortcuts(): void {
   useEffect(() => {
@@ -167,7 +150,7 @@ function useOverlayPolicy(compact: boolean): void {
 }
 
 export function App({ libraryHref }: SimulationProps) {
-  usePlayback();
+  usePlaybackLoop(bvsPlayback);
   useShortcuts();
   const chapterId = usePlayer((s) => s.chapterId);
   const showCode = usePlayer((s) => s.showCode);
