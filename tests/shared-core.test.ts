@@ -95,6 +95,11 @@ describe('segundo dominio: transformación tabular por pasos', () => {
     for (const s of steps) expect(CODE[LINE_OF[s.kind]]).toBeDefined();
     expect(tokenize(CODE[0].text).map((t) => t.t)).toContain('kw');
     expect(tokenize('SELECT x', new Set(['SELECT']))[0]).toEqual({ t: 'kw', v: 'SELECT' });
+    // Marca de comentario por lenguaje: «#» por defecto (Batch vs. Streaming) y «--» para SQL (ETL vs. ELT).
+    expect(tokenize('x = 1  # nota').at(-1)).toEqual({ t: 'com', v: '# nota' });
+    expect(tokenize('SELECT 1;  -- nota', new Set(['SELECT']), '--').at(-1)).toEqual({ t: 'com', v: '-- nota' });
+    expect(tokenize('a -- b').some((t) => t.t === 'com')).toBe(false);
+    expect(tokenize('a # b', undefined, '--').some((t) => t.t === 'com')).toBe(false);
   });
 });
 

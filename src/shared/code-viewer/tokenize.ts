@@ -6,10 +6,14 @@ export const DEFAULT_KEYWORDS: ReadonlySet<string> = new Set([
   'al', 'si', 'para', 'cada', 'cuando', 'que', 'no', 'es',
 ]);
 
-/** Tokenizador mínimo para resaltado de sintaxis. Comentarios con «#»; cada módulo puede dar sus palabras clave. */
-export function tokenize(line: string, keywords: ReadonlySet<string> = DEFAULT_KEYWORDS): Token[] {
+const PATTERN = { '#': '#', '--': '--' } as const;
+/** Marca de comentario de línea: «#» (Python, pseudocódigo) o «--» (SQL). */
+export type CommentMark = keyof typeof PATTERN;
+
+/** Tokenizador mínimo para resaltado de sintaxis. Cada módulo puede dar sus palabras clave y la marca de comentario. */
+export function tokenize(line: string, keywords: ReadonlySet<string> = DEFAULT_KEYWORDS, comment: CommentMark = '#'): Token[] {
   const out: Token[] = [];
-  const re = /(#.*$)|("[^"]*"|'[^']*')|(\b\d+(?:\.\d+)?\b)|([A-Za-zÁÉÍÓÚáéíóúñ_][\wÁÉÍÓÚáéíóúñ]*)|(\s+)|(.)/g;
+  const re = new RegExp(`(${PATTERN[comment]}.*$)|` + /("[^"]*"|'[^']*')|(\b\d+(?:\.\d+)?\b)|([A-Za-zÁÉÍÓÚáéíóúñ_][\wÁÉÍÓÚáéíóúñ]*)|(\s+)|(.)/.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = re.exec(line))) {
     if (m[1]) out.push({ t: 'com', v: m[1] });

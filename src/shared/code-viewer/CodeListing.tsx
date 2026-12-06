@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { tokenize } from './tokenize';
+import { tokenize, type CommentMark } from './tokenize';
 
 /** Línea resaltada. Con `memo`, el listado no se vuelve a tokenizar en cada actualización: solo cambia la línea activa. */
-const CodeText = memo(function CodeText({ text, keywords }: { text: string; keywords?: ReadonlySet<string> }) {
-  return <code>{tokenize(text, keywords).map((tk, j) => (<span key={j} className={`tk-${tk.t}`}>{tk.v}</span>))}</code>;
+const CodeText = memo(function CodeText({ text, keywords, comment }: { text: string; keywords?: ReadonlySet<string>; comment?: CommentMark }) {
+  return <code>{tokenize(text, keywords, comment).map((tk, j) => (<span key={j} className={`tk-${tk.t}`}>{tk.v}</span>))}</code>;
 });
 
 export interface CodeListingProps {
@@ -28,6 +28,8 @@ export interface CodeListingProps {
   /** Desplazamiento inmediato a la línea activa (movimiento reducido o reproducción rápida). */
   instant?: boolean;
   keywords?: ReadonlySet<string>;
+  /** Marca de comentario de línea del lenguaje del listado; por defecto «#». */
+  comment?: CommentMark;
   style?: CSSProperties;
 }
 
@@ -35,7 +37,7 @@ export interface CodeListingProps {
  * Visor de código de solo lectura: numeración, instrucción activa resaltada y centrada, anotación,
  * variables y resaltado de sintaxis. No sabe qué motor decide la instrucción activa.
  */
-export function CodeListing({ file, kind, kindTitle, status, variables = [], notice, lines, activeIndex, annotation, footer, instant = false, keywords, style }: CodeListingProps) {
+export function CodeListing({ file, kind, kindTitle, status, variables = [], notice, lines, activeIndex, annotation, footer, instant = false, keywords, comment, style }: CodeListingProps) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = body.current?.querySelector<HTMLElement>('.code-line.active');
@@ -62,7 +64,7 @@ export function CodeListing({ file, kind, kindTitle, status, variables = [], not
         {lines.map((line, i) => (
           <div key={i} className={`code-line ${i === activeIndex ? 'active' : ''}`}>
             <span className="ln">{i === activeIndex ? '▶' : i + 1}</span>
-            <CodeText text={line.text} keywords={keywords} />
+            <CodeText text={line.text} keywords={keywords} comment={comment} />
             {i === activeIndex && annotation && <span className="annot">{annotation}</span>}
           </div>
         ))}
