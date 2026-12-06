@@ -46,7 +46,7 @@ export function MetricsPanel() {
   const info = CHARTS.find((c) => c.id === chart) ?? CHARTS[0];
   return (
     <section className="metrics" aria-label="Métricas en tiempo simulado">
-      <div className="metric-table-wrap">
+      <div className="metric-table-wrap" tabIndex={0} role="group" aria-label="Tabla de métricas">
         <table className="metric-table">
           <thead>
             <tr>

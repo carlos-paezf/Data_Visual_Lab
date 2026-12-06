@@ -62,7 +62,7 @@ function Editor({ lane, now }: { lane: Lane; now: number }) {
         {variables(lane, sim, now).map(([k, v]) => (<span key={k}><i>{k}</i> = <b>{v}</b></span>))}
       </div>
       {external && op && <div className="external">Evento externo: {op.note}</div>}
-      <div className="code-body" ref={body}>
+      <div className="code-body" ref={body} tabIndex={0} role="group" aria-label={`Listado ${listing.file}`}>
         {listing.lines.map((line, i) => (
           <div key={i} className={`code-line ${i === activeIndex ? 'active' : ''}`}>
             <span className="ln">{i === activeIndex ? '▶' : i + 1}</span>

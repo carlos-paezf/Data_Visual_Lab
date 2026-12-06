@@ -18,6 +18,9 @@ const PH = 22;
 const PITCH_X = 73;
 const PITCH_Y = 24;
 /** Ancho de la ficha compacta según el identificador más largo (los duplicados añaden un sufijo). */
+/** Ancho de un espacio en la tipografía monoespaciada de 12 unidades: el texto lleva espacios reales y `dx` conserva la separación. */
+const SPACE = 12 * MONO_EM;
+const arrivalText = (ms: number) => `t = ${(ms / 1000).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
 const chipW = (idLen: number) => Math.max(50, Math.ceil(19 + idLen * 12 * MONO_EM));
 const CHIP_H = 18;
 const STATIONS: Comp[] = ['read', 'validate', 'transform', 'aggregate'];
@@ -121,12 +124,13 @@ function Node(p: {
 }) {
   return (
     <g className={`node ${p.cls ?? ''} ${p.active ? 'active' : ''}`} onClick={p.onClick} tabIndex={0} role="button"
-      aria-label={`${p.title}. ${p.tip}`}
+      aria-label={`${p.title}${p.sub ? ` ${p.sub}` : ''}. ${p.tip}`}
       onKeyDown={(e) => { if (e.key === 'Enter') p.onClick(); }}>
       <title>{p.tip}</title>
       <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={8} />
       <text className="node-title" x={p.x + 8} y={p.y + 18}>{p.title}</text>
-      {p.sub && <text className="node-sub" x={p.x + 8} y={p.y + 34}>{p.sub}</text>}
+      {/* El espacio inicial no se dibuja (SVG lo descarta); separa título y subtítulo en el texto que leen las herramientas de asistencia. */}
+      {p.sub && <text className="node-sub" x={p.x + 8} y={p.y + 34}>{` ${p.sub}`}</text>}
     </g>
   );
 }
@@ -161,6 +165,7 @@ function Lane({ arch, y0, H, depth, now, X }: {
   const untilNext = Math.max(0, P.sched.nextRun - now);
   const progress = 1 - untilNext / P.sched.interval;
   const triggered = last?.type === 'trigger' && now - last.t < 500;
+  const schedText = `${depth === 1 ? 'Reloj' : 'Scheduler'} · próx. ${secs(P.sched.nextRun)}`;
   const cfg = trace.config;
   const CHIP_W = chipW(trace.events.reduce((n, e) => Math.max(n, e.id.length), 3));
   const foot = g.nodeY + g.nodeH - 7;
@@ -273,12 +278,12 @@ function Lane({ arch, y0, H, depth, now, X }: {
       {/* Scheduler: reloj que gobierna el procesamiento por lotes */}
       {!isStream && (
         <g className={`sched ${triggered ? 'fire' : ''} ${isOpen('sched') ? 'active' : ''}`} onClick={() => open('sched')} role="button" tabIndex={0}
-          aria-label="Batch Scheduler" onKeyDown={(e) => { if (e.key === 'Enter') open('sched'); }}>
+          aria-label={`${schedText}. Batch Scheduler`} onKeyDown={(e) => { if (e.key === 'Enter') open('sched'); }}>
           <title>Scheduler: activa un lote cada {secs(P.sched.interval)}</title>
           <rect x={schedX} y={y0 + 6} width={schedW} height={27} rx={6} />
           <circle cx={schedX + 15} cy={y0 + 19.5} r={7} />
           <path d={`M${schedX + 15} ${y0 + 19.5} V${y0 + 15} M${schedX + 15} ${y0 + 19.5} h3.5`} />
-          <text x={schedX + 28} y={y0 + 24}>{depth === 1 ? 'Reloj' : 'Scheduler'} · próx. {secs(P.sched.nextRun)}</text>
+          <text x={schedX + 28} y={y0 + 24}>{schedText}</text>
           <rect className="bar-bg" x={schedX} y={y0 + 33} width={schedW} height={3} />
           <rect className="bar" x={schedX} y={y0 + 33} width={Math.max(0, Math.min(1, progress)) * schedW} height={3} />
           <path className="drop" d={`M${schedX + schedW / 2} ${y0 + 37} V${mid - 4}`} markerEnd="url(#arrow)" />
@@ -319,17 +324,18 @@ function Lane({ arch, y0, H, depth, now, X }: {
           {pkts.map((p) => {
             const e = trace.byId[p.id];
             const w = p.chip ? CHIP_W : PW;
+            const amount = !p.chip && p.id.length <= 3 ? copShort(e.value).replace('$', '') : '';
             return (
               <g key={p.id} className={`pkt ${p.cls} ${p.chip ? 'chip' : ''} ${p.ghost ? 'ghost' : ''} ${selected === p.id ? 'sel' : ''}`}
                 style={{ transform: `translate(${p.x}px, ${p.y}px)` }} onClick={() => set({ selected: p.id })}
-                role="button" tabIndex={-1} aria-label={`Evento ${p.id}`}
+                role="button" tabIndex={-1} aria-label={`${p.id}${amount ? ` ${amount}` : ''}, evento, ${statusLook(P.recs[p.id]?.status ?? 'GENERATED').text}`}
                 onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: p.id }); }}>
                 <title>{`${p.id} · ${e.value === null ? 'sin monto' : cop(e.value)} · ${statusLook(P.recs[p.id]?.status ?? 'GENERATED').text}`}</title>
                 <rect width={w} height={p.chip ? CHIP_H : PH} rx={4} />
                 <text x={4} y={p.chip ? 13.5 : 16}>
                   <tspan className="glyph">{p.glyph}</tspan>
-                  <tspan dx={3}>{p.id}</tspan>
-                  {!p.chip && p.id.length <= 3 && <tspan className="amount" dx={4}>{copShort(e.value).replace('$', '')}</tspan>}
+                  <tspan dx={3 - SPACE}>{` ${p.id}`}</tspan>
+                  {amount && <tspan className="amount" dx={4 - SPACE}>{` ${amount}`}</tspan>}
                 </text>
               </g>
             );
@@ -369,13 +375,13 @@ function Source({ height, X }: { height: number; X: Cols }) {
       <text className="source-next" x={x} y={82}>{upcoming.length ? 'Próximos' : 'Sin más eventos'}</text>
       {trace.events.length <= AGGREGATE_ABOVE && upcoming.slice(0, cap).map((e, i) => (
         <g key={e.id} className={`pkt pending ${selected === e.id ? 'sel' : ''}`} style={{ transform: `translate(${x}px, ${90 + i * PITCH_Y}px)` }}
-          onClick={() => set({ selected: e.id })} role="button" tabIndex={-1} aria-label={`Evento ${e.id}, llega en ${secs(e.arrival)}`}
+          onClick={() => set({ selected: e.id })} role="button" tabIndex={-1} aria-label={`${e.id} ${arrivalText(e.arrival)}, evento por llegar`}
           onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: e.id }); }}>
           <title>{`${e.id} · ${e.value === null ? 'sin monto' : cop(e.value)} · llegará en t = ${secs(e.arrival)}`}</title>
           <rect width={w} height={PH} rx={4} />
           <text x={4} y={16}>
             <tspan>{e.id}</tspan>
-            <tspan className="amount" dx={6}>t = {(e.arrival / 1000).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</tspan>
+            <tspan className="amount" dx={6 - SPACE}>{` ${arrivalText(e.arrival)}`}</tspan>
           </text>
         </g>
       ))}

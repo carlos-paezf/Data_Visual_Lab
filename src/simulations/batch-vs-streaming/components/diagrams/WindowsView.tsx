@@ -96,7 +96,8 @@ export function WindowsView() {
         const ya = Y_ARR - 30 - (i % 3) * 24;
         const delayed = e.eventTime < e.arrival;
         return (
-          <g key={e.id} className={`evt ${cls} ${selected === e.id ? 'sel' : ''}`} onClick={() => set({ selected: e.id })}
+          <g key={e.id}>
+          <g className={`evt ${cls} ${selected === e.id ? 'sel' : ''}`} onClick={() => set({ selected: e.id })}
             role="button" tabIndex={-1} aria-label={`Evento ${e.id}`} onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: e.id }); }}>
             <title>{`${e.id} · ocurrió ${secs(e.eventTime)} · llegó ${secs(e.arrival)}${at !== undefined ? ` · el operador lo recibió en ${secs(at)}` : ''}${fate ? ` · ${fate.text}` : ''}`}</title>
             {seen && <line className={`link ${delayed ? 'delayed' : ''}`} x1={x(at ?? e.arrival)} y1={Y_ARR} x2={x(e.eventTime)} y2={Y_EVT - 6} />}
@@ -109,10 +110,12 @@ export function WindowsView() {
             <line className="stem" x1={x(e.arrival)} x2={x(e.arrival)} y1={ya + CHIP_H} y2={Y_ARR} />
             <g className={`pkt chip ${cls === 'ghost-evt' ? 'pending' : cls}`} style={{ transform: `translate(${x(e.arrival) - CHIP_W / 2}px, ${ya}px)` }}>
               <rect width={CHIP_W} height={CHIP_H} rx={4} />
-              <text x={5} y={14.5}><tspan className="glyph">{seen ? fate?.glyph ?? '○' : '·'}</tspan><tspan dx={3}>{e.id}</tspan></text>
+              <text x={5} y={14.5}><tspan className="glyph">{seen ? fate?.glyph ?? '○' : '·'}</tspan><tspan dx={3 - 12 * MONO_EM}>{` ${e.id}`}</tspan></text>
             </g>
             {seen && <circle cx={x(e.eventTime)} cy={Y_EVT} r={5.5} />}
-            {seen && delayed && <text className="tick" x={x(e.eventTime)} y={Y_EVT - 12} textAnchor="middle">{e.id}</text>}
+          </g>
+          {/* Rótulo del evento tardío sobre el eje de tiempo del evento: fuera del botón, para no duplicar su nombre. */}
+          {seen && delayed && <text className="tick" aria-hidden="true" x={x(e.eventTime)} y={Y_EVT - 12} textAnchor="middle">{e.id}</text>}
           </g>
         );
       })}

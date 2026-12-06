@@ -66,7 +66,7 @@
   @media (max-height: 800px) { &.depth-4 .editor-foot { display: none; } }
 
   .log { flex: 1; min-height: 0; overflow: auto; padding: 6px; display: grid; gap: 2px; align-content: start; }
-  .log-row { display: grid; grid-template-columns: 4.6em 6.5em 11em 1fr; gap: 8px; background: none; border: 0; border-left: 3px solid var(--border); text-align: left; padding: 3px 8px; font-family: var(--mono); font-size: 0.8em; border-radius: 3px; width: 100%; }
+  .log-row { display: grid; grid-template-columns: 4.6em 6.5em 11em 1fr; gap: 8px; background: none; border: 0; border-left: 3px solid var(--border); text-align: left; padding: 3px 8px; font-family: var(--mono); font-size: 0.8em; border-radius: 3px; width: 100%; min-height: 24px; align-items: center; }
   .log-row:hover { background: var(--panel); }
   .log-row.lane-batch { border-left-color: var(--batch); }
   .log-row.lane-stream { border-left-color: var(--stream); }

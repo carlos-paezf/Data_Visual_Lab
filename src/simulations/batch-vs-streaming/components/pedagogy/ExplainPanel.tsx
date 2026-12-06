@@ -109,7 +109,7 @@ export function ExplainPanel() {
 
   if (hidden) {
     return (
-      <section className="explain" aria-label="Explicación" data-testid="explain-hidden">
+      <section className="explain" tabIndex={0} aria-label="Explicación" data-testid="explain-hidden">
         <header><span className="eyebrow">Modo evaluación</span><h2>{ch.title}</h2></header>
         <p className="locked">🔒 Las explicaciones y las ideas clave están ocultas hasta que el docente las autorice.</p>
         <p className="muted">Observe el diagrama, el código y las métricas para responder.</p>
@@ -118,7 +118,7 @@ export function ExplainPanel() {
   }
   if (!ex) {
     return (
-      <section className="explain" aria-label="Ideas clave del capítulo">
+      <section className="explain" tabIndex={0} aria-label="Ideas clave del capítulo">
         <header><span className="eyebrow">Capítulo {ch.id} · ideas clave</span><h2>{ch.title}</h2></header>
         <ul className="notes">
           {(ch.notes.length ? ch.notes : [ch.objective]).map((n) => <li key={n}>{n}</li>)}
@@ -128,7 +128,7 @@ export function ExplainPanel() {
     );
   }
   return (
-    <section className="explain" aria-label="Explicación de la operación en curso" style={{ ['--lane' as string]: `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` }}>
+    <section className="explain" tabIndex={0} aria-label="Explicación de la operación en curso" style={{ ['--lane' as string]: `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` }}>
       <header><span className="eyebrow lane-tag">{ex.title}</span></header>
       {story && <NarrativeCard n={story} />}
       <dl>
