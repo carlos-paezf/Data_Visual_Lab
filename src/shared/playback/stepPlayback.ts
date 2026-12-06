@@ -58,18 +58,21 @@ export function createStepPlayback(options: StepPlaybackOptions): PlaybackContro
     emit();
   };
 
+  const play = () => {
+    if (!capabilities.autoplay || !steps || playing) return;
+    if (position >= steps) position = 0;
+    playing = true; elapsed = 0; sinceStep = 0;
+    emit();
+  };
+  const pause = () => { if (playing) { playing = false; emit(); } };
+
   return {
     capabilities,
     getSnapshot: () => (snapshot ??= build()),
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    play: () => {
-      if (!capabilities.autoplay || !steps || playing) return;
-      if (position >= steps) position = 0;
-      playing = true; elapsed = 0; sinceStep = 0;
-      emit();
-    },
-    pause: () => { if (playing) { playing = false; emit(); } },
-    toggle() { if (playing) this.pause(); else this.play(); },
+    play, pause,
+    // Sin `this`: el controlador se puede desestructurar o envolver sin perder el comportamiento.
+    toggle: () => (playing ? pause() : play()),
     step: (direction) => {
       if (direction === 1 ? !capabilities.step : !capabilities.stepBack) return;
       move(position + direction);
