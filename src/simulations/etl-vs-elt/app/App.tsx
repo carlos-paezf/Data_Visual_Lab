@@ -1,4 +1,5 @@
 import type { SimulationProps } from '../../../platform/contracts';
+import { QuestionCard } from '../../../shared/evaluation/QuestionCard';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import { SimulationShell } from '../../../shared/simulation-shell/SimulationShell';
 import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcuts';
@@ -7,7 +8,10 @@ import { Controls } from '../components/Controls';
 import { Header } from '../components/Header';
 import { Lanes } from '../components/Lanes';
 import { LensArea } from '../components/LensArea';
+import { MetricsPanel } from '../components/MetricsPanel';
 import { RecordInspector, SidePanel } from '../components/SidePanel';
+import { questionsOf, TeacherDrawer } from '../components/TeacherDrawer';
+import { QUESTIONS } from '../content/questions';
 import { captionOf } from '../content/explain';
 import { modes, MODULE_ID, playback, useEtl } from '../state/store';
 import { useMode, useView } from '../state/view';
@@ -17,9 +21,11 @@ const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
 
 /** Atajos propios del módulo. Los comunes (Espacio, flechas, R, F) los resuelve el armazón sobre la reproducción. */
 const SHORTCUTS: ShellShortcuts = {
-  scrollRegions: '.lens-body, .explain, .code-body, .log, .insp-scroll',
+  scrollRegions: '.lens-body, .explain, .code-body, .log, .insp-scroll, .metric-table-wrap, .drawer-body',
   keys: {
     c: () => { const s = useEtl.getState(); s.set({ showSide: !s.showSide }); },
+    m: () => { const s = useEtl.getState(); s.set({ showMetrics: !s.showMetrics }); },
+    d: () => { const s = useEtl.getState(); const m = modes.getState().mode; if (m === 'exploration' || m === 'lab') s.set({ teacher: !s.teacher }); },
     // P alterna presentación y exploración; una evaluación protegida solo se abandona desde el selector de modo.
     p: () => { const m = modes.getState().mode; if (m !== 'evaluation') modes.setMode(m === 'presentation' ? 'exploration' : 'presentation'); },
   },
@@ -50,7 +56,12 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const selected = useEtl((s) => s.selected);
   const fontScale = useEtl((s) => s.fontScale);
   const reducedMotion = useEtl((s) => s.reducedMotion);
-  const text = mode.locked ? 'Explicación oculta durante la evaluación.' : captionOf(view.etl.op, view.elt.op);
+  const shown = useEtl((s) => s.question);
+  const set = useEtl((s) => s.set);
+  const question = shown ? QUESTIONS.find((q) => q.id === shown.id) ?? null : null;
+  const script = Boolean(view.chapter.script);
+  const text = mode.locked ? 'Explicación oculta durante la evaluación.'
+    : view.chapter.script ? 'Compare qué lee de la fuente cada estrategia de extracción y qué deja de ver.' : captionOf(view.etl.op, view.elt.op);
 
   return (
     <SimulationShell
@@ -59,18 +70,26 @@ export function App({ libraryHref, meta }: SimulationProps) {
       panels={{ side: showSide, metrics: showMetrics, drawer: teacher }} onPanels={setPanels}
       // Se anuncia la operación al detenerse, no en cada paso de la reproducción automática.
       announcer={<div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{snapshot.status === 'playing' ? '' : `${snapshot.positionLabel}. ${text}`}</div>}
+      drawer={teacher && (mode.mode === 'exploration' || mode.mode === 'lab') ? <TeacherDrawer view={view} lab={mode.mode === 'lab'} /> : null}
       header={<Header libraryHref={libraryHref} term={meta.term} locked={mode.locked} />}
       stageView={view.chapter.lens}
       stage={(
-        <div className="etl-stage">
-          <Lanes view={view} />
-          <LensArea view={view} locked={mode.locked} />
+        <div className={`etl-stage ${view.chapter.script ? 'script' : ''}`}>
+          {!view.chapter.script && <Lanes view={view} />}
+          <LensArea view={view} locked={mode.locked} lab={mode.mode === 'lab'} />
+          {question && shown && (
+            // El contexto abre el enunciado y la demostración cierra la justificación: la tarjeta compartida no cambia.
+            <QuestionCard question={{ ...question, prompt: `${question.context} ${question.prompt}`, why: `${question.why} Cómo comprobarlo: ${question.demo}` }}
+              revealed={shown.revealed} locked={mode.locked}
+              onReveal={() => set({ question: { id: question.id, revealed: true } })} onClose={() => set({ question: null })} onContinue={() => set({ question: null })} />
+          )}
         </div>
       )}
       caption={<div className="caption" data-testid="caption"><p>{text}</p></div>}
+      metrics={showMetrics && !script ? <MetricsPanel view={view} /> : null}
       sideLabel="Panel lateral: código, explicación, historial e inspector"
-      side={selected ? <RecordInspector view={view} /> : showSide ? <SidePanel view={view} locked={mode.locked} /> : null}
-      controls={<Controls view={view} mode={mode} />}
+      side={script ? null : selected ? <RecordInspector view={view} /> : showSide ? <SidePanel view={view} locked={mode.locked} /> : null}
+      controls={<Controls view={view} mode={mode} questions={questionsOf(view.chapter.id)} />}
     />
   );
 }

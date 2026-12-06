@@ -1,0 +1,257 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { GLOSSARY } from '../src/shared/glossary/glossary';
+import { QuestionList, TeacherPanel, type TeacherSection } from '../src/shared/teacher/TeacherPanel';
+import { TeacherDrawer as BvsTeacherDrawer } from '../src/simulations/batch-vs-streaming/components/teacher/TeacherDrawer';
+import { questionsOf, TeacherDrawer as EtlTeacherDrawer } from '../src/simulations/etl-vs-elt/components/TeacherDrawer';
+import { CHAPTERS, chapterById, LENSES } from '../src/simulations/etl-vs-elt/content/chapters';
+import { listingOf } from '../src/simulations/etl-vs-elt/content/code';
+import { captionOf, explainOp } from '../src/simulations/etl-vs-elt/content/explain';
+import { INCIDENTS } from '../src/simulations/etl-vs-elt/content/incidents';
+import { NOTES } from '../src/simulations/etl-vs-elt/content/notes';
+import { QUESTIONS } from '../src/simulations/etl-vs-elt/content/questions';
+import { clampStep, compare, opAt, planOf, stateAt } from '../src/simulations/etl-vs-elt/domain/engine';
+import { EXTRACTION_STEPS } from '../src/simulations/etl-vs-elt/domain/extraction';
+import { baseScenario, checkScenario, INCIDENT_IDS } from '../src/simulations/etl-vs-elt/domain/scenario';
+import { modes, MODULE_ID, playback, scenarioOf, segmentOf, stepOfKind, stepsOf, useEtl } from '../src/simulations/etl-vs-elt/state/store';
+import type { View } from '../src/simulations/etl-vs-elt/state/view';
+
+const viewOf = (): View => {
+  const { comparison, chapterId } = useEtl.getState();
+  const step = clampStep(comparison, playback.getSnapshot().position);
+  const lane = (s: 'etl' | 'elt') => ({ strategy: s, trace: comparison[s], state: stateAt(comparison, s, step), op: opAt(comparison, s, step), applied: comparison.positions[step][s] });
+  return { chapter: chapterById(chapterId), comparison, scenario: comparison.scenario, step, scriptStep: 0, etl: lane('etl'), elt: lane('elt') };
+};
+
+beforeEach(() => { useEtl.getState().setChapter(2); playback.pause(); });
+
+describe('ETL vs. ELT: reproducción sobre la secuencia global', () => {
+  it('el número de pasos es el del plan y las dos tuberías avanzan a la par', () => {
+    const { comparison } = useEtl.getState();
+    expect(playback.getSnapshot().max).toBe(planOf(comparison.scenario.options).length);
+    expect(comparison.etl.ops).toHaveLength(comparison.elt.ops.length);
+    comparison.positions.forEach((p, k) => expect(p).toEqual({ etl: k, elt: k }));
+  });
+
+  it('avanzar, retroceder, saltar y reiniciar dejan la posición lógica esperada', () => {
+    playback.seek(0);
+    playback.step(1); playback.step(1); playback.step(1);
+    expect(playback.getSnapshot().position).toBe(3);
+    playback.step(-1);
+    expect(playback.getSnapshot().position).toBe(2);
+    playback.seek(9);
+    expect(opAt(useEtl.getState().comparison, 'etl', playback.getSnapshot().position)?.kind).toBe('clean-catalog');
+    playback.seek(999);
+    expect(playback.getSnapshot().position).toBe(playback.getSnapshot().max);
+    playback.seek(-5);
+    expect(playback.getSnapshot().position).toBe(0);
+    playback.seek(7); playback.restart();
+    expect(playback.getSnapshot().position).toBe(0);
+  });
+
+  it('el estado de un paso no depende del camino por el que se llegó', () => {
+    const c = useEtl.getState().comparison;
+    playback.seek(6);
+    const direct = stateAt(c, 'elt', playback.getSnapshot().position);
+    playback.seek(13); playback.step(-1); playback.seek(2); for (let i = 0; i < 4; i++) playback.step(1);
+    expect(stateAt(c, 'elt', playback.getSnapshot().position)).toBe(direct);
+  });
+
+  it('la velocidad no cambia el resultado: es la misma traza', () => {
+    const before = useEtl.getState().comparison;
+    playback.setSpeed(2); playback.seek(playback.getSnapshot().max);
+    expect(useEtl.getState().comparison).toBe(before);
+    expect(playback.getSnapshot().speed).toBe(2);
+    playback.setSpeed(1);
+  });
+
+  it('cambiar el escenario reconstruye la traza y conserva la posición, acotada al nuevo final', () => {
+    useEtl.getState().setChapter(10);
+    playback.seek(playback.getSnapshot().max);
+    expect(playback.getSnapshot().position).toBe(17);
+    useEtl.getState().setOption({ runs: 1 });
+    expect(playback.getSnapshot().max).toBe(14);
+    expect(playback.getSnapshot().position).toBe(14);
+    playback.seek(5);
+    useEtl.getState().toggleIncident('null-value');
+    expect(playback.getSnapshot().position).toBe(5);
+    expect(useEtl.getState().scenario.incidents).toContain('null-value');
+  });
+
+  it('cada capítulo empieza en su operación y destaca su tramo', () => {
+    for (const ch of CHAPTERS) {
+      useEtl.getState().setChapter(ch.id);
+      const { comparison } = useEtl.getState();
+      const snap = playback.getSnapshot();
+      expect(snap.max, `cap. ${ch.id}`).toBe(stepsOf(ch, comparison));
+      if (ch.script) { expect(snap.max).toBe(EXTRACTION_STEPS); expect(snap.position).toBe(0); continue; }
+      const expected = ch.start === 'end' ? snap.max : ch.start ? stepOfKind(comparison, ch.start) : 0;
+      expect(snap.position, `cap. ${ch.id}`).toBe(expected);
+      const seg = segmentOf(ch, comparison);
+      if (seg) { expect(seg[0]).toBeLessThan(seg[1]); expect(seg[1]).toBeLessThanOrEqual(snap.max); }
+    }
+  });
+});
+
+describe('ETL vs. ELT: almacén del módulo', () => {
+  it('el escenario efectivo es una función pura de la configuración', () => {
+    const config = { chapterId: 8, variantId: 'dup-naive', lab: useEtl.getState().lab, overrides: {}, incidents: ['null-value'], corrections: [], decisions: [] };
+    expect(scenarioOf(config)).toEqual(scenarioOf(config));
+    expect(scenarioOf(config).options).toMatchObject({ joinMode: 'left', outputGate: false, loadStrategy: 'append' });
+    expect(scenarioOf(config).incidents).toEqual(['null-value', 'catalog-duplicate']);
+  });
+
+  it('todas las variantes de todos los capítulos dan un escenario válido', () => {
+    for (const ch of CHAPTERS) for (const v of ch.variants ?? [{ id: null as string | null }]) {
+      const s = scenarioOf({ chapterId: ch.id, variantId: v.id, lab: useEtl.getState().lab, overrides: {}, incidents: [], corrections: [], decisions: [] });
+      expect(checkScenario(s), `cap. ${ch.id} ${v.id}`).toEqual([]);
+      const c = compare(s);
+      const end = (t: 'etl' | 'elt') => c[t].states[c[t].states.length - 1];
+      // Neutralidad: mismas reglas y misma entrada ⇒ mismo resultado publicado.
+      expect(end('etl').target.map((r) => [r.transaction_id, r.amount, r.city]), `cap. ${ch.id} ${v.id}`).toEqual(end('elt').target.map((r) => [r.transaction_id, r.amount, r.city]));
+    }
+  });
+
+  it('una corrección manual se guarda como texto acotado, se audita y revalida el registro', () => {
+    const s = useEtl.getState();
+    expect(s.correct('R05', 'amount', '  20.000  ', 'Importe confirmado por la tienda')).toBe(true);
+    const after = useEtl.getState();
+    expect(after.corrections).toEqual([{ rid: 'R05', field: 'amount', value: '20.000', note: 'Importe confirmado por la tienda' }]);
+    expect(after.audit.at(-1)?.action).toBe('Corrección manual');
+    const end = after.comparison.etl.states.at(-1)!;
+    expect(end.records.find((r) => r.rid === 'R05')?.status).toBe('published');
+    expect(end.aggregates?.total).toBe(300000);
+    // El valor original no se pierde.
+    expect(end.records.find((r) => r.rid === 'R05')?.native.valor).toBe('-5.000');
+  });
+
+  it('rechaza correcciones vacías, de campos desconocidos o con código, sin evaluarlas', () => {
+    const s = useEtl.getState();
+    expect(s.correct('R05', 'amount', '   ', '')).toBe(false);
+    expect(s.correct('R05', '__proto__', '1', '')).toBe(false);
+    expect(s.correct('R05', 'amount', '<img src=x onerror=alert(1)>'.repeat(4), '')).toBe(true);
+    const value = useEtl.getState().corrections[0].value;
+    expect(value.length).toBeLessThanOrEqual(40);
+    // El texto es un dato: no cumple el formato de importe y el registro vuelve a cuarentena.
+    expect(useEtl.getState().comparison.etl.states.at(-1)!.records.find((r) => r.rid === 'R05')?.status).toBe('quarantined');
+  });
+
+  it('las decisiones sobre la cuarentena quedan registradas y cambiar de capítulo las descarta', () => {
+    useEtl.getState().decide('R07', 'exception', 'Cliente en alta');
+    expect(useEtl.getState().decisions).toEqual([{ rid: 'R07', action: 'exception', note: 'Cliente en alta' }]);
+    expect(useEtl.getState().audit).toHaveLength(1);
+    useEtl.getState().setChapter(4);
+    expect(useEtl.getState().decisions).toEqual([]);
+    expect(useEtl.getState().audit).toEqual([]);
+  });
+
+  it('el identificador del módulo aísla la sesión de modos y la clave de evaluación', () => {
+    expect(MODULE_ID).toBe('etl-vs-elt');
+    expect(modes.moduleId).toBe('etl-vs-elt');
+    expect(modes.modes.map((m) => m.id)).toEqual(['presentation', 'exploration', 'lab', 'evaluation']);
+  });
+});
+
+describe('ETL vs. ELT: contenido', () => {
+  it('hay dieciséis capítulos con objetivo, vista válida, notas y al menos una pregunta', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    for (const ch of CHAPTERS) {
+      expect(ch.objective.length, `cap. ${ch.id}`).toBeGreaterThan(20);
+      expect(LENSES.some((l) => l.id === ch.lens)).toBe(true);
+      expect(NOTES[ch.id]?.length, `notas ${ch.id}`).toBeGreaterThanOrEqual(3);
+      expect(questionsOf(ch.id).length, `preguntas ${ch.id}`).toBeGreaterThanOrEqual(1);
+      expect(new Set(ch.variants?.map((v) => v.id)).size).toBe(ch.variants?.length ?? 0);
+    }
+  });
+
+  it('cada pregunta tiene objetivo, contexto, respuesta, justificación, errores y demostración', () => {
+    expect(new Set(QUESTIONS.map((q) => q.id)).size).toBe(QUESTIONS.length);
+    for (const q of QUESTIONS) {
+      for (const field of [q.objective, q.context, q.prompt, q.answer, q.why, q.demo]) expect(field.trim().length, q.id).toBeGreaterThan(15);
+      expect(q.misconceptions.length, q.id).toBeGreaterThanOrEqual(2);
+      expect(q.chapter).toBeGreaterThanOrEqual(1);
+      expect(q.chapter).toBeLessThanOrEqual(16);
+    }
+  });
+
+  it('hay una ficha por incidente, en el orden del dominio, y su pregunta existe', () => {
+    expect(INCIDENTS.map((i) => i.id)).toEqual([...INCIDENT_IDS]);
+    for (const i of INCIDENTS) if (i.question) expect(QUESTIONS.some((q) => q.id === i.question), i.id).toBe(true);
+  });
+
+  it('el código declara su dialecto y cada operación del plan tiene una línea', () => {
+    const o = baseScenario().options;
+    for (const s of ['etl', 'elt'] as const) {
+      const l = listingOf(s, o);
+      expect(l.kindTitle).toMatch(/ilustrativo/);
+      expect(l.kindTitle).toMatch(/seudocódigo/);
+      for (const { kind } of planOf({ ...o, runs: 2 })) if (kind !== 'retry') expect(l.lines[l.lineOf[kind]], `${s} ${kind}`).toBeDefined();
+    }
+    expect(listingOf('elt', o).kind).toMatch(/PostgreSQL/);
+    expect(listingOf('etl', { ...o, loadStrategy: 'append' }).lines.some((x) => x.text.includes('destino.append'))).toBe(true);
+    expect(listingOf('elt', { ...o, joinMode: 'left' }).lines.some((x) => x.text.includes('LEFT JOIN'))).toBe(true);
+  });
+
+  it('cada operación del escenario base se explica con entrada, operación, salida y motivo', () => {
+    const c = compare(baseScenario({ runs: 2, failure: { stage: 'load', atomic: false, retry: true } }));
+    for (const s of ['etl', 'elt'] as const) for (const op of c[s].ops) {
+      const x = explainOp(op);
+      for (const text of [x.input, x.operation, x.output, x.why]) expect(text.length, `${s} ${op.kind}`).toBeGreaterThan(10);
+    }
+    expect(captionOf(null, null)).toMatch(/mismos datos/);
+    expect(captionOf(c.etl.ops[1], c.elt.ops[1])).toMatch(/ETL: dejar en staging · ELT: cargar en la zona raw/);
+  });
+
+  it('el glosario ofrece términos propios del módulo', () => {
+    const own = GLOSSARY.filter((t) => t.modules.includes('etl-vs-elt'));
+    expect(own.length).toBeGreaterThanOrEqual(25);
+    for (const id of ['etl', 'elt', 'raw-zone', 'quarantine', 'idempotence', 'data-lineage']) expect(own.some((t) => t.id === id), id).toBe(true);
+  });
+});
+
+describe('núcleo compartido: panel del docente, usado por los dos simuladores', () => {
+  const SECTIONS: readonly TeacherSection<'a' | 'b' | 'c'>[] = [
+    { id: 'a', label: 'Editar', icon: 'sliders', editing: true }, { id: 'b', label: 'Leer', icon: 'note' }, { id: 'c', label: 'Otra', icon: 'question' },
+  ];
+  const render = (value: 'a' | 'b' | 'c', canEdit: boolean) => renderToStaticMarkup(createElement(TeacherPanel<'a' | 'b' | 'c'>, {
+    sections: SECTIONS, value, canEdit, onChange: () => undefined, onClose: () => undefined, editHint: 'Solo en laboratorio.', children: (current) => `sección:${current}`,
+  }));
+
+  it('desactiva las secciones que editan fuera del modo que lo permite y cae en la primera de solo lectura', () => {
+    const html = render('a', false);
+    expect(html).toContain('sección:b');
+    expect(html).toContain('Solo en laboratorio.');
+    expect(html).toMatch(/data-testid="tab-a"[^>]*|disabled=""[^>]*data-testid="tab-a"/);
+    expect(html.match(/disabled=""/g)).toHaveLength(1);
+    expect(render('a', true)).toContain('sección:a');
+    expect(render('a', true)).not.toContain('Solo en laboratorio.');
+    expect(render('c', false)).toContain('sección:c');
+  });
+
+  it('la lista de preguntas no muestra la respuesta abierta y ofrece proyectar cada una', () => {
+    const html = renderToStaticMarkup(createElement(QuestionList, { questions: [{ id: 'q1', prompt: '¿Por qué?', answer: 'Porque sí.', meta: 'Objetivo' }], onAsk: () => undefined }));
+    expect(html).toContain('data-testid="ask-q1"');
+    expect(html).toContain('<details>');
+    expect(html).not.toContain('<details open');
+    expect(renderToStaticMarkup(createElement(QuestionList, { questions: [], onAsk: () => undefined }))).toContain('no tiene preguntas');
+  });
+
+  it('Batch vs. Streaming y ETL vs. ELT dibujan su panel con el mismo contenedor', () => {
+    const bvs = renderToStaticMarkup(createElement(BvsTeacherDrawer));
+    useEtl.getState().setChapter(7);
+    const etl = renderToStaticMarkup(createElement(EtlTeacherDrawer, { view: viewOf(), lab: false }));
+    for (const html of [bvs, etl]) {
+      expect(html).toContain('aria-label="Panel del docente"');
+      expect(html).toContain('id="drawer-panel"');
+      expect(html).toContain('data-testid="tab-questions"');
+      expect(html).toContain('Proyectar pregunta');
+    }
+    expect(bvs).toContain('data-testid="tab-params"');
+    expect(etl).toContain('data-testid="tab-scenario"');
+    // Fuera del modo Laboratorio, las secciones que editan quedan desactivadas en los dos.
+    expect(bvs).toContain('se editan en modo Laboratorio');
+    expect(etl).toContain('se editan en modo Laboratorio');
+    expect(renderToStaticMarkup(createElement(EtlTeacherDrawer, { view: viewOf(), lab: true }))).not.toContain('se editan en modo Laboratorio');
+  });
+});

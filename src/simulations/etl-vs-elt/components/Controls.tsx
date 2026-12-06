@@ -6,8 +6,10 @@ import { modes, playback, segmentOf, useEtl } from '../state/store';
 import type { View } from '../state/view';
 
 /** Región F: transporte por operaciones, línea de progreso, modos y conmutadores de paneles. */
-export function Controls({ view, mode }: { view: View; mode: ModeState }) {
+export function Controls({ view, mode, questions }: { view: View; mode: ModeState; questions: readonly { id: string; prompt: string }[] }) {
   const showSide = useEtl((s) => s.showSide);
+  const showMetrics = useEtl((s) => s.showMetrics);
+  const teacher = useEtl((s) => s.teacher);
   const fontScale = useEtl((s) => s.fontScale);
   const reducedMotion = useEtl((s) => s.reducedMotion);
   const set = useEtl((s) => s.set);
@@ -15,7 +17,10 @@ export function Controls({ view, mode }: { view: View; mode: ModeState }) {
   const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
   const { etl, elt } = view;
   const toggles: ToggleSpec[] = [
-    { id: 'code', on: showSide, onToggle: () => set({ showSide: !showSide }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' },
+    ...(view.chapter.script ? [] : [{ id: 'code', on: showSide, onToggle: () => set({ showSide: !showSide }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' } as ToggleSpec]),
+    ...(view.chapter.script ? [] : [{ id: 'metrics', on: showMetrics, onToggle: () => set({ showMetrics: !showMetrics }), icon: 'chart', label: 'Métricas', keyHint: 'M', testId: 'toggle-metrics', panel: 'metrics' } as ToggleSpec]),
+    ...(mode.mode === 'exploration' || mode.mode === 'lab'
+      ? [{ id: 'teacher', on: teacher, onToggle: () => set({ teacher: !teacher }), icon: 'teacher', label: 'Docente', keyHint: 'D', testId: 'toggle-teacher', panel: 'drawer' } as ToggleSpec] : []),
   ];
   return (
     <ShellControls playback={playback}
@@ -32,9 +37,11 @@ export function Controls({ view, mode }: { view: View; mode: ModeState }) {
       modes={{
         available: modes.modes, state: mode, unlockAnswers: modes.unlockAnswers,
         // Al cambiar de modo se retira la pregunta proyectada: una respuesta revelada no sobrevive al cambio.
+        questions, onShowQuestion: (id) => set({ question: { id, revealed: false } }),
         setMode: (m, code) => { const ok = modes.setMode(m, code); if (ok) set({ question: null, ...(m === 'presentation' || m === 'evaluation' ? { teacher: false } : {}) }); return ok; },
       }}
       toggles={toggles}
+      
       display={{ fontScale, reducedMotion }} onDisplay={(patch) => set(patch)} />
   );
 }
