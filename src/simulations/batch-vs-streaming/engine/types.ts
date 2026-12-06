@@ -116,7 +116,7 @@ export interface OpData {
   rule?: 'structure' | 'domain' | 'duplicate';
   reason?: string;
   partition?: number; offset?: number; consumer?: number;
-  staged?: boolean; again?: boolean; early?: boolean; newKey?: boolean;
+  staged?: boolean; again?: boolean; partial?: boolean; early?: boolean; newKey?: boolean;
   fate?: 'requeue' | 'lost' | 'kept';
   factor?: number; incident?: IncidentType; armed?: 'loss' | 'lostAck';
   window?: string; start?: number; end?: number; watermark?: number;

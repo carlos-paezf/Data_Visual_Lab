@@ -315,10 +315,11 @@ describe('18. fallos, reintentos y garantías de entrega', () => {
     const ops = trace.ops.filter((o) => o.lane === 'stream' && o.rec === 'E01' && (o.type === 'ack' || o.type === 'publish'));
     expect(ops.map((o) => o.type)).toEqual(['ack', 'publish']);
   });
-  it('reintento de publicación: duplica solo si el destino no es idempotente', () => {
+  it('reintento de publicación: Streaming duplica solo si el destino no es idempotente; el lote atómico nunca duplica (DE2-01)', () => {
     const dup = run((c) => { c.incidents = [{ type: 'publish_retry', at: 3500 }]; }).end;
     expect(dup.pipes.stream.dash.total).toBe(475000);
-    expect(dup.pipes.batch.dash.total).toBe(625000);
+    expect(dup.pipes.batch.dash.total).toBe(400000);
+    expect(dup.pipes.batch.sink.count).toBe(6);
     const ok = run((c) => { c.sinkIdempotent = true; c.incidents = [{ type: 'publish_retry', at: 3500 }]; }).end;
     expect(ok.pipes.stream.dash.total).toBe(400000);
     expect(ok.pipes.batch.dash.total).toBe(400000);

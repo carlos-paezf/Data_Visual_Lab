@@ -23,6 +23,18 @@ const ev = (n: number, arrival: number, value: number, eventTime = arrival) => (
 const sumWins = (s: SimState) => s.win.wins.reduce((a, w) => a + w.total, 0);
 const terminal = (s: SimState, a: Arch) => s.pipes[a].n.PUBLISHED + s.pipes[a].n.REJECTED + s.pipes[a].n.FAILED;
 
+describe('revisión independiente de la Fase 2.1', () => {
+  it('DE2-02: en ventanas deslizantes, un tardío que pierde una ventana ya emitida queda registrado aunque entre en otra', () => {
+    const { trace, end } = run(eventTimeConfig, (c) => { c.windows = { ...c.windows, type: 'sliding', latePolicy: 'drop', watermarkDelay: 0 }; });
+    const partial = trace.ops.filter((o) => o.type === 'late_drop' && o.data?.partial);
+    expect(partial.map((o) => o.rec)).toContain('E04');
+    expect(partial[0].note).toMatch(/ya emitida/);
+    // Sigue contando en la ventana abierta: no se marca como descartado.
+    expect(end.win.fate.E04).toBe('assigned');
+    expect(end.win.dropped).not.toContain('E04');
+  });
+});
+
 describe('comparaciones neutrales (mismas entradas, diferencias declaradas)', () => {
   it('DE-04: Batch y Microbatch comparten el costo por registro en los escenarios predefinidos; solo difieren el intervalo y el costo fijo', () => {
     for (const build of [introConfig, microConfig, loadConfig, pressureConfig, windowsConfig, eventTimeConfig]) {

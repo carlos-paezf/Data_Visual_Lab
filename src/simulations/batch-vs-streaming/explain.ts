@@ -1,5 +1,5 @@
 import { incidentInfo } from './engine/incidents/catalog';
-import { cop, sec } from './engine/processors/context';
+import { cop, count, sec } from './engine/processors/context';
 import { backlogOf } from './engine/simulate';
 import type { Arch, Lane, Op, OpType, SimState, Trace } from './engine/types';
 
@@ -61,7 +61,7 @@ function batchParts(op: Op, s: SimState, micro: boolean): Parts {
       component: 'Staging Area',
     };
     case 'trigger': return {
-      what: `Se cumple la condición del scheduler. Se crea el lote ${op.batch} con ${op.recs?.length} registros pendientes.`,
+      what: `Se cumple la condición del scheduler. Se crea el lote ${op.batch} con ${count(op.recs?.length ?? 0, 'registro pendiente', 'registros pendientes')}.`,
       why: `El reloj alcanzó la ejecución programada (intervalo de ${every}). Lo que llegue después esperará al siguiente lote.`,
       component: 'Batch Scheduler',
     };
@@ -71,7 +71,7 @@ function batchParts(op: Op, s: SimState, micro: boolean): Parts {
       component: 'Batch Scheduler',
     };
     case 'read_batch': return {
-      what: `El procesador lee ${op.batch} completo desde staging: ${op.recs?.length} registros pasan a procesamiento juntos.`,
+      what: `El procesador lee ${op.batch} completo desde staging: ${count(op.recs?.length ?? 0, 'registro pasa', 'registros pasan')} a procesamiento${(op.recs?.length ?? 0) === 1 ? '' : ' juntos'}.`,
       why: 'El arranque del job tiene un costo fijo que se reparte entre todos los registros del lote.',
       component: `${proc} · lectura`,
     };
@@ -103,7 +103,7 @@ function batchParts(op: Op, s: SimState, micro: boolean): Parts {
     case 'persist': return {
       what: op.data?.again
         ? `Segunda escritura de ${op.batch}: ${op.note}.`
-        : `Se escriben ${op.recs?.length} filas de ${op.batch} en el destino.`,
+        : `${(op.recs?.length ?? 0) === 1 ? 'Se escribe' : 'Se escriben'} ${count(op.recs?.length ?? 0, 'fila', 'filas')} de ${op.batch} en el destino.`,
       why: 'El resultado debe ser durable antes de considerarse publicado.',
       component: 'Data Sink',
     };
@@ -281,12 +281,12 @@ function winParts(op: Op, s: SimState, trace: Trace): Parts {
       component: 'Late Data Handling',
     };
     case 'late_drop': return {
-      what: `${op.rec} llegó tarde y se descarta. Su ventana ya emitió.`,
+      what: op.data?.partial ? `${op.note}.` : `${op.rec} llegó tarde y se descarta. Su ventana ya emitió.`,
       why: 'Se privilegia un resultado estable sobre la completitud.',
       component: 'Late Data Handling',
     };
     case 'late_side': return {
-      what: `${op.rec} llegó tarde y se deriva a una salida lateral.`,
+      what: op.data?.partial ? `${op.note}.` : `${op.rec} llegó tarde y se deriva a una salida lateral.`,
       why: 'No altera el resultado publicado; un proceso posterior (a menudo batch) lo reprocesa.',
       component: 'Late Data Handling · side output',
     };

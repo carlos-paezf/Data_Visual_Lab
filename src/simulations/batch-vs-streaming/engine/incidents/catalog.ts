@@ -90,7 +90,7 @@ export const INCIDENTS: IncidentInfo[] = [
     type: 'publish_retry', label: 'Reintento de publicación',
     cause: 'La escritura sí se aplicó, pero su confirmación se perdió (timeout).',
     component: 'Data Sink y lógica de reintento.',
-    impact: 'El reintento escribe otra vez: si el destino no es idempotente, duplica.',
+    impact: 'El reintento escribe otra vez. En Streaming, si el destino no es idempotente, duplica la fila. El lote no duplica: su escritura es atómica y el reintento sustituye lo que estaba en pre-commit.',
     mitigation: 'Escrituras idempotentes (upsert por clave, sobrescritura por partición de lote) o transacciones.',
     governance: 'Integridad: at-least-once + idempotencia produce un resultado efectivamente único.',
   },

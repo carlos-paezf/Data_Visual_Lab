@@ -10,6 +10,8 @@ import type { Arch, Op, PipeState, Sample, SimConfig, SimEvent, Trace } from './
 import { windowStrategy } from './windows/windows';
 
 export const pendingOf = (P: PipeState) => P.n.GENERATED + P.n.INGESTED + P.n.BUFFERED + P.n.QUEUED;
+/** Consumer lag: mensajes escritos en el log − offset confirmado. Única definición para tabla, diagrama, detalle y código. */
+export const consumerLagOf = (P: PipeState) => P.parts.reduce((a, x) => a + x.log.length - x.committed, 0);
 export const backlogOf = (P: PipeState) => P.n.BUFFERED + P.n.QUEUED + P.held.length;
 export const inProcOf = (P: PipeState) => P.n.PROCESSING + P.n.VALIDATED + P.n.TRANSFORMED + P.n.PROCESSED + P.n.RETRYING;
 
@@ -17,7 +19,7 @@ function sample(P: PipeState, t: number): Sample {
   return {
     t, pending: pendingOf(P), backlog: backlogOf(P), inProc: inProcOf(P),
     completed: P.n.PUBLISHED, value: P.dash.total, rejected: P.n.REJECTED,
-    held: P.held.length, buffer: P.n.QUEUED,
+    held: P.held.length, buffer: P.n.BUFFERED + P.n.QUEUED,
   };
 }
 

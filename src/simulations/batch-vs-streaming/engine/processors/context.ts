@@ -27,4 +27,6 @@ export interface Strategy {
 const COP_FMT = new Intl.NumberFormat('es-CO');
 const SEC_FMT = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 export const cop = (v: number) => `$${COP_FMT.format(Math.round(v))}`;
+/** «1 registro», «2 registros»: concordancia de número en los textos generados. */
+export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 export const sec = (ms: number) => `${SEC_FMT.format(ms / 1000)} s`;

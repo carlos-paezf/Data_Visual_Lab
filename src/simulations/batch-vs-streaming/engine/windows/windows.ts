@@ -112,6 +112,8 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
     const wm = eventMode ? W.watermark : k.now;
     let accepted = 0;
     let lateWithin = false;
+    /** Ventanas ya emitidas a las que el evento también pertenecía y en las que no pudo entrar. */
+    const missed: string[] = [];
     for (const c of candidates(ts)) {
       const w = find(c, ts);
       if (w && w.status === 'open') {
@@ -150,8 +152,17 @@ export function windowStrategy(ctx: Ctx, p: WindowParams): WindowOperator {
             });
             accepted++;
           }
+        } else {
+          missed.push(w ? w.id : range(c));
         }
       }
+    }
+    if (accepted && missed.length) {
+      // Parcialmente tardío: cuenta en las ventanas abiertas, pero no en la que ya emitió. No desaparece en silencio.
+      emit({
+        type: p.latePolicy === 'side' ? 'late_side' : 'late_drop', rec: e.id, line: 'w_late', data: { partial: true },
+        note: `${e.id} llegó tarde para ${missed.join(', ')} (ya emitida): ese resultado no lo incluye${p.latePolicy === 'side' ? '; se deriva a la salida lateral' : ''}. Sí cuenta en ${accepted === 1 ? 'la ventana abierta' : 'las ventanas abiertas'}`,
+      });
     }
     if (!accepted && !lateWithin) {
       if (p.latePolicy === 'side') {

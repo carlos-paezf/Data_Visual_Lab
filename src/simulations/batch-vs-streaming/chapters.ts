@@ -204,7 +204,7 @@ export const CHAPTERS: Chapter[] = [
       'Algunos motores de streaming se implementan así internamente (por ejemplo, Spark Structured Streaming en su modo por defecto).',
     ],
     teacher: [
-      'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,25 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,95 s) y mismo costo por evento (empate en 0,5 s).',
+      'Recorra las tres variantes con la pestaña «Lectura del resultado»: llegadas en el instante del disparo (Microbatch publica antes: 0,25 s frente a 0,5 s), llegadas desfasadas (Streaming publica antes: 0,5 s frente a ≈ 0,93 s de media) y mismo costo por evento (empate en 0,5 s).',
       'Pregunte antes de cambiar de variante qué esperan ver y por qué: el resultado se invierte sin cambiar los eventos, solo su alineación con el disparo o el costo.',
       'Un evento que llegue justo antes del disparo casi no espera: la latencia de Microbatch varía con el instante de llegada; la de Streaming depende de su cola y de su tiempo de servicio.',
       'Modifique el intervalo del microlote en Parámetros: con 5 s dispara con la misma cadencia que Batch (sus costos por lote siguen siendo los del microlote). Requiere el modo Laboratorio.',

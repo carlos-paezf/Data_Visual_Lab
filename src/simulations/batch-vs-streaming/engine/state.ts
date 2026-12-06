@@ -155,8 +155,8 @@ function applyWin(W: WinState, op: Op): void {
     case 'window_emit':
       if (w) { w.status = 'closed'; w.emittedAt = op.t; w.emittedTotal = w.total; }
       break;
-    case 'late_drop': if (op.rec) { W.dropped.push(op.rec); W.fate[op.rec] = 'late_drop'; W.at[op.rec] ??= op.t; } break;
-    case 'late_side': if (op.rec) { W.side.push(op.rec); W.fate[op.rec] = 'late_side'; W.at[op.rec] ??= op.t; } break;
+    case 'late_drop': if (op.data?.partial) break; if (op.rec) { W.dropped.push(op.rec); W.fate[op.rec] = 'late_drop'; W.at[op.rec] ??= op.t; } break;
+    case 'late_side': if (op.data?.partial) break; if (op.rec) { W.side.push(op.rec); W.fate[op.rec] = 'late_side'; W.at[op.rec] ??= op.t; } break;
     case 'window_merge': {
       const from = W.wins.find((x) => x.id === d.from);
       if (w && from) {

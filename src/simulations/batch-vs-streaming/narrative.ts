@@ -75,7 +75,8 @@ function failure(op: Op, s: SimState, trace: Trace): Narrative | null {
     out.push('Las escrituras se reintentan; mientras tanto el dashboard muestra datos atrasados.');
   } else if (op.type === 'retry') {
     out.push(`La escritura de ${op.rec ?? op.batch ?? 'este trabajo'} se reintenta.`);
-    out.push(s.pipes.stream.sink.idempotent || arch !== 'stream' ? 'El reintento no duplica filas en el destino.' : 'Sin idempotencia, un reintento tras una confirmación perdida duplica la fila.');
+    out.push(arch !== 'stream' ? 'El lote se escribe de forma atómica: el reintento sustituye lo que estaba en pre-commit y no duplica filas.'
+      : s.pipes.stream.sink.idempotent ? 'El destino es idempotente: el reintento no duplica filas.' : 'Sin idempotencia, un reintento tras una confirmación perdida duplica la fila.');
   } else if (op.type === 'capacity') {
     out.push(`La capacidad de proceso se divide por ${op.data?.factor ?? s.pipes[arch]?.capFactor ?? '—'}: cada registro tarda más.`);
     out.push('Si la entrada supera la nueva capacidad, el trabajo pendiente crecerá hasta que la capacidad se recupere.');
@@ -90,7 +91,8 @@ function failure(op: Op, s: SimState, trace: Trace): Narrative | null {
     out.push(info.impact);
     out.push(`Mitigación: ${info.mitigation}`);
   } else if (op.type === 'late_drop') {
-    out.push(`${op.rec} llegó después de que su ventana emitiera: el resultado ya publicado no lo incluye.`);
+    out.push(op.data?.partial ? `${op.rec} pertenece a varias ventanas deslizantes: una ya había emitido y su resultado publicado no lo incluye; las que siguen abiertas sí lo suman.`
+      : `${op.rec} llegó después de que su ventana emitiera: el resultado ya publicado no lo incluye.`);
   }
   return out.length ? { kind: 'failure', consequences: out } : null;
 }
@@ -177,6 +179,7 @@ function decision(op: Op, s: SimState, trace: Trace): Narrative | null {
     const outcome = op.type === 'window_update' ? 'Tardío dentro del margen: el resultado ya emitido se corrige y se vuelve a publicar.'
       : op.type === 'late_side' ? 'Tardío: se deriva a una salida lateral para reprocesarlo aparte. El resultado emitido no cambia.'
         : 'Tardío fuera de margen (o política de descarte): no modifica el resultado. Queda contabilizado como descartado.';
+    if (op.data?.partial) return { kind: 'decision', checks, outcome: 'Tardío solo para una de sus ventanas deslizantes: el resultado ya emitido no cambia; las ventanas abiertas sí lo incluyen.' };
     return { kind: 'decision', checks, outcome };
   }
   return null;

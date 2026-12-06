@@ -132,7 +132,7 @@ export function readOutcome(state: SimState, trace: Trace, archs: Arch[], clock 
     if (!sameWork) {
       findings.push(`Todo resuelto, pero no completaron lo mismo (${list}): el throughput no es comparable directamente porque alguna arquitectura descartó, rechazó o perdió eventos.`);
     } else if (!limited.length) {
-      findings.push(`Todo procesado (${list}). La tasa media de llegada (${rate(arrivalRate)}) no supera la capacidad de ninguna arquitectura: el throughput lo fija la fuente, y la diferencia final se debe a cuándo se ejecuta el último lote o evento, no a la capacidad.`);
+      findings.push(`Todo procesado (${list}). La tasa media de llegada (${rate(arrivalRate)}) no supera la capacidad nominal de ninguna arquitectura: el throughput lo fija la fuente, y la diferencia final se debe a cuándo se ejecuta el último lote o evento${cfg.incidents.length ? '. Hubo incidentes: mientras duraron, la capacidad real pudo ser menor que la nominal y generar espera' : ', no a la capacidad'}.`);
     } else {
       const top = [...archs].sort((a, b) => eff(b) - eff(a))[0];
       findings.push(`Todo procesado (${list}). La tasa media de llegada (${rate(arrivalRate)}) superó la capacidad de ${limited.map((a) => NAME[a]).join(' y ')}: con el mismo trabajo completado, el mayor throughput efectivo en este escenario fue el de ${NAME[top]}.`);

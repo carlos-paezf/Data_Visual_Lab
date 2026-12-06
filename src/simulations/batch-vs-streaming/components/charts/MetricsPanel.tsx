@@ -22,9 +22,9 @@ const ROWS: { label: string; tip: string; get: (m: Metrics) => string }[] = [
   { label: 'Latencia prom.', tip: 'Promedio de (publicación − llegada) de los eventos publicados.', get: (m) => secs(m.latencyAvg, 2) },
   { label: 'Latencia máx.', tip: 'Máximo de (publicación − llegada).', get: (m) => secs(m.latencyMax, 2) },
   { label: 'Lat. en el sistema', tip: 'Promedio de (publicación − admisión). Excluye la espera aguas arriba por contrapresión.', get: (m) => secs(m.systemLatencyAvg, 2) },
-  { label: 'Espera prom.', tip: 'Promedio de (inicio de procesamiento − llegada). En Batch y Microbatch el inicio es el arranque del lote.', get: (m) => secs(m.waitAvg, 2) },
-  { label: 'Proc. prom.', tip: 'Promedio de (finalización − inicio). En Batch y Microbatch es la duración del lote completo, no el servicio propio de cada registro.', get: (m) => secs(m.procTimeAvg, 2) },
-  { label: 'Throughput', tip: 'Completados en los últimos 2 s ÷ 2 s.', get: (m) => `${num(m.throughput)} ev/s` },
+  { label: 'Espera prom.', tip: 'Promedio de (inicio de procesamiento − llegada). En Batch y Microbatch el inicio es la lectura del lote: el arranque del job cuenta como espera.', get: (m) => secs(m.waitAvg, 2) },
+  { label: 'Proc. prom.', tip: 'Promedio de (finalización − inicio). En Batch y Microbatch va de la lectura del lote a su publicación: es común a todo el lote, no el servicio propio de cada registro.', get: (m) => secs(m.procTimeAvg, 2) },
+  { label: 'Throughput', tip: 'Completados en los últimos 2 s ÷ 2 s. Un lote publica todos sus registros a la vez: justo después de publicar, la cifra puede superar la capacidad nominal, y entre publicaciones vale 0.', get: (m) => `${num(m.throughput)} ev/s` },
   { label: 'Entregas', tip: 'Lecturas hechas por el procesador. Una reentrega cuenta de nuevo: por eso puede superar a los recibidos.', get: (m) => String(m.deliveries) },
   { label: 'Reentregas', tip: 'Eventos leídos otra vez tras un fallo o un rebalanceo (procesamiento repetido).', get: (m) => String(m.redelivered) },
   { label: 'No completados', tip: 'Eventos descartados o perdidos. Quedan contabilizados; no desaparecen en silencio.', get: (m) => String(m.failed) },
@@ -45,7 +45,7 @@ export function MetricsPanel() {
   const metrics = archs.map((a) => metricsAt(sim, trace, a, now));
   const info = CHARTS.find((c) => c.id === chart) ?? CHARTS[0];
   return (
-    <section className="metrics" aria-label="Métricas en tiempo simulado">
+    <section className="metrics" aria-label="Métricas en tiempo simulado" tabIndex={-1}>
       <div className="metric-table-wrap" tabIndex={0} role="group" aria-label="Tabla de métricas">
         <table className="metric-table">
           <thead>
@@ -73,7 +73,7 @@ export function MetricsPanel() {
         </table>
         {archs.some((a) => a !== 'stream') && (
           <p className="metric-note" data-testid="metric-note">
-            Simplificación del modelo: en Batch y Microbatch «Proc. prom.» es la duración del lote completo (todos sus registros se publican juntos), no el servicio propio de cada registro.
+            Simplificaciones del modelo en Batch y Microbatch: «Proc. prom.» va de la lectura del lote a su publicación (igual para todos sus registros; el arranque del job cuenta como «Espera»), y «Throughput» se mide en una ventana de 2 s, por lo que sube en ráfaga al publicar un lote y cae a 0 entre publicaciones.
           </p>
         )}
       </div>

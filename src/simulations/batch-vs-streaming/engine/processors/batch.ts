@@ -107,8 +107,8 @@ export function batchStrategy(ctx: Ctx, arch: 'batch' | 'micro', p: BatchParams)
       k.at(k.now + 300, Prio.STEP, guard(() => {
         emit({ type: 'retry', batch: id, recs: rows, line: 'persist', note: 'sin confirmación (timeout) → reintento', data: { reason: 'ack' } });
         emit({
-          type: 'persist', batch: id, recs: rows, line: 'persist', data: { again: true },
-          note: S.sink.idempotent ? 'sobrescritura idempotente: sin duplicar' : 'segunda escritura: filas duplicadas',
+          type: 'persist', batch: id, recs: rows, line: 'persist', data: { again: true, staged: true },
+          note: 'reescritura del lote en pre-commit: sustituye a la anterior, sin duplicar',
         });
         finish();
       }));
