@@ -206,7 +206,7 @@ export interface PipelineState {
   target: readonly TargetRow[];
   aggregates: Aggregates | null;
   /** La ejecución se detuvo: fallo sin reintento (`failure`) o publicación bloqueada por la validación de salida (`gate`). */
-  halted: { kind: 'failure' | 'gate'; reason: string } | null;
+  halted: { kind: 'failure' | 'gate'; reason: string; stage?: 'extract' | 'transform' | 'load' } | null;
   runs: number;
   retries: number;
   /** Registros que el motor externo (ETL) o el destino (ELT) recibieron a través de la red. */

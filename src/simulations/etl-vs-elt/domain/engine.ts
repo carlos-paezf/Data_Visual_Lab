@@ -135,15 +135,22 @@ export function applyLoad(target: readonly TargetRow[], incoming: readonly Omit<
   if (strategy === 'overwrite') { seq = 1; return { target: incoming.map(withId), inserted: incoming.length, updated: 0, error: null }; }
   if (strategy === 'insert') {
     const keys = new Set(target.map((t) => t.transaction_id));
-    const clash = incoming.find((row, i) => keys.has(row.transaction_id) || incoming.findIndex((x) => x.transaction_id === row.transaction_id) !== i);
+    const clash = incoming.find((row) => (keys.has(row.transaction_id) ? true : (keys.add(row.transaction_id), false)));
     if (clash) return { target: [...target], inserted: 0, updated: 0, error: `Clave primaria duplicada: ${clash.transaction_id}. La transacción se revierte.` };
     return { target: [...target, ...incoming.map(withId)], inserted: incoming.length, updated: 0, error: null };
   }
+  // MERGE: una fila del destino no puede ser modificada dos veces por la misma sentencia. Si la entrada trae la clave
+  // repetida, el motor no puede decidir qué versión prevalece y rechaza la sentencia completa.
+  const seen = new Set<string>();
+  const twice = incoming.find((row) => (seen.has(row.transaction_id) ? true : (seen.add(row.transaction_id), false)));
+  if (twice) return { target: [...target], inserted: 0, updated: 0, error: `MERGE rechazado: la clave ${twice.transaction_id} aparece más de una vez en el lote de entrada. El destino no cambia.` };
   const out = [...target];
+  const position = new Map<string, number>();
+  out.forEach((t, i) => { if (!position.has(t.transaction_id)) position.set(t.transaction_id, i); });
   let inserted = 0, updated = 0;
   for (const row of incoming) {
-    const at = out.findIndex((t) => t.transaction_id === row.transaction_id);
-    if (at >= 0) { out[at] = { ...row, targetId: out[at].targetId }; updated++; } else { out.push(withId(row)); inserted++; }
+    const at = position.get(row.transaction_id);
+    if (at !== undefined) { out[at] = { ...row, targetId: out[at].targetId }; updated++; } else { position.set(row.transaction_id, out.length); out.push(withId(row)); inserted++; }
   }
   return { target: out, inserted, updated, error: null };
 }
@@ -194,16 +201,20 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
   const failing = Boolean(item.failing);
   const title = item.kind === 'retry' ? `Reintentar: ${titleOf(kind, strategy).toLowerCase()}` : titleOf(kind, strategy);
 
-  const skipped = prev.halted && item.kind !== 'aggregate' && item.kind !== 'rerun' && item.kind !== 'retry';
+  // Un reintento solo tiene sentido si su operación llegó a ejecutarse y falló: con la ejecución detenida también se omite.
+  const skipped = prev.halted && item.kind !== 'aggregate' && item.kind !== 'rerun';
   if (skipped) {
     status = 'skipped';
     note = `No se ejecuta: ${prev.halted?.reason}`;
+  } else if (item.kind === 'rerun' && prev.halted?.kind === 'failure' && prev.halted.stage !== 'load') {
+    // La primera ejecución no llegó a producir un lote transformado: no hay nada que volver a cargar.
+    status = 'skipped';
+    note = `La segunda ejecución no parte de un resultado válido: ${prev.halted.reason} Hay que resolver el fallo antes de reejecutar.`;
   } else if (item.kind === 'rerun') {
     d.records = d.records.map((r) => ({ ...r, runId: 'RUN-2', status: r.status === 'published' ? 'active' : r.status, node: r.status === 'published' ? 'validate' : r.node }));
     patch({ runs: 2, halted: prev.halted?.kind === 'gate' ? prev.halted : null });
     d.facts.run = 'RUN-2';
-    note = 'Los mismos lotes se vuelven a extraer y transformar; el resultado es idéntico porque las reglas son determinísticas.';
-    if (etl) patch({ transferred: { ...state.transferred, toEngine: state.transferred.toEngine + d.records.length } });
+    note = 'El pipeline se lanza otra vez con los mismos lotes. Como las reglas son determinísticas, la transformación da el mismo lote de salida y el simulador lo reutiliza: lo que se observa es el efecto de volver a cargarlo.';
   } else if (kind === 'extract') {
     const partial = failing && scenario.batches.length > 1;
     const indexes = partial ? [0] : scenario.batches.map((_, i) => i);
@@ -226,7 +237,7 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
       status = 'failed';
       note = partial ? 'Se perdió la conexión tras leer la primera fuente: la extracción queda incompleta.' : 'Se perdió la conexión con la fuente antes de terminar la lectura.';
       if (!partial) d.records = [];
-      if (!o.failure?.retry) patch({ halted: { kind: 'failure', reason: 'la extracción falló y no hay reintento.' } });
+      if (!o.failure?.retry) patch({ halted: { kind: 'failure', stage: 'extract', reason: 'la extracción falló y no hay reintento.' } });
     } else if (item.kind === 'retry') {
       patch({ retries: prev.retries + 1 });
       note = 'El reintento vuelve a leer las fuentes. El identificador de origen evita adquirir dos veces el mismo registro.';
@@ -237,6 +248,8 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
     if (etl && o.staging === 'none') {
       status = 'skipped';
       note = 'Sin área de staging: los datos extraídos pasan directamente a la memoria del motor.';
+      // El control del dato personal no depende de que exista staging: se aplica igualmente en la memoria del motor.
+      d.catalog = d.catalog.map((c) => ({ ...c, email: o.piiControl === 'mask' ? maskEmail(c.email) : o.piiControl === 'drop' ? '' : c.email }));
     } else {
       d.records = d.records.map((r) => ({ ...r, node: 'landing' as NodeId }));
       d.records.forEach((r) => d.affected.add(r.rid));
@@ -317,7 +330,7 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
       const from = etl ? (o.staging === 'none' ? 'las fuentes (hay que volver a extraer)' : 'el área de staging') : 'la zona Raw del destino';
       d.facts.reinicio = from;
       note = `La transformación se interrumpió. El trabajo en curso se pierde; el punto de reinicio es ${from}.`;
-      if (!o.failure?.retry) patch({ halted: { kind: 'failure', reason: 'la transformación falló y no hay reintento.' } });
+      if (!o.failure?.retry) patch({ halted: { kind: 'failure', stage: 'transform', reason: 'la transformación falló y no hay reintento.' } });
     } else {
       if (item.kind === 'retry') {
         patch({ retries: prev.retries + 1 });
@@ -447,12 +460,13 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
     const atomic = o.failure?.atomic ?? true;
     const partial = failing ? (atomic ? [] : rows.slice(0, Math.ceil(rows.length / 2))) : rows;
     const done = failing && atomic ? { target: [...prev.target], inserted: 0, updated: 0, error: null } : applyLoad(prev.target, partial, o.loadStrategy);
-    const loadedRids = new Set(done.target.map((t) => t.rid));
+    const idsOf = new Map<string, string[]>();
+    for (const t of done.target) { const list = idsOf.get(t.rid); if (list) list.push(t.targetId); else idsOf.set(t.rid, [t.targetId]); }
     d.records = d.records.map((r) => {
       if (r.status !== 'active') return r;
-      const targetIds = done.target.filter((t) => t.rid === r.rid).map((t) => t.targetId);
+      const targetIds = idsOf.get(r.rid);
       d.affected.add(r.rid);
-      return loadedRids.has(r.rid) ? { ...r, status: 'published', node: 'target', targetIds } : r;
+      return targetIds ? { ...r, status: 'published', node: 'target', targetIds } : r;
     });
     d.facts.estrategia = o.loadStrategy.toUpperCase();
     d.facts.insertadas = done.inserted;
@@ -465,11 +479,11 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
       note = atomic
         ? 'La carga falló dentro de una transacción: se revierte y el destino queda como estaba.'
         : `La carga falló a mitad y sin transacción: quedaron escritas ${done.inserted + done.updated} de ${rows.length} filas (publicación parcial).`;
-      if (!o.failure?.retry) patch({ halted: { kind: 'failure', reason: 'la carga falló y no hay reintento.' } });
+      if (!o.failure?.retry) patch({ halted: { kind: 'failure', stage: 'load', reason: 'la carga falló y no hay reintento.' } });
     } else if (done.error) {
       status = 'failed';
       note = done.error;
-      patch({ halted: { kind: 'failure', reason: 'el destino rechazó la carga por clave duplicada.' } });
+      patch({ halted: { kind: 'failure', stage: 'load', reason: 'el destino rechazó la carga por clave duplicada.' } });
     } else {
       const purge = etl ? o.staging === 'transient' : !o.keepRaw;
       if (purge && state.landing.rows) patch({ landing: { ...state.landing, rows: 0 } });

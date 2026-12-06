@@ -503,7 +503,10 @@ describe('validación de la configuración', () => {
   it('19. una configuración inválida se rechaza o se acota de forma controlada', () => {
     expect(sanitizeOptions(null)).toEqual(DEFAULT_OPTIONS);
     expect(sanitizeOptions({ loadStrategy: 'DROP TABLE', runs: 99, staging: 7, failure: { stage: 'x', atomic: 'sí' }, joinMode: {}, ruleVersion: Number.NaN }))
-      .toEqual({ ...DEFAULT_OPTIONS, failure: { stage: 'load', atomic: false, retry: true } });
+      .toEqual(DEFAULT_OPTIONS);
+    for (const bad of [[], {}, { stage: 'bogus' }, 'load', 3]) expect(sanitizeOptions({ failure: bad }).failure).toBeNull();
+    expect(sanitizeOptions({ failure: { stage: 'load', atomic: 'sí' } }).failure).toEqual({ stage: 'load', atomic: false, retry: true });
+    expect(checkScenario({ ...baseScenario(), corrections: [{ rid: 'R01', field: 'nope' as never, value: 'x', note: '' }] })).toHaveLength(1);
     expect(sanitizeLab({ records: 1e9, pNull: -3, pDuplicate: Number.POSITIVE_INFINITY, seed: 'x', sources: 12 }))
       .toEqual({ ...LAB_DEFAULTS, records: MAX_RECORDS, pNull: 0 });
     expect(sanitizeLab({ records: 0 }).records).toBe(4);
@@ -647,5 +650,92 @@ describe('métricas, linaje, tablas, extracción y costos', () => {
     expect(cost(elt, {}).ratios).toMatchObject({ toEngine: 0, toDestination: 1, engineOps: 0, reExtract: false });
     expect(cost(elt, { volume: 200000 }).total).toBeCloseTo(cost(elt, {}).total * 2, 1);
     for (const x of Object.values(cost(elt, {}))) if (typeof x === 'number') expect(Number.isFinite(x)).toBe(true);
+  });
+});
+
+describe('correcciones de la revisión de Data Engineering (Fase 3)', () => {
+  const end = (s: ReturnType<typeof baseScenario>, strategy: 'etl' | 'elt') => { const c = compare(s); return stateAt(c, strategy, c.positions.length - 1); };
+
+  it('DE-01: una segunda ejecución tras un fallo de extracción o transformación sin reintento no publica nada', () => {
+    for (const stage of ['extract', 'transform'] as const) {
+      for (const strategy of ['etl', 'elt'] as const) {
+        const scenario = baseScenario({ failure: { stage, atomic: true, retry: false }, runs: 2 });
+        const state = end(scenario, strategy);
+        expect(state.target, `${stage}/${strategy}`).toEqual([]);
+        expect(state.halted?.kind).toBe('failure');
+        const rerun = runPipeline(scenario, strategy).ops.find((o) => o.kind === 'rerun');
+        expect(rerun?.status).toBe('skipped');
+      }
+    }
+  });
+
+  it('DE-01: tras un fallo de carga sin reintento, la segunda ejecución sí completa la publicación', () => {
+    const state = end(baseScenario({ failure: { stage: 'load', atomic: false, retry: false }, runs: 2, loadStrategy: 'merge' }), 'etl');
+    expect(state.target.map((t) => t.transaction_id).sort()).toEqual(['T001', 'T002', 'T003', 'T007']);
+    expect(state.aggregates?.total).toBe(280000);
+  });
+
+  it('DE-02: MERGE rechaza un lote con la clave repetida y deja el destino intacto', () => {
+    const row = (id: string, amount = 1) => ({ transaction_id: id, customer_id: 'C01', amount, date: '2026-12-01', segment: null, rid: `R-${id}-${amount}`, runId: 'RUN-1', loadedAt: 0, city: 'Bogotá', catalogKey: 'K01' });
+    const t0 = applyLoad([], [row('A')], 'merge');
+    const out = applyLoad(t0.target, [row('B', 1), row('B', 2)], 'merge');
+    expect(out.error).toContain('B');
+    expect(out.target).toEqual(t0.target);
+    expect(applyLoad(t0.target, [row('A', 5), row('C')], 'merge')).toMatchObject({ inserted: 1, updated: 1, error: null });
+  });
+
+  it('DE-02: catálogo duplicado sin validaciones y con MERGE detiene la carga en lugar de sobrescribir', () => {
+    const scenario = withIncidents(baseScenario({ joinMode: 'left', outputGate: false, loadStrategy: 'merge' }), ['catalog-duplicate']);
+    const state = end(scenario, 'elt');
+    expect(state.target).toEqual([]);
+    expect(state.halted).toMatchObject({ kind: 'failure', stage: 'load' });
+  });
+
+  it('DE-03: cambiar una probabilidad del laboratorio solo altera el atributo que gobierna', () => {
+    const cells = (s: ReturnType<typeof generateScenario>) => new Map(s.batches.flatMap((b) => b.records.map((r) => [r.rid, Object.values(r.native)] as const)));
+    const base = { ...LAB_DEFAULTS, records: 200, pDuplicate: 0, seed: 7 };
+    const a = cells(generateScenario(base));
+    const b = cells(generateScenario({ ...base, pOrphan: 0.3 }));
+    expect(b.size).toBe(a.size);
+    let changed = 0;
+    for (const [rid, va] of a) {
+      const vb = b.get(rid) as readonly unknown[];
+      const diff = va.filter((v, i) => v !== vb[i]);
+      if (diff.length) { changed++; expect(diff).toHaveLength(1); expect(vb).toContain('C99'); }
+    }
+    expect(changed).toBeGreaterThan(20);
+  });
+});
+
+describe('correcciones de QA adversarial (Fase 3)', () => {
+  const end = (s: ReturnType<typeof baseScenario>, strategy: 'etl' | 'elt') => { const c = compare(s); return stateAt(c, strategy, c.positions.length - 1); };
+
+  it('QA-01: un reintento de carga no se salta la puerta de salida bloqueada', () => {
+    for (const atomic of [true, false]) {
+      for (const strategy of ['etl', 'elt'] as const) {
+        const state = end(baseScenario({ joinMode: 'inner', failure: { stage: 'load', atomic, retry: true } }), strategy);
+        expect(state.halted?.kind).toBe('gate');
+        expect(state.target).toEqual([]);
+      }
+    }
+    const dup = withIncidents(baseScenario({ joinMode: 'left' }), ['catalog-duplicate', 'load-failure']);
+    expect(end(dup, 'elt').target).toEqual([]);
+  });
+
+  it('QA-05: con «adaptar», una columna renombrada no reduce la completitud; con «rechazar», sí', () => {
+    const value = (policy: 'adapt' | 'reject') => {
+      const scenario = withIncidents(baseScenario({ schemaPolicy: policy }), ['column-rename']);
+      const c = compare(scenario);
+      return metricById(metricsOf(scenario, stateAt(c, 'elt', c.positions.length - 1), c.elt.ops), 'completeness')?.value;
+    };
+    expect(value('adapt')).toBe(metricById(metricsOf(baseScenario(), end(baseScenario(), 'elt'), compare(baseScenario()).elt.ops), 'completeness')?.value);
+    expect(value('reject')).toBeLessThan(value('adapt') as number);
+  });
+
+  it('QA-06: el control del dato personal se aplica igual en ETL sin staging y en ELT', () => {
+    for (const piiControl of ['mask', 'drop'] as const) {
+      const scenario = baseScenario({ staging: 'none', piiControl });
+      expect(end(scenario, 'etl').catalog.map((c) => c.email)).toEqual(end(scenario, 'elt').catalog.map((c) => c.email));
+    }
   });
 });

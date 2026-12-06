@@ -215,7 +215,7 @@ export const QUESTIONS: readonly EtlQuestion[] = [
     context: 'El CRM registra por error una segunda fila para el cliente C01 (K91, ciudad «Soacha»). Las transacciones T001 y T003 pertenecen a C01.',
     prompt: '¿Qué ocurre con T001 y T003 si se valida el catálogo antes del JOIN? ¿Y si no se valida y además se desactiva la validación de salida?',
     answer: 'Con validación, R01 y R04 van a cuarentena como ambiguos y solo se publican T002 y T007 ($105.000). Sin ella, cada una encuentra dos filas de catálogo y el JOIN la multiplica: con APPEND y LEFT JOIN el destino recibe 7 filas y el total sube a $535.000.',
-    why: 'El paso 9 avisa de una clave repetida y el 10 aparta R01 y R04 con la regla de clave única. Sin validación, el paso 11 informa de 2 filas multiplicadas y el paso 12 detecta la unicidad incumplida; con MERGE el recuento no crece, pero la fila de «Soacha» sobrescribe la de «Bogotá».',
+    why: 'El paso 9 avisa de una clave repetida y el 10 aparta R01 y R04 con la regla de clave única. Sin validación, el paso 11 informa de 2 filas multiplicadas y el paso 12 detecta la unicidad incumplida; con MERGE la clave llega dos veces en el mismo lote y la sentencia se rechaza: el destino no cambia.',
     misconceptions: [
       'Un JOIN nunca devuelve más filas que la tabla de la izquierda.',
       'El problema está en las ventas: está en el catálogo maestro, y ahí debe corregirse.',

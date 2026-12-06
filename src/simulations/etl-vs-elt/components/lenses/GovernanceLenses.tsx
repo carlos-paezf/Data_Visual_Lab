@@ -35,7 +35,7 @@ function Resolve({ rec }: { rec: Rec }) {
           <button type="submit" className="btn small primary" disabled={!value.trim()} data-testid={`fix-${rec.rid}`} title="Guarda la corrección y reprocesa: el registro vuelve a pasar por todas las reglas">Corregir y revalidar</button>
         </>
       )}
-      {(Object.keys(DECISION_LABEL) as (keyof typeof DECISION_LABEL)[]).map((a) => (
+      {(Object.keys(DECISION_LABEL) as (keyof typeof DECISION_LABEL)[]).filter((a) => a !== 'exception' || rec.issue?.ruleId === 'FK_CUSTOMER').map((a) => (
         <button key={a} type="button" className={`btn small ${rec.issue?.decision === a ? 'on' : ''}`} aria-pressed={rec.issue?.decision === a} onClick={() => decide(rec.rid, a, note)} data-testid={`decide-${a}-${rec.rid}`}>{DECISION_LABEL[a]}</button>
       ))}
     </form>

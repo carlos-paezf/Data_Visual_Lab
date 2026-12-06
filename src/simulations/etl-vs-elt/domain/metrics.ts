@@ -6,7 +6,7 @@ export interface Metric {
   label: string;
   /** null = todavía no se puede evaluar en este punto de la ejecución. */
   value: number | null;
-  unit: 'registros' | '%' | 'COP' | 'operaciones' | 'celdas' | 'tablas' | 'fuentes' | 'ejecuciones' | 'bytes' | 'filas';
+  unit: 'registros' | '%' | 'COP' | 'operaciones' | 'celdas' | 'tablas' | 'fuentes' | 'ejecuciones' | 'bytes' | 'filas' | 'incidencias';
   /** Numerador y denominador, cuando la métrica es una proporción. */
   num?: number;
   den?: number;
@@ -41,7 +41,14 @@ export function metricsOf(scenario: Scenario, state: PipelineState, ops: readonl
   const cells = recs.length * CANONICAL.length;
   const filled = recs.reduce((n, r) => {
     const b = scenario.batches.find((x) => x.batchId === r.batchId);
-    return n + CANONICAL.filter((f) => b && !isBlank(r.native[b.fieldMap[f]])).length;
+    // Con la política «adaptar», una columna renombrada sigue aportando su valor a través del alias reconocido.
+    const adapt = scenario.options.schemaPolicy === 'adapt';
+    const present = (f: (typeof CANONICAL)[number]): boolean => {
+      if (!b) return false;
+      if (!isBlank(r.native[b.fieldMap[f]])) return true;
+      return adapt && Object.entries(b.aliases ?? {}).some(([name, field]) => field === f && !isBlank(r.native[name]));
+    };
+    return n + CANONICAL.filter(present).length;
   }, 0);
   const formatDen = amount !== null ? reached(amount).length : 0;
   const formatBad = byRule('AMOUNT_FORMAT', 'AMOUNT_NON_NEGATIVE', 'DATE_VALID');
@@ -60,7 +67,7 @@ export function metricsOf(scenario: Scenario, state: PipelineState, ops: readonl
       { id: 'available', label: 'Registros disponibles', value: scenario.batches.reduce((n, b) => n + b.declared, 0), unit: 'registros', formula: 'Suma de los totales de control declarados por las fuentes', scope: 'Lotes del escenario' },
       { id: 'extracted', label: 'Registros extraídos', value: recs.length, unit: 'registros', formula: 'Registros de origen adquiridos', scope: SCOPE },
       { id: 'sources', label: 'Fuentes procesadas', value: new Set(recs.map((r) => r.sourceId)).size + (std !== null ? 1 + (scenario.segments.length ? 1 : 0) : 0), unit: 'fuentes', formula: 'Fuentes transaccionales leídas, más CRM y API cuando se usan', scope: 'Fuentes del escenario' },
-      { id: 'extract-errors', label: 'Errores de extracción', value: ops.filter((op) => (op.kind === 'extract' || op.of === 'extract') && op.status === 'failed').length + byRule('CTRL_COUNT'), unit: 'registros', formula: 'Intentos fallidos más registros de lotes que no cuadran con su total de control', scope: SCOPE },
+      { id: 'extract-errors', label: 'Errores de extracción', value: ops.filter((op) => (op.kind === 'extract' || op.of === 'extract') && op.status === 'failed').length + byRule('CTRL_COUNT'), unit: 'incidencias', formula: 'Intentos de extracción fallidos más registros de lotes que no cuadran con su total de control', scope: SCOPE },
       { id: 'volume', label: 'Volumen adquirido', value: bytes, unit: 'bytes', formula: 'Tamaño de los registros de origen serializados como JSON', scope: SCOPE },
     ] },
     { id: 'quality', label: 'Calidad', metrics: [
@@ -81,7 +88,7 @@ export function metricsOf(scenario: Scenario, state: PipelineState, ops: readonl
       { id: 'unmatched', label: 'Registros sin correspondencia', value: fk !== null ? fkIn.length - fkOk : null, unit: 'registros', formula: 'Registros evaluados cuyo cliente no está en el catálogo', scope: 'Registros que llegaron a la integración' },
     ] },
     { id: 'persistence', label: 'Persistencia', metrics: [
-      { id: 'loaded', label: 'Registros cargados en el destino', value: state.transferred.toDestination, unit: 'registros', formula: 'Filas escritas en la plataforma de destino (zona Raw incluida)', scope: 'Todas las ejecuciones' },
+      { id: 'loaded', label: 'Registros cargados en el destino', value: state.transferred.toDestination, unit: 'registros', formula: 'Registros enviados a la plataforma de destino: en ETL, las filas cargadas ya transformadas; en ELT, las copias originales de la zona Raw', scope: 'Todas las ejecuciones' },
       { id: 'published', label: 'Registros publicados', value: state.target.length, unit: 'filas', formula: 'Filas de la tabla analítica', scope: 'Tabla analytics.ventas' },
       { id: 'tables', label: 'Tablas disponibles', value: (state.landing.rows ? 1 : 0) + (state.target.length ? 1 : 0) + (count('quarantined') ? 1 : 0) + (count('duplicate') ? 1 : 0), unit: 'tablas', formula: 'Tablas con filas: datos originales, ventas, cuarentena y duplicados', scope: 'Persistidas en este punto' },
       { id: 'quarantine', label: 'Registros en cuarentena', value: count('quarantined'), unit: 'registros', formula: 'Registros apartados y conservados para auditoría', scope: SCOPE },

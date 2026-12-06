@@ -1,5 +1,5 @@
 import { parseAmountCOP } from './rules';
-import type { CatalogRow, Cells, Options, Scenario, SegmentRow, SourceBatch, SourceRecord } from './types';
+import { CANONICAL, type CatalogRow, type Cells, type Options, type Scenario, type SegmentRow, type SourceBatch, type SourceRecord } from './types';
 
 /** Decisiones de diseño del escenario base. */
 export const DEFAULT_OPTIONS: Options = {
@@ -141,8 +141,9 @@ const oneOf = <T extends string | number>(value: unknown, allowed: readonly T[],
 /** Acota unas opciones que vienen de la interfaz: todo valor desconocido vuelve a su valor por defecto. */
 export function sanitizeOptions(input: unknown): Options {
   const o = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
-  const f = (typeof o.failure === 'object' && o.failure !== null ? o.failure : null) as Record<string, unknown> | null;
-  const stage = f ? oneOf(f.stage, ['extract', 'transform', 'load'] as const, 'load') : null;
+  const f = (typeof o.failure === 'object' && o.failure !== null && !Array.isArray(o.failure) ? o.failure : null) as Record<string, unknown> | null;
+  // Una etapa desconocida no es un fallo de carga: es «sin fallo».
+  const stage = f && (['extract', 'transform', 'load'] as const).find((x) => x === f.stage);
   return {
     staging: oneOf(o.staging, ['none', 'transient', 'persistent'] as const, DEFAULT_OPTIONS.staging),
     keepRaw: typeof o.keepRaw === 'boolean' ? o.keepRaw : DEFAULT_OPTIONS.keepRaw,
@@ -172,6 +173,7 @@ export function checkScenario(s: Scenario): string[] {
   for (const b of s.batches) if (!Number.isInteger(b.declared) || b.declared < 0) errors.push(`El lote ${b.batchId} declara un total inválido.`);
   for (const c of s.corrections) {
     if (!rids.includes(c.rid)) errors.push(`La corrección apunta a un registro inexistente (${c.rid}).`);
+    if (!(CANONICAL as readonly string[]).includes(c.field)) errors.push(`La corrección de ${c.rid} apunta a un campo desconocido (${String(c.field)}).`);
     if (typeof c.value !== 'string' || c.value.length > MAX_TEXT) errors.push(`La corrección de ${c.rid} no es un texto de hasta ${MAX_TEXT} caracteres.`);
   }
   for (const d of s.decisions) if (!rids.includes(d.rid)) errors.push(`La decisión apunta a un registro inexistente (${d.rid}).`);
@@ -234,14 +236,17 @@ export function generateScenario(input: unknown, options: Options = DEFAULT_OPTI
   }));
   const rows: { source: 'web' | 'pos'; cells: Cells }[] = [];
   for (let i = 0; i < p.records; i++) {
-    const source = p.sources >= 3 && rnd() < 0.5 ? 'pos' : 'web';
-    const customer = rnd() < p.pOrphan ? 'C99' : `C${pad(1 + Math.floor(rnd() * customers), 2)}`;
-    const value = (5 + Math.floor(rnd() * 40)) * 5000;
-    const amount = rnd() < p.pNull ? null : dotted(rnd() < p.pBadAmount ? -value : value);
-    const date = rnd() < p.pBadDate ? '31/11/2026' : `${pad(1 + Math.floor(rnd() * 28), 2)}/12/2026`;
+    // Cada registro consume siempre las mismas nueve tiradas, en el mismo orden: así cambiar una probabilidad solo
+    // altera el atributo que gobierna y el resto del lote queda igual (un experimento, una variable).
+    const [uSource, uOrphan, uCustomer, uValue, uNull, uBad, uBadDate, uDay, uDup] = Array.from({ length: 9 }, rnd);
+    const source = p.sources >= 3 && uSource < 0.5 ? 'pos' : 'web';
+    const customer = uOrphan < p.pOrphan ? 'C99' : `C${pad(1 + Math.floor(uCustomer * customers), 2)}`;
+    const value = (5 + Math.floor(uValue * 40)) * 5000;
+    const amount = uNull < p.pNull ? null : dotted(uBad < p.pBadAmount ? -value : value);
+    const date = uBadDate < p.pBadDate ? '31/11/2026' : `${pad(1 + Math.floor(uDay * 28), 2)}/12/2026`;
     const cells = { transaction_id: `T${pad(i + 1, 4)}`, customer_id: customer, amount, date };
     rows.push({ source, cells });
-    if (rows.length < MAX_RECORDS && rnd() < p.pDuplicate) rows.push({ source, cells });
+    if (rows.length < MAX_RECORDS && uDup < p.pDuplicate) rows.push({ source, cells });
   }
   const limited = rows.slice(0, MAX_RECORDS);
   const build = (source: 'web' | 'pos', map: typeof WEB_MAP | typeof POS_MAP, format: 'JSON' | 'CSV'): SourceBatch => {

@@ -7,7 +7,7 @@ import { compare } from '../domain/engine';
 import { EXTRACTION_STEPS, type ExtractStrategy } from '../domain/extraction';
 import type { JoinType } from '../domain/joins';
 import type { LineageSelection } from '../domain/lineage';
-import { checkScenario, generateScenario, LAB_DEFAULTS, MAX_TEXT, sanitizeLab, sanitizeOptions, withIncidents, type LabParams } from '../domain/scenario';
+import { checkScenario, generateScenario, INCIDENT_IDS, LAB_DEFAULTS, MAX_TEXT, sanitizeLab, sanitizeOptions, withIncidents, type LabParams } from '../domain/scenario';
 import type { RowStatus, TableId } from '../domain/tables';
 import { CANONICAL, type CanonicalField, type Comparison, type Correction, type Decision, type DecisionAction, type OpKind, type Options, type Scenario, type Strategy } from '../domain/types';
 
@@ -109,6 +109,10 @@ const initial: Config = { chapterId: 1, variantId: null, lab: LAB_DEFAULTS, over
 const DEFAULT_LINEAGE: LineageSelection = { type: 'indicator', id: 'total' };
 const firstScenario = scenarioOf(initial);
 
+const hasRecord = (scenario: Scenario, rid: string): boolean => scenario.batches.some((b) => b.records.some((r) => r.rid === rid));
+/** Regla por la que un registro quedó apartado al final de la ejecución (igual en ETL y en ELT). */
+const issueOf = (c: Comparison, rid: string): string | null => c.etl.states[c.etl.states.length - 1].records.find((r) => r.rid === rid)?.issue?.ruleId ?? null;
+
 export const useEtl = create<EtlState>((set, get) => {
   /** Recalcula escenario y traza. Una configuración inválida se rechaza y se conserva la vigente. */
   const rebuild = (patch: Partial<Config>, audit?: { action: string; detail: string }, seek?: 'start' | 'keep'): boolean => {
@@ -120,7 +124,8 @@ export const useEtl = create<EtlState>((set, get) => {
     const comparison = compare(scenario);
     const chapter = chapterById(config.chapterId);
     set({
-      ...config, scenario, comparison, errors: [],
+      // Correcciones y decisiones de registros que ya no existen se descartan: no deben reaparecer solas más tarde.
+      ...config, corrections: [...scenario.corrections], decisions: [...scenario.decisions], scenario, comparison, errors: [],
       audit: audit ? [...s.audit, { n: s.audit.length + 1, ...audit }] : s.audit,
       selected: s.selected && scenario.batches.some((b) => b.records.some((r) => r.rid === s.selected?.rid)) ? s.selected : null,
     });
@@ -149,7 +154,8 @@ export const useEtl = create<EtlState>((set, get) => {
       rebuild({ variantId: id, overrides: {}, corrections: [], decisions: [] }, undefined, 'start');
     },
     setOption: (patch) => {
-      const overrides = { ...get().overrides, ...patch };
+      const clean = sanitizeOptions({ ...get().scenario.options, ...patch });
+      const overrides = { ...get().overrides, ...Object.fromEntries(Object.keys(patch).filter((k) => k in clean).map((k) => [k, clean[k as keyof Options]])) } as Partial<Options>;
       rebuild({ overrides }, { action: 'Opción del pipeline', detail: Object.entries(patch).map(([k, v]) => `${k} = ${typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)}`).join(', ') });
     },
     setLab: (patch) => {
@@ -157,19 +163,26 @@ export const useEtl = create<EtlState>((set, get) => {
       rebuild({ lab, corrections: [], decisions: [] }, { action: 'Parámetros del laboratorio', detail: `${lab.records} registros, semilla ${lab.seed}` });
     },
     setCost: (patch) => set({ cost: sanitizeCost({ ...get().cost, ...patch }) }),
-    setHypothesis: (text) => set({ hypothesis: text.slice(0, 240) }),
+    setHypothesis: (text) => set({ hypothesis: String(text ?? '').slice(0, 240) }),
     toggleIncident: (id) => {
+      if (!(INCIDENT_IDS as readonly string[]).includes(id)) return;
       const on = get().incidents.includes(id);
       rebuild({ incidents: on ? get().incidents.filter((x) => x !== id) : [...get().incidents, id] }, { action: on ? 'Incidente retirado' : 'Incidente inyectado', detail: id });
     },
     correct: (rid, field, value, note) => {
       // Lo que escribe el docente es un dato: se acota y se guarda como texto, nunca se evalúa.
-      const text = value.trim().slice(0, MAX_TEXT);
-      if (!text || !(CANONICAL as readonly string[]).includes(field)) return false;
+      const text = String(value ?? '').trim().slice(0, MAX_TEXT);
+      if (!text || !(CANONICAL as readonly string[]).includes(field) || !hasRecord(get().scenario, rid)) return false;
+      note = String(note ?? '');
       const corrections = [...get().corrections.filter((c) => !(c.rid === rid && c.field === field)), { rid, field: field as CanonicalField, value: text, note: note.trim().slice(0, 120) }];
       return rebuild({ corrections }, { action: 'Corrección manual', detail: `${rid}.${field} = «${text}»${note.trim() ? ` (${note.trim().slice(0, 120)})` : ''}` });
     },
     decide: (rid, action, note) => {
+      note = String(note ?? '');
+      // Solo decisiones conocidas sobre registros existentes. La excepción documentada solo aplica a la integridad
+      // referencial: es la única regla cuyo incumplimiento se puede publicar sin falsear el dato.
+      if (!(['keep', 'exclude', 'exception'] as const).includes(action) || !hasRecord(get().scenario, rid)) return;
+      if (action === 'exception' && issueOf(get().comparison, rid) !== 'FK_CUSTOMER') return;
       const decisions = [...get().decisions.filter((d) => d.rid !== rid), { rid, action, note: note.trim().slice(0, 120) }];
       const label = action === 'keep' ? 'Mantener en cuarentena' : action === 'exclude' ? 'Excluir de la publicación' : 'Excepción documentada';
       rebuild({ decisions }, { action: label, detail: `${rid}${note.trim() ? ` (${note.trim().slice(0, 120)})` : ''}` });

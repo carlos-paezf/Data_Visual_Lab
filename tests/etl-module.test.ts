@@ -275,3 +275,37 @@ describe('ETL vs. ELT: capacidad oficial', () => {
     expect(new Set(g.edges.map((e) => `${e.from}>${e.to}`)).size).toBe(g.edges.length);
   });
 });
+
+describe('ETL vs. ELT: correcciones de QA adversarial sobre el almacén', () => {
+  beforeEach(() => { useEtl.getState().setChapter(1); useEtl.getState().resetScenario(); });
+
+  it('QA-02: corregir o decidir sobre un registro inexistente no cambia nada ni se audita', () => {
+    const before = useEtl.getState().audit.length;
+    expect(useEtl.getState().correct('R999', 'amount', '1', 'x')).toBe(false);
+    useEtl.getState().decide('R999', 'exclude', '');
+    expect(useEtl.getState().corrections).toEqual([]);
+    expect(useEtl.getState().decisions).toEqual([]);
+    expect(useEtl.getState().audit).toHaveLength(before);
+  });
+
+  it('QA-03: la excepción documentada solo se acepta para la integridad referencial; una acción desconocida se ignora', () => {
+    const s = useEtl.getState();
+    s.decide('R05', 'exception', 'vale');
+    s.decide('R05', 'bogus' as never, '');
+    expect(useEtl.getState().decisions).toEqual([]);
+    const c = useEtl.getState().comparison;
+    const orphan = c.etl.states[c.etl.states.length - 1].records.find((r) => r.issue?.ruleId === 'FK_CUSTOMER')?.rid as string;
+    expect(orphan).toBeTruthy();
+    s.decide(orphan, 'exception', 'cliente en alta');
+    expect(useEtl.getState().decisions).toEqual([{ rid: orphan, action: 'exception', note: 'cliente en alta' }]);
+  });
+
+  it('QA-04 / QA-08: opciones e incidentes desconocidos no entran en el estado', () => {
+    const s = useEtl.getState();
+    s.setOption({ failure: {} as never });
+    expect(useEtl.getState().scenario.options.failure).toBeNull();
+    expect(useEtl.getState().overrides.failure ?? null).toBeNull();
+    s.toggleIncident('nope');
+    expect(useEtl.getState().incidents).toEqual([]);
+  });
+});
