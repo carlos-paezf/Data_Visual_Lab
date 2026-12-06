@@ -277,7 +277,8 @@ describe('ETL vs. ELT: capacidad oficial', () => {
 });
 
 describe('ETL vs. ELT: correcciones de QA adversarial sobre el almacén', () => {
-  beforeEach(() => { useEtl.getState().setChapter(1); useEtl.getState().resetScenario(); });
+  // Capítulo 2: escenario base R01–R08.
+  beforeEach(() => { useEtl.getState().setChapter(2); useEtl.getState().resetScenario(); });
 
   it('QA-02: corregir o decidir sobre un registro inexistente no cambia nada ni se audita', () => {
     const before = useEtl.getState().audit.length;
@@ -290,6 +291,7 @@ describe('ETL vs. ELT: correcciones de QA adversarial sobre el almacén', () => 
 
   it('QA-03: la excepción documentada solo se acepta para la integridad referencial; una acción desconocida se ignora', () => {
     const s = useEtl.getState();
+    expect(useEtl.getState().scenario.batches.flatMap((b) => b.records.map((r) => r.rid))).toContain('R05');
     s.decide('R05', 'exception', 'vale');
     s.decide('R05', 'bogus' as never, '');
     expect(useEtl.getState().decisions).toEqual([]);
