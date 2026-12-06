@@ -1,4 +1,4 @@
-import type { Arch, Comp, Op, PipeState, SimState, Trace } from '../../engine/types';
+import type { Arch, Comp, Op, PipeState } from '../../engine/types';
 import { consumerLabel } from '../../engine/metrics/metrics';
 import { backlogOf } from '../../engine/simulate';
 import { usePlayer } from '../../stores/player';
@@ -101,9 +101,12 @@ function Node(p: {
   );
 }
 
-function Lane({ arch, y0, H, sim, trace, depth, now }: {
-  arch: Arch; y0: number; H: number; sim: SimState; trace: Trace; depth: number; now: number;
+function Lane({ arch, y0, H, depth, now }: {
+  arch: Arch; y0: number; H: number; depth: number; now: number;
 }) {
+  // El estado y la traza se leen del almacén, no por props: son objetos grandes y React (en desarrollo) compara las props en profundidad.
+  const sim = usePlayer((s) => s.sim);
+  const trace = usePlayer((s) => s.trace);
   const P = sim.pipes[arch];
   const g = geoOf(y0, H);
   const names = NAMES[arch];
@@ -292,7 +295,9 @@ const STATION_OF: Partial<Record<Op['type'], number>> = {
   read_batch: 0, dequeue: 0, validate: 1, reject: 1, dedup: 1, transform: 2, aggregate: 3,
 };
 
-function Source({ sim, trace, height }: { sim: SimState; trace: Trace; height: number }) {
+function Source({ height }: { height: number }) {
+  const sim = usePlayer((s) => s.sim);
+  const trace = usePlayer((s) => s.trace);
   const selected = usePlayer((s) => s.selected);
   const set = usePlayer((s) => s.set);
   const done = new Set(sim.generated);
@@ -329,7 +334,6 @@ function Source({ sim, trace, height }: { sim: SimState; trace: Trace; height: n
 
 /** Regiones B y C: fuente compartida y arquitecturas ejecutándose sobre el mismo reloj. */
 export function Stage() {
-  const sim = usePlayer((s) => s.sim);
   const trace = usePlayer((s) => s.trace);
   const depth = usePlayer((s) => s.depth);
   const now = usePlayer((s) => s.simTime);
@@ -347,11 +351,11 @@ export function Stage() {
           <line x1="0" y1="0" x2="0" y2="8" stroke="var(--error)" strokeWidth="1.5" opacity="0.35" />
         </pattern>
       </defs>
-      <Source sim={sim} trace={trace} height={total} />
+      <Source height={total} />
       {lanes.map((arch, i) => (
         <g key={arch}>
           {i > 0 && <line className="lane-sep" x1={160} x2={1296} y1={i * H + 6} y2={i * H + 6} />}
-          <Lane arch={arch} y0={i * H + 6} H={H} sim={sim} trace={trace} depth={depth} now={now} />
+          <Lane arch={arch} y0={i * H + 6} H={H} depth={depth} now={now} />
         </g>
       ))}
     </svg>

@@ -23,5 +23,8 @@ export interface Strategy {
   arm(kind: 'loss' | 'lostAck'): void;
 }
 
-export const cop = (v: number) => `$${Math.round(v).toLocaleString('es-CO')}`;
-export const sec = (ms: number) => `${(ms / 1000).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`;
+// Formateadores reutilizados: `toLocaleString` crea uno nuevo en cada llamada y el motor redacta una nota por operación.
+const COP_FMT = new Intl.NumberFormat('es-CO');
+const SEC_FMT = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+export const cop = (v: number) => `$${COP_FMT.format(Math.round(v))}`;
+export const sec = (ms: number) => `${SEC_FMT.format(ms / 1000)} s`;

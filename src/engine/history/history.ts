@@ -16,7 +16,11 @@ export class History {
 
   constructor(private readonly trace: Trace) {
     this.state = createState(trace.config);
-    this.every = Math.max(64, Math.ceil(trace.ops.length / 48));
+    // Cada copia cuesta O(eventos): en trazas largas se guardan menos (48 hasta 12 000 operaciones; mínimo 12).
+    // Retroceder cuesta una copia más la reaplicación de, como mucho, `every` operaciones.
+    const n = trace.ops.length;
+    const checkpoints = n <= 12_000 ? 48 : Math.max(12, Math.floor((48 * 12_000) / n));
+    this.every = Math.max(64, Math.ceil(n / checkpoints));
   }
 
   get index(): number { return this.cursor; }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { THROUGHPUT_WINDOW } from '../../engine/metrics/metrics';
-import type { Arch, Sample, SimState, Trace } from '../../engine/types';
-import type { ChartId } from '../../stores/player';
+import type { Arch, Sample } from '../../engine/types';
+import { usePlayer, type ChartId } from '../../stores/player';
 import { ARCH_COLOR, cop, secs } from '../format';
 
 const W = 640;
@@ -71,7 +71,9 @@ const niceMax = (v: number) => {
   return Math.ceil(v / pow) * pow;
 };
 
-export function Chart({ id, sim, trace, now, archs }: { id: ChartId; sim: SimState; trace: Trace; now: number; archs: Arch[] }) {
+export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arch[] }) {
+  const sim = usePlayer((s) => s.sim);
+  const trace = usePlayer((s) => s.trace);
   const xMax = trace.endTime;
   const sec1 = (v: number) => `${(v / 1000).toFixed(1)} s`;
 

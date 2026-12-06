@@ -67,7 +67,7 @@ export function MetricsPanel() {
           ))}
         </div>
         <div className="chart-area">
-          <Chart id={chart} sim={sim} trace={trace} now={now} archs={archs} />
+          <Chart id={chart} now={now} archs={archs} />
         </div>
         <p className="chart-help">
           {archs.map((a, i) => (

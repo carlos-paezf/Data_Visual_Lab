@@ -18,8 +18,8 @@ export interface ParamDef {
   set: (c: SimConfig, v: number | string | boolean) => void;
 }
 
-/** Tope de eventos por experimento para mantener fluida la reproducción. */
-export const MAX_EVENTS = 1500;
+/** Tope de eventos por experimento. Fijado con medición (docs/benchmarks.md): hasta 3000 el recálculo queda por debajo de ~120 ms. */
+export const MAX_EVENTS = 3000;
 /** Margen para duplicados generados (probabilidad máxima 30 %). */
 const DUP_MARGIN = 1.3;
 

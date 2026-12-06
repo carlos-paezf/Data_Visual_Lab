@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { backlogOf } from '../../engine/simulate';
-import type { Lane, SimState, Trace } from '../../engine/types';
+import type { Lane, SimState } from '../../engine/types';
 import { listingFor, NON_CODE_KEYS, tokenize } from '../../simulations/batch-vs-streaming/code';
 import { LANE_NAME, OP_LABEL } from '../../simulations/batch-vs-streaming/explain';
 import { chapterById } from '../../simulations/batch-vs-streaming/chapters';
@@ -26,7 +26,9 @@ function variables(lane: Lane, sim: SimState, now: number): [string, string][] {
   ];
 }
 
-function Editor({ lane, sim, trace, now }: { lane: Lane; sim: SimState; trace: Trace; now: number }) {
+function Editor({ lane, now }: { lane: Lane; now: number }) {
+  const sim = usePlayer((s) => s.sim);
+  const trace = usePlayer((s) => s.trace);
   const listing = useMemo(() => listingFor(lane, trace.config), [lane, trace.config]);
   const body = useRef<HTMLDivElement>(null);
   const reduced = usePlayer((s) => s.reducedMotion);
@@ -93,7 +95,6 @@ function Log() {
 
 /** Región D: código sincronizado con el estado del motor (misma fuente de verdad que el diagrama). */
 export function CodePanel() {
-  const sim = usePlayer((s) => s.sim);
   const trace = usePlayer((s) => s.trace);
   const now = usePlayer((s) => s.simTime);
   const tab = usePlayer((s) => s.sideTab);
@@ -108,7 +109,7 @@ export function CodePanel() {
       </div>
       {tab === 'log' ? <Log /> : (
         <div className="editors">
-          {lanes.map((lane) => <Editor key={lane} lane={lane} sim={sim} trace={trace} now={now} />)}
+          {lanes.map((lane) => <Editor key={lane} lane={lane} now={now} />)}
         </div>
       )}
     </div>

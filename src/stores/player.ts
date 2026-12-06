@@ -22,6 +22,8 @@ export interface PlayerState extends Settings {
   variantId: string | null;
   overrides: { key: ParamKey; value: number | string | boolean }[];
   injected: Incident[];
+  /** Configuración cargada directamente (benchmarks o escenarios importados); sustituye a la del capítulo. */
+  custom: SimConfig | null;
   config: SimConfig;
   trace: Trace;
   /** Envoltura superficial del estado del motor en el cursor actual. */
@@ -53,6 +55,7 @@ export interface PlayerState extends Settings {
   inject: (type: IncidentType) => void;
   removeIncident: (index: number) => void;
   setParam: (key: ParamKey, value: number | string | boolean) => void;
+  loadCustom: (config: SimConfig) => void;
   set: (patch: Partial<PlayerState>) => void;
   showQuestion: (id: string | null) => void;
   reveal: () => void;
@@ -62,9 +65,9 @@ export interface PlayerState extends Settings {
 let history: History;
 let lastOpWall = 0;
 
-function compose(ch: Chapter, variantId: string | null, overrides: PlayerState['overrides'], injected: Incident[]): SimConfig {
-  const c = ch.build();
-  ch.variants?.find((v) => v.id === variantId)?.apply(c);
+function compose(ch: Chapter, variantId: string | null, overrides: PlayerState['overrides'], injected: Incident[], custom: SimConfig | null = null): SimConfig {
+  const c = custom ? structuredClone(custom) : ch.build();
+  if (!custom) ch.variants?.find((v) => v.id === variantId)?.apply(c);
   for (const o of overrides) paramDef(o.key).set(c, o.value);
   c.incidents = [...c.incidents, ...injected].sort((a, b) => a.at - b.at);
   return c;
@@ -122,7 +125,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const rebuild = (patch: Partial<PlayerState>, time: number | null) => {
     const s = { ...get(), ...patch };
     const ch = chapterById(s.chapterId);
-    const config = compose(ch, s.variantId, s.overrides, s.injected);
+    const config = compose(ch, s.variantId, s.overrides, s.injected, s.custom);
     const trace = build(config);
     const t = time ?? segmentOf(ch, trace)[0];
     const selected = s.selected && trace.events.some((e) => e.id === s.selected) ? s.selected : null;
@@ -132,7 +135,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
   return {
     ...loadSettings(),
-    chapterId: first.id, variantId: null, overrides: [], injected: [],
+    chapterId: first.id, variantId: null, overrides: [], injected: [], custom: null,
     config: initialConfig, trace: initialTrace, sim: { ...history.seek(-1) },
     cursor: -1, simTime: 0, playing: false, depth: first.depth,
     teacher: false, teacherTab: 'incidents', presentation: false, chart: 'value', sideTab: 'code',
@@ -147,16 +150,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
         chapterId: ch.id, depth: ch.depth, playing: false, question: null, selected: null, node: null,
         showMetrics: ch.metrics ? true : s.showMetrics, chart: (ch.chart as ChartId | undefined) ?? s.chart,
       };
-      const reuse = ch.scenario === prev.scenario && variantId === s.variantId && !s.overrides.length && (opts.keep || !s.injected.length);
+      const reuse = !s.custom && ch.scenario === prev.scenario && variantId === s.variantId && !s.overrides.length && (opts.keep || !s.injected.length);
       if (reuse) {
         const t = opts.t ?? segmentOf(ch, s.trace)[0];
         at(indexAtTime(s.trace, t), t, meta);
       } else {
-        rebuild({ ...meta, variantId, overrides: [], injected: [] }, opts.t ?? null);
+        rebuild({ ...meta, variantId, overrides: [], injected: [], custom: null }, opts.t ?? null);
       }
     },
 
-    setVariant: (id) => rebuild({ variantId: id, overrides: [], injected: [], playing: false, question: null }, null),
+    setVariant: (id) => rebuild({ variantId: id, overrides: [], injected: [], custom: null, playing: false, question: null }, null),
 
     play: () => {
       const s = get();
@@ -277,6 +280,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
       rebuild({ overrides: [...s.overrides.filter((o) => o.key !== key), { key, value }], injected: [], playing: false, question: null, selected: null }, null);
     },
+
+    loadCustom: (config) => rebuild({ custom: config, overrides: [], injected: [], playing: false, question: null, selected: null }, null),
 
     set: (patch) => set(patch),
     showQuestion: (id) => set((s) => ({
