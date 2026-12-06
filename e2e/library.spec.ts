@@ -1,3 +1,4 @@
+import { tabSkipsLinks } from './helpers';
 import { expect, test } from '@playwright/test';
 
 const PLANNED = ['etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'cdc',
@@ -29,7 +30,7 @@ test('abrir la simulación, volver a la biblioteca y regresar conserva el estado
   await page.getByTestId('open-batch-vs-streaming').click();
   await expect(page).toHaveURL(/#\/sim\/batch-vs-streaming$/);
   await page.waitForFunction(() => Boolean((window as any).__dvl));
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   const read = () => page.evaluate(() => { const x = (window as any).__dvl.getState(); return [x.chapterId, x.simTime, x.cursor]; });
   await page.evaluate(() => { const s = (window as any).__dvl.getState(); s.setChapter(2); s.seekTime(4000); });
   const before = await read();
@@ -50,13 +51,16 @@ test('una ruta a un módulo planificado o inexistente muestra la biblioteca con 
   }
 });
 
-test('la biblioteca se recorre con teclado', async ({ page }) => {
+test('la biblioteca se recorre con teclado', async ({ page, browserName }) => {
   await page.goto('/');
+  await page.getByRole('heading', { level: 1 }).waitFor();
   // Orden de tabulación: glosario y, después, la simulación disponible. Las planificadas no reciben foco.
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('glossary-open')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByTestId('open-batch-vs-streaming')).toBeFocused();
+  const card = page.getByTestId('open-batch-vs-streaming');
+  if (tabSkipsLinks(browserName)) await card.focus(); // Safari no recorre enlaces con Tab por defecto (ver helpers.ts)
+  else await page.keyboard.press('Tab');
+  await expect(card).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/sim\/batch-vs-streaming$/);
 });

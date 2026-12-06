@@ -18,7 +18,7 @@ const VIEWS: { id: string; url: string; setup?: string }[] = [
 async function open(page: Page, view: (typeof VIEWS)[number]) {
   await page.goto(view.url);
   if (view.setup) {
-    await page.getByTestId('sim-time').waitFor();
+    await page.locator('.app[data-ready="true"]').waitFor();
     await page.evaluate(`(() => { const s = window.__dvl.getState(); ${view.setup}; })()`);
     await page.waitForTimeout(250);
   } else {
@@ -158,7 +158,7 @@ test('movimiento reducido: sin transiciones cuando el sistema lo solicita', asyn
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.goto('/#/sim/batch-vs-streaming');
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   expect(await page.evaluate(() => (window as any).__dvl.getState().reducedMotion)).toBe(true);
   await page.evaluate(() => { const s = (window as any).__dvl.getState(); s.setChapter(5); s.seekTime(6200); });
   const moving = await page.evaluate(() => [...document.querySelectorAll('.app *')].filter((el) => {

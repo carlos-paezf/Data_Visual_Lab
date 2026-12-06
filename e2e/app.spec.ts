@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/#/sim/batch-vs-streaming');
   // El almacén existe antes de que el módulo (carga diferida) termine de montarse: se espera también a la interfaz.
   await page.waitForFunction(() => Boolean((window as any).__dvl));
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   (page as any).__errors = errors;
 });
 

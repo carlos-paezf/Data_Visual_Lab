@@ -5,7 +5,7 @@ const act = (page: Page, code: string) => page.evaluate(`(() => { const s = wind
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/#/sim/batch-vs-streaming');
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
 });
 
 test('cambiar entre los cuatro modos conserva el estado de ejecución', async ({ page }) => {
@@ -160,7 +160,7 @@ test('paneles redimensionables con teclado y restablecibles', async ({ page }) =
   expect(h1).toBe(h0 - 16);
   // El cursor de la simulación no se movió con las flechas del divisor.
   await page.reload();
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   expect(await state(page, 's.metricsH')).toBe(h1);
 });
 
@@ -263,7 +263,7 @@ test('evaluación: todas las preguntas del capítulo se pueden proyectar y recar
   expect(await state(page, 's.unlockAnswers("clave-7 ")')).toBe(true);
 
   await page.reload();
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   expect(await state(page, 's.mode')).toBe('evaluation');
   expect(await state(page, 's.answersUnlocked')).toBe(false);
   await expect(page.getByTestId('toggle-teacher')).toHaveCount(0);
