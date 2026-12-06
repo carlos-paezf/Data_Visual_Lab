@@ -1,4 +1,4 @@
-import { computeMetrics, countArrivals, type Metrics } from './engine/metrics/metrics';
+import { countArrivals, metricsAt, type Metrics } from './engine/metrics/metrics';
 import type { Arch, SimConfig, SimState, Trace } from './engine/types';
 
 const NAME: Record<Arch, string> = { batch: 'Batch', micro: 'Microbatch', stream: 'Streaming' };
@@ -51,7 +51,7 @@ function configLines(cfg: SimConfig, archs: Arch[]): string[] {
 export function readOutcome(state: SimState, trace: Trace, archs: Arch[], clock = state.now): Reading {
   const cfg = trace.config;
   const now = Math.max(state.now, clock);
-  const m = Object.fromEntries(archs.map((a) => [a, computeMetrics(state, trace, a, undefined, now)])) as Record<Arch, Metrics>;
+  const m = Object.fromEntries(archs.map((a) => [a, metricsAt(state, trace, a, now)])) as Record<Arch, Metrics>;
   const findings: string[] = [];
   const done = archs.filter((a) => m[a].completed > 0 && m[a].latencyAvg !== null);
 

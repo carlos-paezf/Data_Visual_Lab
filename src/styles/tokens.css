@@ -1,0 +1,59 @@
+/*
+ * Data Visual Lab — tokens y base global.
+ * Única hoja que define variables y reglas sobre elementos. La cargan todas las pantallas.
+ * No contiene clases de ningún simulador.
+ */
+:root {
+  /* Superficies */
+  --bg: #080c12;
+  --panel: #111925;
+  --panel-2: #0c131d;
+  /* Bordes: --border y --border-soft son decorativos; --border-strong y --edge delimitan controles y formas (≥ 3:1) */
+  --border: #273446;
+  --border-soft: #1b2636;
+  --border-strong: #5b6b82;
+  --edge: #64748b;
+  /* Texto */
+  --text: #e2e8f0;
+  --text-2: #94a3b8;
+  /* Colores semánticos: cada uno tiene un significado operacional y nunca es el único canal de información */
+  --source: #67e8f9;
+  --batch: #fbbf24;
+  --stream: #4ade80;
+  --micro: #60a5fa;
+  --transform: #a78bfa;
+  --error: #fb7185;
+  --done: #22c55e;
+  --pending: #94a3b8;
+  /* Tipografía */
+  --sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', 'Cascadia Code', 'Cascadia Mono', Consolas, 'SF Mono', monospace;
+  /* Escala de la interfaz (preferencia de tipografía × factor de pantalla) y duración del movimiento */
+  --scale: 1;
+  --move: 200ms;
+  /* Espaciado y radios */
+  --gap-1: 4px;
+  --gap-2: 8px;
+  --gap-3: 14px;
+  --radius-1: 6px;
+  --radius-2: 10px;
+  --shadow-overlay: 0 16px 48px rgba(0, 0, 0, 0.65);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--text-2); }
+.eyebrow { font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+.icon { flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

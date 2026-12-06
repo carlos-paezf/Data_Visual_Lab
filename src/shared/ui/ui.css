@@ -1,0 +1,70 @@
+/*
+ * Componentes compartidos (src/shared/ui): botones, pestañas, divisores, diálogos, glosario y lienzo adaptable.
+ * Solo usa tokens de styles/tokens.css. Ninguna regla depende de un simulador.
+ */
+
+/* ── Botones ───────────────────────────────────────────────────────── */
+.btn { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 7px; padding: 0.5em 0.85em; font-size: 0.9em; display: inline-flex; gap: 6px; align-items: center; }
+.btn:hover:not(:disabled) { border-color: var(--text-2); }
+.btn.small { padding: 0.35em 0.65em; font-size: 0.84em; }
+.btn.primary { border-color: var(--source); color: var(--source); font-weight: 600; }
+.btn.on { border-color: var(--source); }
+.btn.toggle { padding: 0.45em 0.65em; font-size: 0.82em; color: var(--text-2); background: none; }
+.btn.toggle.on { color: var(--source); border-color: var(--source); background: color-mix(in srgb, var(--source) 9%, transparent); }
+.icon-btn { background: none; border: 1px solid var(--border-strong); border-radius: 7px; width: 2.45em; height: 2.45em; min-width: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--text); flex: none; }
+.icon-btn:hover:not(:disabled) { border-color: var(--text-2); background: var(--panel); }
+.icon-btn.primary { width: 3.15em; height: 2.85em; min-width: 44px; min-height: 40px; border-color: var(--source); color: var(--source); }
+
+/* Grupo segmentado: opciones excluyentes en una sola pieza */
+.segmented { display: flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; flex: none; }
+.segmented button { background: none; border: 0; border-right: 1px solid var(--border); padding: 0.45em 0.7em; font-size: 0.82em; color: var(--text-2); }
+.segmented button:last-child { border-right: 0; }
+.segmented button.on { background: var(--panel); color: var(--source); font-weight: 700; box-shadow: inset 0 -2px 0 var(--source); }
+.segmented button:disabled { opacity: 0.45; cursor: not-allowed; }
+.segmented button:focus-visible { outline-offset: -2px; }
+
+/* ── Pestañas ──────────────────────────────────────────────────────── */
+.tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; scrollbar-width: none; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0.6em 0.85em; font-size: 0.86em; color: var(--text-2); display: flex; gap: 6px; align-items: center; white-space: nowrap; flex: none; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--source); }
+.tabs button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Divisor redimensionable ───────────────────────────────────────── */
+.splitter { flex: none; background: #2a3648; position: relative; touch-action: none; }
+.splitter.vertical { width: 5px; cursor: col-resize; }
+.splitter.horizontal { height: 5px; cursor: row-resize; }
+/* El área sensible es mayor que la barra visible (objetivo de puntero ≥ 24 px). */
+.splitter::before { content: ''; position: absolute; z-index: 2; }
+.splitter.vertical::before { top: 0; bottom: 0; left: -10px; right: -10px; }
+.splitter.horizontal::before { left: 0; right: 0; top: -10px; bottom: -10px; }
+.splitter::after { content: ''; position: absolute; inset: 0; margin: auto; background: var(--text-2); border-radius: 2px; opacity: 0.9; }
+.splitter.vertical::after { width: 1px; height: 28px; }
+.splitter.horizontal::after { height: 1px; width: 28px; }
+.splitter:hover, .splitter:focus-visible { background: color-mix(in srgb, var(--source) 55%, var(--border)); }
+.splitter:focus-visible { outline: 2px solid var(--source); outline-offset: -1px; }
+
+/* ── Diálogo ───────────────────────────────────────────────────────── */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(4, 7, 12, 0.72); }
+.dialog { width: min(460px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--source); border-radius: 12px; padding: 18px 20px; display: grid; gap: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); font-size: calc(14px * var(--scale)); }
+.dialog h2 { margin: 0; font-size: 1.15em; }
+.dialog p { margin: 0; line-height: 1.45; color: var(--text-2); }
+.dialog input { background: var(--bg); border: 1px solid var(--border-strong); border-radius: 7px; padding: 8px 10px; color: var(--text); font: inherit; }
+.dialog input[aria-invalid='true'] { border-color: var(--error); }
+.dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dialog-error { color: var(--error) !important; font-weight: 600; }
+
+/* ── Glosario ──────────────────────────────────────────────────────── */
+.dialog.glossary { width: min(760px, calc(100vw - 32px)); max-height: min(82vh, 900px); grid-template-rows: auto auto auto minmax(0, 1fr); border-color: var(--border-strong); }
+.dialog.glossary header { display: flex; justify-content: space-between; align-items: center; }
+.glossary-count { font-size: 0.82em; }
+.glossary-list { margin: 0; overflow: auto; display: grid; gap: 10px; align-content: start; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.glossary-list dt { font-weight: 600; color: var(--text); }
+.glossary-list dt span { font-family: var(--mono); font-weight: 400; font-size: 0.88em; color: var(--source); }
+.glossary-list dd { margin: 2px 0 0; color: var(--text); line-height: 1.45; }
+.glossary-list dd small { display: block; margin-top: 2px; color: var(--text-2); font-size: 0.9em; }
+.glossary-btn { flex: none; }
+
+/* ── Lienzo SVG adaptable (FitSvg) ─────────────────────────────────── */
+.fit-svg { width: 100%; height: 100%; overflow: hidden; }
+.fit-svg.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.fit-svg > svg { display: block; }

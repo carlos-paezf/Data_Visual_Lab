@@ -1,4 +1,4 @@
-/* Application Shell: biblioteca de simulaciones. Reutiliza los tokens de styles/app.css. */
+/* Application Shell: biblioteca de simulaciones. Usa los tokens de styles/tokens.css y los componentes de shared/ui/ui.css. */
 .shell-loading { margin: 0; height: 100%; display: grid; place-items: center; color: var(--text-2); }
 
 .library { height: 100%; overflow-y: auto; display: flex; flex-direction: column; font-size: clamp(14px, 0.55vw + 8px, 22px); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
@@ -30,11 +30,7 @@
 .lib-card.planned { background: var(--panel-2); border-style: dashed; }
 .lib-card.planned h3, .lib-card.planned .lib-summary { color: var(--text-2); }
 
+.lib-glossary { margin-left: auto; }
 .lib-footer { padding: 12px clamp(20px, 4vw, 72px); border-top: 1px solid var(--border-soft); color: var(--text-2); font-size: 0.82em; }
-
-/* Enlace de regreso a la biblioteca dentro de un módulo. */
-.brand-link { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: 6px; }
-.brand-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.brand-link:focus-visible { outline: 2px solid var(--source); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) { .lib-card.available { transition: none; } }

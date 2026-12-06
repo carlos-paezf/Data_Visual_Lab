@@ -1,4 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import '../../../shared/ui/sim-shell.css';
+import '../styles/diagram.css';
+import '../styles/panels.css';
 import { MetricsPanel } from '../components/charts/MetricsPanel';
 import { CodePanel } from '../components/code-editor/CodePanel';
 import { Controls, toggleFullscreen } from '../components/controls/Controls';
@@ -8,13 +11,14 @@ import { NodeDetail } from '../components/diagrams/NodeDetail';
 import { Stage } from '../components/diagrams/Stage';
 import { WindowsView } from '../components/diagrams/WindowsView';
 import { Inspector } from '../components/event-inspector/Inspector';
-import { ExplainPanel } from '../components/pedagogy/ExplainPanel';
+import { Caption, ExplainPanel } from '../components/pedagogy/ExplainPanel';
 import { QuestionCard } from '../components/teacher/QuestionCard';
 import { TeacherDrawer } from '../components/teacher/TeacherDrawer';
 import { chapterById } from '../chapters';
 import type { SimulationProps } from '../../../platform/contracts';
 import { usePlayer } from '../stores/player';
 import { Splitter } from '../../../shared/ui/Splitter';
+import { COMPACT_QUERY, useMedia, useViewportScale } from '../../../shared/ui/hooks';
 import { StatusAnnouncer } from '../components/pedagogy/StatusAnnouncer';
 
 /** Bucle de reproducción: solo avanza el cursor sobre la traza; nunca calcula lógica. */
@@ -80,6 +84,10 @@ function useShortcuts(): void {
           break;
         case 'Escape':
           if (s.selected || s.node || s.question) s.set({ selected: null, node: null, question: null });
+          // En la maquetación compacta los paneles se superponen al diagrama: Esc los cierra de uno en uno.
+          else if (window.matchMedia(COMPACT_QUERY).matches && s.teacher) s.set({ teacher: false });
+          else if (window.matchMedia(COMPACT_QUERY).matches && s.showCode) s.set({ showCode: false });
+          else if (window.matchMedia(COMPACT_QUERY).matches && s.showMetrics) s.set({ showMetrics: false });
           else s.set({ teacher: false });
           break;
         default: break;
@@ -123,19 +131,25 @@ export function App({ libraryHref }: SimulationProps) {
   const set = usePlayer((s) => s.set);
   const ch = chapterById(chapterId);
   const metrics = showMetrics && ch.view === 'compare';
+  // Montaje completo (efectos incluidos): lo usan las pruebas para no actuar a mitad del arranque.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const compact = useMedia(COMPACT_QUERY);
+  const vp = useViewportScale();
+  const side = showCode || Boolean(selected);
   const moveMs = reducedMotion ? 0 : Math.round(Math.min(480, Math.max(70, 200 / speed)));
 
   return (
-    <div className={`app depth-${depth} mode-${mode} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
-      data-mode={mode}
+    <div className={`app bvs depth-${depth} mode-${mode} ${compact ? 'compact' : 'roomy'} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
+      data-mode={mode} data-ready={ready}
       style={{
-        ['--scale' as string]: presentation ? fontScale * 1.08 : fontScale, ['--move' as string]: `${moveMs}ms`,
+        ['--scale' as string]: (presentation ? fontScale * 1.08 : fontScale) * vp, ['--move' as string]: `${moveMs}ms`,
         ...(sideW ? { ['--side-w' as string]: `${sideW}px` } : {}), ...(metricsH ? { ['--metrics-h' as string]: `${metricsH}px` } : {}),
       }}>
       <h1 className="sr-only">Simulación: Batch vs. Stream Processing</h1>
       <StatusAnnouncer />
       <Header libraryHref={libraryHref} />
-      <main className={`main ${showCode || selected ? '' : 'no-side'}`}>
+      <main className={`main ${side ? '' : 'no-side'}`}>
         {teacher && !presentation && <TeacherDrawer />}
         <div className={`stage-col ${metrics ? 'with-metrics' : ''} ${ch.chart === 'gantt' && metrics ? 'tall-metrics' : ''}`}>
           <div className="stage" data-view={ch.view}>
@@ -145,19 +159,20 @@ export function App({ libraryHref }: SimulationProps) {
             <NodeDetail />
             <QuestionCard />
           </div>
-          {metrics && (
+          {(!side || compact) && <Caption />}
+          {metrics && !compact && (
             <Splitter orientation="horizontal" invert label="Alto del panel de métricas" testId="split-metrics"
-              value={metricsH ?? Math.round(352 * fontScale)} min={200} max={Math.round(window.innerHeight * 0.6)}
+              value={metricsH ?? Math.round(352 * fontScale * vp)} min={200} max={Math.round(window.innerHeight * 0.6)}
               onChange={(px) => set({ metricsH: px })} onReset={() => set({ metricsH: null })} />
           )}
           {metrics && <MetricsPanel />}
         </div>
-        {(showCode || selected) && (
+        {side && !compact && (
           <Splitter orientation="vertical" invert label="Ancho del panel lateral" testId="split-side"
             value={sideW ?? Math.round(Math.min(640, Math.max(440, window.innerWidth * 0.32)))} min={340} max={Math.round(window.innerWidth * 0.55)}
             onChange={(px) => set({ sideW: px })} onReset={() => set({ sideW: null })} />
         )}
-        {(showCode || selected) && (
+        {side && (
           <div className="side-col">
             {selected ? <Inspector /> : ch.view !== 'cases' && <CodePanel />}
             {!selected && <ExplainPanel />}

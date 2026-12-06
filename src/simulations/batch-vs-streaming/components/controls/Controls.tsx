@@ -114,14 +114,14 @@ export function Controls() {
         </div>
       </div>
 
-      <div className="speeds" role="group" aria-label="Velocidad de reproducción">
+      <div className="speeds segmented" role="group" aria-label="Velocidad de reproducción">
         {SPEEDS.map((v) => (
           <button key={v} className={s.speed === v ? 'on' : ''} aria-pressed={s.speed === v} onClick={() => s.set({ speed: v })}
             title="La velocidad no altera la lógica ni las métricas simuladas">{v}x</button>
         ))}
       </div>
 
-      <div className="pacing" role="group" aria-label="Modalidad de reproducción">
+      <div className="pacing segmented" role="group" aria-label="Modalidad de reproducción">
         <button className={!pedagogical ? 'on' : ''} aria-pressed={!pedagogical} onClick={() => s.set({ pacing: 'temporal' })} data-testid="pacing-temporal"
           title="Temporal: el tiempo simulado avanza proporcional al tiempo real, sin pausas.">Temporal</button>
         <button className={pedagogical ? 'on' : ''} aria-pressed={pedagogical} onClick={() => s.set({ pacing: 'pedagogical' })} data-testid="pacing-pedagogical"
@@ -131,7 +131,7 @@ export function Controls() {
 
       <span className="controls-break" aria-hidden="true" />
 
-      <div className="mode-select" role="radiogroup" aria-label="Modo de uso"
+      <div className="mode-select segmented" role="radiogroup" aria-label="Modo de uso"
         onKeyDown={(e) => {
           // Las flechas mueven el foco entre modos; Espacio o Enter eligen (cambiar a evaluación pide confirmación).
           const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
@@ -165,7 +165,7 @@ export function Controls() {
           </button>
         )}
         <Toggle on={s.reducedMotion} onClick={() => s.set({ reducedMotion: !s.reducedMotion })} icon="motion" label="Sin animación" keyHint="movimiento reducido" />
-        <div className="font-scale" role="group" aria-label="Tamaño de la tipografía">
+        <div className="font-scale segmented" role="group" aria-label="Tamaño de la tipografía">
           <button onClick={() => s.set({ fontScale: Math.max(0.85, +(s.fontScale - 0.05).toFixed(2)) })} title="Reducir tipografía (−)" aria-label="Reducir tipografía">A−</button>
           <button onClick={() => s.set({ fontScale: Math.min(1.4, +(s.fontScale + 0.05).toFixed(2)) })} title="Aumentar tipografía (+)" aria-label="Aumentar tipografía">A+</button>
         </div>

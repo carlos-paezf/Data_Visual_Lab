@@ -40,7 +40,7 @@ export function Header({ libraryHref }: { libraryHref: string }) {
           </svg>
           <div>
             <strong>Data Visual Lab</strong>
-            <span>‹ Biblioteca · Batch vs. Stream Processing</span>
+            <span>‹ Biblioteca<i> · Batch vs. Stream Processing</i></span>
           </div>
         </a>
       </div>
@@ -68,7 +68,7 @@ export function Header({ libraryHref }: { libraryHref: string }) {
       <div className="clock" role="group" aria-label="Tiempo simulado">
         <Icon name="clock" size={16} />
         <span className="clock-t" data-testid="sim-time">{secs(simTime, 2)}</span>
-        <span className={`status ${playing ? 'run' : ended ? 'end' : ''}`} data-testid="status">{playing ? '▶' : ended ? '■' : '❚❚'} {status}</span>
+        <span className={`status ${playing ? 'run' : ended ? 'end' : ''}`} data-testid="status">{playing ? '▶' : ended ? '■' : '❚❚'} <span>{status}</span></span>
       </div>
 
       {!presentation && ch.view !== 'cases' && (
@@ -76,7 +76,7 @@ export function Header({ libraryHref }: { libraryHref: string }) {
           {DEPTHS.map((d) => (
             <button key={d.v} className={depth === d.v ? 'on' : ''} aria-pressed={depth === d.v} title={`Nivel ${d.v}: ${d.tip}`}
               onClick={() => setDepth(d.v)} disabled={ch.view === 'windows'}>
-              <i>{d.v}</i>{d.label}
+              <i>{d.v}</i><span>{d.label}</span>
             </button>
           ))}
         </div>

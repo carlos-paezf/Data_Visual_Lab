@@ -1,0 +1,114 @@
+/*
+ * Armazón de simulador: maquetación común de cualquier módulo (cabecera, escenario, paneles, barra de controles).
+ * Un simulador la usa poniendo estas clases en su árbol; no contiene nada de un dominio concreto.
+ * Clases de estado en la raíz (.app): compact | roomy, presentation, reduced, with-drawer, mode-<modo>.
+ *
+ *   .app
+ *     .app-header   .brand  .chapter  .clock  .depth
+ *     .main         .drawer  .stage-col (.stage  .caption  .metrics)  .side-col
+ *     .controls     .transport  .timeline  .speeds  .pacing  .mode-select  .modes
+ */
+.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; font-size: calc(14px * var(--scale)); }
+.app.reduced *, .app.reduced *::before, .app.reduced *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+
+/* ── Cabecera ──────────────────────────────────────────────────────── */
+.app-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); min-height: 56px; }
+.brand { display: flex; align-items: center; gap: 10px; flex: none; }
+.brand strong { display: block; font-size: 1.02em; letter-spacing: 0.01em; }
+.brand span i { font-style: normal; }
+.brand span { display: block; font-size: 0.82em; color: var(--text-2); }
+.brand-link { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: 6px; }
+.brand-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.brand-link:focus-visible { outline: 2px solid var(--source); outline-offset: 3px; }
+.chapter { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; min-width: 0; }
+.chapter select { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px; max-width: 290px; min-width: 0; flex: 0 1 auto; }
+.objective { flex: 1 1 0; margin: 0; font-size: 0.9em; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.objective b { color: var(--text); font-weight: 600; }
+.clock { display: flex; align-items: center; gap: 10px; flex: none; color: var(--text-2); }
+.clock-t { font-family: var(--mono); font-size: 1.35em; color: var(--text); font-variant-numeric: tabular-nums; min-width: 5.2em; text-align: right; }
+.status { font-size: 0.8em; font-weight: 700; letter-spacing: 0.05em; border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px; min-width: 11.5em; text-align: center; }
+.status.run { color: var(--stream); border-color: var(--stream); }
+.status.end { color: var(--batch); border-color: var(--batch); }
+.depth { display: flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; flex: none; margin-left: auto; }
+.depth button { background: none; border: 0; border-right: 1px solid var(--border); padding: 7px 8px; font-size: 0.84em; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
+.depth button:last-child { border-right: 0; }
+.depth button i { font-style: normal; font-family: var(--mono); font-size: 0.9em; border: 1px solid currentColor; border-radius: 4px; width: 1.5em; text-align: center; }
+.depth button.on { background: var(--panel); color: var(--source); }
+.app.presentation .app-header { min-height: 50px; }
+.app.mode-evaluation .app-header { box-shadow: inset 0 -2px 0 var(--batch); }
+
+/* ── Zona principal ────────────────────────────────────────────────── */
+.main { display: flex; min-height: 0; position: relative; }
+.stage-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.stage { position: relative; flex: 1; min-height: 0; padding: 6px 10px; overflow: hidden; }
+.stage[data-view='cases'] { overflow: auto; }
+
+/* Franja de explicación bajo el escenario: altura fija para que el escenario no cambie de tamaño al cambiar el texto */
+.caption { flex: none; margin: 0 10px 6px; padding: 5px 12px; height: calc(2.7em + 12px); border: 1px solid var(--border); border-left: 3px solid var(--lane, var(--text-2)); border-radius: 8px; background: var(--panel); font-size: calc(15px * var(--scale)); line-height: 1.35; display: flex; align-items: center; }
+.caption p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.caption b { color: var(--lane, var(--text-2)); margin-right: 10px; font-size: 0.82em; letter-spacing: 0.05em; text-transform: uppercase; }
+
+/* Paneles acoplados (pantallas amplias) */
+.side-col { width: var(--side-w, clamp(440px, 32vw, calc(640px * var(--scale)))); max-width: 55vw; flex: none; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--panel-2); }
+.side-panel, .drawer-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.drawer { width: min(calc(330px * var(--scale)), 27vw); flex: none; border-right: 1px solid var(--border); background: var(--panel-2); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.drawer > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px 4px; }
+.drawer .tabs button { padding: 0.6em 0.5em; font-size: 0.8em; gap: 4px; }
+.drawer-body { overflow: auto; padding: 10px 12px; display: grid; gap: 10px; align-content: start; font-size: 0.92em; }
+.drawer-panel > .drawer-body { flex: 1; min-height: 0; }
+.drawer-body p { margin: 0; line-height: 1.4; }
+.drawer-hint { margin: 0; padding: 6px 12px; font-size: 0.82em; color: var(--text-2); border-bottom: 1px solid var(--border-soft); }
+.metrics { flex: none; height: min(var(--metrics-h, calc(352px * var(--scale))), 46vh); min-height: 0; background: var(--panel-2); }
+@media (max-height: 800px) { .metrics { height: min(var(--metrics-h, calc(352px * var(--scale))), 40vh); } }
+
+/*
+ * Maquetación compacta (ventanas por debajo de 1600 × 860): el escenario conserva todo el espacio y los paneles
+ * secundarios se superponen bajo demanda. Se cierran con su botón de la barra inferior o con Esc.
+ */
+.app.compact .app-header { min-height: 46px; padding: 5px 12px; }
+.app.compact .brand span i { display: none; }
+.app.compact .objective { display: none; }
+.app.compact .chapter select { max-width: 230px; }
+.app.compact:not(.presentation) .status { min-width: 0; }
+.app.compact:not(.presentation) .status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app.compact .depth button:not(.on) span { display: none; }
+.app.compact .side-col { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(480px, 46vw); max-width: none; border-left: 1px solid var(--border-strong); box-shadow: -18px 0 40px rgba(0, 0, 0, 0.6); }
+.app.compact .drawer { position: absolute; top: 0; left: 0; bottom: 0; z-index: 6; width: min(calc(340px * var(--scale)), 44vw); border-right: 1px solid var(--border-strong); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.6); }
+.app.compact .metrics { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: min(var(--metrics-h, 300px), 60%); border-top: 1px solid var(--border-strong); box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.6); }
+.app.compact .modes .btn.toggle span, .app.presentation .modes .btn.toggle span { display: none; }
+.app.compact .controls { padding: 4px 12px; gap: 4px 12px; }
+.app.compact .controls .icon-btn.primary { height: 2.45em; min-height: 34px; }
+.app.compact .stage { padding: 2px 8px; }
+.app.compact .caption { margin: 0 8px 4px; padding: 3px 12px; height: calc(2.7em + 8px); }
+
+/* ── Barra de controles ────────────────────────────────────────────── */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel-2); position: relative; }
+.controls-break { flex-basis: 100%; height: 0; }
+.transport, .modes { display: flex; align-items: center; gap: 5px; flex: none; }
+.modes { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.speeds button { font-family: var(--mono); }
+.timeline { flex: 1; min-width: 160px; }
+.timeline-track { position: relative; height: 24px; }
+.timeline-track::before { content: ''; position: absolute; left: 0; right: 0; top: 11px; height: 4px; background: var(--border-soft); border-radius: 2px; }
+.timeline .segment { position: absolute; top: 11px; height: 4px; background: var(--border-strong); }
+.timeline .fill { position: absolute; left: 0; top: 11px; height: 4px; background: var(--source); border-radius: 2px; }
+.timeline .mark { position: absolute; top: -4px; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; color: var(--text-2); pointer-events: none; }
+.timeline .mark::after { content: ''; position: absolute; left: 50%; top: 14px; width: 1px; height: 8px; background: var(--text-2); }
+.timeline .mark.on { color: var(--source); font-weight: 700; }
+.timeline .mark.incident { color: var(--error); font-weight: 700; }
+.timeline .mark.incident::after { background: var(--error); }
+.timeline input[type='range'] { position: absolute; inset: 0; width: 100%; margin: 0; appearance: none; -webkit-appearance: none; background: none; cursor: pointer; }
+.timeline input[type='range']::-webkit-slider-runnable-track { background: none; height: 24px; }
+.timeline input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 16px; margin-top: 5px; border-radius: 3px; background: var(--text); border: 2px solid var(--bg); }
+.timeline input[type='range']::-moz-range-track { background: none; }
+.timeline input[type='range']::-moz-range-thumb { width: 10px; height: 14px; border-radius: 3px; background: var(--text); border: 2px solid var(--bg); }
+.timeline-info { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.82em; color: var(--text-2); }
+.timeline-info .pace { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Ventanas muy pequeñas o zoom alto: el documento puede desplazarse y el escenario conserva una altura útil */
+@media (max-height: 540px), (max-width: 760px) {
+  html, body, #root { height: auto; min-height: 100%; }
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .stage { min-height: 320px; }
+}

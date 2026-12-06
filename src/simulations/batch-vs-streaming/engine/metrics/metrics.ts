@@ -129,3 +129,14 @@ export function sampleAt(series: Sample[], t: number): Sample | null {
   }
   return lo ? series[lo - 1] : null;
 }
+
+/**
+ * Métricas memorizadas por estado y reloj: varias vistas (tabla, lectura, diagrama) consultan lo mismo en cada
+ * fotograma y el cálculo recorre todos los eventos. Solo se conserva el último reloj de cada estado.
+ */
+const memo = new WeakMap<SimState, { clock: number; trace: Trace; by: Partial<Record<Arch, Metrics>> }>();
+export function metricsAt(state: SimState, trace: Trace, arch: Arch, clock = state.now): Metrics {
+  let m = memo.get(state);
+  if (!m || m.clock !== clock || m.trace !== trace) { m = { clock, trace, by: {} }; memo.set(state, m); }
+  return (m.by[arch] ??= computeMetrics(state, trace, arch, THROUGHPUT_WINDOW, clock));
+}

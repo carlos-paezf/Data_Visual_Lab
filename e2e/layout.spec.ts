@@ -12,7 +12,7 @@ const STATES: { id: string; setup: string }[] = [
 
 async function open(page: Page, setup: string) {
   await page.goto('/#/sim/batch-vs-streaming');
-  await page.getByTestId('sim-time').waitFor();
+  await page.locator('.app[data-ready="true"]').waitFor();
   await page.evaluate(`(() => { const s = window.__dvl.getState(); ${setup}; })()`);
   await page.waitForTimeout(350);
 }

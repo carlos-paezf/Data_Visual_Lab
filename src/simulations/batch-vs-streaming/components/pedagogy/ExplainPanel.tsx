@@ -58,8 +58,8 @@ function NarrativeCard({ n }: { n: Narrative }) {
   );
 }
 
-/** Región E: explicación derivada de la operación en curso; nunca texto independiente del motor. */
-export function ExplainPanel() {
+/** Explicación de la operación en curso, derivada del motor. La comparten el panel lateral y la franja bajo el diagrama. */
+function useExplanation() {
   const chapterId = usePlayer((s) => s.chapterId);
   const trace = usePlayer((s) => s.trace);
   const cursor = usePlayer((s) => s.cursor);
@@ -83,6 +83,29 @@ export function ExplainPanel() {
   const started = op !== null && op.t > segmentOf(ch, trace)[0] - (ch.segment ? 0 : 1) && ch.view !== 'cases';
   const ex = useMemo(() => (op && started ? explain(op, sim, trace) : null), [op, started, sim, trace]);
   const story = useMemo(() => (op && started ? narrate(op, sim, trace) : null), [op, started, sim, trace]);
+  return { ch, depth, hidden, predictionPending, ex, story };
+}
+
+/**
+ * Franja de explicación bajo el diagrama: qué está ocurriendo, en una o dos líneas. Se muestra cuando el panel
+ * lateral está cerrado, para que la explicación contextual acompañe siempre a la visualización.
+ */
+export function Caption() {
+  const { ch, hidden, ex } = useExplanation();
+  if (ch.view === 'cases') return null;
+  const lane = ex ? `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` : 'var(--text-2)';
+  return (
+    <aside className="caption" aria-label="Qué está ocurriendo" data-testid="caption" style={{ ['--lane' as string]: lane }}>
+      {hidden ? <p><b>Modo evaluación</b>Las explicaciones están ocultas hasta que el docente las autorice.</p>
+        : ex ? <p><b>{ex.title}</b>{ex.what}</p>
+          : <p><b>Capítulo {ch.id}</b>{ch.title}. Pulse Reproducir (Espacio) o avance una operación (→).</p>}
+    </aside>
+  );
+}
+
+/** Región E: explicación derivada de la operación en curso; nunca texto independiente del motor. */
+export function ExplainPanel() {
+  const { ch, depth, hidden, predictionPending, ex, story } = useExplanation();
 
   if (hidden) {
     return (

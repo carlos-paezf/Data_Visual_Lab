@@ -1,0 +1,116 @@
+/*
+ * Batch vs. Stream Processing — diagramas (comparador de arquitecturas y ventanas).
+ * Todas las reglas están bajo .bvs: no afectan a otros simuladores.
+ * Los tamaños de texto están en unidades del lienzo; FitSvg garantiza que una unidad nunca mide menos de 1 px
+ * en la maquetación compacta: 12 es el mínimo para texto secundario y 14 para rótulos principales.
+ */
+@keyframes bvs-kpi-flash { 0% { fill: #fff; } 100% { fill: var(--lane); } }
+
+.bvs {
+  .stage-svg text { font-family: var(--sans); fill: var(--text); }
+  .lane-title { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--lane) !important; }
+  .lane-state { font-size: 12px; fill: var(--text) !important; font-family: var(--mono) !important; }
+  .lane-sep { stroke: var(--border-soft); stroke-dasharray: 3 6; }
+
+  /* Componentes */
+  .node { cursor: pointer; }
+  .node rect { fill: var(--panel); stroke: var(--edge); stroke-width: 1.2; transition: stroke 0.2s; }
+  .node:hover rect { stroke: var(--text-2); }
+  .node.active rect { stroke: var(--lane); stroke-width: 1.8; }
+  .node.down rect { fill: url(#hatch); stroke: var(--error); stroke-dasharray: 5 4; }
+  .node.warn rect { stroke: var(--batch); stroke-dasharray: 5 4; }
+  .node-title { font-size: 14px; font-weight: 600; }
+  .node-sub, .node-foot, .more, .bin { font-size: 12px; font-family: var(--mono) !important; }
+  .node-sub, .node-foot, .more { fill: var(--text-2) !important; }
+  .node-foot.bad, .bin.bad, .down-label { fill: var(--error) !important; }
+  .down-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+  .concept .node rect { stroke-dasharray: 2 5; }
+  .concept .node-title { font-size: 15px; }
+  .concept-foot { font-size: 12.5px; fill: var(--text-2) !important; }
+  .station rect { fill: none; stroke: var(--border); stroke-dasharray: 2 4; transition: stroke 0.2s; }
+  .station text { font-size: 12px; fill: var(--text-2); }
+  .station.on rect { stroke: var(--transform); stroke-dasharray: none; }
+  .station.on text { fill: var(--transform); font-weight: 600; }
+  .edges path { stroke: var(--edge); stroke-width: 1.4; fill: none; transition: stroke 0.15s; }
+  .edges path.on { stroke: var(--lane); stroke-width: 2.2; filter: drop-shadow(0 0 4px var(--lane)); }
+
+  /* Scheduler */
+  .sched { cursor: pointer; }
+  .sched rect:first-of-type { fill: var(--panel-2); stroke: var(--edge); }
+  .sched.active rect:first-of-type { stroke: var(--lane); }
+  .sched circle, .sched path { stroke: var(--lane); fill: none; stroke-width: 1.4; }
+  .sched text { font-size: 12px; font-family: var(--mono) !important; }
+  .sched .bar-bg, .agg .bar-bg { fill: var(--border-soft); stroke: none; }
+  .sched .bar, .agg .bar { fill: var(--lane); stroke: none; }
+  .sched .drop { stroke: var(--edge); stroke-dasharray: 3 3; }
+  .sched.fire rect:first-of-type { stroke: var(--lane); fill: color-mix(in srgb, var(--lane) 18%, var(--panel-2)); filter: drop-shadow(0 0 6px var(--lane)); }
+  .sched.fire .drop { stroke: var(--lane); stroke-dasharray: none; stroke-width: 2; }
+
+  /* Fuente */
+  .source-box { fill: var(--panel-2); stroke: var(--source); stroke-width: 1.2; }
+  .source.fire .source-box { filter: drop-shadow(0 0 6px var(--source)); }
+  .source .node-title { fill: var(--source) !important; }
+  .source-next { font-size: 12px; fill: var(--text-2) !important; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Dashboard */
+  .kpi-label { font-size: 12px; fill: var(--text-2) !important; }
+  .kpi-value { font-size: 17px; font-weight: 700; font-family: var(--mono) !important; fill: var(--lane) !important; animation: bvs-kpi-flash 0.9s ease-out; }
+  .kpi-value.small { font-size: 14px; }
+
+  /* Vista agregada (más de 150 eventos) */
+  .agg text { font-size: 26px; font-weight: 700; font-family: var(--mono) !important; fill: var(--lane) !important; }
+  .agg .agg-label { font-size: 12px; font-weight: 400; fill: var(--text-2) !important; font-family: var(--sans) !important; }
+
+  /* Paquetes: forma + glifo + color (nunca solo color) */
+  .pkt { cursor: pointer; transition: transform var(--move) cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.2s; }
+  .pkt rect { fill: #0b111b; stroke: var(--pending); stroke-width: 1.3; }
+  .pkt text { font-family: var(--mono) !important; font-size: 12px; fill: var(--text); pointer-events: none; }
+  .pkt .amount { fill: var(--text-2); }
+  .pkt .glyph { fill: var(--pending); }
+  .pkt.working rect { stroke: var(--transform); }
+  .pkt.working .glyph { fill: var(--transform); }
+  .pkt.done rect { stroke: var(--done); fill: #0c1a13; }
+  .pkt.done .glyph { fill: var(--done); }
+  .pkt.bad rect { stroke: var(--error); stroke-dasharray: 3 2; }
+  .pkt.bad .glyph { fill: var(--error); }
+  .pkt.retry rect { stroke: var(--batch); stroke-dasharray: 5 2; }
+  .pkt.retry .glyph { fill: var(--batch); }
+  .pkt.ghost { opacity: 0; pointer-events: none; }
+  .pkt.sel rect { stroke-width: 2.4; filter: drop-shadow(0 0 5px var(--source)); stroke: var(--source); }
+
+  /* Ventanas */
+  .windows .axis line { stroke: var(--edge); stroke-width: 1.2; }
+  .axis-name { font-size: 14px; font-weight: 600; }
+  .axis-sub { font-size: 12px; fill: var(--text-2) !important; }
+  .tick { font-size: 12px; fill: var(--text-2) !important; font-family: var(--mono) !important; }
+  .evt { cursor: pointer; }
+  .evt .stem { stroke: var(--border); stroke-width: 1; }
+  .evt .link { stroke: var(--pending); stroke-width: 1.1; opacity: 0.55; }
+  .evt .link.delayed { stroke: var(--batch); opacity: 0.95; stroke-width: 1.6; stroke-dasharray: 4 3; }
+  .evt circle { fill: var(--bg); stroke: var(--pending); stroke-width: 1.8; }
+  .evt.done circle { stroke: var(--done); fill: var(--done); }
+  .evt.retry circle { stroke: var(--batch); fill: var(--batch); }
+  .evt.bad circle { stroke: var(--error); }
+  .evt.ghost-evt { opacity: 0.6; }
+  .evt.sel circle { stroke: var(--source); stroke-width: 3; }
+  .nowline line { stroke: var(--source); stroke-width: 1.4; }
+  .nowline text, .wmline text { font-size: 12px; font-family: var(--mono) !important; }
+  .nowline text { fill: var(--source) !important; }
+  .wmline { transition: transform var(--move) ease-out; }
+  .wmline line { stroke: var(--transform); stroke-width: 1.6; stroke-dasharray: 6 4; }
+  .wmline text { fill: var(--transform) !important; }
+  .win rect { fill: color-mix(in srgb, var(--stream) 7%, var(--panel)); stroke: var(--stream); stroke-width: 1.3; stroke-dasharray: 5 4; }
+  .win.closed rect { stroke-dasharray: none; fill: color-mix(in srgb, var(--done) 14%, var(--panel)); stroke: var(--done); }
+  .win.updated rect { stroke: var(--batch); fill: color-mix(in srgb, var(--batch) 12%, var(--panel)); }
+  .win.fresh rect { filter: drop-shadow(0 0 6px var(--stream)); }
+  .win-id { font-size: 12px; font-weight: 600; }
+  .win-total { font-size: 14px; font-family: var(--mono) !important; font-weight: 700; }
+  .win-state { font-size: 12px; fill: var(--text-2) !important; }
+  .win-summary text { font-size: 13px; }
+  .op-at line { stroke: var(--text-2); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .op-at path { fill: var(--transform); }
+
+  /* Foco visible dentro del SVG: el contorno se dibuja en el rectángulo del elemento */
+  .node:focus, .sched:focus, .evt:focus, .pkt:focus { outline: none; }
+  .node:focus-visible rect, .sched:focus-visible rect, .evt:focus-visible rect, .pkt:focus-visible rect { stroke: var(--source); stroke-width: 2.4; transition: none; }
+}
