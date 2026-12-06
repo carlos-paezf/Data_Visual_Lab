@@ -3,6 +3,7 @@ import type { Arch } from '../../engine/types';
 import { usePlayer } from '../../stores/player';
 import { ARCH_TITLE, cop, num, secs } from '../format';
 import { Chart, CHARTS } from './Chart';
+import { Tabs } from '../../../../shared/ui/Tabs';
 
 const ROWS: { label: string; tip: string; get: (m: Metrics) => string }[] = [
   { label: 'Recibidos', tip: 'Eventos que entraron a la arquitectura.', get: (m) => String(m.received) },
@@ -12,12 +13,23 @@ const ROWS: { label: string; tip: string; get: (m: Metrics) => string }[] = [
   { label: 'Rechazados', tip: 'No superaron la validación.', get: (m) => String(m.rejected) },
   { label: 'Duplicados', tip: 'Duplicados detectados por tx_id.', get: (m) => String(m.duplicates) },
   { label: 'Filas publicadas', tip: 'Filas escritas en el destino (incluye duplicadas si las hay).', get: (m) => String(m.publishedRows) },
-  { label: 'Backlog', tip: 'Eventos en staging o en cola.', get: (m) => String(m.backlog) },
+  { label: 'Backlog', tip: 'Trabajo acumulado: buffer interno más retenidos aguas arriba.', get: (m) => String(m.backlog) },
+  { label: 'Buffer interno', tip: 'Eventos admitidos que esperan lectura (staging o broker).', get: (m) => String(m.buffer) },
+  { label: 'Retenidos aguas arriba', tip: 'Eventos que el productor no ha podido enviar por contrapresión (Backpressure). No se pierden: esperan.', get: (m) => String(m.held) },
+  { label: 'Consumer lag', tip: 'Mensajes escritos en el log − offset confirmado. Solo aplica a Streaming.', get: (m) => (m.consumerLag === null ? 'n/a' : String(m.consumerLag)) },
+  { label: 'Tasa de generación', tip: 'Demanda externa: eventos emitidos por la fuente en los últimos 2 s ÷ 2 s.', get: (m) => `${num(m.genRate)} ev/s` },
+  { label: 'Entrada efectiva', tip: 'Eventos admitidos por la arquitectura en los últimos 2 s ÷ 2 s. Menor que la generación cuando hay contrapresión o descartes.', get: (m) => `${num(m.ingestRate)} ev/s` },
   { label: 'Latencia prom.', tip: 'Promedio de (publicación − llegada) de los eventos publicados.', get: (m) => secs(m.latencyAvg, 2) },
   { label: 'Latencia máx.', tip: 'Máximo de (publicación − llegada).', get: (m) => secs(m.latencyMax, 2) },
+  { label: 'Lat. en el sistema', tip: 'Promedio de (publicación − admisión). Excluye la espera aguas arriba por contrapresión.', get: (m) => secs(m.systemLatencyAvg, 2) },
   { label: 'Espera prom.', tip: 'Promedio de (inicio de procesamiento − llegada).', get: (m) => secs(m.waitAvg, 2) },
   { label: 'Proc. prom.', tip: 'Promedio de (finalización − inicio).', get: (m) => secs(m.procTimeAvg, 2) },
   { label: 'Throughput', tip: 'Completados en los últimos 2 s ÷ 2 s.', get: (m) => `${num(m.throughput)} ev/s` },
+  { label: 'Entregas', tip: 'Lecturas hechas por el procesador. Una reentrega cuenta de nuevo: por eso puede superar a los recibidos.', get: (m) => String(m.deliveries) },
+  { label: 'Reentregas', tip: 'Eventos leídos otra vez tras un fallo o un rebalanceo (procesamiento repetido).', get: (m) => String(m.redelivered) },
+  { label: 'No completados', tip: 'Eventos descartados o perdidos. Quedan contabilizados; no desaparecen en silencio.', get: (m) => String(m.failed) },
+  { label: 'Escrituras duplicadas', tip: 'Filas repetidas en el destino por reprocesos sin idempotencia (efecto duplicado).', get: (m) => String(m.dupWrites) },
+  { label: 'Escrituras idempotentes', tip: 'Reescrituras que el destino absorbió sin duplicar (upsert por tx_id).', get: (m) => String(m.dedupedWrites) },
   { label: 'Lotes', tip: 'Lotes ejecutados (no aplica a Streaming).', get: (m) => String(m.batches) },
   { label: 'Sin publicar hace', tip: 'Tiempo transcurrido del evento más antiguo sin publicar. No es latencia final.', get: (m) => secs(m.oldestPendingAge) },
 ];
@@ -61,12 +73,9 @@ export function MetricsPanel() {
         </table>
       </div>
       <div className="chart-box">
-        <div className="chart-tabs" role="tablist" aria-label="Gráficas comparativas">
-          {CHARTS.map((c) => (
-            <button key={c.id} role="tab" aria-selected={chart === c.id} className={chart === c.id ? 'on' : ''} onClick={() => set({ chart: c.id })}>{c.label}</button>
-          ))}
-        </div>
-        <div className="chart-area">
+        <Tabs className="chart-tabs" label="Gráficas comparativas" value={chart} onChange={(id) => set({ chart: id })} panelId="chart-panel"
+          items={CHARTS.map((c) => ({ id: c.id, label: c.label, testId: `chart-${c.id}` }))} />
+        <div className="chart-area" id="chart-panel" role="tabpanel" aria-label={`${info.label}. ${info.help}`}>
           <Chart id={chart} now={now} archs={archs} />
         </div>
         <p className="chart-help">

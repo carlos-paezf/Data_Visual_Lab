@@ -141,6 +141,7 @@ test('inyección de incidentes: cambia la lógica y no altera el pasado', async 
   await act(page, 's.setChapter(5); s.seekTime(6200)');
   const before = await state(page, 'JSON.stringify(s.trace.ops.filter((o) => o.t <= 6200))');
   const total = await state(page, 's.trace.ops.length');
+  await act(page, 's.setMode("lab")');
   await page.getByTestId('toggle-teacher').click();
   await page.getByTestId('inject-duplicate').click();
   expect(await state(page, 's.trace.ops.length')).toBeGreaterThan(total);
@@ -169,7 +170,7 @@ test('inspector de registros y detalle de componentes', async ({ page }) => {
 });
 
 test('laboratorio: los parámetros recalculan y la configuración persiste', async ({ page }) => {
-  await act(page, 's.setChapter(13); s.set({ teacher: true, teacherTab: "params" })');
+  await act(page, 's.setChapter(13); s.setMode("lab"); s.set({ teacher: true, teacherTab: "params" })');
   const events = await state(page, 's.trace.events.length');
   await page.locator('#param-rate').fill('10');
   await expect.poll(() => state(page, 's.trace.events.length')).toBeGreaterThan(events);

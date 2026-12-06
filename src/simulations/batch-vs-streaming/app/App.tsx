@@ -14,6 +14,8 @@ import { TeacherDrawer } from '../components/teacher/TeacherDrawer';
 import { chapterById } from '../chapters';
 import type { SimulationProps } from '../../../platform/contracts';
 import { usePlayer } from '../stores/player';
+import { Splitter } from '../../../shared/ui/Splitter';
+import { StatusAnnouncer } from '../components/pedagogy/StatusAnnouncer';
 
 /** Bucle de reproducción: solo avanza el cursor sobre la traza; nunca calcula lógica. */
 function usePlayback(): void {
@@ -42,6 +44,10 @@ function useShortcuts(): void {
       const slider = kind === 'range';
       const typing = el && ((el.tagName === 'INPUT' && !slider && kind !== 'checkbox') || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       if (typing) return;
+      // Pestañas, grupos de opciones y divisores usan las flechas para su propia navegación.
+      const role = el?.getAttribute('role');
+      if ((role === 'tab' || role === 'radio' || role === 'separator') && (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End')) return;
+      if (el?.closest('[role="dialog"]') && e.key !== 'Escape') return;
       // En un deslizador las flechas conservan su función nativa; el resto de atajos sigue activo.
       if (slider && e.key.startsWith('Arrow')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -59,8 +65,9 @@ function useShortcuts(): void {
         case 'c': case 'C': s.set({ showCode: !s.showCode }); break;
         case 'm': case 'M': s.set({ showMetrics: !s.showMetrics }); break;
         case 'g': case 'G': s.set({ guided: !s.guided }); break;
-        case 'd': case 'D': if (!s.presentation) s.set({ teacher: !s.teacher }); break;
-        case 'p': case 'P': s.set({ presentation: !s.presentation, teacher: false }); break;
+        case 'd': case 'D': if (s.mode === 'exploration' || s.mode === 'lab') s.set({ teacher: !s.teacher }); break;
+        // P alterna presentación y exploración; una evaluación protegida solo se abandona desde el selector de modo.
+        case 'p': case 'P': if (s.mode !== 'evaluation') s.setMode(s.mode === 'presentation' ? 'exploration' : 'presentation'); break;
         case '1': case '2': case '3': case '4':
           if (compare) s.set({ depth: Number(e.key) as 1 | 2 | 3 | 4, ...(e.key === '4' ? { showCode: true, showMetrics: true } : {}) });
           break;
@@ -92,13 +99,22 @@ export function App({ libraryHref }: SimulationProps) {
   const speed = usePlayer((s) => s.speed);
   const selected = usePlayer((s) => s.selected);
   const depth = usePlayer((s) => s.depth);
+  const mode = usePlayer((s) => s.mode);
+  const sideW = usePlayer((s) => s.sideW);
+  const metricsH = usePlayer((s) => s.metricsH);
+  const set = usePlayer((s) => s.set);
   const ch = chapterById(chapterId);
   const metrics = showMetrics && ch.view === 'compare';
   const moveMs = reducedMotion ? 0 : Math.round(Math.min(480, Math.max(70, 200 / speed)));
 
   return (
-    <div className={`app depth-${depth} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
-      style={{ ['--scale' as string]: presentation ? fontScale * 1.08 : fontScale, ['--move' as string]: `${moveMs}ms` }}>
+    <div className={`app depth-${depth} mode-${mode} ${presentation ? 'presentation' : ''} ${reducedMotion ? 'reduced' : ''} ${teacher && !presentation ? 'with-drawer' : ''}`}
+      data-mode={mode}
+      style={{
+        ['--scale' as string]: presentation ? fontScale * 1.08 : fontScale, ['--move' as string]: `${moveMs}ms`,
+        ...(sideW ? { ['--side-w' as string]: `${sideW}px` } : {}), ...(metricsH ? { ['--metrics-h' as string]: `${metricsH}px` } : {}),
+      }}>
+      <StatusAnnouncer />
       <Header libraryHref={libraryHref} />
       <main className={`main ${showCode || selected ? '' : 'no-side'}`}>
         {teacher && !presentation && <TeacherDrawer />}
@@ -110,8 +126,18 @@ export function App({ libraryHref }: SimulationProps) {
             <NodeDetail />
             <QuestionCard />
           </div>
+          {metrics && (
+            <Splitter orientation="horizontal" invert label="Alto del panel de métricas" testId="split-metrics"
+              value={metricsH ?? Math.round(352 * fontScale)} min={200} max={Math.round(window.innerHeight * 0.6)}
+              onChange={(px) => set({ metricsH: px })} onReset={() => set({ metricsH: null })} />
+          )}
           {metrics && <MetricsPanel />}
         </div>
+        {(showCode || selected) && (
+          <Splitter orientation="vertical" invert label="Ancho del panel lateral" testId="split-side"
+            value={sideW ?? Math.round(Math.min(640, Math.max(440, window.innerWidth * 0.32)))} min={340} max={Math.round(window.innerWidth * 0.55)}
+            onChange={(px) => set({ sideW: px })} onReset={() => set({ sideW: null })} />
+        )}
         {(showCode || selected) && (
           <div className="side-col">
             {selected ? <Inspector /> : ch.view !== 'cases' && <CodePanel />}

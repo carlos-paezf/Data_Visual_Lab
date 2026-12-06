@@ -14,7 +14,9 @@ export const CHARTS: { id: ChartId; label: string; unit: string; help: string }[
   { id: 'value', label: 'Valor publicado', unit: 'COP', help: 'Ventas visibles en cada dashboard. Batch avanza en escalones; Streaming, en pasos frecuentes.' },
   { id: 'completed', label: 'Procesados acumulados', unit: 'eventos', help: 'Eventos publicados acumulados.' },
   { id: 'pending', label: 'Pendientes', unit: 'eventos', help: 'Eventos recibidos que aún no inician procesamiento.' },
-  { id: 'backlog', label: 'Backlog', unit: 'eventos', help: 'Eventos en staging o en cola (consumer lag), incluidos los retenidos por backpressure.' },
+  { id: 'backlog', label: 'Backlog', unit: 'eventos', help: 'Trabajo acumulado: buffer interno más eventos retenidos aguas arriba por contrapresión.' },
+  { id: 'buffer', label: 'Buffer interno', unit: 'eventos', help: 'Eventos admitidos que esperan lectura. Con buffer limitado, la curva se aplana en el límite.' },
+  { id: 'held', label: 'Retenidos aguas arriba', unit: 'eventos', help: 'Eventos que el productor no ha podido enviar por contrapresión. Con buffer sin límite siempre vale 0.' },
   { id: 'latency', label: 'Latencia', unit: 's', help: 'Latencia de extremo a extremo de cada evento publicado (publicación − llegada).' },
   { id: 'throughput', label: 'Throughput', unit: 'ev/s', help: `Eventos completados en los últimos ${THROUGHPUT_WINDOW / 1000} s ÷ ${THROUGHPUT_WINDOW / 1000} s.` },
   { id: 'wait', label: 'Espera por evento', unit: 's', help: 'Tiempo de espera de cada evento (inicio de procesamiento − llegada).' },
@@ -29,7 +31,7 @@ function Frame({ xMax, yMax, yFmt, now, children }: { xMax: number; yMax: number
   const step = xMax <= 16000 ? 2000 : xMax <= 40000 ? 5000 : 10000;
   const xt = Array.from({ length: Math.floor(xMax / step) + 1 }, (_, i) => i * step);
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img">
+    <svg className="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gráfica comparativa por arquitectura. Los valores exactos del instante actual están en la tabla de métricas.">
       {[0, 0.5, 1].map((f) => (
         <g key={f}>
           <line className="grid" x1={M.l} x2={W - M.r} y1={y(yMax * f)} y2={y(yMax * f)} />
@@ -77,7 +79,7 @@ export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arc
   const xMax = trace.endTime;
   const sec1 = (v: number) => `${(v / 1000).toFixed(1)} s`;
 
-  if (id === 'value' || id === 'completed' || id === 'pending' || id === 'backlog') {
+  if (id === 'value' || id === 'completed' || id === 'pending' || id === 'backlog' || id === 'buffer' || id === 'held') {
     const pick = (s: Sample) => s[id];
     const yMax = niceMax(Math.max(1, ...archs.flatMap((a) => trace.series[a].map(pick))));
     return (
@@ -154,7 +156,7 @@ export function Chart({ id, now, archs }: { id: ChartId; now: number; archs: Arc
   const x = (t: number) => M.l + (Math.min(t, xMax) / xMax) * PW;
   const step = xMax <= 16000 ? 2000 : 5000;
   return (
-    <svg className="chart gantt" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img">
+    <svg className="chart gantt" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Líneas de tiempo por evento: espera y servicio en cada arquitectura. Los valores exactos están en la tabla de métricas y en el inspector de eventos.">
       <defs>
         <pattern id="wait-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="5" stroke="var(--pending)" strokeWidth="2" />

@@ -6,6 +6,8 @@ import { LANE_NAME, OP_LABEL } from '../../explain';
 import { chapterById } from '../../chapters';
 import { usePlayer } from '../../stores/player';
 import { cop, secs } from '../format';
+import { Tabs } from '../../../../shared/ui/Tabs';
+import { Reading } from '../pedagogy/Reading';
 
 function variables(lane: Lane, sim: SimState, now: number): [string, string][] {
   if (lane === 'win') {
@@ -100,18 +102,27 @@ export function CodePanel() {
   const tab = usePlayer((s) => s.sideTab);
   const set = usePlayer((s) => s.set);
   const view = chapterById(usePlayer((s) => s.chapterId)).view;
+  // La lectura del resultado compara arquitecturas: no aplica a la vista de ventanas y se oculta durante la evaluación.
+  const hidden = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
+  const canRead = view === 'compare' && !hidden;
+  const current = tab === 'reading' && !canRead ? 'code' : tab;
   const lanes: Lane[] = view === 'windows' ? ['win'] : trace.config.micro.enabled ? ['batch', 'micro', 'stream'] : ['batch', 'stream'];
   return (
     <div className="code-panel">
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'on' : ''} onClick={() => set({ sideTab: 'code' })}>Código sincronizado</button>
-        <button role="tab" aria-selected={tab === 'log'} className={tab === 'log' ? 'on' : ''} onClick={() => set({ sideTab: 'log' })}>Historial de operaciones</button>
+      <Tabs label="Panel lateral" value={current} onChange={(id) => set({ sideTab: id })} panelId="side-panel" items={[
+        { id: 'code', label: 'Código', testId: 'side-code', title: 'Código sincronizado con la operación en curso' },
+        { id: 'log', label: 'Historial', testId: 'side-log', title: 'Historial de operaciones' },
+        ...(canRead ? [{ id: 'reading' as const, label: 'Lectura del resultado', testId: 'side-reading', title: 'Qué muestra el motor y bajo qué condiciones' }] : []),
+      ]} />
+      <div id="side-panel" role="tabpanel" className="side-panel">
+        {current === 'log' && <Log />}
+        {current === 'reading' && <Reading />}
+        {current === 'code' && (
+          <div className="editors">
+            {lanes.map((lane) => <Editor key={lane} lane={lane} now={now} />)}
+          </div>
+        )}
       </div>
-      {tab === 'log' ? <Log /> : (
-        <div className="editors">
-          {lanes.map((lane) => <Editor key={lane} lane={lane} now={now} />)}
-        </div>
-      )}
     </div>
   );
 }

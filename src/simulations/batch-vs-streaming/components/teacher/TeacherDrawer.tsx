@@ -6,6 +6,7 @@ import { MAX_EVENTS, paramDef, type ParamDef } from '../../params';
 import { usePlayer } from '../../stores/player';
 import { Icon } from '../../../../shared/ui/Icons';
 import { secs } from '../format';
+import { Tabs } from '../../../../shared/ui/Tabs';
 
 function Field({ def }: { def: ParamDef }) {
   const config = usePlayer((s) => s.config);
@@ -169,23 +170,29 @@ const TABS = [
 export function TeacherDrawer() {
   const tab = usePlayer((s) => s.teacherTab);
   const set = usePlayer((s) => s.set);
+  const lab = usePlayer((s) => s.mode === 'lab');
+  // Modificar la configuración (incidentes y parámetros) es propio del modo Laboratorio.
+  const editing = (id: string) => id === 'incidents' || id === 'params';
+  const current = !lab && editing(tab) ? 'questions' : tab;
   return (
     <aside className="drawer" aria-label="Panel del docente">
       <header>
         <span className="eyebrow">Panel del docente</span>
         <button className="icon-btn" onClick={() => set({ teacher: false })} aria-label="Cerrar panel del docente"><Icon name="close" /></button>
       </header>
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => set({ teacherTab: t.id })} data-testid={`tab-${t.id}`}>
-            <Icon name={t.icon} size={14} />{t.label}
-          </button>
-        ))}
+      <Tabs label="Secciones del panel del docente" value={current} onChange={(id) => set({ teacherTab: id })} panelId="drawer-panel"
+        items={TABS.map((t) => ({
+          id: t.id, testId: `tab-${t.id}`, disabled: !lab && editing(t.id),
+          title: !lab && editing(t.id) ? 'Disponible en modo Laboratorio' : undefined,
+          label: <><Icon name={t.icon} size={14} />{t.label}</>,
+        }))} />
+      {!lab && <p className="drawer-hint">Incidentes y parámetros se editan en modo Laboratorio.</p>}
+      <div id="drawer-panel" role="tabpanel" className="drawer-panel">
+        {current === 'incidents' && <Incidents />}
+        {current === 'params' && <Params />}
+        {current === 'questions' && <Questions />}
+        {current === 'notes' && <Notes />}
       </div>
-      {tab === 'incidents' && <Incidents />}
-      {tab === 'params' && <Params />}
-      {tab === 'questions' && <Questions />}
-      {tab === 'notes' && <Notes />}
     </aside>
   );
 }

@@ -12,7 +12,8 @@ const FATE: Record<string, { cls: string; text: string; glyph: string }> = {
   late_update: { cls: 'retry', text: 'tardío: corrige', glyph: '↻' },
   late_drop: { cls: 'bad', text: 'tardío: descartado', glyph: '✕' },
   late_side: { cls: 'retry', text: 'tardío: salida lateral', glyph: '→' },
-  invalid: { cls: 'bad', text: 'inválido', glyph: '✕' },
+  invalid: { cls: 'bad', text: 'rechazado por el consumidor', glyph: '✕' },
+  lost: { cls: 'bad', text: 'no llegó al operador', glyph: '✕' },
 };
 
 /** Capítulos 9 y 10: ventanas sobre una línea de tiempo, con Event Time y Processing Time a la vez. */
@@ -31,12 +32,13 @@ export function WindowsView() {
   const eventMode = cfg.timeMode === 'event';
   const lanes = cfg.type === 'sliding' ? Math.max(1, Math.ceil(cfg.size / Math.max(1, cfg.slide))) : 1;
   const rowH = lanes > 2 ? 46 : 68;
-  const height = Y_WIN + lanes * rowH + 86;
+  const height = Y_WIN + lanes * rowH + 104;
   const last = sim.last.win;
+  const recs = sim.pipes.stream.recs;
 
   return (
-    <svg className="stage-svg windows" viewBox={`0 0 1300 ${Math.max(560, height)}`} preserveAspectRatio="xMidYMid meet" role="img"
-      aria-label="Ventanas temporales sobre la línea de eventos">
+    <svg className="stage-svg windows" viewBox={`0 0 1300 ${Math.max(560, height)}`} preserveAspectRatio="xMidYMid meet" role="group"
+      aria-label="Ventanas temporales sobre la línea de eventos" aria-describedby="stage-desc">
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M1 1 L9 5 L1 9" fill="none" stroke="context-stroke" strokeWidth="1.6" />
@@ -53,7 +55,7 @@ export function WindowsView() {
       </text>
 
       {/* Ejes */}
-      {[{ y: Y_ARR, label: 'Processing Time', sub: 'cuándo llega al sistema' }, { y: Y_EVT, label: 'Event Time', sub: 'cuándo ocurrió' }].map((a) => (
+      {[{ y: Y_ARR, label: 'Processing Time', sub: 'reloj del sistema' }, { y: Y_EVT, label: 'Event Time', sub: 'cuándo ocurrió' }].map((a) => (
         <g key={a.label} className="axis">
           <text className="axis-name" x={20} y={a.y - 2}>{a.label}</text>
           <text className="axis-sub" x={20} y={a.y + 14}>{a.sub}</text>
@@ -70,15 +72,24 @@ export function WindowsView() {
       {/* Eventos: llegada arriba, ocurrencia abajo; la inclinación de la línea es el retraso */}
       {trace.events.map((e, i) => {
         const seen = generated.has(e.id);
-        const fate = FATE[W.fate[e.id]];
+        // El operador de ventanas está dentro del pipeline de Streaming: un evento puede no llegar a él.
+        const fate = FATE[W.fate[e.id] ?? (recs[e.id]?.status === 'FAILED' ? 'lost' : '')];
+        // Instante en que el operador recibió el evento: llegada + espera en el broker + proceso.
+        const at = W.at[e.id];
         const cls = !seen ? 'ghost-evt' : fate?.cls ?? 'pending';
         const ya = Y_ARR - 30 - (i % 3) * 22;
         const delayed = e.eventTime < e.arrival;
         return (
           <g key={e.id} className={`evt ${cls} ${selected === e.id ? 'sel' : ''}`} onClick={() => set({ selected: e.id })}
             role="button" tabIndex={-1} aria-label={`Evento ${e.id}`} onKeyDown={(ev) => { if (ev.key === 'Enter') set({ selected: e.id }); }}>
-            <title>{`${e.id} · ocurrió ${secs(e.eventTime)} · llegó ${secs(e.arrival)}${fate ? ` · ${fate.text}` : ''}`}</title>
-            {seen && <line className={`link ${delayed ? 'delayed' : ''}`} x1={x(e.arrival)} y1={Y_ARR} x2={x(e.eventTime)} y2={Y_EVT - 6} />}
+            <title>{`${e.id} · ocurrió ${secs(e.eventTime)} · llegó ${secs(e.arrival)}${at !== undefined ? ` · el operador lo recibió en ${secs(at)}` : ''}${fate ? ` · ${fate.text}` : ''}`}</title>
+            {seen && <line className={`link ${delayed ? 'delayed' : ''}`} x1={x(at ?? e.arrival)} y1={Y_ARR} x2={x(e.eventTime)} y2={Y_EVT - 6} />}
+            {seen && at !== undefined && at > e.arrival && (
+              <g className="op-at">
+                <line x1={x(e.arrival)} x2={x(at)} y1={Y_ARR - 5} y2={Y_ARR - 5} />
+                <path d={`M${x(at) - 4} ${Y_ARR - 9} L${x(at)} ${Y_ARR - 1} L${x(at) + 4} ${Y_ARR - 9} Z`} />
+              </g>
+            )}
             <line className="stem" x1={x(e.arrival)} x2={x(e.arrival)} y1={ya + 18} y2={Y_ARR} />
             <g className={`pkt chip ${cls === 'ghost-evt' ? 'pending' : cls}`} style={{ transform: `translate(${x(e.arrival) - 26}px, ${ya}px)` }}>
               <rect width={52} height={18} rx={4} />
@@ -126,10 +137,14 @@ export function WindowsView() {
           {W.dropped.length > 0 && ` · descartados: ${W.dropped.join(', ')}`}
           {W.side.length > 0 && ` · salida lateral: ${W.side.join(', ')}`}
         </text>
+        <text className="axis-sub" x={X0} y={Y_WIN + lanes * rowH + 74}>
+          ▼ sobre Processing Time: instante en que el operador de ventanas recibió el evento, tras la cola y el proceso del pipeline.
+          {W.merges > 0 ? ` Sesiones fusionadas: ${W.merges}.` : ''}
+        </text>
         <text className="axis-sub" x={X0} y={Y_WIN + lanes * rowH + 56}>
           {eventMode
             ? 'Una ventana emite cuando el watermark alcanza su fin. El watermark es una estimación: pueden llegar eventos anteriores.'
-            : 'Una ventana emite cuando el reloj del sistema alcanza su fin. Los eventos se asignan por su hora de llegada.'}
+            : 'Una ventana emite cuando el reloj del operador alcanza su fin. Cada evento se asigna por el instante en que el operador lo recibe (▼), no por su llegada.'}
         </text>
       </g>
     </svg>

@@ -10,11 +10,36 @@ export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 const SAME_INSTANT_DWELL = 260;
 const STORAGE_KEY = 'dvl:settings:v1';
 
-export type ChartId = 'value' | 'pending' | 'completed' | 'latency' | 'throughput' | 'wait' | 'backlog' | 'gantt';
+export type ChartId = 'value' | 'pending' | 'completed' | 'latency' | 'throughput' | 'wait' | 'backlog' | 'buffer' | 'held' | 'gantt';
+
+/**
+ * Modos de uso. Cambiar de modo nunca recalcula ni mueve el cursor: solo cambia qué se muestra y qué se puede editar.
+ *  - presentation: proyección en clase; solo reproducción, tipografía ampliada.
+ *  - exploration: navegar, inspeccionar y cambiar profundidad o variante; la configuración no se edita.
+ *  - lab: además, parámetros e incidentes.
+ *  - evaluation: preguntas con respuestas y explicaciones ocultas hasta que el docente las autorice.
+ */
+export type Mode = 'presentation' | 'exploration' | 'lab' | 'evaluation';
+export const MODES: { id: Mode; label: string; tip: string }[] = [
+  { id: 'presentation', label: 'Presentación', tip: 'Proyección en clase: solo reproducción y tipografía ampliada.' },
+  { id: 'exploration', label: 'Exploración', tip: 'Navegar, inspeccionar y comparar. La configuración no se edita.' },
+  { id: 'lab', label: 'Laboratorio', tip: 'Además, modificar parámetros e inyectar incidentes.' },
+  { id: 'evaluation', label: 'Evaluación', tip: 'Preguntas con respuestas y explicaciones ocultas hasta que el docente las autorice.' },
+];
+
+/**
+ * Modalidades de reproducción.
+ *  - temporal: el reloj simulado avanza proporcional al tiempo real (velocidad × tiempo real).
+ *  - pedagogical: además se detiene brevemente entre operaciones del mismo instante para poder leerlas;
+ *    la velocidad seleccionada es nominal y la efectiva resulta menor.
+ */
+export type Pacing = 'temporal' | 'pedagogical';
 
 interface Settings {
   speed: number; guided: boolean; showCode: boolean; showMetrics: boolean;
-  reducedMotion: boolean; fontScale: number;
+  reducedMotion: boolean; fontScale: number; pacing: Pacing;
+  /** Tamaños elegidos por el usuario para los paneles (px); null = tamaño por defecto. */
+  sideW: number | null; metricsH: number | null;
 }
 
 export interface PlayerState extends Settings {
@@ -35,8 +60,15 @@ export interface PlayerState extends Settings {
   teacher: boolean;
   teacherTab: 'incidents' | 'params' | 'questions' | 'notes';
   presentation: boolean;
+  mode: Mode;
+  /** Evaluación: código opcional fijado por el docente y estado del candado de respuestas. */
+  evalCode: string | null;
+  answersUnlocked: boolean;
+  /** Tiempo real y simulado acumulados desde el último Reproducir (para la velocidad efectiva). */
+  playWall: number;
+  playSim: number;
   chart: ChartId;
-  sideTab: 'code' | 'log';
+  sideTab: 'code' | 'log' | 'reading';
   selected: string | null;
   node: { lane: Lane; id: string } | null;
   question: { id: string; revealed: boolean } | null;
@@ -56,6 +88,10 @@ export interface PlayerState extends Settings {
   removeIncident: (index: number) => void;
   setParam: (key: ParamKey, value: number | string | boolean) => void;
   loadCustom: (config: SimConfig) => void;
+  /** Cambia de modo. Para salir de una evaluación con código hay que entregarlo. Devuelve false si se rechaza. */
+  setMode: (mode: Mode, code?: string) => boolean;
+  /** El docente autoriza mostrar respuestas y explicaciones durante la evaluación. */
+  unlockAnswers: (code?: string) => boolean;
   set: (patch: Partial<PlayerState>) => void;
   showQuestion: (id: string | null) => void;
   reveal: () => void;
@@ -94,7 +130,9 @@ function chapterForTime(current: Chapter, t: number): Chapter {
 const nextInScenario = (ch: Chapter) => CHAPTERS.find((c) => c.id === ch.id + 1 && c.scenario === ch.scenario);
 
 function loadSettings(): Settings {
-  const base: Settings = { speed: 1, guided: true, showCode: true, showMetrics: false, reducedMotion: false, fontScale: 1 };
+  // Sin preferencia guardada se respeta la del sistema operativo (prefers-reduced-motion).
+  const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const base: Settings = { speed: 1, guided: true, showCode: true, showMetrics: false, reducedMotion: systemReduced, fontScale: 1, pacing: 'pedagogical', sideW: null, metricsH: null };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
     if (!raw) return base;
@@ -106,6 +144,9 @@ function loadSettings(): Settings {
       showMetrics: typeof saved.showMetrics === 'boolean' ? saved.showMetrics : base.showMetrics,
       reducedMotion: typeof saved.reducedMotion === 'boolean' ? saved.reducedMotion : base.reducedMotion,
       fontScale: typeof saved.fontScale === 'number' ? Math.min(1.4, Math.max(0.85, saved.fontScale)) : base.fontScale,
+      pacing: saved.pacing === 'temporal' || saved.pacing === 'pedagogical' ? saved.pacing : base.pacing,
+      sideW: typeof saved.sideW === 'number' && Number.isFinite(saved.sideW) ? saved.sideW : null,
+      metricsH: typeof saved.metricsH === 'number' && Number.isFinite(saved.metricsH) ? saved.metricsH : null,
     };
   } catch {
     return base;
@@ -138,7 +179,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     chapterId: first.id, variantId: null, overrides: [], injected: [], custom: null,
     config: initialConfig, trace: initialTrace, sim: { ...history.seek(-1) },
     cursor: -1, simTime: 0, playing: false, depth: first.depth,
-    teacher: false, teacherTab: 'incidents', presentation: false, chart: 'value', sideTab: 'code',
+    teacher: false, teacherTab: 'questions', presentation: false, mode: 'exploration', evalCode: null, answersUnlocked: false,
+    playWall: 0, playSim: 0, chart: 'value', sideTab: 'code',
     selected: null, node: null, question: null, asked: [], revealedCases: [],
 
     setChapter: (id, opts = {}) => {
@@ -172,7 +214,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         else at(indexAtTime(s.trace, from), from);
       }
       lastOpWall = 0;
-      set({ playing: true, question: null });
+      set({ playing: true, question: null, playWall: 0, playSim: 0 });
     },
     pause: () => set({ playing: false }),
     toggle: () => (get().playing ? get().pause() : get().play()),
@@ -218,7 +260,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (pending) limit = Math.min(limit, pending.at as number);
 
       // Escenarios guiados (eventos explícitos): operación por operación. Carga generada: por tiempo, a velocidad nominal.
-      const detailed = !trace.config.gen;
+      const detailed = s.pacing === 'pedagogical' && !trace.config.gen;
       const dwell = SAME_INSTANT_DWELL / s.speed;
       let time = Math.min(s.simTime + dtMs * s.speed, limit);
       let cursor = s.cursor;
@@ -233,7 +275,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         if (detailed && following && following.t === op.t) { time = op.t; break; }
       }
       const drained = cursor + 1 >= trace.ops.length || trace.ops[cursor + 1].t > limit;
-      const patch: Partial<PlayerState> = {};
+      const patch: Partial<PlayerState> = { playWall: s.playWall + dtMs, playSim: s.playSim + Math.max(0, time - s.simTime) };
       if (time >= limit && drained) {
         if (pending && limit === pending.at) {
           Object.assign(patch, { playing: false, question: { id: pending.id, revealed: false }, asked: [...s.asked, pending.id] });
@@ -281,6 +323,32 @@ export const usePlayer = create<PlayerState>((set, get) => {
       rebuild({ overrides: [...s.overrides.filter((o) => o.key !== key), { key, value }], injected: [], playing: false, question: null, selected: null }, null);
     },
 
+    setMode: (mode, code) => {
+      const s = get();
+      if (mode === s.mode) return true;
+      // Salir de una evaluación protegida exige el código del docente.
+      if (s.mode === 'evaluation' && s.evalCode && code !== s.evalCode) return false;
+      const patch: Partial<PlayerState> = { mode, presentation: mode === 'presentation' };
+      if (mode === 'presentation') patch.teacher = false;
+      if (mode === 'lab' && (s.teacherTab === 'questions' || s.teacherTab === 'notes')) patch.teacherTab = 'incidents';
+      if (mode === 'exploration' && (s.teacherTab === 'incidents' || s.teacherTab === 'params')) patch.teacherTab = 'questions';
+      if (mode === 'evaluation') {
+        Object.assign(patch, { teacher: false, guided: true, answersUnlocked: false, evalCode: code?.trim() ? code.trim() : null, question: null, selected: null });
+        if (s.sideTab === 'reading') patch.sideTab = 'code';
+      } else if (s.mode === 'evaluation') {
+        Object.assign(patch, { evalCode: null, answersUnlocked: false });
+      }
+      set(patch);
+      return true;
+    },
+    unlockAnswers: (code) => {
+      const s = get();
+      if (s.mode !== 'evaluation') return true;
+      if (s.evalCode && code !== s.evalCode) return false;
+      set({ answersUnlocked: true });
+      return true;
+    },
+
     loadCustom: (config) => rebuild({ custom: config, overrides: [], injected: [], playing: false, question: null, selected: null }, null),
 
     set: (patch) => set(patch),
@@ -288,17 +356,23 @@ export const usePlayer = create<PlayerState>((set, get) => {
       question: id ? { id, revealed: false } : null, playing: false,
       asked: id && !s.asked.includes(id) ? [...s.asked, id] : s.asked,
     })),
-    reveal: () => { const q = get().question; if (q) set({ question: { ...q, revealed: true } }); },
+    reveal: () => {
+      const s = get();
+      // En evaluación la respuesta solo se muestra si el docente la autorizó.
+      if (s.mode === 'evaluation' && !s.answersUnlocked) return;
+      if (s.question) set({ question: { ...s.question, revealed: true } });
+    },
     toggleCase: (id) => set((s) => ({ revealedCases: s.revealedCases.includes(id) ? s.revealedCases.filter((x) => x !== id) : [...s.revealedCases, id] })),
   };
 });
 
 usePlayer.subscribe((s, prev) => {
   if (s.speed === prev.speed && s.guided === prev.guided && s.showCode === prev.showCode && s.showMetrics === prev.showMetrics
-    && s.reducedMotion === prev.reducedMotion && s.fontScale === prev.fontScale) return;
+    && s.reducedMotion === prev.reducedMotion && s.fontScale === prev.fontScale && s.pacing === prev.pacing
+    && s.sideW === prev.sideW && s.metricsH === prev.metricsH) return;
   try {
-    const { speed, guided, showCode, showMetrics, reducedMotion, fontScale } = s;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed, guided, showCode, showMetrics, reducedMotion, fontScale }));
+    const { speed, guided, showCode, showMetrics, reducedMotion, fontScale, pacing, sideW, metricsH } = s;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed, guided, showCode, showMetrics, reducedMotion, fontScale, pacing, sideW, metricsH }));
   } catch { /* almacenamiento no disponible: la app funciona igual */ }
 });
 

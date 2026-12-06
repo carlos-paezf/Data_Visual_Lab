@@ -123,6 +123,8 @@ function Lane({ arch, y0, H, depth, now }: {
   const backlog = backlogOf(P);
   const inProc = P.n.PROCESSING + P.n.VALIDATED + P.n.TRANSFORMED + P.n.PROCESSED + P.n.RETRYING;
   const down = isStream ? P.consumers.every((c) => c.status === 'down') : P.procDown;
+  // Consumidores activos que no tienen ninguna partición asignada (más consumidores que particiones, o tras un rebalanceo).
+  const idle = isStream ? P.consumers.map((_, i) => i).filter((i) => P.consumers[i].status !== 'down' && !P.assign.includes(i)) : [];
   const partlyDown = isStream && !down && P.consumers.some((c) => c.status === 'down');
   const color = ARCH_COLOR[arch];
   const avg = P.dash.count ? P.dash.total / P.dash.count : 0;
@@ -193,11 +195,13 @@ function Lane({ arch, y0, H, depth, now }: {
             {down ? 'CAÍDO · sin procesar'
               : isStream ? `estado: ${P.agg.count} tx · ${cop(P.agg.total)}${depth >= 3 ? ` · checkpoint #${P.ckpt.n}` : ''}`
                 : P.sched.current ? `${P.sched.current}: agregado parcial ${P.agg.count} · ${cop(P.agg.total)}` : `en espera · ${P.batches.filter((b) => b.status === 'done').length} lotes ejecutados`}
-            {P.capFactor > 1 ? ' · capacidad ÷3' : ''}
+            {P.capFactor > 1 ? ` · capacidad ÷${P.capFactor}` : ''}
+            {isStream && depth >= 3 && idle.length > 0 ? ` · sin partición: ${idle.map((i) => `C${i}`).join(', ')}` : ''}
+            {isStream && depth >= 2 && P.generation > 0 ? ` · rebalanceos: ${P.generation}` : ''}
           </text>
           {depth >= 3 && isStream && P.parts.slice(0, 3).map((part, i) => (
             <text key={i} className="node-foot" x={X.buffer.x + 10} y={g.nodeY + g.nodeH - 9 - (Math.min(3, P.parts.length) - 1 - i) * 14}>
-              {`P${i}: fin ${part.log.length} · leído ${part.pos} · commit ${part.committed}`}
+              {`P${i}→${P.consumers[P.assign[i]]?.status === 'down' ? 'sin consumidor' : `C${P.assign[i]}`}: fin ${part.log.length} · leído ${part.pos} · commit ${part.committed}`}
             </text>
           ))}
           {depth >= 3 && !isStream && P.sched.current && (
@@ -341,8 +345,8 @@ export function Stage() {
   const H = lanes.length === 2 ? 340 : 250;
   const total = lanes.length * H + 20;
   return (
-    <svg className="stage-svg" viewBox={`0 0 1300 ${total}`} preserveAspectRatio="xMidYMid meet" role="img"
-      aria-label="Comparador de arquitecturas: los mismos eventos recorren cada paradigma">
+    <svg className="stage-svg" viewBox={`0 0 1300 ${total}`} preserveAspectRatio="xMidYMid meet" role="group"
+      aria-label="Comparador de arquitecturas: los mismos eventos recorren cada paradigma" aria-describedby="stage-desc">
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M1 1 L9 5 L1 9" fill="none" stroke="context-stroke" strokeWidth="1.6" />

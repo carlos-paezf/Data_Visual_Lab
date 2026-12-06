@@ -24,10 +24,10 @@ const shots = [
   ['11-tolerancia-fallos', (s) => { s.setChapter(11); s.seekTime(5200); }],
   ['11b-duplicado-final', (s) => { s.setChapter(11); s.seekTime(14000); }],
   ['12-casos', (s) => { s.setChapter(12); s.toggleCase('c1'); s.toggleCase('c3'); }],
-  ['13-laboratorio-docente', (s) => { s.setChapter(13); s.seekTime(9000); s.set({ teacher: true, teacherTab: 'params' }); }],
-  ['14-inspector', (s) => { s.set({ teacher: false }); s.setChapter(5); s.seekTime(8000); s.set({ selected: 'E02' }); }],
+  ['13-laboratorio-docente', (s) => { s.setChapter(13); s.seekTime(9000); s.setMode('lab'); s.set({ teacher: true, teacherTab: 'params' }); }],
+  ['14-inspector', (s) => { s.setMode('exploration'); s.set({ teacher: false }); s.setChapter(5); s.seekTime(8000); s.set({ selected: 'E02' }); }],
   ['15-pregunta', (s) => { s.set({ selected: null }); s.setChapter(3); s.seekTime(4900); s.showQuestion('q3'); s.reveal(); }],
-  ['16-incidente-docente', (s) => { s.showQuestion(null); s.setChapter(5); s.seekTime(6200); s.set({ teacher: true, teacherTab: 'incidents', depth: 3 }); s.inject('sink_down'); s.seekTime(7800); }],
+  ['16-incidente-docente', (s) => { s.showQuestion(null); s.setChapter(5); s.seekTime(6200); s.setMode('lab'); s.set({ teacher: true, teacherTab: 'incidents', depth: 3 }); s.inject('sink_down'); s.seekTime(7800); }],
 ];
 
 const browser = await chromium.launch();

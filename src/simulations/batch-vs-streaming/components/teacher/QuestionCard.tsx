@@ -9,6 +9,7 @@ export function QuestionCard() {
   const showQuestion = usePlayer((s) => s.showQuestion);
   const setChapter = usePlayer((s) => s.setChapter);
   const play = usePlayer((s) => s.play);
+  const locked = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
   if (!question) return null;
   const q = CHAPTERS.flatMap((c) => c.questions).find((x) => x.id === question.id);
   if (!q) return null;
@@ -28,12 +29,14 @@ export function QuestionCard() {
             <ul>{q.misconceptions.map((m) => <li key={m}>{m}</li>)}</ul>
           </div>
         </div>
+      ) : locked ? (
+        <p className="locked" data-testid="answer-locked">🔒 Respuesta bloqueada. El docente debe autorizarla (control «Autorizar respuestas»).</p>
       ) : (
         <p className="muted">Dé tiempo para responder antes de revelar.</p>
       )}
       <footer>
-        {!question.revealed && <button className="btn primary" onClick={reveal} data-testid="reveal" autoFocus>Revelar respuesta</button>}
-        <button className="btn" onClick={() => { setChapter(q.demo.chapter, { t: q.demo.t, variant: q.demo.variant }); play(); }}>{q.demo.label}</button>
+        {!question.revealed && !locked && <button className="btn primary" onClick={reveal} data-testid="reveal" autoFocus>Revelar respuesta</button>}
+        {!locked && <button className="btn" onClick={() => { setChapter(q.demo.chapter, { t: q.demo.t, variant: q.demo.variant }); play(); }}>{q.demo.label}</button>}
         <button className="btn" onClick={() => { showQuestion(null); play(); }}>Continuar</button>
       </footer>
     </div>

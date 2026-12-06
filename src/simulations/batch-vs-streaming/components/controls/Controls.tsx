@@ -1,6 +1,8 @@
 import { CHAPTERS, chapterById } from '../../chapters';
-import { segmentOf, SPEEDS, usePlayer } from '../../stores/player';
-import { secs } from '../format';
+import { useState } from 'react';
+import { MODES, segmentOf, SPEEDS, usePlayer, type Mode } from '../../stores/player';
+import { num, secs } from '../format';
+import { EvalDialog, type EvalRequest } from '../teacher/EvalDialog';
 import { Icon } from '../../../../shared/ui/Icons';
 
 export function toggleFullscreen(): void {
@@ -28,6 +30,16 @@ export function Controls() {
   const marks = CHAPTERS.filter((c) => c.scenario === ch.scenario && c.segment);
   const pct = (t: number) => `${(t / trace.endTime) * 100}%`;
   const incidents = trace.config.incidents;
+  const [dialog, setDialog] = useState<EvalRequest | null>(null);
+  // La modalidad pedagógica solo existe en escenarios con eventos explícitos; la carga generada siempre es temporal.
+  const pedagogical = s.pacing === 'pedagogical' && !trace.config.gen;
+  const effective = s.playWall > 400 ? s.playSim / s.playWall : null;
+  const chooseMode = (mode: Mode) => {
+    if (mode === s.mode) return;
+    if (mode === 'evaluation') setDialog({ kind: 'start' });
+    else if (s.mode === 'evaluation' && s.evalCode) setDialog({ kind: 'leave', to: mode });
+    else s.setMode(mode);
+  };
 
   return (
     <footer className="controls">
@@ -62,6 +74,14 @@ export function Controls() {
         </div>
         <div className="timeline-info">
           <span>{secs(s.simTime, 2)} / {secs(trace.endTime, 0)}</span>
+          <span className="pace" data-testid="pace"
+            title={pedagogical
+              ? 'Modalidad pedagógica: la reproducción se detiene brevemente entre operaciones que ocurren en el mismo instante. La velocidad elegida es nominal; la efectiva es menor.'
+              : 'Modalidad temporal: el tiempo simulado avanza proporcional al tiempo real.'}>
+            {pedagogical
+              ? `${s.speed}x nominal${effective !== null ? ` · efectiva ≈ ${num(effective)}x` : ''} · con pausas pedagógicas`
+              : `${s.speed}x · 1 s real = ${num(s.speed)} s simulados`}
+          </span>
           <span>operación {Math.max(0, s.cursor + 1)} de {trace.ops.length}</span>
         </div>
       </div>
@@ -73,14 +93,39 @@ export function Controls() {
         ))}
       </div>
 
-      <div className="modes" role="group" aria-label="Modos y paneles">
+      <div className="pacing" role="group" aria-label="Modalidad de reproducción">
+        <button className={!pedagogical ? 'on' : ''} aria-pressed={!pedagogical} onClick={() => s.set({ pacing: 'temporal' })} data-testid="pacing-temporal"
+          title="Temporal: el tiempo simulado avanza proporcional al tiempo real, sin pausas.">Temporal</button>
+        <button className={pedagogical ? 'on' : ''} aria-pressed={pedagogical} onClick={() => s.set({ pacing: 'pedagogical' })} data-testid="pacing-pedagogical"
+          disabled={Boolean(trace.config.gen)}
+          title={trace.config.gen ? 'No disponible con carga generada: hay demasiadas operaciones para pausar en cada una.' : 'Pedagógica: pausa breve entre operaciones del mismo instante para poder leerlas.'}>Pedagógica</button>
+      </div>
+
+      <span className="controls-break" aria-hidden="true" />
+
+      <div className="mode-select" role="radiogroup" aria-label="Modo de uso">
+        {MODES.map((m) => (
+          <button key={m.id} role="radio" aria-checked={s.mode === m.id} className={s.mode === m.id ? 'on' : ''} title={m.tip}
+            onClick={() => chooseMode(m.id)} data-testid={`mode-${m.id}`}>{m.label}</button>
+        ))}
+      </div>
+
+      <div className="modes" role="group" aria-label="Paneles y preferencias">
         <Toggle on={s.showCode} onClick={() => s.set({ showCode: !s.showCode })} icon="code" label="Código" keyHint="C" testId="toggle-code" />
         <Toggle on={s.showMetrics} onClick={() => s.set({ showMetrics: !s.showMetrics })} icon="chart" label="Métricas" keyHint="M" testId="toggle-metrics" />
-        <Toggle on={s.guided} onClick={() => s.set({ guided: !s.guided })} icon="guide" label="Guiado" keyHint="G: pausas y preguntas automáticas" />
-        {!s.presentation && (
+        {s.mode !== 'evaluation' && (
+          <Toggle on={s.guided} onClick={() => s.set({ guided: !s.guided })} icon="guide" label="Guiado" keyHint="G: pausas y preguntas automáticas" />
+        )}
+        {(s.mode === 'exploration' || s.mode === 'lab') && (
           <Toggle on={s.teacher} onClick={() => s.set({ teacher: !s.teacher })} icon="teacher" label="Docente" keyHint="D" testId="toggle-teacher" />
         )}
-        <Toggle on={s.presentation} onClick={() => s.set({ presentation: !s.presentation, teacher: false })} icon="screen" label="Presentación" keyHint="P: oculta los controles del docente" />
+        {s.mode === 'evaluation' && (
+          <button className={`btn toggle ${s.answersUnlocked ? 'on' : ''}`} onClick={() => !s.answersUnlocked && setDialog({ kind: 'unlock' })}
+            aria-pressed={s.answersUnlocked} disabled={s.answersUnlocked} data-testid="unlock-answers"
+            title="Solo el docente: permite mostrar respuestas y explicaciones durante la evaluación">
+            <Icon name="teacher" size={16} /><span>{s.answersUnlocked ? '🔓 Respuestas autorizadas' : '🔒 Autorizar respuestas'}</span>
+          </button>
+        )}
         <Toggle on={s.reducedMotion} onClick={() => s.set({ reducedMotion: !s.reducedMotion })} icon="motion" label="Sin animación" keyHint="movimiento reducido" />
         <div className="font-scale" role="group" aria-label="Tamaño de la tipografía">
           <button onClick={() => s.set({ fontScale: Math.max(0.85, +(s.fontScale - 0.05).toFixed(2)) })} title="Reducir tipografía (−)" aria-label="Reducir tipografía">A−</button>
@@ -88,6 +133,7 @@ export function Controls() {
         </div>
         <button className="icon-btn" onClick={toggleFullscreen} title="Pantalla completa (F)" aria-label="Pantalla completa" data-testid="fullscreen"><Icon name="full" /></button>
       </div>
+      {dialog && <EvalDialog request={dialog} onClose={() => setDialog(null)} />}
     </footer>
   );
 }

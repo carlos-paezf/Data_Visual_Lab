@@ -3,14 +3,16 @@ import { chapterById } from '../../chapters';
 import { explain } from '../../explain';
 import { segmentOf, usePlayer } from '../../stores/player';
 
-const ROWS: [keyof ReturnType<typeof explain>, string][] = [
-  ['what', '¿Qué está ocurriendo?'],
-  ['why', '¿Por qué?'],
-  ['component', '¿Qué componente interviene?'],
-  ['data', '¿Qué datos se afectan?'],
-  ['next', '¿Qué ocurrirá a continuación?'],
-  ['contrast', '¿Y en la otra arquitectura?'],
+/** Cada fila declara desde qué nivel de profundidad se muestra: la explicación crece con el nivel elegido. */
+const ROWS: [keyof ReturnType<typeof explain>, string, 1 | 2 | 3][] = [
+  ['what', '¿Qué está ocurriendo?', 1],
+  ['why', '¿Por qué?', 1],
+  ['next', '¿Qué ocurrirá a continuación?', 1],
+  ['component', '¿Qué componente interviene?', 2],
+  ['contrast', '¿Y en la otra arquitectura?', 2],
+  ['data', '¿Qué datos se afectan?', 3],
 ];
+const LEVEL = ['', 'Conceptual', 'Arquitectónico', 'Operacional', 'Implementación'];
 
 /** Región E: explicación derivada de la operación en curso; nunca texto independiente del motor. */
 export function ExplainPanel() {
@@ -18,6 +20,8 @@ export function ExplainPanel() {
   const trace = usePlayer((s) => s.trace);
   const cursor = usePlayer((s) => s.cursor);
   const sim = usePlayer((s) => s.sim);
+  const depth = usePlayer((s) => s.depth);
+  const hidden = usePlayer((s) => s.mode === 'evaluation' && !s.answersUnlocked);
   const ch = chapterById(chapterId);
   const op = useMemo(() => {
     if (cursor < 0) return null;
@@ -32,9 +36,18 @@ export function ExplainPanel() {
   const started = op !== null && op.t > segmentOf(ch, trace)[0] - (ch.segment ? 0 : 1) && ch.view !== 'cases';
   const ex = useMemo(() => (op && started ? explain(op, sim, trace) : null), [op, started, sim, trace]);
 
+  if (hidden) {
+    return (
+      <section className="explain" aria-label="Explicación" data-testid="explain-hidden">
+        <header><span className="eyebrow">Modo evaluación</span><h2>{ch.title}</h2></header>
+        <p className="locked">🔒 Las explicaciones y las ideas clave están ocultas hasta que el docente las autorice.</p>
+        <p className="muted">Observe el diagrama, el código y las métricas para responder.</p>
+      </section>
+    );
+  }
   if (!ex) {
     return (
-      <section className="explain" aria-live="polite">
+      <section className="explain" aria-label="Ideas clave del capítulo">
         <header><span className="eyebrow">Capítulo {ch.id} · ideas clave</span><h2>{ch.title}</h2></header>
         <ul className="notes">
           {(ch.notes.length ? ch.notes : [ch.objective]).map((n) => <li key={n}>{n}</li>)}
@@ -44,16 +57,19 @@ export function ExplainPanel() {
     );
   }
   return (
-    <section className="explain" aria-live="polite" style={{ ['--lane' as string]: `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` }}>
+    <section className="explain" aria-label="Explicación de la operación en curso" style={{ ['--lane' as string]: `var(--${ex.lane === 'win' ? 'stream' : ex.lane})` }}>
       <header><span className="eyebrow lane-tag">{ex.title}</span></header>
       <dl>
-        {ROWS.map(([key, label]) => (
+        {ROWS.filter(([, , from]) => depth >= from || ch.view === 'windows').map(([key, label]) => (
           <div key={key} className={`q q-${key}`}>
             <dt>{label}</dt>
             <dd>{ex[key]}</dd>
           </div>
         ))}
       </dl>
+      {depth < 3 && ch.view !== 'windows' && (
+        <p className="muted explain-more">Nivel {depth} · {LEVEL[depth]}. Suba la profundidad (teclas 1–4) para ver {depth === 1 ? 'el componente, el contraste y los datos afectados' : 'los datos afectados'}.</p>
+      )}
     </section>
   );
 }
