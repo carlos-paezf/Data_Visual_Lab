@@ -67,6 +67,7 @@ criterios están en [simulation-development-standard.md](simulation-development-
 ```
 index.ts            SimulationModule (carga diferida de app/App)
 app/App.tsx         Maquetación, bucle de reproducción, atajos
+styles/             diagram.css y panels.css (todo bajo .bvs)
 engine/             Motor puro (sin React ni DOM)
   types.ts          SimConfig, SimEvent, Op, SimState, Trace
   events/           Generación de eventos (explícitos o por semilla)
@@ -106,7 +107,7 @@ SimConfig ──► runSimulation ──► Trace { events, ops, series, endTime
 - El almacén (`usePlayer`, Zustand) es un singleton del módulo. Por eso el estado sobrevive al volver a la biblioteca.
 - Al desmontar el módulo la reproducción se pausa.
 - `history` es una caché mutable del almacén a nivel de módulo ES; se reconstruye junto con la traza.
-- Persistencia: preferencias de presentación en `localStorage` (`dvl:settings:v1`), validadas y acotadas al cargar.
+- Persistencia: preferencias de presentación en `localStorage` (`dvl:batch-vs-streaming:settings:v1`), validadas y acotadas al cargar.
   Una marca de «evaluación en curso» en `sessionStorage` (`dvl:batch-vs-streaming:eval`) con la huella del código del
   docente; el código nunca se guarda.
 - `window.__dvl` (inspección para pruebas) solo existe en desarrollo o con `VITE_DVL_BENCH=1`; no está en la
@@ -118,14 +119,57 @@ SimConfig ──► runSimulation ──► Trace { events, ops, series, endTime
   `index.html`. `frame-ancestors` no es aplicable por `<meta>`: si se publica en un servidor, enviarlo por cabecera.
 - Sin `fetch`, XHR, WebSocket ni recursos remotos; sin `dangerouslySetInnerHTML`, `eval` ni `new Function`.
 
-## Deuda conocida (documentada, no corregida en esta fase)
+## Estilos por capas (Fase 2.1)
 
-| Id | Deuda | Cuándo abordarla |
+| Hoja | Capa | Contenido | Quién la carga |
+|---|---|---|---|
+| `src/styles/tokens.css` | Global | Variables (colores, tipografía, espaciado, movimiento), reinicio mínimo | `platform/main.tsx` |
+| `src/shared/ui/ui.css` | Compartida | Botones, controles segmentados, pestañas, divisores, diálogos, `FitSvg` | `platform/main.tsx` |
+| `src/platform/platform.css` | Plataforma | Biblioteca y pantalla de carga | `platform/main.tsx` |
+| `src/shared/ui/sim-shell.css` | Compartida | Armazón de un simulador: `.app`, cabecera, `.stage`, `.side-col`, `.drawer`, `.metrics`, `.caption`, `.controls`, línea de tiempo, maquetación compacta | El módulo (se descarga con su fragmento diferido) |
+| `simulations/batch-vs-streaming/styles/diagram.css`, `panels.css` | Módulo | Todo bajo `.bvs { … }` (anidamiento nativo); `@keyframes` con prefijo `bvs-` | El módulo |
+
+Reglas: una hoja de módulo no escribe fuera de su clase raíz; las hojas compartidas no nombran clases de un módulo
+(`tests/extensibility.test.ts` lo comprueba). Las clases de `sim-shell.css` son un contrato: cambiarlas afecta a todos
+los simuladores. Los componentes que las usan (cabecera, controles, panel docente) viven todavía dentro del módulo
+(ver ARQ2-01).
+
+## Lienzo adaptable y maquetación compacta (Fase 2.1)
+
+- `shared/ui/FitSvg.tsx`: el diagrama se dibuja en unidades de usuario para el tamaño real de su contenedor
+  (`useBox`), no en un `viewBox` fijo que se escala. Factor `k = max(min(W/minW, H/minH), suelo)`; el suelo es la
+  escala tipográfica del usuario: una unidad nunca mide menos de 1 px en ninguna resolución. Si el contenido no cabe,
+  el lienzo se desplaza dentro de su región (enfocable y desplazable con el teclado); el documento no.
+- `shared/ui/hooks.ts`: `COMPACT_QUERY = (max-width: 1899px), (max-height: 999px)` y
+  `DRAWER_OVER_QUERY = (max-width: 2299px)`. En compacto los paneles (código, métricas, docente) son superposiciones
+  bajo demanda; bajo el diagrama queda una franja con la explicación de la operación (`Caption`). Por encima del
+  umbral se conserva la maquetación acoplada con divisores; hasta 2300 px el panel del docente se superpone.
+- Política de superposiciones (`useOverlayPolicy` en `app/App.tsx`): al entrar en compacto se cierran y al salir se
+  restablecen; se abre una a la vez; el detalle de un componente cierra métricas y docente; el foco pasa al panel
+  abierto y vuelve a su conmutador al cerrarlo con Esc. Solo cambian indicadores de presentación, nunca el motor.
+- El diagrama reduce información antes que tamaño: fichas compactas, resúmenes de particiones y textos abreviados
+  según el ancho disponible (`fitParts`).
+
+## Convenciones para un módulo nuevo
+
+- Contrato: `SimulationModule` (`meta` + `load`) y `SimulationProps` (`libraryHref`, `meta`). El shell y la biblioteca
+  reciben el catálogo (`Shell({ catalog })`, `findModule`), de modo que un módulo se puede montar en pruebas sin
+  registrarlo. `tests/fixtures/minimal-module.ts` es el ejemplo mínimo (no visible para el usuario).
+- Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
+- Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
+- Gancho de inspección para pruebas: hoy `window.__dvl` es el almacén de Batch vs. Stream. Un módulo nuevo debe
+  registrar el suyo con otro nombre (`window.__dvl_<id>`) y solo en desarrollo o con `VITE_DVL_BENCH=1`.
+
+## Deuda conocida
+
+| Id | Deuda | Estado tras la Fase 2.1 |
 |---|---|---|
-| ARQ-02 / ARQ-07 | `src/styles/app.css` es global, mezcla tokens, primitivas compartidas y clases del módulo, y tiene reglas que se sobrescriben por orden | Antes del segundo módulo: partir en `styles/base.css` y una hoja propia del módulo cargada con su fragmento diferido |
-| ARQ-03 | Clave `dvl:settings:v1` sin identificador del módulo | Convención para módulos nuevos: `dvl:<id>:settings:v1`. No se renombra para no perder preferencias guardadas |
-| ARQ-04 | `Prio` (prioridades del dominio) vive en `shared/simulation/kernel.ts` | Al llegar el segundo consumidor del kernel |
+| ARQ-02 / ARQ-07 | Hoja de estilos global y reglas dependientes del orden | **Corregido**: estilos por capas; reglas del módulo bajo `.bvs`. Residuo: `!important` en `diagram.css` para imponerse a los atributos de presentación del SVG |
+| ARQ-03 | Clave de preferencias sin identificador del módulo | **Corregido**: `dvl:batch-vs-streaming:settings:v1` (se lee la clave anterior si no existe la nueva) |
+| ARQ-04 | `Prio` en el núcleo compartido | **Corregido**: `engine/prio.ts` del módulo |
 | ARQ-05 | El glosario compartido conoce los ids de los módulos | Aceptada: es la fuente única de terminología |
-| ARQ-08 | `cop` duplicado en el módulo; trampa de foco duplicada en dos diálogos | Extraer un `Dialog` compartido al tercer uso |
-| ARQ-09 | `noUncheckedIndexedAccess` desactivado; algunas aserciones `as` evitables | Mejora incremental |
-| ARQ-10 | `stores/player.ts` reúne reproducción, modos, preferencias y persistencia | Si se vuelve a tocar: extraer `settings.ts` |
+| ARQ-08 | `cop` duplicado en el módulo; trampa de foco duplicada en dos diálogos | Diferida: extraer un `Dialog` compartido al tercer uso |
+| ARQ-09 | `noUncheckedIndexedAccess` desactivado; algunas aserciones `as` evitables | Diferida: mejora incremental |
+| ARQ-10 | `stores/player.ts` reúne reproducción, modos, preferencias y persistencia | Diferida: es la pieza que más se copiaría (ver ARQ2-01) |
+| ARQ-11 | `ReplayHistory`: contratos implícitos (orden por `t`, `apply` muta) | Parcial: documentado y ejercitado por el módulo de prueba |
+| ARQ2-01 | No hay armazón de simulador reutilizable como componentes: cabecera, controles, línea de tiempo, modos, panel docente, bucle de reproducción y atajos están en el módulo, atados a su almacén | **Decisión pendiente antes de ETL vs. ELT**: extraer a `shared/` lo mínimo (marco, transporte y línea de tiempo por props, `usePlayback`, `useShortcuts`) o copiar y extraer al cerrar el segundo módulo |

@@ -134,3 +134,58 @@ Precisiones que corrigen este documento:
 
 Estas mediciones son anteriores a las correcciones de la revisión (lectura del resultado, desplazamiento del editor);
 no se repitió el benchmark de interfaz después de ellas.
+
+## Fase 2.1 (6 de diciembre de 2026)
+
+Compilación de producción con el gancho de medición (`VITE_DVL_BENCH=1`), Chromium, mismo equipo. Crudos:
+`bench-results/f21-ui-produccion.json` y `bench-results/f21-motor.json`. El revisor de rendimiento corrigió el método:
+la reproducción, el DOM y el heap se miden **antes** de cambiar un parámetro (cambiarlo reconstruye la carga con el
+tope del laboratorio), el heap se lee tras forzar la recolección y el parámetro modificado usa un valor válido.
+
+### Interfaz, producción: Fase 2 → Fase 2.1
+
+| Eventos | Cargar y pintar (ms) | Ir al final y pintar (ms) | Inyectar incidente y pintar (ms) | FPS a 4× | Tareas largas | Heap tras GC (MB) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 16 → 22 | 75 → 33 | 34 → 32 | 60 → 60 | 0 → 0 | 9 → 7 |
+| 500 | 27 → 31 | 84 → 82 | 86 → 33 | 60 → 61 | 0 → 0 | 23 → 19 |
+| 1 500 | 46 → 40 | 133 → 141 | 71 → 49 | 60 → 60 | 0 → 0 | 50 → 23 |
+| 3 000 | 54 → 48 | 144 → 149 | 116 → 65 | 60 → 60 | 0 → 0 | 43 → 19 |
+| 10 000 (experimental) | 180 → 156 | 465 → 442 | 258 → 168 | 61 → 60 | 0 → 1 | 172 → 36 |
+
+El heap de la Fase 2 se midió sin forzar la recolección: la diferencia de memoria es sobre todo de método, no una
+mejora. «Y pintar» incluye dos fotogramas de espera (≈ 33 ms), que es el suelo de la medición.
+
+### Mediciones nuevas
+
+| Eventos | Arrastre hacia atrás: fotogramas > 33 ms (de 120) | Peor fotograma del arrastre (ms) | Cambiar un parámetro y pintar (ms) |
+|---:|---:|---:|---:|
+| 100 | 0 | 20 | 21 |
+| 500 | 0 | 23 | 31 |
+| 1 500 | 0 | 26 | 44 |
+| 3 000 | 9 | 43 | 62 |
+| 10 000 (experimental) | 94 | 113 | 61 (la traza recalculada baja a 2 300 eventos por el tope) |
+
+### Motor, perfil equilibrado
+
+| Eventos | Simular (ms) | Reproducir todo (ms) | Retroceder (ms) | Métricas (ms) |
+|---:|---:|---:|---:|---:|
+| 100 | 5,9 | 24 | 0,8 | 0,09 |
+| 500 | 19,0 | 139 | 3,2 | 0,41 |
+| 1 500 | 53,6 | 237 | 8,5 | 0,50 |
+| 3 000 | 65,5 | 223 | 17,2 | 0,94 |
+| 10 000 | 213,3 | 864 | 61,1 | 2,47 |
+
+Sin cambios respecto de la Fase 2 más allá del ruido: el motor no se modificó por rendimiento.
+
+### Hallazgos de rendimiento
+
+- **FP-02** (arrastre hacia atrás): fluido hasta 1 500 eventos; con 3 000 pierde 9 de 120 fotogramas (peor 43 ms).
+  La causa es el `structuredClone` del punto de control al retroceder, no React. Aceptado dentro del tope.
+- **FP-03**: las métricas se calculan una vez por cursor (caché verificada por el revisor).
+- **FP-05**: sin efecto medible; aceptado.
+- **FP-07**: el máximo de las series se calcula con un bucle; ya no expande argumentos.
+- Corrección derivada de la medición: las líneas del panel de código se memorizan (antes se volvían a resaltar en
+  cada fotograma).
+- No se introdujeron Web Workers ni virtualización: ninguna medición bajo el tope los justifica.
+- **El tope oficial sigue en 3 000 eventos.** 10 000 es experimental y no se ofrece en la interfaz.
+- No medido: Firefox, WebKit, equipos de gama baja.

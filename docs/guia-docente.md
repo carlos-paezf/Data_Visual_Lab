@@ -6,9 +6,10 @@ Simulación «Batch vs. Stream Processing» de Data Visual Lab.
 
 1. `npm run dev` y abrir http://localhost:5173 (o servir la carpeta `dist/` tras `npm run build`). La pantalla inicial
    es la biblioteca; abra «Batch vs. Stream Processing».
-2. Pantalla completa con `F`. La resolución recomendada para proyectar es **1920×1080 o superior**. En 1280×720 y
-   1366×768 la aplicación funciona, pero las etiquetas pequeñas del diagrama no son legibles desde el aula: en esas
-   resoluciones trabaje con el panel de métricas cerrado y apóyese en el inspector y en las explicaciones.
+2. Pantalla completa con `F`. El diagrama se adapta a la ventana: desde **1280×720** los rótulos principales miden al
+   menos 14 px. Por debajo de 1900×1000 la maquetación es compacta: el diagrama ocupa el escenario y el código, las
+   métricas y el panel del docente se abren **de uno en uno, bajo demanda**, como superposiciones (se cierran con
+   `Esc`). A partir de 1920×1080 los paneles se muestran acoplados.
 3. Elija el modo de uso y el nivel de profundidad (abajo).
 4. El botón **Glosario** (cabecera) muestra cada término en español con su nombre técnico en inglés.
 
@@ -55,6 +56,7 @@ La velocidad nunca altera la lógica ni las métricas.
 - La explicación incluye una tarjeta de **narrativa**: antes y después, condición evaluada, condición pendiente o
   consecuencias de un fallo.
 - Clic en un paquete abre el **inspector**; clic en un componente abre su detalle.
+  Con teclado: `Tab` hasta una ficha del diagrama, flechas para recorrerlas e `Intro` para abrir el inspector.
 - `M` muestra métricas y gráficas; `C` oculta el código. Los paneles se redimensionan arrastrando el divisor o con las
   flechas del teclado.
 - `D` abre el panel del docente. `P` alterna presentación y exploración.
@@ -98,8 +100,10 @@ Los capítulos 1–5 forman una sola secuencia continua (0–12 s).
 
 ### Variantes: la comparación es neutral
 
-Los capítulos 6, 7, 8 y 11 tienen un selector de variante (en los capítulos 9 y 10 el tipo de ventana y la política de tardíos se cambian como parámetros, en modo Laboratorio). Todas las variantes de un capítulo usan **la misma
-entrada**; lo que cambia se declara en el texto de la variante y en la lectura del resultado.
+Los capítulos 6, 7, 8 y 11 tienen un selector de variante (en los capítulos 9 y 10 el tipo de ventana y la política de tardíos se cambian como parámetros, en modo Laboratorio). Cada variante declara qué cambia
+respecto de la anterior, en su texto y en la lectura del resultado. Casi todas conservan **la misma entrada**; las
+excepciones cambian precisamente la entrada y lo dicen: «Carga sostenida» (capítulo 6), «Llegadas desfasadas»
+(capítulo 7) y «Recuperación progresiva» (capítulo 8).
 
 | Capítulo | Qué muestran las variantes |
 |---|---|
@@ -114,7 +118,9 @@ contraste con la lectura del resultado.
 Costos declarados del modelo: Batch y Microbatch cuestan 0,15 s por registro y Streaming 0,5 s por evento.
 Son parámetros del escenario, no propiedades de los paradigmas. Batch y Microbatch difieren solo en el intervalo y en el costo fijo por ejecución
 (0,35 s el lote; 0,10 s el microlote): Batch amortiza el costo fijo entre más registros y Microbatch publica antes.
-La tabla de métricas declara que «Proc. prom.» de un lote es la duración del lote completo.
+La tabla de métricas declara dos simplificaciones para los lotes: «Proc. prom.» va de la lectura del lote a su
+publicación (el arranque del job cuenta como espera) y «Throughput» sube en ráfaga al publicar y vale 0 entre
+publicaciones, porque se mide en una ventana de 2 s.
 
 ## Evaluación formativa
 

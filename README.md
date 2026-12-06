@@ -10,7 +10,7 @@ Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisici
 
 Todo lo que se ve —paquetes, código resaltado, explicaciones, métricas y gráficas— se deriva de un motor de eventos
 discretos determinístico. No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
-1920×1080 o superior.
+1920×1080 o superior; el diagrama es legible desde 1280×720 (maquetación compacta).
 
 ## Requisitos
 
@@ -76,8 +76,9 @@ La primera vez que se ejecute Playwright en otro equipo: `npx playwright install
 - [Pruebas y matriz de cierre](docs/pruebas.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Registro de hallazgos de la Fase 2](docs/registro-hallazgos-fase-2.md) (incluye el informe de QA adversarial)
+- [Registro de hallazgos de la Fase 2.1](docs/registro-hallazgos-fase-2-1.md) (cierre técnico y segunda revisión independiente)
 - [Limitaciones y evolución](docs/limitaciones-y-evolucion.md)
 - [Revisiones de la Fase 1](docs/revisiones.md) (histórico)
 - Capturas: `docs/capturas/`
 
-Navegadores: verificada solo en Chromium. Firefox y WebKit no se han probado.
+Navegadores: verificada con Playwright en Chromium y WebKit. Firefox no se ha probado (el navegador de pruebas no arranca en el equipo de desarrollo).

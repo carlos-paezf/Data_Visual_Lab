@@ -11,8 +11,11 @@ Actualizado al cierre de la Fase 2. Los identificadores entre paréntesis remite
   Fase 2.1, DE-04); Streaming 0,5 s por evento. Batch y Microbatch difieren en el intervalo y en el costo fijo por
   ejecución (0,35 s y 0,10 s). Son parámetros del escenario, no mediciones de ningún motor.
 - **Descomposición de la latencia en lotes**: el «proceso» de un registro es la ejecución completa de su lote; no se
-  separa la espera dentro del lote del servicio propio del registro (DE-06). Es una simplificación aceptada y
-  declarada en la interfaz: nota bajo la tabla de métricas y descripción emergente de «Espera prom.» y «Proc. prom.».
+  separa la espera dentro del lote del servicio propio del registro (DE-06). «Proc. prom.» va de la lectura del lote a su publicación y el arranque del job cuenta como espera.
+  Es una simplificación aceptada y declarada en la interfaz (nota bajo la tabla de métricas y descripciones emergentes).
+- **Throughput de los lotes**: se mide en una ventana de 2 s; al publicar un lote sube en ráfaga por encima de la
+  capacidad nominal y entre publicaciones vale 0 (declarado en la misma nota).
+- **«Garantía de entrega» solo afecta a Streaming**: Batch y Microbatch escriben de forma atómica y siempre reintentan.
 - **Watermark**: mínimo entre las particiones que ya entregaron datos. Una partición que aún no entregó nada no retiene
   el watermark, y no hay detección de fuentes inactivas.
 - **Ventanas de sesión**: un evento a distancia igual al gap extiende la sesión (límite inclusivo). Es una convención
@@ -34,61 +37,75 @@ Actualizado al cierre de la Fase 2. Los identificadores entre paréntesis remite
 
 ## Limitaciones de la interfaz
 
-- **Legibilidad a baja resolución** (UX-01, UX-06): con el panel de métricas abierto, las etiquetas pequeñas del
-  diagrama miden ≈ 3 px a 1280×720 y ≈ 3,7 px a 1366×768; a 1920×1080, 7–8 px. El control de tipografía no escala el
-  texto del diagrama. La aplicación es utilizable en esas resoluciones, pero el diagrama solo es legible desde el aula a
-  partir de 1920×1080. Corregirlo exige rediseñar el diagrama (carriles apilables o vista de un carril).
-- **4K** (UX-07): el diagrama escala; tablas, ejes y barra inferior conservan su tamaño en píxeles (≈ 10–11 px).
-- **Zoom alto o ventanas muy pequeñas** (UX-02): por debajo de 540 px de alto o 760 px de ancho el documento se
-  desplaza y el escenario conserva 320 px de alto; no se verificó con el zoom real del navegador.
-- **Paquetes del diagrama** (UX-11): no están en el orden de tabulación; el inspector de un evento se abre con ratón.
-  Alternativa por teclado: historial de operaciones y resumen textual del estado.
-- **Niveles de profundidad** (PED-06): filtran qué filas de la explicación se muestran, pero no simplifican su
-  redacción.
-- **Botones solo con icono** por debajo de 1500 px de ancho; el nombre queda en la descripción emergente (UX-10).
+- **Maquetación compacta** (ventanas por debajo de 1900 × 1000): el diagrama ocupa el escenario y los paneles (código,
+  métricas, docente) son superposiciones que se abren de una en una y tapan parte del diagrama mientras están
+  abiertas. Entre 1900 y 2300 px de ancho el panel del docente también se superpone.
+- **Menos información antes que menos tamaño**: en compacto las particiones se resumen, las fichas se abrevian y lo
+  que no cabe se declara con «+N más». El detalle completo está en el inspector, el historial y el detalle de cada
+  componente.
+- **Desplazamiento del lienzo**: con la tipografía ampliada o varios paneles acoplados el diagrama puede no caber y se
+  desplaza dentro de su región (nunca el documento). Es deliberado: una unidad del lienzo no mide menos de 1 px.
+- **Ventanas por debajo de 760 × 540** (o zoom alto): el documento se desplaza y el escenario conserva 320 px de
+  alto. No se verificó con el zoom real del navegador.
+- **Capítulo 12 en presentación a 720p**: los ocho casos no caben y el escenario se desplaza verticalmente.
+- **Botones solo con icono** en compacto y en presentación; el nombre está en la descripción emergente y en el árbol
+  de accesibilidad (UX-10).
+- **Niveles de profundidad** (PED-06): filtran qué filas se muestran, no reescriben el texto.
 - **Estructura para lectores de pantalla** (UX-12): las pestañas no enlazan su panel con `aria-labelledby` y no hay
-  enlace de salto a los controles.
-- **Objetivos pequeños** (UX-14): divisores de 5 px y pestañas de gráfica de 21 px de alto.
+  enlace de salto. Sin verificación con un lector real.
+- **Capacidad por consumidor** (QA-04): se convierte a milisegundos enteros por evento; algunos valores se ajustan al
+  más cercano representable.
+- **Tabla y gráfica a mitad de un instante** (QA-09): la serie guarda el valor final de cada instante simulado; un
+  incidente inyectado a mitad de instante se aplica al siguiente.
 
-## Limitaciones del modo evaluación
+## Modo evaluación: alcance y modelo de amenazas
 
-- Es un **control de aula, no una medida de seguridad**: respuestas y casos viajan en texto plano en el paquete y el
-  código del docente está en memoria del navegador.
-- **No registra respuestas** de estudiantes (PED-04).
-- Recargar mantiene el modo y la protección (huella del código en `sessionStorage`, no criptográfica); cerrar la
-  pestaña o abrir otra la elimina.
-- El historial de operaciones y las anotaciones del código siguen visibles (son evidencia observable).
+Es un **control pedagógico de aula, no una medida de seguridad**. No hay backend: todo lo que la aplicación sabe está
+en el navegador del estudiante.
+
+| Qué impide | Qué no impide |
+|---|---|
+| Ver respuestas, explicaciones, lectura del resultado y casos resueltos desde la interfaz, con ratón, teclado o atajos | Leer las respuestas en el paquete JavaScript (texto plano) o con las herramientas de desarrollo |
+| Salir del modo o desbloquear sin el código del docente, también tras recargar | Abrir la aplicación en **otra pestaña**, que empieza fuera del modo evaluación (QA2-05) |
+| Cambiar de capítulo, variante o parámetros hacia contenido que revele la respuesta | Consultar el glosario desde la **biblioteca**, que no conoce el modo de un módulo (QA2-10) |
+| | Un código en blanco: si el docente no define código, salir solo pide confirmación (QA2-11) |
+
+- El código no viaja ni se guarda en claro: se conserva una huella no criptográfica en `sessionStorage`.
+- **No registra respuestas** de estudiantes (PED-04): la evidencia de aprendizaje se recoge fuera de la aplicación.
+- El historial de operaciones y las anotaciones del código siguen visibles: son evidencia observable.
+- Uso previsto: proyección o equipo controlado por el docente. Para evaluación con consecuencias hace falta un
+  servidor que no entregue las respuestas al cliente.
 
 ## Limitaciones de rendimiento
 
-- **Tope: 3 000 eventos.** 10 000 se midieron y no se ofrecen. Por encima no hay medición.
-- Las cifras de fotogramas son de **Chromium**. En desarrollo varían con la carga del equipo (un revisor obtuvo 43–53
-  fps donde el implementador midió 56–57); en la compilación de producción ambos midieron ≈ 60 fps (FP-01).
-- **Arrastrar la línea de tiempo hacia atrás** con 3 000 eventos pierde fotogramas (máximo 68 ms) (FP-02).
-- **Recalcular** con 3 000 eventos es una tarea síncrona de 50–105 ms por cambio (FP-06).
-- Sigue habiendo trabajo proporcional al volumen en cada fotograma (métricas calculadas dos veces, gráficas); cabe en
-  el fotograma hasta el tope (FP-03).
+- **Tope oficial: 3 000 eventos.** 10 000 se midieron como experimento y no se ofrecen. Por encima no hay medición.
+- Las cifras son de **Chromium** sobre la compilación de producción; en desarrollo varían con la carga del equipo.
+- **Arrastrar la línea de tiempo hacia atrás** con 3 000 eventos pierde 9 de 120 fotogramas (peor 43 ms) (FP-02).
+- **Cambiar un parámetro** con 3 000 eventos es una tarea síncrona de ≈ 60 ms.
+- Ver [benchmarks.md](benchmarks.md).
 
 ## Entornos no verificados
 
-- **Firefox y WebKit**: no instalados en Playwright; no se ejecutó ninguna prueba en ellos.
-- **axe-core**: no instalado; la accesibilidad automatizada usa comprobaciones propias (`e2e/a11y.spec.ts`).
-- **Lectores de pantalla reales** (NVDA, JAWS, VoiceOver), alto contraste de Windows, daltonismo, pantalla 4K física,
-  proyector de aula y equipos de gama baja: sin comprobación.
+- **Firefox**: bloqueado. Playwright lo instaló pero no arranca en el equipo de desarrollo; no hay resultados.
+- **Safari**: se probó el motor WebKit de Playwright, no Safari en macOS o iOS.
+- **Lectores de pantalla**, zoom real al 200 % y 400 %, alto contraste de Windows, daltonismo, uso táctil, control por
+  voz, pantalla 4K física, proyector de aula y equipos de gama baja: sin comprobación (lista en
+  [pruebas.md](pruebas.md)).
+- **WCAG 2.2 AA** es el objetivo de diseño; axe-core no detecta infracciones, pero no se afirma conformidad.
 
 ## Deuda de arquitectura
 
-Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md): hoja de estilos global, clave de almacenamiento
-sin identificador de módulo, `Prio` en el núcleo compartido.
+Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md). La única que condiciona el segundo simulador es
+ARQ2-01: no hay un armazón reutilizable (cabecera, controles, modos, bucle de reproducción); hay que decidir si se
+extrae a `shared` o se copia antes de escribir ETL vs. ELT.
 
 ## Recomendaciones de evolución
 
-1. Rediseñar el diagrama para resoluciones bajas y escalar su texto con el control de tipografía.
-2. Partir la hoja de estilos (base + módulo) antes de añadir el segundo simulador.
-3. Redacción específica por nivel de profundidad.
-4. Registro local de predicciones en el modo evaluación.
-5. Ejecutar la suite en Firefox y WebKit e incorporar axe-core.
-6. Compartir el cálculo de métricas por cursor y limitar los saltos del arrastre a uno por fotograma.
+1. Decidir el armazón del simulador (ARQ2-01) antes de iniciar ETL vs. ELT.
+2. Ejecutar la suite en Firefox en otro equipo y repetir la segunda revisión sobre las correcciones posteriores a ella.
+3. Verificación manual de accesibilidad (lector de pantalla, zoom, alto contraste).
+4. Redacción específica por nivel de profundidad (PED-06) y uniformidad terminológica (PED-13).
+5. Registro local de predicciones en el modo evaluación (PED-04).
+6. Puntos de control más densos si se quiere subir el tope de 3 000 eventos (FP-02).
 7. Vista de docente en segunda ventana (`BroadcastChannel`).
 8. Exportar e importar escenarios del laboratorio y la traza.
-9. Nuevos simuladores del catálogo, siguiendo [simulation-development-standard.md](simulation-development-standard.md).

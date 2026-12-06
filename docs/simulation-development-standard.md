@@ -94,8 +94,13 @@ justificándolo en la especificación.
 
 - **Debe** verse completo y legible en 1280×720, 1366×768, 1920×1080, 2560×1440 y 3840×2160, sin desplazamiento
   horizontal y sin solapes.
-- Usa las variables de `src/styles/app.css` (tema oscuro) y los componentes de `src/shared/ui` (pestañas, divisores,
-  diálogo de glosario). No introduce una identidad visual propia.
+- Usa las variables de `src/styles/tokens.css` (tema oscuro), los componentes de `src/shared/ui` (pestañas, divisores,
+  diálogo de glosario, `FitSvg`) y el armazón de `src/shared/ui/sim-shell.css`. No introduce una identidad visual propia.
+- Sus estilos propios van en una hoja del módulo, con todas las reglas bajo una clase raíz (`.<id-corto> { … }`) y
+  `@keyframes` con ese prefijo. No escribe en las hojas compartidas reglas que solo él necesita.
+- En la maquetación compacta (menos de 1900 × 1000) los rótulos principales del diagrama miden al menos 14 px y el
+  texto secundario 12 px **efectivos** (tamaño × escala del SVG); se reduce información antes que tamaño. Se verifica
+  con una prueba como `e2e/legibility.spec.ts`.
 - El diagrama principal ocupa la mayor superficie; los paneles secundarios son plegables.
 - Las etiquetas del diagrama **deben** conservar un tamaño efectivo legible en la resolución menor; si no caben, se
   resumen, no se encogen.

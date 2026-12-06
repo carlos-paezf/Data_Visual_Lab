@@ -32,7 +32,7 @@ Motor de eventos discretos, determinístico, sin dependencias de React ni del na
 
 - El planificador dispara cada `interval`. Si no hay registros, omite la ejecución; si la anterior sigue en curso o el procesador está caído, la deja pendiente.
 - Un lote toma hasta `maxSize` registros de la zona de espera y recorre: arranque (`startup`), validación/transformación (`perRecord` por registro), agregación, escritura y publicación atómica (`commit`).
-- La escritura del lote es atómica: las filas quedan en pre-commit y solo son visibles al confirmar. Un lote interrumpido se reejecuta completo sin duplicar, aunque el destino no sea idempotente.
+- La escritura del lote es atómica: las filas quedan en pre-commit y solo son visibles al confirmar. Un lote interrumpido se reejecuta completo sin duplicar, aunque el destino no sea idempotente. Un reintento por confirmación perdida reescribe el pre-commit: tampoco duplica (en Streaming, sin idempotencia, sí).
 - Microbatch usa la misma estrategia con otros parámetros; es un lote pequeño y frecuente, no procesamiento evento a evento.
 
 ### Streaming (`processors/stream.ts`)
@@ -52,7 +52,7 @@ Motor de eventos discretos, determinístico, sin dependencias de React ni del na
 - Semántica: *Processing Time* (asigna por llegada; cierra con el reloj) o *Event Time* (asigna por ocurrencia; cierra con el watermark).
 - Watermark: por partición, máximo Event Time observado − retraso; el del operador es el mínimo entre las particiones que ya entregaron datos. Es una estimación: pueden llegar eventos anteriores.
 - Sesiones: un evento que conecta dos sesiones abiertas las fusiona (`window_merge`).
-- Un evento que llega tras el cierre de su ventana es tardío. Dentro de *allowed lateness* se aplica la política: descartar, corregir el resultado emitido o desviar a salida lateral.
+- Un evento que llega tras el cierre de su ventana es tardío. Política: descartar, corregir el resultado emitido o desviar a salida lateral. *Allowed lateness* solo interviene en «corregir» (fuera del margen, el tardío se descarta); «descartar» y «salida lateral» lo ignoran. En ventanas deslizantes un evento puede ser tardío para una ventana ya emitida y entrar en otra abierta: queda registrado como tardío parcial.
 
 ## Incidentes (`incidents/catalog.ts`)
 
@@ -63,8 +63,8 @@ Duplicado, estructura inválida, valor fuera de dominio, evento tardío, fuera d
 Todas se calculan a partir del estado y de la traza; ninguna está escrita a mano:
 
 - **Latencia de extremo a extremo**: publicación − llegada (promedio, máximo).
-- **Espera**: inicio de procesamiento − ingestión. Si hubo reintentos, se mide hasta el último intento.
-- **Throughput**: publicados en una ventana móvil de 2 s.
+- **Espera**: inicio de procesamiento − llegada. En lotes el inicio es la lectura del lote, de modo que el arranque del job cuenta como espera; la tabla promedia todos los registros iniciados y la lectura del resultado solo los publicados, por lo que a mitad de una ejecución pueden diferir. Si hubo reintentos, se mide hasta el último intento.
+- **Throughput**: publicados en una ventana móvil de 2 s. En lotes sube en ráfaga al publicar (puede superar la capacidad nominal) y vale 0 entre publicaciones.
 - **Dashboard**: siempre se lee del destino (filas confirmadas), no del estado en memoria del procesador.
 - **Pendientes / backlog**, completados, rechazados, duplicados, perdidos, reintentos.
 - **Valor disponible**: total publicado en el destino en cada instante.

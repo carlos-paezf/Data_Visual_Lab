@@ -22,35 +22,52 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
-## Matriz de pruebas (cierre de la Fase 2)
+## Matriz de pruebas (cierre de la Fase 2.1)
 
-| Tipo (§17) | Herramienta y archivo | Casos | Estado |
+Última ejecución: 6 de diciembre de 2026, Windows 11, Playwright 1.65.
+
+| Tipo | Herramienta y archivo | Casos | Estado |
 |---|---|---|---|
-| Verificación de tipos | `tsc --noEmit` (estricto) | — | **Ejecutada: sin errores** |
-| Unitarias del motor | Vitest · `tests/engine.test.ts` | 54 | **Ejecutada: 54/54** |
-| Integración (escenarios, neutralidad, contrapresión, ventanas en el pipeline, rebalanceo, semánticas) y regresión de la revisión | Vitest · `tests/phase2.test.ts` | 51 | **Ejecutada: 51/51** |
-| Plataforma (catálogo, rutas, historial genérico, glosario, narrativa) | Vitest · `tests/platform.test.ts` | 18 | **Ejecutada: 18/18** |
-| End-to-end (flujo de la simulación) | Playwright · `e2e/app.spec.ts` | 12 | **Ejecutada: 12/12** (Chromium) |
-| End-to-end (biblioteca y rutas) | Playwright · `e2e/library.spec.ts` | 5 | **Ejecutada: 5/5** (Chromium) |
-| End-to-end (modos, evaluación, tiempo, pestañas, paneles, teclado) | Playwright · `e2e/phase2.spec.ts` | 18 | **Ejecutada: 18/18** (Chromium) |
-| Resoluciones (5 × 4 estados; sin desborde ni solapes; capturas) | Playwright · `e2e/layout.spec.ts` | 20 | **Ejecutada: 20/20** (Chromium) |
-| Accesibilidad automatizada (comprobaciones propias) | Playwright · `e2e/a11y.spec.ts` | 10 | **Ejecutada: 10/10** (Chromium) |
-| Accesibilidad con axe-core | — | — | **No ejecutada**: axe-core no está instalado (instalarlo requiere autorización) |
-| Rendimiento del motor | Vitest bench · `bench/engine.bench.ts` | 100 a 10 000 eventos | **Ejecutada**; ver [benchmarks.md](benchmarks.md) |
-| Rendimiento de la interfaz | `scripts/bench-ui.mjs`, `scripts/perfil-ui.mjs` | 100 a 10 000 eventos | **Ejecutada** antes de las correcciones de la revisión; repetida por un revisor independiente. No repetida después |
-| Compatibilidad Chromium | Playwright | 65 | **Ejecutada: 65/65** |
-| Compatibilidad Firefox | — | — | **No ejecutada**: navegador no instalado en Playwright |
-| Compatibilidad WebKit | — | — | **No ejecutada**: navegador no instalado en Playwright |
-| Build de producción | `npm run build` | — | **Ejecutada: correcta** (HTML 0,7 kB; CSS 36,9 kB; JS 238 kB + 213 kB diferidos) |
-| CSP | Inspección de `dist/index.html` y del paquete | — | **Ejecutada**: meta CSP presente, sin scripts ni estilos en línea, sin `__dvl`. Carga en Chromium de la compilación final (biblioteca → simulación → reproducir → evaluación): 0 errores de consola, 0 peticiones externas, `window.__dvl` indefinido |
-| Auditoría de dependencias | `npm audit` | — | **Ejecutada: 0 vulnerabilidades** (5 de diciembre de 2026) |
-| Capturas | `scripts/capturas.mjs`, `captura-biblioteca.mjs`, `layout.spec.ts` | 44 imágenes | **Regeneradas y revisadas visualmente** (muestra; ver abajo) |
+| Verificación de tipos | `tsc -b --noEmit` (estricto) | — | **Ejecutada: sin errores** |
+| Unitarias del motor | Vitest · `tests/engine.test.ts` | 54 | **54/54** |
+| Integración y regresión de revisiones | Vitest · `tests/phase2.test.ts` | 53 | **53/53** |
+| Plataforma | Vitest · `tests/platform.test.ts` | 18 | **18/18** |
+| Extensibilidad (módulo mínimo no visible, estilos por capas) | Vitest · `tests/extensibility.test.ts` | 8 | **8/8** |
+| Flujo de la simulación | Playwright · `e2e/app.spec.ts` | 12 | Chromium y WebKit |
+| Biblioteca y rutas | `e2e/library.spec.ts` | 5 | Chromium y WebKit |
+| Modos, tiempo, pestañas, paneles, teclado | `e2e/phase2.spec.ts` | 18 | Chromium y WebKit |
+| Modo evaluación en uso ordinario | `e2e/evaluation.spec.ts` | 3 | Chromium y WebKit |
+| Resoluciones (5 × 4 estados) | `e2e/layout.spec.ts` | 20 | Chromium y WebKit |
+| Legibilidad efectiva (13 capítulos × 3 modos, 720p, 768p y 1080p; tamaño medido del texto, solapes, recortes, cambio de resolución) | `e2e/legibility.spec.ts` | 100 | Chromium y WebKit |
+| Accesibilidad, comprobaciones propias | `e2e/a11y.spec.ts` | 10 | Chromium y WebKit |
+| Accesibilidad con axe-core (WCAG 2.0/2.1/2.2 A y AA) | `e2e/axe.spec.ts` | 33 | Chromium y WebKit: **0 infracciones** |
+| Regresión de la segunda revisión | `e2e/review2.spec.ts` | 15 | Chromium y WebKit |
+| Rendimiento del motor | `npm run bench` | 100 a 10 000 eventos | **Ejecutada**; ver [benchmarks.md](benchmarks.md) |
+| Rendimiento de la interfaz (producción) | `scripts/bench-ui.mjs` | 100 a 10 000 eventos | **Ejecutada** tras las correcciones del revisor de rendimiento |
+| Build de producción y CSP | `npm run build`, inspección de `dist/` | — | Ver «Compilación» |
+| Auditoría de dependencias | `npm audit` | — | Ver «Compilación» |
 
-Totales: **123 pruebas unitarias y de integración** y **65 de extremo a extremo**, todas aprobadas en la última
-ejecución.
+### Resultados por navegador
 
-Aprobar estas pruebas no demuestra la corrección conceptual del modelo: las revisiones independientes encontraron
-defectos que las pruebas existentes no detectaban (ver [registro-hallazgos-fase-2.md](registro-hallazgos-fase-2.md)).
+| Navegador | Pruebas | Resultado |
+|---|---:|---|
+| Chromium | 216 | **216 de 216** |
+| WebKit | 216 | **216 de 216** |
+| Firefox | 216 | **Bloqueado, no ejecutado**: el navegador se instaló pero no arranca en este equipo (`spawn UNKNOWN`; error de ensamblado lado a lado de `mozglue`). No hay ningún resultado de Firefox |
+
+Totales: **133 pruebas unitarias y de integración** y **216 de extremo a extremo por navegador**.
+
+Aprobar estas pruebas no demuestra la corrección conceptual del modelo ni la conformidad con WCAG: la segunda revisión
+independiente encontró defectos que la suite no detectaba (ver
+[registro-hallazgos-fase-2-1.md](registro-hallazgos-fase-2-1.md)).
+
+### Compilación
+
+- `npm run build`: correcta (HTML 0,7 kB; CSS 8,8 kB + 30,4 kB; JS 238,9 kB + 225,3 kB diferidos).
+- CSP: meta presente, sin scripts ni estilos en línea, sin `__dvl` en el paquete. Carga de la compilación en
+  Chromium y WebKit (biblioteca → simulación → reproducir → diálogo de evaluación): 0 errores de consola, 0 peticiones
+  externas, `window.__dvl` indefinido.
+- `npm audit`: 0 vulnerabilidades (6 de diciembre de 2026).
 
 ## Qué cubre cada grupo
 
@@ -78,21 +95,38 @@ del estado, candado de evaluación (interfaz y almacén, con y sin código, reca
 modalidades de reproducción, pestañas y divisores con teclado, Espacio sobre el control enfocado, selector de capítulo
 con flechas, pausa al volver a la biblioteca, glosario, narrativa, lectura del resultado.
 
-### Accesibilidad automatizada (`e2e/a11y.spec.ts`)
+### Accesibilidad automatizada
 
-Nombres accesibles, roles, etiquetas de formularios, contraste de texto HTML (4,5:1), foco visible, movimiento reducido,
-estado no comunicado solo con color. **No cubre**: contraste de texto dentro del SVG (lo midió el revisor de
-accesibilidad: ≥ 5,4:1), lectores de pantalla reales.
+`e2e/a11y.spec.ts`: nombres accesibles, roles, etiquetas, contraste de texto HTML (4,5:1), foco visible, movimiento
+reducido, estado no comunicado solo con color.
+
+`e2e/axe.spec.ts`: axe-core con las etiquetas `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` y `wcag22aa` en 16 vistas
+(biblioteca, glosario, presentación, exploración, laboratorio, evaluación, inspector, panel de código, métricas, menú
+de preguntas, panel del docente con sus pestañas, detalle de componente, ventanas) a 1920×1080 y 1280×720, más el
+estado inicial. Sin infracciones. WCAG 2.2 AA es el **objetivo**; no se afirma conformidad: axe solo detecta una parte
+de los criterios.
 
 ## Revisión visual de capturas
 
-Revisadas tras regenerarlas: `06b-carga-sostenida`, `10-event-time`, `15-pregunta`, `biblioteca-1920x1080`,
-`resoluciones/1280x720-todos-los-paneles` y `resoluciones/1366x768-base`. Resultado: composición correcta a 1920×1080
-(sin solapes ni recortes; las planificadas se rotulan «no disponible»); a 1280×720 y 1366×768 con métricas el diagrama
-queda demasiado pequeño para leerse (limitación documentada, UX-01). El resto de capturas se generó sin errores, pero no se inspeccionó una por una
-en esta última pasada.
+Regeneradas el 6 de diciembre de 2026 y revisadas en hojas de contacto:
 
-## Comprobaciones manuales no realizadas
+- `docs/capturas/720p/presentacion-cap-NN.png` y `docs/capturas/modos/720p/{exploracion,laboratorio}-cap-NN.jpg`:
+  13 capítulos en 1280×720.
+- `docs/capturas/modos/1080p/{presentacion,exploracion,laboratorio}-cap-NN.jpg`: 13 capítulos en 1920×1080.
+- `docs/capturas/resoluciones/`: cinco resoluciones × tres estados. `docs/capturas/*.png`: recorrido documental.
 
-Lector de pantalla real, zoom real del navegador al 200 %, alto contraste de Windows, simulación de daltonismo,
-pantalla 4K física, proyector de aula, equipos de gama baja.
+Resultado: sin solapes ni textos recortados en los 78 estados; cada captura corresponde a su capítulo. Observaciones:
+en presentación a 720p el capítulo 12 (ocho casos) se desplaza verticalmente; a 1080p sus tarjetas se ampliaron tras
+la revisión porque dejaban media pantalla vacía. Con el panel del docente abierto por debajo de 2300 px de ancho el
+panel se superpone a la parte izquierda del diagrama (se cierra con Esc).
+
+## Verificaciones manuales pendientes
+
+No realizadas; ninguna puede sustituirse por las pruebas automáticas:
+
+- Lector de pantalla real (NVDA, JAWS, VoiceOver): orden de lectura, anuncios de la región viva, pestañas.
+- Zoom real del navegador al 200 % y 400 % (se probó una ventana equivalente de 640×360, no el zoom).
+- Modo de alto contraste de Windows (`forced-colors`) y simulación de daltonismo.
+- Uso táctil y control por voz.
+- Pantalla 4K física, proyector de aula y equipos de gama baja.
+- Firefox (bloqueado) y Safari real (WebKit de Playwright no es Safari).
