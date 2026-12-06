@@ -6,6 +6,7 @@
   .lane-etl, .flow-col.lane-etl, .explain-block.lane-etl { --lane: var(--etl); }
   .lane-elt, .flow-col.lane-elt, .explain-block.lane-elt { --lane: var(--elt); }
   .muted { color: var(--text-2); }
+  .cut-note { margin: 0 0 6px; font-size: 0.86em; }
   .bad { color: var(--error); }
 
   /* ── Escenario: carriles arriba, vistas de detalle abajo ─────────────── */

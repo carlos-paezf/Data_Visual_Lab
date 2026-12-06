@@ -255,3 +255,23 @@ describe('núcleo compartido: panel del docente, usado por los dos simuladores',
     expect(renderToStaticMarkup(createElement(EtlTeacherDrawer, { view: viewOf(), lab: true }))).not.toContain('se editan en modo Laboratorio');
   });
 });
+
+describe('ETL vs. ELT: capacidad oficial', () => {
+  it('las vistas de detalle recortan las listas largas y lo dicen', async () => {
+    const { cutNote, MAX_ROWS } = await import('../src/simulations/etl-vs-elt/components/format');
+    expect(cutNote(MAX_ROWS)).toBeNull();
+    expect(cutNote(MAX_ROWS + 1)).toContain(`Se muestran ${MAX_ROWS} de ${MAX_ROWS + 1}`);
+  });
+
+  it('el linaje de un indicador con el lote máximo conserva todos los contribuyentes y no duplica aristas', async () => {
+    const { generateScenario, MAX_RECORDS } = await import('../src/simulations/etl-vs-elt/domain/scenario');
+    const { lineageOf } = await import('../src/simulations/etl-vs-elt/domain/lineage');
+    const scenario = generateScenario({ records: MAX_RECORDS, sources: 4, pNull: 0, pDuplicate: 0, pBadAmount: 0, pBadDate: 0, pOrphan: 0, seed: 42 });
+    const c = compare(scenario);
+    const end = stateAt(c, 'elt', c.positions.length - 1);
+    const g = lineageOf(scenario, c.elt, c.elt.ops.length, { type: 'indicator', id: 'total' });
+    expect(g.contributors.length).toBe(new Set(end.target.map((t) => t.rid)).size);
+    expect(g.contributors.length).toBeGreaterThan(1000);
+    expect(new Set(g.edges.map((e) => `${e.from}>${e.to}`)).size).toBe(g.edges.length);
+  });
+});

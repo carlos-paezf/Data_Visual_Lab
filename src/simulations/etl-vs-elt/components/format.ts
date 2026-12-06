@@ -41,4 +41,9 @@ export const NODES: Record<Strategy, readonly NodeSpec[]> = {
   ],
 };
 
+/** Máximo de filas que una vista lista a la vez; por encima se indica cuántas quedan fuera. */
+export const MAX_ROWS = 50;
+/** Texto del aviso de lista recortada, o null si cabe completa. */
+export const cutNote = (total: number, max = MAX_ROWS): string | null => (total > max ? `Se muestran ${max} de ${total}. Use la vista Tablas para filtrar y paginar el resto.` : null);
+
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;

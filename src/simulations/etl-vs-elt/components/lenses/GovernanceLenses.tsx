@@ -8,7 +8,7 @@ import { MAX_TEXT } from '../../domain/scenario';
 import { CANONICAL, type Rec } from '../../domain/types';
 import { extractStrategyOf, useEtl } from '../../state/store';
 import type { LaneView } from '../../state/view';
-import { plural, STATUS, statusOf, STRATEGY_LABEL } from '../format';
+import { cutNote, MAX_ROWS, plural, STATUS, statusOf, STRATEGY_LABEL } from '../format';
 import type { LensProps } from '../LensArea';
 import { LaneSwitch } from './DataLenses';
 
@@ -59,8 +59,9 @@ export function QuarantineLens({ view, lab }: LensProps) {
         </span>
       </div>
       {errors.length > 0 && <p className="halted" role="alert">Cambio rechazado: {errors.join(' ')}</p>}
+      {cutNote(apart.length) && <p className="muted cut-note" data-testid="cut-note">{cutNote(apart.length)}</p>}
       <ul className="q-list">
-        {apart.map((r) => {
+        {apart.slice(0, MAX_ROWS).map((r) => {
           const st = statusOf(r);
           const i = r.issue;
           return (

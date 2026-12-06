@@ -83,10 +83,8 @@ export function scenarioOf(c: Config): Scenario {
   const variant = variantOf(chapter, c.variantId);
   const base = chapter.lab ? generateScenario(c.lab) : chapter.scenario();
   const options = sanitizeOptions({ ...base.options, ...variant?.options, ...c.overrides });
-  const rids = new Set(base.batches.flatMap((b) => b.records.map((r) => r.rid)));
   const scenario = withIncidents({ ...base, options }, [...(variant?.incidents ?? []), ...c.incidents]);
   const known = new Set(scenario.batches.flatMap((b) => b.records.map((r) => r.rid)));
-  void rids;
   return { ...scenario, corrections: c.corrections.filter((x) => known.has(x.rid)), decisions: c.decisions.filter((x) => known.has(x.rid)) };
 }
 
@@ -186,6 +184,6 @@ playback.setSteps(stepsOf(chapterById(1), useEtl.getState().comparison));
 export const extractStrategyOf = (variantId: string | null): ExtractStrategy => (variantId === 'incremental' || variantId === 'cdc' ? variantId : 'full');
 
 // Acceso para las pruebas E2E, solo en desarrollo: la compilación de producción no lo incluye.
-if (import.meta.env.DEV && typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_DVL_BENCH === '1')) {
   (window as unknown as { __etl: unknown }).__etl = { store: useEtl, playback, modes };
 }

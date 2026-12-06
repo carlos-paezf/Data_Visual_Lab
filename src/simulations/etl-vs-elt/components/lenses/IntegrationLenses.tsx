@@ -6,7 +6,7 @@ import { cop, RULES } from '../../domain/rules';
 import type { Strategy } from '../../domain/types';
 import { useEtl } from '../../state/store';
 import type { LaneView } from '../../state/view';
-import { plural, STRATEGY_LABEL } from '../format';
+import { cutNote, MAX_ROWS, plural, STRATEGY_LABEL } from '../format';
 import type { LensProps } from '../LensArea';
 import { LaneSwitch } from './DataLenses';
 
@@ -29,6 +29,9 @@ export function JoinLens({ view }: LensProps) {
     return <div className="join"><div className="lens-bar"><LaneSwitch /></div><p className="muted">Las transacciones todavía no tienen estructura común: avance hasta «Estandarizar la estructura».</p></div>;
   }
   const result = join(left, right, type);
+  const leftOnly = new Set(result.leftOnly);
+  const rightOnly = new Set(result.rightOnly);
+  const cut = cutNote(Math.max(left.length, right.length, result.pairs.length));
   const labelOf = (id: string | null, rows: typeof left) => (id ? rows.find((r) => r.id === id)?.label ?? id : null);
   const inflated = result.sum !== result.sumBefore;
   const mode = view.scenario.options.joinMode;
@@ -44,13 +47,14 @@ export function JoinLens({ view }: LensProps) {
           Exploración: no cambia la ejecución. El pipeline usa <b>{mode === 'validated' ? 'validación referencial + INNER JOIN' : mode === 'left' ? 'LEFT JOIN sin validación previa' : 'INNER JOIN sin validación previa'}</b>.
         </span>
       </div>
+      {cut && <p className="muted cut-note" data-testid="cut-note">{cut}</p>}
       <div className="join-grid">
         <table className="mini">
           <caption>Izquierda: transacciones ({left.length})</caption>
           <thead><tr><th scope="col">Registro</th><th scope="col">Transacción · cliente</th><th scope="col">Importe</th></tr></thead>
           <tbody>
-            {left.map((r) => (
-              <tr key={r.id} className={`${String(r.key) === key ? 'picked' : ''} ${result.leftOnly.includes(r.id) ? 'orphan' : ''}`}>
+            {left.slice(0, MAX_ROWS).map((r) => (
+              <tr key={r.id} className={`${String(r.key) === key ? 'picked' : ''} ${leftOnly.has(r.id) ? 'orphan' : ''}`}>
                 <td><button type="button" className="link" onClick={() => pick(String(r.key))}>{r.id}</button></td><td>{r.label}</td><td>{cop(r.amount ?? 0)}</td>
               </tr>
             ))}
@@ -60,8 +64,8 @@ export function JoinLens({ view }: LensProps) {
           <caption>Derecha: catálogo de clientes ({right.length})</caption>
           <thead><tr><th scope="col">Fila</th><th scope="col">Cliente · ciudad</th></tr></thead>
           <tbody>
-            {right.map((r) => (
-              <tr key={r.id} className={`${String(r.key) === key ? 'picked' : ''} ${result.rightOnly.includes(r.id) ? 'orphan' : ''}`}>
+            {right.slice(0, MAX_ROWS).map((r) => (
+              <tr key={r.id} className={`${String(r.key) === key ? 'picked' : ''} ${rightOnly.has(r.id) ? 'orphan' : ''}`}>
                 <td><button type="button" className="link" onClick={() => pick(String(r.key))}>{r.id}</button></td><td>{r.label}</td>
               </tr>
             ))}
@@ -71,7 +75,7 @@ export function JoinLens({ view }: LensProps) {
           <caption>Resultado del {type.toUpperCase()} JOIN ({result.pairs.length} filas)</caption>
           <thead><tr><th scope="col">Clave</th><th scope="col">Transacción</th><th scope="col">Cliente del catálogo</th></tr></thead>
           <tbody>
-            {result.pairs.map((p, i) => (
+            {result.pairs.slice(0, MAX_ROWS).map((p, i) => (
               <tr key={i} className={`${String(p.key) === key ? 'picked' : ''} ${!p.left || !p.right ? 'orphan' : ''}`}>
                 <td>{show(p.key)}</td>
                 <td>{labelOf(p.left, left) ?? <em>NULL (sin venta)</em>}</td>
@@ -95,6 +99,14 @@ export function JoinLens({ view }: LensProps) {
 }
 
 /** De los registros al indicador: cada total se abre en las filas que lo componen. */
+/** Filas que componen un agregado: las primeras, y cuántas más hay. */
+function composition(lane: LaneView, targetIds: readonly string[]): string {
+  const ids = new Set(targetIds);
+  const rows = lane.state.target.filter((t) => ids.has(t.targetId));
+  const head = rows.slice(0, 6).map((t) => `${t.transaction_id} ${cop(t.amount)}`).join(' + ');
+  return rows.length > 6 ? `${head} + … (${rows.length - 6} más)` : head;
+}
+
 export function AggregateLens({ view }: LensProps) {
   const set = useEtl((s) => s.set);
   const column = (lane: LaneView) => {
@@ -116,7 +128,7 @@ export function AggregateLens({ view }: LensProps) {
                 {agg.byCity.map((c) => (
                   <tr key={c.city}>
                     <th scope="row">{c.city}</th><td>{c.count}</td><td>{cop(c.total)}</td>
-                    <td>{lane.state.target.filter((t) => c.targetIds.includes(t.targetId)).map((t) => `${t.transaction_id} ${cop(t.amount)}`).join(' + ')}</td>
+                    <td>{composition(lane, c.targetIds)}</td>
                     <td><button type="button" className="link" onClick={() => set({ lens: 'lineage', focus: lane.strategy, lineage: { type: 'indicator', id: `city:${c.city}` } })}>linaje</button></td>
                   </tr>
                 ))}
@@ -243,7 +255,7 @@ export function LineageLens({ view }: LensProps) {
           <section key={i} className="lineage-layer">
             <h4>{KIND_LABEL[layer[0].kind]}</h4>
             <ul>
-              {layer.map((n) => (
+              {layer.slice(0, MAX_ROWS).map((n) => (
                 <li key={n.id}>
                   <button type="button" className={`lin-node k-${n.kind} ${active === n.id ? 'on' : related.has(n.id) ? 'rel' : active ? 'dim' : ''}`} aria-pressed={active === n.id}
                     onClick={() => setActive(active === n.id ? null : n.id)} data-node={n.id}>
@@ -252,6 +264,7 @@ export function LineageLens({ view }: LensProps) {
                 </li>
               ))}
             </ul>
+            {cutNote(layer.length) && <p className="muted cut-note" data-testid="cut-note">Se muestran {MAX_ROWS} de {layer.length} nodos.</p>}
           </section>
         ))}
         {!graph.layers.some((l) => l.length) && <p className="muted">Todavía no hay nada que rastrear en este paso.</p>}
