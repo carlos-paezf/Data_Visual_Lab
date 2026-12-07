@@ -5,10 +5,12 @@ import type { TimelineMark } from '../../../../shared/controls/Timeline';
 import type { ToggleSpec } from '../../../../shared/controls/Toggle';
 import { ShellControls } from '../../../../shared/simulation-shell/ShellControls';
 import { bvsPlayback } from '../../adapters/playback';
+import { useReducedMotion } from '../../../../shared/ui/motion';
 
 /** Región F: la barra del armazón con la línea de tiempo, la modalidad de reproducción y los paneles del módulo. */
 export function Controls() {
   const s = usePlayer();
+  const reducedMotion = useReducedMotion(s.motion);
   const ch = chapterById(s.chapterId);
   const { trace } = s;
   const [from, to] = segmentOf(ch, trace);
@@ -65,6 +67,6 @@ export function Controls() {
         setMode: s.setMode, unlockAnswers: s.unlockAnswers, questions: ch.questions, onShowQuestion: s.showQuestion,
       }}
       toggles={toggles}
-      display={{ fontScale: s.fontScale, reducedMotion: s.reducedMotion }} onDisplay={(patch) => s.set(patch)} />
+      display={{ fontScale: s.fontScale, reducedMotion, motion: s.motion }} onDisplay={(patch) => s.set(patch)} />
   );
 }

@@ -12,6 +12,7 @@ import { baseDataset } from '../domain/dataset';
 import { checkpoints, evaluate } from '../domain/evaluate';
 import { BASE_RULE_IDS, ruleById, rulesById } from '../domain/rules';
 import type { Dataset, Evaluation, ValidationState } from '../domain/types';
+import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 
 export const MODULE_ID = 'data-quality';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -53,11 +54,12 @@ export interface DqState {
   teacher: boolean;
   teacherTab: TeacherTab;
   fontScale: number;
-  reducedMotion: boolean;
+  /** Preferencia de movimiento del docente (auto = sistema); el valor efectivo lo calcula useReducedMotion. */
+  motion: MotionPref;
   question: { id: string; revealed: boolean } | null;
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
-  set: (patch: Partial<Pick<DqState, 'view' | 'filter' | 'group' | 'multi' | 'page' | 'table' | 'tablePage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'reducedMotion' | 'question'>>) => void;
+  set: (patch: Partial<Pick<DqState, 'view' | 'filter' | 'group' | 'multi' | 'page' | 'table' | 'tablePage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
   /** Cambia la configuración del índice; se sanea (pesos 0–100, proporciones 0–1, política conocida). */
   setIndex: (patch: Partial<IndexConfig>) => void;
   /** Cambia la configuración del experimento de ML; solo se admiten los campos conocidos con valores numéricos o lógicos. */
@@ -150,7 +152,7 @@ export const useDq = create<DqState>((set, get) => {
   return {
     chapterId: first.id, variantId: null, evaluation: firstEval, indexConfig: INDEX_DEFAULTS, mlRequested: {}, genRequested: {}, genUnit: 'pair',
     view: first.view, selected: null, filter: 'all', group: false, multi: false, page: 0, table: 'ventas', tablePage: 0,
-    showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, reducedMotion: false, question: null,
+    showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null,
 
     set: (patch) => {
       if (patch === null || typeof patch !== 'object') return;
@@ -169,7 +171,7 @@ export const useDq = create<DqState>((set, get) => {
       if ('teacherTab' in patch && (['questions', 'notes'] as const).includes(patch.teacherTab as TeacherTab)) clean.teacherTab = patch.teacherTab;
       // La tipografía se acota al rango de la interfaz (85–140 %); un valor no numérico se ignora.
       if ('fontScale' in patch && typeof patch.fontScale === 'number' && Number.isFinite(patch.fontScale)) clean.fontScale = Math.min(1.4, Math.max(0.85, patch.fontScale));
-      if ('reducedMotion' in patch) clean.reducedMotion = Boolean(patch.reducedMotion);
+      if ('motion' in patch) clean.motion = sanitizeMotion(patch.motion);
       if ('question' in patch) clean.question = patch.question ?? null;
       set(clean);
     },

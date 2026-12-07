@@ -10,6 +10,7 @@ import type { LineageSelection } from '../domain/lineage';
 import { checkScenario, generateScenario, INCIDENT_IDS, LAB_DEFAULTS, MAX_TEXT, sanitizeLab, sanitizeOptions, withIncidents, type LabParams } from '../domain/scenario';
 import type { RowStatus, TableId } from '../domain/tables';
 import { CANONICAL, type CanonicalField, type Comparison, type Correction, type Decision, type DecisionAction, type OpKind, type Options, type Scenario, type Strategy } from '../domain/types';
+import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 
 export const MODULE_ID = 'etl-vs-elt';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -55,10 +56,11 @@ export interface EtlState {
   teacher: boolean;
   teacherTab: TeacherTab;
   fontScale: number;
-  reducedMotion: boolean;
+  /** Preferencia de movimiento del docente (auto = sistema); el valor efectivo lo calcula useReducedMotion. */
+  motion: MotionPref;
   question: { id: string; revealed: boolean } | null;
 
-  set: (patch: Partial<Pick<EtlState, 'lens' | 'focus' | 'selected' | 'table' | 'filter' | 'page' | 'joinType' | 'joinKey' | 'lineage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'reducedMotion' | 'question'>>) => void;
+  set: (patch: Partial<Pick<EtlState, 'lens' | 'focus' | 'selected' | 'table' | 'filter' | 'page' | 'joinType' | 'joinKey' | 'lineage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
   setChapter: (id: number) => void;
   setVariant: (id: string) => void;
   setOption: (patch: Partial<Options>) => void;
@@ -143,9 +145,9 @@ export const useEtl = create<EtlState>((set, get) => {
     ...initial, scenario: firstScenario, comparison: compare(firstScenario), errors: [], audit: [], hypothesis: '',
     lens: chapterById(1).lens, focus: 'etl', selected: null, table: 'work', filter: 'all', page: 0, joinType: 'inner', joinKey: null,
     lineage: DEFAULT_LINEAGE, cost: COST_DEFAULTS,
-    showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, reducedMotion: false, question: null,
+    showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null,
 
-    set: (patch) => set(patch),
+    set: (patch) => set('motion' in patch ? { ...patch, motion: sanitizeMotion(patch.motion) } : patch),
     setChapter: (id) => {
       const chapter = chapterById(id);
       set({ lens: chapter.lens, selected: null, question: null, page: 0, filter: 'all', joinKey: null, lineage: DEFAULT_LINEAGE, audit: [], hypothesis: '', table: 'work' });

@@ -239,7 +239,7 @@ test('teclado: pestañas de vistas con flechas, fichas activables y foco visible
 });
 
 test('movimiento reducido: sin animaciones y mismo resultado', async ({ page }) => {
-  await open(page, 's.setChapter(2); s.set({ reducedMotion: true }); p.seek(14)');
+  await open(page, 's.setChapter(2); s.set({ motion: "reduced" }); p.seek(14)');
   await expect(page.locator('.app')).toHaveClass(/reduced/);
   const chip = page.locator('.chip').first();
   expect(await chip.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0s');

@@ -10,6 +10,7 @@ import { CodeListing } from '../../../../shared/code-viewer/CodeListing';
 import { OperationLog } from '../../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../../shared/ui/Tabs';
 import { Reading } from '../pedagogy/Reading';
+import { useReducedMotion } from '../../../../shared/ui/motion';
 
 function variables(lane: Lane, sim: SimState, now: number): [string, string][] {
   if (lane === 'win') {
@@ -34,7 +35,7 @@ function Editor({ lane, now }: { lane: Lane; now: number }) {
   const sim = usePlayer((s) => s.sim);
   const trace = usePlayer((s) => s.trace);
   const listing = useMemo(() => listingFor(lane, trace.config), [lane, trace.config]);
-  const reduced = usePlayer((s) => s.reducedMotion);
+  const reduced = useReducedMotion(usePlayer((s) => s.motion));
   const fast = usePlayer((s) => s.speed >= 2);
   if (!listing) return null;
   const op = sim.last[lane];

@@ -20,6 +20,7 @@ import { usePlayer } from '../stores/player';
 import { COMPACT_QUERY } from '../../../shared/ui/hooks';
 import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcuts';
 import { StatusAnnouncer } from '../components/pedagogy/StatusAnnouncer';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 const IDENTITY = { id: 'batch-vs-streaming', term: 'Batch vs. Stream Processing' };
 
@@ -64,7 +65,8 @@ export function App({ libraryHref }: SimulationProps) {
   const showCode = usePlayer((s) => s.showCode);
   const showMetrics = usePlayer((s) => s.showMetrics);
   const teacher = usePlayer((s) => s.teacher);
-  const reducedMotion = usePlayer((s) => s.reducedMotion);
+  const motion = usePlayer((s) => s.motion);
+  const reducedMotion = useReducedMotion(motion);
   const fontScale = usePlayer((s) => s.fontScale);
   const speed = usePlayer((s) => s.speed);
   const selected = usePlayer((s) => s.selected);
@@ -82,7 +84,7 @@ export function App({ libraryHref }: SimulationProps) {
   return (
     <SimulationShell
       identity={IDENTITY} rootClass={`bvs depth-${depth}`} style={{ ['--move' as string]: `${moveMs}ms` }}
-      mode={mode} display={{ fontScale, reducedMotion }} playback={bvsPlayback} shortcuts={SHORTCUTS}
+      mode={mode} display={{ fontScale, reducedMotion, motion }} playback={bvsPlayback} shortcuts={SHORTCUTS}
       panels={{ side: showCode, metrics: showMetrics, drawer: teacher, detail: node }} onPanels={setPanels}
       sizes={{ sideW, metricsH, onChange: set }}
       announcer={<StatusAnnouncer />}

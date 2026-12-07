@@ -16,6 +16,7 @@ import { captionOf } from '../content/explain';
 import { modes, MODULE_ID, playback, useEtl } from '../state/store';
 import { useMode, useView } from '../state/view';
 import '../styles/etl.css';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
 
@@ -57,7 +58,8 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const teacher = useEtl((s) => s.teacher);
   const selected = useEtl((s) => s.selected);
   const fontScale = useEtl((s) => s.fontScale);
-  const reducedMotion = useEtl((s) => s.reducedMotion);
+  const motion = useEtl((s) => s.motion);
+  const reducedMotion = useReducedMotion(motion);
   const shown = useEtl((s) => s.question);
   const set = useEtl((s) => s.set);
   const question = shown ? QUESTIONS.find((q) => q.id === shown.id) ?? null : null;
@@ -68,7 +70,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
   return (
     <SimulationShell
       identity={{ id: MODULE_ID, term: meta.term }} rootClass="etl"
-      mode={mode.mode} display={{ fontScale, reducedMotion }} playback={playback} shortcuts={SHORTCUTS}
+      mode={mode.mode} display={{ fontScale, reducedMotion, motion }} playback={playback} shortcuts={SHORTCUTS}
       panels={{ side: showSide, metrics: showMetrics, drawer: teacher }} onPanels={setPanels}
       // Se anuncia la operación al detenerse, no en cada paso de la reproducción automática.
       announcer={<div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{snapshot.status === 'playing' ? '' : `${snapshot.positionLabel}. ${text}`}</div>}

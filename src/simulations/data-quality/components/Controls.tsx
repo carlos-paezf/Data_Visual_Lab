@@ -4,6 +4,7 @@ import { ShellControls } from '../../../shared/simulation-shell/ShellControls';
 import { CHAPTERS } from '../content/chapters';
 import { modes, playback, useDq } from '../state/store';
 import { describe, type DqView } from '../state/view';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 /** Región F: transporte por reglas o celdas, línea de progreso, modos y conmutadores de paneles. */
 export function Controls({ view, mode, questions }: { view: DqView; mode: ModeState; questions: readonly { id: string; prompt: string }[] }) {
@@ -11,7 +12,8 @@ export function Controls({ view, mode, questions }: { view: DqView; mode: ModeSt
   const showMetrics = useDq((s) => s.showMetrics);
   const teacher = useDq((s) => s.teacher);
   const fontScale = useDq((s) => s.fontScale);
-  const reducedMotion = useDq((s) => s.reducedMotion);
+  const motion = useDq((s) => s.motion);
+  const reducedMotion = useReducedMotion(motion);
   const set = useDq((s) => s.set);
   const setChapter = useDq((s) => s.setChapter);
   const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
@@ -39,6 +41,6 @@ export function Controls({ view, mode, questions }: { view: DqView; mode: ModeSt
         setMode: (m, code) => { const ok = modes.setMode(m, code); if (ok) set({ question: null, ...(m === 'presentation' || m === 'evaluation' ? { teacher: false } : {}) }); return ok; },
       }}
       toggles={toggles}
-      display={{ fontScale, reducedMotion }} onDisplay={(patch) => set(patch)} />
+      display={{ fontScale, reducedMotion, motion }} onDisplay={(patch) => set(patch)} />
   );
 }

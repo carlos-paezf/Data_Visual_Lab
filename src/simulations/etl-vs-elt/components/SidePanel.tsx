@@ -9,6 +9,7 @@ import { CANONICAL, type OpKind } from '../domain/types';
 import { playback, useEtl, type SideTab } from '../state/store';
 import type { LaneView, View } from '../state/view';
 import { maskStatus, NODES, STATUS, statusOf, STRATEGY_LABEL } from './format';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 const lineKind = (lane: LaneView): Exclude<OpKind, 'retry'> | null => {
   const op = lane.op;
@@ -159,7 +160,7 @@ const TABS: { id: SideTab; label: string; testId: string }[] = [
 /** Panel lateral: código sincronizado de las dos tuberías, explicación e historial navegable. */
 export function SidePanel({ view, locked }: { view: View; locked: boolean }) {
   const tab = useEtl((s) => s.sideTab);
-  const reducedMotion = useEtl((s) => s.reducedMotion);
+  const reducedMotion = useReducedMotion(useEtl((s) => s.motion));
   const set = useEtl((s) => s.set);
   // Con el candado de evaluación la explicación no se ofrece.
   const items = locked ? TABS.filter((t) => t.id !== 'explain') : TABS;

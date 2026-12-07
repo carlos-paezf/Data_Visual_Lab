@@ -290,13 +290,13 @@ for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
 }
 
 test('movimiento reducido: sin animaciones y mismo resultado', async ({ page }) => {
-  await open(page, 's.setChapter(1); s.set({ reducedMotion: true }); p.seek(2)');
+  await open(page, 's.setChapter(1); s.set({ motion: "reduced" }); p.seek(2)');
   await expect(page.locator('.app')).toHaveClass(/reduced/);
   const fresh = page.locator('button.cell-btn[data-fresh="true"]').first();
   expect(await fresh.evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0s');
   // La marca de las celdas recién evaluadas se conserva sin animación.
   await expect(page.locator('button.cell-btn[data-fresh="true"]')).toHaveCount(10);
-  await run(page, 's.set({ reducedMotion: false })');
+  await run(page, 's.set({ motion: "auto" })');
   expect(await page.locator('button.cell-btn[data-fresh="true"]').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('dq-reveal');
 });
 

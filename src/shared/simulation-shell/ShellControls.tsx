@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { DisplayControls, type DisplayPrefs } from '../controls/DisplayControls';
+import { DisplayControls, type DisplayPatch, type DisplayPrefs } from '../controls/DisplayControls';
 import { ModeSelect } from '../controls/ModeSelect';
 import { SpeedSelect } from '../controls/SpeedSelect';
 import { Timeline, type TimelineMark } from '../controls/Timeline';
@@ -47,7 +47,7 @@ export function ShellControls({ playback, chapters, transportLabels, timeline, e
   /** Conmutadores de paneles y opciones del módulo, ya filtrados por modo. */
   toggles?: readonly ToggleSpec[];
   display: DisplayPrefs;
-  onDisplay: (patch: Partial<DisplayPrefs>) => void;
+  onDisplay: (patch: DisplayPatch) => void;
 }) {
   const [dialog, setDialog] = useState<EvalRequest | null>(null);
   const evaluating = modes?.state.mode === 'evaluation';

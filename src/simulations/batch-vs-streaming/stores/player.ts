@@ -6,6 +6,7 @@ import { runSimulation } from '../engine/simulate';
 import type { Incident, IncidentType, Lane, SimConfig, SimState, Trace } from '../engine/types';
 import { CHAPTERS, chapterById, type Chapter } from '../chapters';
 import { PARAMS, paramDef, type ParamKey } from '../params';
+import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 /** Pausa visual (ms reales a 1x) entre operaciones que comparten instante simulado. */
@@ -29,7 +30,8 @@ export type Pacing = 'temporal' | 'pedagogical';
 
 interface Settings {
   speed: number; guided: boolean; showCode: boolean; showMetrics: boolean;
-  reducedMotion: boolean; fontScale: number; pacing: Pacing;
+  /** Preferencia de movimiento del docente; el valor efectivo lo resuelve useReducedMotion. */
+  motion: MotionPref; fontScale: number; pacing: Pacing;
   /** Tamaños elegidos por el usuario para los paneles (px); null = tamaño por defecto. */
   sideW: number | null; metricsH: number | null;
 }
@@ -124,9 +126,8 @@ const nextInScenario = (ch: Chapter) => CHAPTERS.find((c) => c.id === ch.id + 1 
 const isCompact = (): boolean => typeof matchMedia === 'function' && matchMedia(COMPACT_QUERY).matches;
 
 function loadSettings(): Settings {
-  // Sin preferencia guardada se respeta la del sistema operativo (prefers-reduced-motion).
-  const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const base: Settings = { speed: 1, guided: true, showCode: true, showMetrics: false, reducedMotion: systemReduced, fontScale: 1, pacing: 'pedagogical', sideW: null, metricsH: null };
+  // Sin preferencia guardada, «auto»: se sigue en vivo prefers-reduced-motion del sistema operativo.
+  const base: Settings = { speed: 1, guided: true, showCode: true, showMetrics: false, motion: 'auto', fontScale: 1, pacing: 'pedagogical', sideW: null, metricsH: null };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY) : null;
     if (!raw) return base;
@@ -136,7 +137,8 @@ function loadSettings(): Settings {
       guided: typeof saved.guided === 'boolean' ? saved.guided : base.guided,
       showCode: typeof saved.showCode === 'boolean' ? saved.showCode : base.showCode,
       showMetrics: typeof saved.showMetrics === 'boolean' ? saved.showMetrics : base.showMetrics,
-      reducedMotion: typeof saved.reducedMotion === 'boolean' ? saved.reducedMotion : base.reducedMotion,
+      // Migración: el booleano antiguo `reducedMotion: true` pasa a «reduced»; `false` (o nada), a «auto».
+      motion: sanitizeMotion(saved.motion ?? (saved as { reducedMotion?: unknown }).reducedMotion),
       fontScale: typeof saved.fontScale === 'number' ? Math.min(1.4, Math.max(0.85, saved.fontScale)) : base.fontScale,
       pacing: saved.pacing === 'temporal' || saved.pacing === 'pedagogical' ? saved.pacing : base.pacing,
       // Fuera de un rango razonable se descarta: el panel vuelve a su tamaño por defecto.
@@ -355,7 +357,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     loadCustom: (config) => rebuild({ custom: config, overrides: [], injected: [], playing: false, question: null, selected: null }, null),
 
-    set: (patch) => set(patch),
+    set: (patch) => set('motion' in patch ? { ...patch, motion: sanitizeMotion(patch.motion) } : patch),
     showQuestion: (id) => set((s) => ({
       question: id ? { id, revealed: false } : null, playing: false,
       asked: id && !s.asked.includes(id) ? [...s.asked, id] : s.asked,
@@ -373,11 +375,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
 usePlayer.subscribe((s, prev) => {
   if (s.speed === prev.speed && s.guided === prev.guided && s.showCode === prev.showCode && s.showMetrics === prev.showMetrics
-    && s.reducedMotion === prev.reducedMotion && s.fontScale === prev.fontScale && s.pacing === prev.pacing
+    && s.motion === prev.motion && s.fontScale === prev.fontScale && s.pacing === prev.pacing
     && s.sideW === prev.sideW && s.metricsH === prev.metricsH) return;
   try {
-    const { speed, guided, showCode, showMetrics, reducedMotion, fontScale, pacing, sideW, metricsH } = s;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed, guided, showCode, showMetrics, reducedMotion, fontScale, pacing, sideW, metricsH }));
+    const { speed, guided, showCode, showMetrics, motion, fontScale, pacing, sideW, metricsH } = s;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ speed, guided, showCode, showMetrics, motion, fontScale, pacing, sideW, metricsH }));
   } catch { /* almacenamiento no disponible: la app funciona igual */ }
 });
 

@@ -77,7 +77,9 @@ export function SimulationShell(props: SimulationShellProps) {
   const drawer = presentation ? null : props.drawer ?? null;
   const classes = [
     'app', props.rootClass, `mode-${mode}`, compact ? 'compact' : 'roomy', drawerOver && !compact ? 'drawer-over' : '',
-    presentation ? 'presentation' : '', display.reducedMotion ? 'reduced' : '', drawer ? 'with-drawer' : '',
+    presentation ? 'presentation' : '', display.reducedMotion ? 'reduced' : '',
+    // Animación pedida explícitamente: anula la regla global de prefers-reduced-motion de tokens.css.
+    !display.reducedMotion && display.motion === 'full' ? 'motion-full' : '', drawer ? 'with-drawer' : '',
   ].filter(Boolean).join(' ');
 
   return (

@@ -9,6 +9,7 @@ import { STATE_GLYPH, STATE_LABEL } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
 import { playback, useDq, type SideTab } from '../state/store';
 import type { DqView } from '../state/view';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 const NEUTRAL_FOOT = 'Ilustrativo: el simulador calcula con funciones del dominio, no ejecuta este código.';
 
@@ -127,7 +128,7 @@ const TABS: { id: SideTab; label: string; testId: string }[] = [
 export function SidePanel({ view, locked, tabOverride }: { view: DqView; locked: boolean; /** Pestaña inyectada (render estático en pruebas). */ tabOverride?: SideTab }) {
   const stored = useDq((s) => s.sideTab);
   const tab = tabOverride ?? stored;
-  const reducedMotion = useDq((s) => s.reducedMotion);
+  const reducedMotion = useReducedMotion(useDq((s) => s.motion));
   const set = useDq((s) => s.set);
   // Con el candado de evaluación la explicación no se ofrece.
   const items = locked ? TABS.filter((t) => t.id !== 'explain') : TABS;

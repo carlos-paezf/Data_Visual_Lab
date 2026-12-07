@@ -4,6 +4,7 @@ import { ShellControls } from '../../../shared/simulation-shell/ShellControls';
 import { CHAPTERS } from '../content/chapters';
 import { modes, playback, segmentOf, useEtl } from '../state/store';
 import type { View } from '../state/view';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 /** Región F: transporte por operaciones, línea de progreso, modos y conmutadores de paneles. */
 export function Controls({ view, mode, questions }: { view: View; mode: ModeState; questions: readonly { id: string; prompt: string }[] }) {
@@ -11,7 +12,8 @@ export function Controls({ view, mode, questions }: { view: View; mode: ModeStat
   const showMetrics = useEtl((s) => s.showMetrics);
   const teacher = useEtl((s) => s.teacher);
   const fontScale = useEtl((s) => s.fontScale);
-  const reducedMotion = useEtl((s) => s.reducedMotion);
+  const motion = useEtl((s) => s.motion);
+  const reducedMotion = useReducedMotion(motion);
   const set = useEtl((s) => s.set);
   const setChapter = useEtl((s) => s.setChapter);
   const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
@@ -42,6 +44,6 @@ export function Controls({ view, mode, questions }: { view: View; mode: ModeStat
       }}
       toggles={toggles}
       
-      display={{ fontScale, reducedMotion }} onDisplay={(patch) => set(patch)} />
+      display={{ fontScale, reducedMotion, motion }} onDisplay={(patch) => set(patch)} />
   );
 }

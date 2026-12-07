@@ -55,5 +55,8 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 .icon { flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+  /* Fuera de un simulador, o en uno en modo automático/sin animación. «Con animación» (.app.motion-full) lo anula. */
+  :where(*:not(.app.motion-full, .app.motion-full *)),
+  :where(*:not(.app.motion-full *))::before,
+  :where(*:not(.app.motion-full *))::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }

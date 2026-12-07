@@ -10,7 +10,8 @@ export const DRAWER_OVER_QUERY = '(max-width: 2299px)';
 
 /** Resultado vivo de una media query. */
 export function useMedia(query: string): boolean {
-  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  // Sin `window` (render en servidor o pruebas en Node) la consulta se considera no satisfecha.
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
   useEffect(() => {
     const mq = window.matchMedia(query);
     const update = () => setOn(mq.matches);

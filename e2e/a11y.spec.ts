@@ -159,7 +159,9 @@ test('movimiento reducido: sin transiciones cuando el sistema lo solicita', asyn
   const page = await context.newPage();
   await page.goto('/#/sim/batch-vs-streaming');
   await page.locator('.app[data-ready="true"]').waitFor();
-  expect(await page.evaluate(() => (window as any).__dvl.getState().reducedMotion)).toBe(true);
+  // Preferencia «auto»: el valor efectivo sigue al sistema.
+  expect(await page.evaluate(() => (window as any).__dvl.getState().motion)).toBe('auto');
+  await expect(page.locator('.app')).toHaveClass(/\breduced\b/);
   await page.evaluate(() => { const s = (window as any).__dvl.getState(); s.setChapter(5); s.seekTime(6200); });
   const moving = await page.evaluate(() => [...document.querySelectorAll('.app *')].filter((el) => {
     const cs = getComputedStyle(el);

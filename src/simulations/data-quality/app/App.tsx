@@ -16,6 +16,7 @@ import { QUESTIONS } from '../content/questions';
 import { modes, MODULE_ID, playback, useDq } from '../state/store';
 import { describe, useMode, useView } from '../state/view';
 import '../styles/dq.css';
+import { useReducedMotion } from '../../../shared/ui/motion';
 
 const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
 
@@ -56,7 +57,8 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const teacher = useDq((s) => s.teacher);
   const selected = useDq((s) => s.selected);
   const fontScale = useDq((s) => s.fontScale);
-  const reducedMotion = useDq((s) => s.reducedMotion);
+  const motion = useDq((s) => s.motion);
+  const reducedMotion = useReducedMotion(motion);
   const shown = useDq((s) => s.question);
   const set = useDq((s) => s.set);
   const question = shown ? QUESTIONS.find((q) => q.id === shown.id) ?? null : null;
@@ -64,7 +66,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
   return (
     <SimulationShell
       identity={{ id: MODULE_ID, term: meta.term }} rootClass="dq"
-      mode={mode.mode} display={{ fontScale, reducedMotion }} playback={playback} shortcuts={SHORTCUTS}
+      mode={mode.mode} display={{ fontScale, reducedMotion, motion }} playback={playback} shortcuts={SHORTCUTS}
       panels={{ side: showSide, metrics: showMetrics, drawer: teacher }} onPanels={setPanels}
       // Se anuncia el paso al detenerse, no en cada paso de la reproducción automática.
       announcer={<div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{snapshot.status === 'playing' ? '' : `${snapshot.positionLabel}. ${describe(view, mode.locked)}`}</div>}
