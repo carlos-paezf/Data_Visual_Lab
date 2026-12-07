@@ -149,8 +149,28 @@ escenarios, y de JOIN, Capas, Costos y Registro) y `e2e/etl.spec.ts` (Carga, Lin
 numérico fuera de rango).
 
 **Límite de la comprobación.** El inspector, el historial y Linaje con una selección distinta de la inicial se
-verificaron por lectura de código y por E2E, no por el render exhaustivo. No hubo una tercera revisión independiente
-de `ba77099`: sus correcciones se apoyan en las pruebas automatizadas citadas.
+verificaron por lectura de código y por E2E, no por el render exhaustivo.
+
+## Gate de entrada a la Fase 4 (revisión independiente de `ba77099`)
+
+Un revisor independiente (Sonnet, sin participación en las correcciones) recorrió con candado los 16 capítulos, sus
+variantes, las vistas y todos los pasos en Chromium (1280×720 y 1920×1080) y WebKit (1280×720; a 1920×1080 solo
+persistencia). Confirmó N1–N3 y la persistencia del candado (cambio de capítulo y variante, navegación entre
+simuladores, atrás, recarga, paneles abiertos antes y después de activar). Veredicto inicial: **no superado**.
+
+| Id | Sev. | Hallazgo | Decisión |
+|---|---|---|---|
+| G1 | Alto | La pestaña Código nombraba la estrategia de carga y explicaba su efecto en comentarios (`# sin clave: no detecta repetidos`, `-- PRIMARY KEY`), y el JOIN mostraba `how="inner"`/`LEFT JOIN` | **Corregido**: `listingOf(…, locked)` muestra la carga y el JOIN genéricos |
+| G2 | Medio | El borde del carril y la vista Carga mostraban el motivo de la detención («clave duplicada», «sin reintento») | **Corregido**: con candado solo «Ejecución detenida» / «Publicación bloqueada» |
+| G3 | Medio | La ficha del registro perdido por el INNER JOIN decía «perdido» (glifo, `title`, texto accesible) y aparecía en la bandeja de apartados | **Corregido**: con candado no se rotula ni se lista aparte, ni se cuenta «perdidos» (un pipeline real no deja ese rastro) |
+| G4 | Bajo-medio | Fichas y Cuarentena decían «Duplicado» frente a «En cuarentena» | **Corregido**: con candado todo apartado se rotula «En cuarentena» |
+| G5 | Bajo | Estados de operación («Con advertencia», «Fallida», «Omitida») visibles con candado | **Aceptado**: es el estado observable de la ejecución, no su razón |
+| G6 | Bajo | Algunas vistas nombran la configuración del caso (tipo de extracción, JOIN) | **Aceptado**: es el enunciado del caso; el listado de código ya no la repite |
+| G7 | Bajo | Definición estática de «Validez» | **Aceptado** |
+
+Prueba de regresión: `tests/etl-module.test.ts` («gate Fase 3 (G1–G4)»): 4 estrategias × 3 JOIN × 2 listados, motivo
+de detención, etiquetas de fichas y Cuarentena. E2E de ETL en Chromium: 62/62. La verificación focalizada de G1–G4 la
+hace un revisor distinto del que implementó; su resultado se anota a continuación.
 
 Observaciones del subagente de documentación, sin corregir: `OUT_UNIQUE` figura en el catálogo de reglas y ninguna
 traza la cita; `COLUMN_LINEAGE` nombra `api.segmentos.segment` sin nodo de fuente; el promedio no tiene nodo de linaje.

@@ -69,7 +69,7 @@ export function QuarantineLens({ view, lab, locked }: LensProps) {
             <li key={r.rid} className={`q-item st-row-${st}`} data-rid={r.rid}>
               <header>
                 <button type="button" className="link" onClick={() => set({ selected: { rid: r.rid, field: i?.field ?? null } })}>{r.rid}</button>
-                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i && !locked ? ISSUE_LABEL[i.kind] : STATUS[st].label}</span>
+                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i && !locked ? ISSUE_LABEL[i.kind] : locked ? STATUS.quarantined.label : STATUS[st].label}</span>
                 <span className="muted">{r.sourceId} · {r.batchId} · {r.runId}</span>
                 {i?.decision && <span className="badge">{DECISION_LABEL[i.decision]}</span>}
               </header>
@@ -142,7 +142,7 @@ export function ZonesLens({ view, locked }: LensProps) {
 /** Capas dentro del destino: qué contiene cada una y qué instrucción la produce. */
 export function LayersLens({ view, locked }: LensProps) {
   const { elt, etl } = view;
-  const sql = listingOf('elt', view.scenario.options);
+  const sql = listingOf('elt', view.scenario.options, locked);
   const line = (k: keyof typeof sql.lineOf) => sql.lines[sql.lineOf[k]].text;
   const done = (kind: string) => elt.trace.ops.slice(0, elt.applied).some((o) => o.kind === kind && o.status !== 'skipped' && o.status !== 'failed');
   const work = elt.state.records.filter((r) => Object.keys(r.values).length).length;

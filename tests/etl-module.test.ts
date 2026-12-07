@@ -402,4 +402,41 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
     }
     expect(seen).toBeGreaterThan(100);
   });
+
+  it('gate Fase 3 (G1–G4): código, carriles y cuarentena no delatan estrategia, causa ni registro perdido', async () => {
+    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
+    const { listingOf } = await import('../src/simulations/etl-vs-elt/content/code');
+    const { Lanes } = await import('../src/simulations/etl-vs-elt/components/Lanes');
+    const { QuarantineLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
+    // G1: la carga y el JOIN del listado son genéricos con candado.
+    const giveaways = ['append', 'overwrite', 'insert(', 'sin clave', 'PRIMARY KEY', 'TRUNCATE', 'MERGE', 'how="', 'LEFT JOIN', 'validate='];
+    for (const loadStrategy of ['merge', 'append', 'overwrite', 'insert'] as const) {
+      for (const joinMode of ['inner', 'left', 'validated'] as const) {
+        const options = baseScenario({ loadStrategy, joinMode }).options;
+        for (const s of ['etl', 'elt'] as const) {
+          const text = listingOf(s, options, true).lines.map((l) => l.text).join('\n');
+          for (const g of giveaways) expect(text, `${s}/${loadStrategy}/${joinMode}: «${g}»`).not.toContain(g);
+        }
+      }
+    }
+    expect(listingOf('etl', baseScenario({ loadStrategy: 'append' }).options).lines.some((l) => l.text.includes('sin clave'))).toBe(true);
+    const lanes = (v: View, locked: boolean) => renderToStaticMarkup(createElement(Lanes, { view: v, locked }));
+    // G2: el motivo de la detención no aparece con candado.
+    const halted = await build(10, baseScenario({ loadStrategy: 'insert', runs: 2 }));
+    const reason = (halted.etl.state.halted ?? halted.elt.state.halted)?.reason;
+    expect(reason).toBeTruthy();
+    expect(lanes(halted, false)).toContain(reason!);
+    expect(lanes(halted, true)).not.toContain(reason!);
+    expect(lanes(halted, true)).toContain('Ejecución detenida');
+    // G3/G4: ni «perdido» ni «duplicado» como etiqueta de ficha; la cuarentena dice «En cuarentena».
+    const lost = await build(8, withIncidents(baseScenario({ joinMode: 'inner', outputGate: false, loadStrategy: 'append', runs: 2 }), ['catalog-duplicate', 'duplicate']));
+    const open = lanes(lost, false);
+    expect(open).toContain(', perdido');
+    expect(open).toContain(', duplicado');
+    const closed = lanes(lost, true);
+    for (const t of [', perdido', ', duplicado', '· Perdido', '· Duplicado', 'perdidos <b']) expect(closed, `carriles: «${t}»`).not.toContain(t);
+    const q = html(QuarantineLens, lost, true);
+    expect(q).not.toContain('Duplicado');
+    expect(q).not.toContain('Perdido');
+  });
 });

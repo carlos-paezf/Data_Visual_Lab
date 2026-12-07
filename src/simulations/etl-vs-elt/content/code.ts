@@ -29,7 +29,11 @@ const SQL_LOAD: Record<Options['loadStrategy'], string> = {
   insert: 'INSERT INTO analytics.ventas SELECT * FROM int_ventas;   -- PRIMARY KEY (transaction_id)',
 };
 
-export function listingOf(strategy: Strategy, options: Options): Listing {
+/** Con candado de evaluación, la carga y el JOIN se muestran genéricos: su nombre y su comentario adelantarían la respuesta. */
+const PY_LOAD_LOCKED = 'destino.cargar(df, tabla="analytics.ventas")          # estrategia de carga: la de esta variante';
+const SQL_LOAD_LOCKED = '-- carga en analytics.ventas con la estrategia de esta variante';
+
+export function listingOf(strategy: Strategy, options: Options, locked = false): Listing {
   const left = options.joinMode === 'left';
   if (strategy === 'etl') {
     return {
@@ -49,10 +53,10 @@ export function listingOf(strategy: Strategy, options: Options): Listing {
         { text: 'repetidos = df.duplicated(subset=["transaction_id", "customer_id", "amount", "date"], keep="first"); duplicados, df = df[repetidos], df[~repetidos]  # se apartan, no se borran' },
         { text: 'clientes["city"] = clientes["city"].str.strip().str.title()' },
         { text: 'sin_cliente = ~df["customer_id"].isin(clientes["customer_id"])   # → cuarentena' },
-        { text: `df = df.merge(clientes, on="customer_id", how="${left ? 'left' : 'inner'}"${options.joinMode === 'validated' ? ', validate="many_to_one"' : ''})` },
+        { text: locked ? 'df = df.merge(clientes, on="customer_id", how=TIPO_JOIN)   # tipo de JOIN: el de esta variante' : `df = df.merge(clientes, on="customer_id", how="${left ? 'left' : 'inner'}"${options.joinMode === 'validated' ? ', validate="many_to_one"' : ''})` },
         { text: 'assert df["transaction_id"].is_unique and len(df) + apartados == adquiridos' },
         { text: '# 3. Carga en el destino analítico (conector: seudocódigo)' },
-        { text: PY_LOAD[options.loadStrategy] },
+        { text: locked ? PY_LOAD_LOCKED : PY_LOAD[options.loadStrategy] },
         { text: 'destino.consultar("SELECT city, COUNT(*), SUM(amount) FROM analytics.ventas GROUP BY city")' },
       ],
       lineOf: {
@@ -78,10 +82,10 @@ export function listingOf(strategy: Strategy, options: Options): Listing {
       { text: 'SELECT *, ROW_NUMBER() OVER (PARTITION BY transaction_id, customer_id, amount, date ORDER BY _rid) AS rn FROM int_ventas;  -- rn > 1 → tabla de duplicados' },
       { text: 'CREATE VIEW clientes AS SELECT customer_id, INITCAP(TRIM(city)) AS city FROM raw.clientes;' },
       { text: 'SELECT v.* FROM int_ventas v WHERE NOT EXISTS (SELECT 1 FROM clientes c WHERE c.customer_id = v.customer_id);  -- → cuarentena' },
-      { text: `SELECT v.*, c.city FROM int_ventas v ${left ? 'LEFT JOIN' : 'JOIN'} clientes c ON c.customer_id = v.customer_id;` },
+      { text: locked ? 'SELECT v.*, c.city FROM int_ventas v <TIPO> JOIN clientes c ON c.customer_id = v.customer_id;  -- tipo de JOIN: el de esta variante' : `SELECT v.*, c.city FROM int_ventas v ${left ? 'LEFT JOIN' : 'JOIN'} clientes c ON c.customer_id = v.customer_id;` },
       { text: 'SELECT transaction_id FROM int_ventas GROUP BY 1 HAVING COUNT(*) > 1;   -- debe devolver 0 filas' },
       { text: '-- 3. Publicación de la tabla analítica' },
-      { text: SQL_LOAD[options.loadStrategy] },
+      { text: locked ? SQL_LOAD_LOCKED : SQL_LOAD[options.loadStrategy] },
       { text: 'SELECT city, COUNT(*) AS transacciones, SUM(amount) AS valor FROM analytics.ventas GROUP BY city;' },
     ],
     lineOf: {

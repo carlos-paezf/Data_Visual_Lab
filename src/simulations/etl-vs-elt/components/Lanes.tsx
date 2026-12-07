@@ -9,10 +9,12 @@ import { NODES, PHASE_LABEL, plural, STATUS, statusOf, STRATEGY_LABEL, type Node
 export const MAX_CHIPS = 24;
 
 /** Ficha de un registro: identificador, símbolo de estado y selección. */
-export function Chip({ rec, strategy }: { rec: Rec; strategy: Strategy }) {
+/** Con candado, todo registro apartado se muestra igual («En cuarentena»): el motivo es lo que se evalúa. */
+export function Chip({ rec, strategy, locked = false }: { rec: Rec; strategy: Strategy; locked?: boolean }) {
   const selected = useEtl((s) => s.selected?.rid === rec.rid);
   const set = useEtl((s) => s.set);
-  const status = statusOf(rec);
+  const real = statusOf(rec);
+  const status = locked && (real === 'duplicate' || real === 'dropped') ? 'quarantined' : real;
   return (
     <button type="button" className={`chip st-${status} ${selected ? 'sel' : ''}`} aria-pressed={selected} data-rid={rec.rid} data-status={status}
       title={`${rec.rid} · ${STATUS[status].label}${rec.issue ? ` · ${rec.issue.ruleId}` : ''}`}
@@ -22,14 +24,14 @@ export function Chip({ rec, strategy }: { rec: Rec; strategy: Strategy }) {
   );
 }
 
-function Chips({ recs, strategy, empty, over }: { recs: readonly Rec[]; strategy: Strategy; empty?: string; over?: string }) {
+function Chips({ recs, strategy, empty, over, locked }: { recs: readonly Rec[]; strategy: Strategy; empty?: string; over?: string; locked: boolean }) {
   if (!recs.length) return empty ? <span className="node-empty">{empty}</span> : null;
   // Por encima del límite no se dibuja una ficha por registro: se da el recuento (o el texto que indique el nodo).
   if (recs.length > MAX_CHIPS) return <span className="node-count" data-testid="node-count">{over ?? `${recs.length} registros`}</span>;
-  return <span className="chips">{recs.map((r) => <Chip key={r.rid} rec={r} strategy={strategy} />)}</span>;
+  return <span className="chips">{recs.map((r) => <Chip key={r.rid} rec={r} strategy={strategy} locked={locked} />)}</span>;
 }
 
-function Node({ spec, lane, available, noStaging }: { spec: NodeSpec; lane: LaneView; available: number; noStaging: boolean }) {
+function Node({ spec, lane, available, noStaging, locked }: { spec: NodeSpec; lane: LaneView; available: number; noStaging: boolean; locked: boolean }) {
   const landed = lane.trace.ops.slice(0, lane.applied).some((o) => o.kind === 'land' && o.status !== 'skipped');
   const { state, op, strategy } = lane;
   const here = state.records.filter((r) => r.node === spec.id && (r.status === 'active' || r.status === 'published'));
@@ -51,7 +53,7 @@ function Node({ spec, lane, available, noStaging }: { spec: NodeSpec; lane: Lane
             {state.aggregates ? `${plural(state.aggregates.count, 'venta', 'ventas')} · ${cop(state.aggregates.total)}` : 'sin calcular'}
           </span>
         )}
-        {id !== 'sources' && id !== 'consume' && <Chips recs={here} strategy={strategy} over={id === 'target' ? 'detalle en Tablas' : undefined} />}
+        {id !== 'sources' && id !== 'consume' && <Chips recs={here} strategy={strategy} locked={locked} over={id === 'target' ? 'detalle en Tablas' : undefined} />}
       </span>
     </li>
   );
@@ -59,13 +61,14 @@ function Node({ spec, lane, available, noStaging }: { spec: NodeSpec; lane: Lane
 
 const SEQUENCE: Record<Strategy, readonly Phase[]> = { etl: ['E', 'T', 'L'], elt: ['E', 'L', 'T'] };
 
-function Lane({ lane, available, noStaging }: { lane: LaneView; available: number; noStaging: boolean }) {
+function Lane({ lane, available, noStaging, locked }: { lane: LaneView; available: number; noStaging: boolean; locked: boolean }) {
   const { strategy, state, op } = lane;
   const t = tally(state);
   const nodes = NODES[strategy];
   const outside = nodes.filter((n) => !n.dest);
   const inside = nodes.filter((n) => n.dest);
-  const apart = state.records.filter((r) => r.status === 'quarantined' || r.status === 'duplicate' || r.status === 'dropped');
+  // Con candado, lo perdido por un JOIN no aparece apartado (un pipeline real no deja ese rastro) ni se cuenta aparte.
+  const apart = state.records.filter((r) => r.status === 'quarantined' || r.status === 'duplicate' || (r.status === 'dropped' && !locked));
   return (
     <section className={`lane lane-${strategy}`} aria-label={`Tubería ${STRATEGY_LABEL[strategy]}`} data-testid={`lane-${strategy}`}>
       <header className="lane-head">
@@ -78,34 +81,34 @@ function Lane({ lane, available, noStaging }: { lane: LaneView; available: numbe
         <span className="lane-now" data-testid={`now-${strategy}`}>{op ? `${op.title} · ${op.where}` : 'Sin ejecutar'}</span>
         <span className="lane-tally" data-testid={`tally-${strategy}`}>
           adquiridos <b>{t.acquired}</b> · publicados <b>{t.published}</b> · cuarentena <b>{t.quarantined}</b> · duplicados <b>{t.duplicate}</b>
-          {t.dropped > 0 && <> · perdidos <b className="bad">{t.dropped}</b></>}
+          {t.dropped > 0 && !locked && <> · perdidos <b className="bad">{t.dropped}</b></>}
         </span>
       </header>
       <div className="lane-flow">
-        <ol className="nodes">{outside.map((n) => <Node key={n.id} spec={n} lane={lane} available={available} noStaging={noStaging} />)}</ol>
+        <ol className="nodes">{outside.map((n) => <Node key={n.id} spec={n} lane={lane} available={available} noStaging={noStaging} locked={locked} />)}</ol>
         <div className="dest" role="group" aria-label="Plataforma de destino analítico">
           <span className="dest-label">Plataforma de destino</span>
-          <ol className="nodes">{inside.map((n) => <Node key={n.id} spec={n} lane={lane} available={available} noStaging={noStaging} />)}</ol>
+          <ol className="nodes">{inside.map((n) => <Node key={n.id} spec={n} lane={lane} available={available} noStaging={noStaging} locked={locked} />)}</ol>
         </div>
       </div>
       <div className="lane-tray">
         <span className="tray-label">Apartados ({apart.length})</span>
-        <Chips recs={apart} strategy={strategy} empty="ninguno" over="detalle en la vista Cuarentena" />
-        {state.halted && <span className="halted" role="status" data-testid={`halted-${strategy}`}><b>{state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}:</b> {state.halted.reason}</span>}
+        <Chips recs={apart} strategy={strategy} locked={locked} empty="ninguno" over="detalle en la vista Cuarentena" />
+        {state.halted && <span className="halted" role="status" data-testid={`halted-${strategy}`}><b>{state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}{locked ? '' : ':'}</b>{locked ? '' : ` ${state.halted.reason}`}</span>}
       </div>
     </section>
   );
 }
 
 /** Diagrama de dos carriles: la misma entrada recorre ETL y ELT; la frontera del destino queda a la vista. */
-export function Lanes({ view, mini = false }: { view: View; mini?: boolean }) {
+export function Lanes({ view, mini = false, locked = false }: { view: View; mini?: boolean; locked?: boolean }) {
   const available = view.scenario.batches.reduce((n, b) => n + b.declared, 0);
   return (
     // «mini»: en pantallas compactas, cuando la vista abierta no es Operación, cada carril se resume en su línea de
     // cabecera (fase, operación y recuentos) para dejar el alto a la vista del capítulo.
     <div className={`lanes ${mini ? 'mini' : ''}`} data-testid="lanes" data-mini={mini}>
-      <Lane lane={view.etl} available={available} noStaging={view.scenario.options.staging === 'none'} />
-      <Lane lane={view.elt} available={available} noStaging={false} />
+      <Lane lane={view.etl} available={available} noStaging={view.scenario.options.staging === 'none'} locked={locked} />
+      <Lane lane={view.elt} available={available} noStaging={false} locked={locked} />
     </div>
   );
 }

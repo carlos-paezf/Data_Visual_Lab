@@ -16,7 +16,7 @@ const lineKind = (lane: LaneView): Exclude<OpKind, 'retry'> | null => {
 };
 
 function Listing({ lane, view, instant, locked }: { lane: LaneView; view: View; instant: boolean; locked: boolean }) {
-  const listing = listingOf(lane.strategy, view.scenario.options);
+  const listing = listingOf(lane.strategy, view.scenario.options, locked);
   const kind = lineKind(lane);
   const op = lane.op;
   return (

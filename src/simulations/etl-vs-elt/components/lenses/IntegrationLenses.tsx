@@ -184,7 +184,7 @@ export function LoadLens({ view, locked }: LensProps) {
           {events.map((o) => <li key={o.index} className={o.status}><b>Paso {o.index + 1} · {o.title}{locked ? ` · ${STATUS_LABEL[o.status]}` : ':'}</b>{locked ? '' : ` ${o.note}`}</li>)}
           {!events.length && <li className="muted">Todavía no se ha cargado nada en la tabla analítica.</li>}
         </ol>
-        {lane.state.halted && <p className="halted"><b>{lane.state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}:</b> {lane.state.halted.reason}</p>}
+        {lane.state.halted && <p className="halted"><b>{lane.state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}{locked ? '' : ':'}</b>{locked ? '' : ` ${lane.state.halted.reason}`}</p>}
       </section>
     );
   };

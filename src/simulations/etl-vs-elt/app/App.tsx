@@ -77,7 +77,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       stageView={view.chapter.lens}
       stage={(
         <div className={`etl-stage ${view.chapter.script ? 'script' : ''}`}>
-          {!view.chapter.script && <Lanes view={view} mini={compact && lens !== 'flow'} />}
+          {!view.chapter.script && <Lanes view={view} mini={compact && lens !== 'flow'} locked={mode.locked} />}
           <LensArea view={view} locked={mode.locked} lab={mode.mode === 'lab'} />
           {question && shown && (
             // El contexto abre el enunciado y la demostración cierra la justificación: la tarjeta compartida no cambia.
