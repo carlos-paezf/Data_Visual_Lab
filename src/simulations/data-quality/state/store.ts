@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
-import { chapterById, hasChapter, programOf, variantOf, viewsOf, type Chapter, type StartAt, type ViewId } from '../content/chapters';
+import { chapterById, hasChapter, programOf, variantOf, viewsOf, type Chapter, type ComparisonUnitId, type StartAt, type ViewId } from '../content/chapters';
 import { INTEGRITY_STEPS, profileSteps } from '../content/programs';
 import { causeSteps, GOVERNANCE_STEPS, remediationSteps } from '../content/programs2';
+import { GENERATOR_STEPS, generatorRunOf, mlSteps } from '../content/programs3';
+import { DEFAULT_PARAMS, type GeneratorParams } from '../domain/generator';
+import { DEFAULT_CONFIG, type ExperimentConfig } from '../domain/ml';
 import { INDEX_DEFAULTS, sanitizeIndexConfig, type IndexConfig } from '../domain/qindex';
 import { baseDataset } from '../domain/dataset';
 import { checkpoints, evaluate } from '../domain/evaluate';
@@ -29,6 +32,11 @@ export interface DqState {
   evaluation: Evaluation;
   /** Configuración del índice de calidad (capítulo 11). Siempre saneada. */
   indexConfig: IndexConfig;
+  /** Laboratorio de ML (capítulo 14) y del generador (capítulo 16): lo pedido, antes de sanearse; el dominio acota y registra el ajuste. */
+  mlRequested: Partial<ExperimentConfig>;
+  genRequested: Partial<GeneratorParams>;
+  /** Unidad de la comparación de detección (capítulo 16). */
+  genUnit: ComparisonUnitId;
 
   view: ViewId;
   selected: Selection | null;
@@ -52,6 +60,12 @@ export interface DqState {
   set: (patch: Partial<Pick<DqState, 'view' | 'filter' | 'group' | 'multi' | 'page' | 'table' | 'tablePage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'reducedMotion' | 'question'>>) => void;
   /** Cambia la configuración del índice; se sanea (pesos 0–100, proporciones 0–1, política conocida). */
   setIndex: (patch: Partial<IndexConfig>) => void;
+  /** Cambia la configuración del experimento de ML; solo se admiten los campos conocidos con valores numéricos o lógicos. */
+  setMl: (patch: Partial<ExperimentConfig>) => void;
+  /** Cambia los parámetros del generador (se regenera, se evalúa y se compara); el dominio sanea y registra los ajustes. */
+  setGen: (patch: Partial<GeneratorParams>) => void;
+  /** Cambia la unidad de comparación. Devuelve false si no es `pair` ni `record`. */
+  setUnit: (unit: ComparisonUnitId) => boolean;
   /** Selecciona un registro, una regla o una celda. Devuelve false (y no cambia nada) si el identificador no existe. */
   select: (selection: Selection | null) => boolean;
   /** Devuelve false si el capítulo no existe. */
@@ -96,8 +110,10 @@ export function evaluationOf(spec: EvalSpec | EvalSpec['dataset']): Evaluation {
 }
 
 /** Número de pasos del programa de un capítulo: reglas o celdas, columnas perfiladas u operaciones DML. */
-export function stepsFor(chapter: Chapter, variantId: string | null, evaluation: Evaluation): number {
+export function stepsFor(chapter: Chapter, variantId: string | null, evaluation: Evaluation, requestedMl?: Partial<ExperimentConfig>): number {
   const variant = variantOf(chapter, variantId);
+  if (chapter.program === 'ml') return mlSteps(requestedMl ?? variant?.ml ?? {});
+  if (chapter.program === 'generator') return GENERATOR_STEPS;
   if (chapter.program === 'profile') return profileSteps(variant);
   if (chapter.program === 'integrity') return INTEGRITY_STEPS;
   if (chapter.program === 'cause') return causeSteps(variant, evaluation);
@@ -111,21 +127,28 @@ const natural = (n: unknown): number => (typeof n === 'number' && Number.isFinit
 const first = chapterById(1);
 const specOf = (chapter: Chapter, variantId: string | null): EvalSpec => { const p = programOf(chapter, variantId); return { dataset: p.dataset, timDays: p.timDays, evaluatedAt: p.evaluatedAt, extraRules: p.extraRules }; };
 const firstEval = evaluationOf(specOf(first, null));
+const ML_KEYS = new Set<string>(Object.keys(DEFAULT_CONFIG));
+const GEN_KEYS = new Set<string>(Object.keys(DEFAULT_PARAMS));
+/** Descarta claves desconocidas y valores que no son número ni lógico ni texto (la columna del cambio de esquema). */
+const known = <T extends object>(patch: Partial<T>, keys: ReadonlySet<string>): Partial<T> => Object.fromEntries(Object.entries(patch ?? {}).filter(([k, v]) => keys.has(k) && (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string'))) as Partial<T>;
 
 export const useDq = create<DqState>((set, get) => {
   /** Carga el programa de un capítulo y variante: evaluación, número de pasos y posición inicial. */
   const load = (chapterId: number, variantId: string | null): void => {
     const chapter = chapterById(chapterId);
     const program = programOf(chapter, variantId);
-    const evaluation = evaluationOf(specOf(chapter, variantId));
-    set({ chapterId: chapter.id, variantId, evaluation, selected: null, question: null, page: 0, indexConfig: sanitizeIndexConfig({ ...INDEX_DEFAULTS, ...variantOf(chapter, variantId)?.index }) });
-    const steps = stepsFor(chapter, variantId, evaluation);
+    const variant = variantOf(chapter, variantId);
+    const mlRequested = { ...variant?.ml };
+    const genRequested = { ...variant?.generator };
+    const evaluation = chapter.program === 'generator' ? generatorRunOf(genRequested).evaluation : evaluationOf(specOf(chapter, variantId));
+    set({ chapterId: chapter.id, variantId, evaluation, selected: null, question: null, page: 0, mlRequested, genRequested, genUnit: variant?.unit ?? 'pair', indexConfig: sanitizeIndexConfig({ ...INDEX_DEFAULTS, ...variant?.index }) });
+    const steps = stepsFor(chapter, variantId, evaluation, mlRequested);
     playback.setSteps(steps);
     playback.seek(startOf(program.start, steps));
   };
 
   return {
-    chapterId: first.id, variantId: null, evaluation: firstEval, indexConfig: INDEX_DEFAULTS,
+    chapterId: first.id, variantId: null, evaluation: firstEval, indexConfig: INDEX_DEFAULTS, mlRequested: {}, genRequested: {}, genUnit: 'pair',
     view: first.view, selected: null, filter: 'all', group: false, multi: false, page: 0, table: 'ventas', tablePage: 0,
     showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, reducedMotion: false, question: null,
 
@@ -150,6 +173,24 @@ export const useDq = create<DqState>((set, get) => {
       set(clean);
     },
     setIndex: (patch) => set((s) => ({ indexConfig: sanitizeIndexConfig({ ...s.indexConfig, ...patch, weights: { ...s.indexConfig.weights, ...patch.weights }, thresholds: { ...s.indexConfig.thresholds, ...patch.thresholds } }) })),
+    setMl: (patch) => {
+      const mlRequested = { ...get().mlRequested, ...known<ExperimentConfig>(patch, ML_KEYS) };
+      set({ mlRequested });
+      const chapter = chapterById(get().chapterId);
+      if (chapter.program === 'ml') playback.setSteps(stepsFor(chapter, get().variantId, get().evaluation, mlRequested));
+    },
+    setGen: (patch) => {
+      const genRequested = { ...get().genRequested, ...known<GeneratorParams>(patch, GEN_KEYS) };
+      const chapter = chapterById(get().chapterId);
+      // Fuera del laboratorio de generación solo se guarda lo pedido: no se genera nada.
+      if (chapter.program !== 'generator') { set({ genRequested }); return; }
+      set({ genRequested, evaluation: generatorRunOf(genRequested).evaluation, selected: null, page: 0, tablePage: 0 });
+    },
+    setUnit: (unit) => {
+      if (unit !== 'pair' && unit !== 'record') return false;
+      set({ genUnit: unit });
+      return true;
+    },
     select: (selection) => {
       if (selection === null) { set({ selected: null }); return true; }
       const ev = get().evaluation;

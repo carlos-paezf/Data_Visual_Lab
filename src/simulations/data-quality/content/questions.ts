@@ -359,4 +359,87 @@ export const QUESTIONS: readonly DqQuestion[] = [
     ],
     demo: 'Capítulo 15, variante «R08».',
   },
+
+  /* ── 14. Calidad para ML ─────────────────────────────────────────────── */
+  {
+    id: 'q-dq-ml-tratamiento', chapter: 14,
+    objective: 'Comprobar con las cifras si un tratamiento mejora al modelo, sin darlo por supuesto.',
+    context: 'Se entrena el mismo modelo con datos limpios, con datos contaminados y con los contaminados tras deduplicar, winsorizar, imputar y estandarizar (configuración por defecto).',
+    prompt: '¿Qué F1 obtiene cada tubería? ¿Mejora el tratamiento al contaminado y qué problemas del dataset no corrige?',
+    answer: 'Referencia 56,25 %, contaminado 49,31 % y tratado 47,55 %: el tratamiento no mejora el F1, lo reduce 1,8 puntos. Elimina 200 duplicados y limita los extremos, pero no corrige el desfase de medición de la prueba (594 filas), la subrepresentación de la región Pacífica (137 filas menos en el entrenamiento) ni las 98 etiquetas invertidas. Además las pruebas no son idénticas (660 y 600 filas), así que la comparación es orientativa.',
+    why: 'Un tratamiento arregla los defectos que ataca y nada más. Con un desfase en la prueba y etiquetas erróneas, el tope de la métrica lo pone el dato que no se corrigió; medir el efecto es la única forma honesta de saber si ayudó.',
+    misconceptions: [
+      'Suponer que limpiar siempre mejora la métrica.',
+      'Comparar métricas de pruebas distintas como si fueran del mismo conjunto.',
+      'Olvidar que algunos defectos (etiquetas, desfase) no los corrige una limpieza de filas.',
+    ],
+    demo: 'Capítulo 14, variante «Contaminación moderada», paso 3: tabla de tuberías y «Lectura de la comparación». Compare con la variante «Sin contaminación».',
+  },
+  {
+    id: 'q-dq-ml-duplicados', chapter: 14,
+    objective: 'Explicar por qué los duplicados repartidos entre entrenamiento y prueba falsean la evaluación.',
+    context: 'La tubería contaminada parte el conjunto después de que se hayan duplicado filas; la tratada deduplica antes de partir.',
+    prompt: '¿Cuántas filas de prueba tienen un duplicado exacto en el entrenamiento en cada una de las dos tuberías y por qué importa?',
+    answer: 'En la contaminada hay 81 filas de prueba con un duplicado exacto en el entrenamiento; en la tratada, 0 (se retiraron 200 filas antes de partir). Con duplicados repartidos, el modelo ya vio parte de la prueba y la métrica deja de medir la generalización.',
+    why: 'La prueba solo sirve si el modelo no la ha visto. Deduplicar después de partir no repara esa mezcla; hay que hacerlo antes.',
+    misconceptions: [
+      'Deduplicar solo el entrenamiento, después de partir.',
+      'Creer que más filas parecidas siempre ayudan al modelo.',
+    ],
+    demo: 'Capítulo 14, pasos 2 y 3: columna «Valor observado» de la banda (duplicados de prueba presentes en el entrenamiento).',
+  },
+  {
+    id: 'q-dq-ml-fuga', chapter: 14,
+    objective: 'Reconocer una evaluación inválida por fuga de datos y no presentarla como mejor resultado.',
+    context: 'En la variante experimental se añade una variable derivada de la etiqueta y el F1 de esa tubería es 96,44 %, frente a 56,25 % de la referencia.',
+    prompt: '¿Puede declararse esa tubería el mejor resultado? ¿Por qué?',
+    answer: 'No. La variable account_closure_notice se obtiene a partir de la etiqueta y no existe en el momento de predecir: el modelo repite la respuesta. La evaluación es inválida, se muestra aparte y no se compara con las tuberías válidas.',
+    why: 'Una métrica sobresaliente es sospechosa cuando una variable contiene información del futuro o de la etiqueta. La validez de la evaluación se juzga por cómo se construyó, no por su valor.',
+    misconceptions: [
+      'Elegir la tubería de mayor F1 sin revisar sus variables.',
+      'Creer que una variable muy predictiva siempre es buena.',
+    ],
+    demo: 'Capítulo 14, variante «Variante experimental», paso 4: recuadro de la variante y su nota.',
+  },
+
+  /* ── 16. Laboratorio ─────────────────────────────────────────────────── */
+  {
+    id: 'q-dq-lab-unidad', chapter: 16,
+    objective: 'Explicar por qué la unidad de comparación cambia la precision y el recall.',
+    context: 'Un dataset sintético de 214 registros con anomalías sembradas se evalúa con las siete reglas base. En la comparación por par registro–regla todo coincide con el manifiesto.',
+    prompt: '¿Qué recall se obtiene por par registro–regla y cuál por registro? ¿Qué anomalías explican la diferencia?',
+    answer: 'Por par, precisión y recall son 100 % (63 aciertos, ningún falso positivo ni negativo). Por registro, el recall es 92,42 % (61 de 66 registros anómalos): cinco anomalías no las cubre ninguna regla base: cuatro importes extremos pero válidos y un duplicado contradictorio sin factura.',
+    why: 'Por par solo se cuentan los pares que el manifiesto espera, es decir, lo que alguna regla debía ver. Por registro cuenta toda anomalía sembrada, también las que no tienen regla. Las dos unidades miden cosas distintas y no se mezclan.',
+    misconceptions: [
+      'Decir que el motor es perfecto porque el recall por par es 100 %.',
+      'Mezclar pares y registros en un mismo denominador.',
+    ],
+    demo: 'Capítulo 16, variantes «Por par registro–regla» y «Por registro», etapas 4 y 5.',
+  },
+  {
+    id: 'q-dq-lab-enmascarada', chapter: 16,
+    objective: 'Identificar una anomalía enmascarada y su efecto en el recall.',
+    context: 'Con anomalías solapadas, R00001 tiene la ciudad cambiada y, además, un cliente que no existe en el CRM.',
+    prompt: '¿Qué resultado da CON-01 sobre R00001? ¿Cuenta como falso negativo y cuántos pares enmascarados hay en el dataset?',
+    answer: 'CON-01 da «desconocido»: sin fila del cliente en el CRM no hay con qué comparar la ciudad. El par esperado no se marca, así que es un falso negativo y a la vez una anomalía enmascarada. Hay 13 pares enmascarados; el recall por par es 93,12 % (176 aciertos y 13 falsos negativos) y la precisión 100 %.',
+    why: 'Un dato roto puede impedir que otra regla evalúe. La anomalía existe y el manifiesto la conoce, pero el motor no puede afirmarla ni descartarla.',
+    misconceptions: [
+      'Contar los «desconocido» como aciertos o como cumplimientos.',
+      'Suponer que una regla que no falla significa que el dato está bien.',
+    ],
+    demo: 'Capítulo 16, variante «Anomalías solapadas», etapa 5: ejemplos de enmascaradas; busque R00001 en la matriz.',
+  },
+  {
+    id: 'q-dq-lab-esquema', chapter: 16,
+    objective: 'Distinguir un error de regla por cambio de esquema de una incidencia.',
+    context: 'En la variante de cambio de esquema se renombra la columna email de ventas.',
+    prompt: '¿Qué resultado da CMP-01, son incidencias y cómo afecta al universo de la comparación?',
+    answer: 'CMP-01 da «error» en las 214 celdas: no pudo ejecutarse. No son incidencias; esas celdas quedan fuera del universo (1.284 pares en lugar de 1.498) y los 10 pares esperados de CMP-01 no se cuentan. Por registro el recall baja a 77,27 % (51 de 66).',
+    why: 'Un error dice que la regla no pudo evaluar, no que el dato esté mal. Tratarlo como cumplimiento ocultaría el problema y tratarlo como fallo inventaría incidencias.',
+    misconceptions: [
+      'Contar el error como falla o como cumplimiento.',
+      'No revisar que el esquema de origen cambió antes de culpar a los datos.',
+    ],
+    demo: 'Capítulo 16, variante «Cambio de esquema», etapas 4 y 5.',
+  },
 ];

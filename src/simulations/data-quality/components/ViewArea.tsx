@@ -8,8 +8,10 @@ import { GovernanceView } from './views/GovernanceView';
 import { RemediationView } from './views/RemediationView';
 import { IndexView } from './views/IndexView';
 import { IndicatorsView } from './views/IndicatorsView';
+import { GeneratorView } from './views/GeneratorView';
 import { IntegrityView } from './views/IntegrityView';
 import { MatrixView } from './views/MatrixView';
+import { MlView } from './views/MlView';
 import { ProfileView } from './views/ProfileView';
 import { RulesView } from './views/RulesView';
 import { TableView } from './views/TableView';
@@ -21,6 +23,7 @@ const RENDER: Record<ViewId, (p: ViewProps) => ReactNode> = {
   matrix: (p) => <MatrixView {...p} />, table: (p) => <TableView {...p} />, indicators: (p) => <IndicatorsView {...p} />, rules: (p) => <RulesView {...p} />,
   profile: (p) => <ProfileView {...p} />, integrity: (p) => <IntegrityView {...p} />, index: (p) => <IndexView {...p} />,
   cause: (p) => <CauseView {...p} />, remediation: (p) => <RemediationView {...p} />, governance: (p) => <GovernanceView {...p} />,
+  ml: (p) => <MlView {...p} />, generator: (p) => <GeneratorView {...p} />,
 };
 
 /** Área de vistas bajo la banda de operación: cada capítulo abre la suya; en exploración se puede cambiar. */

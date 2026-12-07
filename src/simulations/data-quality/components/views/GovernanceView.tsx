@@ -1,15 +1,16 @@
+import { CAPABILITY_LABEL, esText, treatmentText } from '../../content/labels';
+import { STRATEGY_LABEL } from '../../domain/remediation';
 import { ROLES, roleInfo, STAGES, type Capability } from '../../domain/governance';
 import type { ViewProps } from '../ViewArea';
 
-const CAPS: readonly { id: Capability; label: string }[] = [
-  { id: 'define-rule', label: 'Definir reglas' }, { id: 'approve-threshold', label: 'Aprobar umbrales' }, { id: 'operate-pipeline', label: 'Operar el flujo' },
-  { id: 'correct-data', label: 'Corregir datos' }, { id: 'approve-exception', label: 'Aprobar excepciones' }, { id: 'analyze-root-cause', label: 'Analizar la causa' },
-  { id: 'consume', label: 'Consumir' }, { id: 'audit', label: 'Auditar' },
-];
+const CAPS: readonly { id: Capability; label: string }[] = (Object.keys(CAPABILITY_LABEL) as Capability[]).map((id) => ({ id, label: CAPABILITY_LABEL[id] }));
+
+/** El dominio redacta algunas etapas con identificadores en crudo (estrategia, tratamiento): se traducen. */
+const detailText = (d: string): string => esText(d, STRATEGY_LABEL);
 
 /**
  * Gobernanza: las diez etapas de la incidencia seguida y la matriz de roles y permisos. Quién actúa en cada etapa sale
- * de la bitácora de remediación (`lifecycle`). Con el candado se ven las etapas y su estado, pero no el rol que actúa.
+ * de la bitácora de remediación (`lifecycle`). Con el candado se ven las etapas y su estado, pero no el rol que actúa ni la matriz de roles (permitiría deducir quién aprueba excepciones).
  */
 export function GovernanceView({ view, locked }: ViewProps) {
   const f = view.governance;
@@ -17,7 +18,7 @@ export function GovernanceView({ view, locked }: ViewProps) {
   const life = f.lifecycle;
   return (
     <div className="governance-view" data-testid="governance-view">
-      <p className="lens-meta" data-testid="gov-incident"><b>Incidencia {f.incident.replace('|', ' · ')}</b>{life && !locked ? ` · tratamiento ${life.treatment}` : ''}</p>
+      <p className="lens-meta" data-testid="gov-incident"><b>Incidencia {f.incident.replace('|', ' · ')}</b>{life && !locked ? ` · tratamiento: ${treatmentText(life.treatment)}` : ''}</p>
       <div className="gov-grid">
         <section aria-label="Etapas del ciclo de vida">
           <h3>Ciclo de vida</h3>
@@ -28,13 +29,13 @@ export function GovernanceView({ view, locked }: ViewProps) {
               return (
                 <li key={name} data-testid={`gov-stage-${i + 1}`} className={`${seen ? 'seen' : ''} ${seen && st?.done ? 'done' : ''}`} aria-current={i === view.position - 1 ? 'step' : undefined}>
                   <i className="glyph" aria-hidden="true">{seen ? (st?.done ? '✓' : '○') : '·'}</i>
-                  <span><b>{i + 1}. {name}</b>{seen && !locked && st ? <small>{st.actor ? roleInfo(st.actor).label : 'Sin responsable'} · {st.detail}</small> : null}</span>
+                  <span><b>{i + 1}. {name}</b>{seen && !locked && st ? <small>{st.actor ? roleInfo(st.actor).label : 'Sin responsable'} · {detailText(st.detail)}</small> : null}</span>
                 </li>
               );
             })}
           </ol>
         </section>
-        <section aria-label="Roles y permisos">
+        {!locked && <section aria-label="Roles y permisos">
           <h3>Roles y permisos</h3>
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Matriz de roles y permisos">
             <table className="mini" data-testid="roles-matrix">
@@ -49,7 +50,7 @@ export function GovernanceView({ view, locked }: ViewProps) {
               </tbody>
             </table>
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   );

@@ -81,7 +81,7 @@ export function MatrixView({ view, locked, ui }: { view: DqView; locked: boolean
         {VALIDATION_STATES.map((s) => <li key={s} title={STATE_HELP[s]}><Glyph state={s} /> {STATE_LABEL[s]}</li>)}
       </ul>
 
-      {info.truncated && <p className="matrix-note" role="status" data-testid="matrix-notice">Se muestran {shown.length} de {records.length} registros. Página {info.page + 1} de {info.pages}.</p>}
+      {info.truncated && <p className="matrix-note" role="status" data-testid="matrix-notice">Se muestran {shown.length} de {records.length} registros (volumen lógico: {ev.records.length} registros × {ev.rules.length} reglas = {ev.cells.length} celdas evaluadas; solo se dibujan las filas de la página). Página {info.page + 1} de {info.pages}.</p>}
       {!info.truncated && filter !== 'all' && <p className="matrix-note" role="status" data-testid="matrix-notice">Filtro activo: {records.length} de {ev.records.length} registros.</p>}
 
       <div className="matrix-wrap">

@@ -9,6 +9,8 @@ import { SidePanel } from '../src/simulations/data-quality/components/SidePanel'
 import { questionsOf, TeacherDrawer } from '../src/simulations/data-quality/components/TeacherDrawer';
 import { CauseView } from '../src/simulations/data-quality/components/views/CauseView';
 import { GovernanceView } from '../src/simulations/data-quality/components/views/GovernanceView';
+import { GeneratorView } from '../src/simulations/data-quality/components/views/GeneratorView';
+import { MlView } from '../src/simulations/data-quality/components/views/MlView';
 import { RemediationView } from '../src/simulations/data-quality/components/views/RemediationView';
 import { IndexView } from '../src/simulations/data-quality/components/views/IndexView';
 import { IndicatorsView } from '../src/simulations/data-quality/components/views/IndicatorsView';
@@ -19,9 +21,11 @@ import { RulesView } from '../src/simulations/data-quality/components/views/Rule
 import { TableView } from '../src/simulations/data-quality/components/views/TableView';
 import { CHAPTERS, chapterById, ROADMAP, VIEWS, viewsOf } from '../src/simulations/data-quality/content/chapters';
 import { activePandasLine, listingOf } from '../src/simulations/data-quality/content/code';
+import { mlComparison } from '../src/simulations/data-quality/content/programs3';
 import { conditionText, stepFacts } from '../src/simulations/data-quality/content/explain';
 import { NOTES } from '../src/simulations/data-quality/content/notes';
 import { QUESTIONS } from '../src/simulations/data-quality/content/questions';
+import { runExperiment } from '../src/simulations/data-quality/domain/ml';
 import { baseDataset, BASE_SALES } from '../src/simulations/data-quality/domain/dataset';
 import { evaluate } from '../src/simulations/data-quality/domain/evaluate';
 import { pct } from '../src/simulations/data-quality/domain/metrics';
@@ -42,8 +46,8 @@ beforeEach(() => {
 });
 
 describe('Data Quality: capítulos y reproducción', () => {
-  it('hay catorce capítulos implementados con objetivo, narrativa y vista válida, y el guion tiene dieciséis', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15]);
+  it('hay dieciséis capítulos implementados con objetivo, narrativa y vista válida', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
     expect(ROADMAP.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     for (const c of CHAPTERS) {
       expect(c.objective.length, `cap. ${c.id}`).toBeGreaterThan(20);
@@ -589,7 +593,8 @@ describe('Data Quality: causa raíz, remediación, gobernanza y Completitud con 
     // El original no cambia nunca.
     expect(v.remediation?.states[0].dataset.tables.ventas.rows).toHaveLength(10);
     const rows = renderToStaticMarkup(createElement(RemediationView as never, { view: goto(13, 'responsible', 7), locked: false } as never));
-    expect(rows).toContain('ACCEPTED_EXCEPTION');
+    expect(rows).toContain('Excepción aceptada');
+    expect(rows).not.toMatch(/ACCEPTED_EXCEPTION|REMEDIATED|UNDER_REVIEW|QUARANTINED|FAIL|PASS/);
     expect(rows).toContain('85,71 %');
   });
 
@@ -598,10 +603,10 @@ describe('Data Quality: causa raíz, remediación, gobernanza y Completitud con 
     const open = html(RemediationView, { view: v, locked: false });
     const shut = html(RemediationView, { view: v, locked: true });
     expect(open).toMatch(/supuesto/);
-    expect(shut).not.toMatch(/supuesto|estimado|confirmado|REMEDIATED|Procedencia|Tratamiento|rem-dimensions|rem-published/);
+    expect(shut).not.toMatch(/supuesto|estimado|confirmado|Remediada|Procedencia|Tratamiento|rem-dimensions|rem-published/);
     expect(shut).toContain('Imputación');
     const band = html(OperationBand, { view: v, locked: true, compact: false });
-    expect(band).not.toMatch(/APLICADA|RECHAZADA|REMEDIATED|data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
+    expect(band).not.toMatch(/APLICADA|RECHAZADA|Remediada|data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
   });
 
   it('gobernanza: diez etapas derivadas de la bitácora y rol que actúa', () => {
@@ -616,9 +621,223 @@ describe('Data Quality: causa raíz, remediación, gobernanza y Completitud con 
     expect(open?.treatment).toBe('UNDER_REVIEW');
     const shut = html(GovernanceView, { view: v, locked: true });
     expect(shut).not.toMatch(/Propietario de datos ·|Auditoría ·|gov-stage-1[^"]*"[^>]*>[^<]*<small/);
-    expect(shut).not.toContain('tratamiento REMEDIATED');
-    expect(html(GovernanceView, { view: v, locked: false })).toContain('tratamiento REMEDIATED');
+    expect(shut).not.toContain('Remediada');
+    expect(shut).not.toContain('roles-matrix');
+    expect(html(GovernanceView, { view: v, locked: false })).toContain('Remediada');
     const band = html(OperationBand, { view: v, locked: true, compact: false });
     expect(band).not.toMatch(/data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
+  });
+});
+
+describe('Data Quality: calidad para ML y laboratorio del generador (capítulos 14 y 16)', () => {
+  const html = (c: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c as never, props as never));
+  /** Vista con la configuración vigente del almacén (la que ve la interfaz, incluido lo pedido en el Laboratorio). */
+  const here = (position: number): DqView => {
+    playback.seek(position);
+    const s = store();
+    return viewAt(s.evaluation, chapterById(s.chapterId), s.variantId, playback.getSnapshot().position, { ml: s.mlRequested, generator: s.genRequested, unit: s.genUnit });
+  };
+  const goto = (chapter: number, variant: string | null, position: number): DqView => {
+    store().setChapter(chapter);
+    if (variant) store().setVariant(variant);
+    return here(position);
+  };
+
+  it('ML: tres tuberías sobre los mismos datos; el tratado no se fuerza a mejorar y la vista coincide con el dominio', () => {
+    const v = goto(14, null, 99);
+    expect(v.steps).toBe(3);
+    expect(v.position).toBe(3);
+    const direct = runExperiment({});
+    expect(v.ml?.result.treated.metrics.f1).toBe(direct.treated.metrics.f1);
+    expect(v.ml?.pipelines.map((p) => p.name)).toEqual(['reference', 'contaminated', 'treated']);
+    const f1 = (n: 'reference' | 'contaminated' | 'treated') => v.ml?.result[n].metrics.f1 as number;
+    // Con la configuración por defecto el tratamiento NO mejora al contaminado: la interfaz lo dice tal cual.
+    expect(f1('treated')).toBeLessThan(f1('contaminated'));
+    const reading = mlComparison(v.ml!.result).join(' ');
+    expect(reading).toContain('no mejora');
+    expect(reading).toContain('Lo que este tratamiento no corrige');
+    expect(reading).toContain('no son idénticas');
+    const out = html(MlView, { view: v, locked: false });
+    expect(out).toContain('49,31 %');
+    expect(out).toContain('47,55 %');
+    expect(out).toContain('ml-effective');
+    expect(out).toContain('Pedido');
+    // Sin contaminación el tratado no cambia de forma apreciable y tampoco se anuncia una mejora.
+    const clean = goto(14, 'clean', 3);
+    expect(mlComparison(clean.ml!.result).join(' ')).not.toContain('mejora el F1');
+  });
+
+  it('ML: la variante con fuga se muestra aparte, marcada como inválida y nunca como mejor resultado', () => {
+    const v = goto(14, 'leakage', 99);
+    expect(v.steps).toBe(4);
+    const leak = v.ml?.pipelines[3];
+    expect(leak?.name).toBe('leakage');
+    expect(leak?.invalid).toBe(true);
+    expect(leak?.metrics.f1 as number).toBeGreaterThan(0.9);
+    const out = html(MlView, { view: v, locked: false });
+    expect(out).toMatch(/Variante experimental inválida/);
+    expect(out).toContain('ml-leak-note');
+    expect(out).toMatch(/no es un buen resultado/);
+    // La tabla de tuberías válidas y la lectura no incluyen la variante.
+    const validTable = out.slice(out.indexOf('data-testid="ml-pipelines"'), out.indexOf('data-testid="ml-leakage"'));
+    expect(validTable).not.toContain('ml-pipe-leakage');
+    expect(mlComparison(v.ml!.result).join(' ')).not.toMatch(/fuga|experimental/i);
+    expect(v.band?.tone).toBe('bad');
+    expect(v.band?.fields.find((f) => f.id === 'resultado')?.text).toContain('INVÁLIDA');
+    expect(goto(14, 'leakage', 3).ml?.current?.name).toBe('treated');
+  });
+
+  it('ML con candado: ni métricas, ni contaminación efectiva, ni ajustes, ni la palabra inválida', () => {
+    const v = goto(14, 'leakage', 99);
+    const out = html(MlView, { view: v, locked: true });
+    expect(out).not.toMatch(/F1|Exactitud|Precisión|Recall|ml-effective|ml-adjustments|ml-reading|ml-regions|inv[aá]lid|fuga|buen resultado|VP/i);
+    expect(out).toContain('ml-pipelines');
+    expect(out).toContain('Variante experimental');
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"|inv[aá]lid|fuga|F1/i);
+    const compact = html(OperationBand, { view: v, locked: true, compact: true });
+    expect(compact).not.toMatch(/F1|inv[aá]lid/i);
+    const side = html(SidePanel, { view: v, locked: true, tabOverride: 'code' });
+    expect(side).not.toMatch(/FUGA|etiqueta\(df\)|inv[aá]lid/i);
+  });
+
+  it('ML: lo pedido se conserva, el dominio acota y deja constancia; las claves ajenas se ignoran', () => {
+    goto(14, 'default', 1);
+    expect(playback.getSnapshot().max).toBe(3);
+    store().setMl({ missingRate: 5, noiseSd: Number.NaN, extra: 1 } as never);
+    expect(store().mlRequested.missingRate).toBe(5);
+    expect(store().mlRequested).not.toHaveProperty('extra');
+    const v = here(99);
+    expect(v.ml?.result.requested.missingRate).toBe(5);
+    expect(v.ml?.result.accepted.missingRate).toBe(0.6);
+    expect(v.ml?.result.adjustments.map((a) => a.field).sort()).toEqual(['missingRate', 'noiseSd'].sort());
+    // La fuga cambia el número de pasos sin recomponer nada más.
+    store().setChapter(14);
+    store().setMl({ leakage: true });
+    expect(playback.getSnapshot().max).toBe(4);
+    store().setMl({ leakage: false });
+    expect(playback.getSnapshot().max).toBe(3);
+    // Cambiar de variante restablece lo pedido.
+    store().setMl({ missingRate: 0.2 });
+    store().setVariant('clean');
+    expect(store().mlRequested.missingRate).toBe(0);
+  });
+
+  it('ML en Laboratorio: los controles aparecen solo en ese modo y sin candado', () => {
+    const v = goto(14, null, 3);
+    expect(html(MlView, { view: v, locked: false })).not.toContain('ml-lab');
+    modes.setMode('lab');
+    try {
+      const out = html(MlView, { view: v, locked: false });
+      expect(out).toContain('ml-lab');
+      expect(out).toContain('lab-ml-missingRate');
+      expect(out).toContain('lab-ml-leakage');
+      expect(html(MlView, { view: v, locked: true })).not.toContain('ml-lab');
+    } finally { modes.setMode('exploration'); }
+  });
+
+  it('generador: cinco etapas, parámetros saneados y la comparación coincide con el dominio', () => {
+    const v = goto(16, null, 99);
+    expect(v.steps).toBe(5);
+    expect(v.program).toBe('generator');
+    const c = v.generator!.comparison;
+    expect(c.unit).toBe('pair');
+    expect([c.tp, c.fp, c.fn]).toEqual([63, 0, 0]);
+    expect(c.precision).toBe(1);
+    expect(c.recall).toBe(1);
+    const rec = goto(16, 'record', 4).generator!.comparison;
+    expect(rec.unit).toBe('record');
+    expect([rec.tp, rec.fn, rec.tn]).toEqual([61, 5, 148]);
+    expect(pct(rec.recall)).toBe('92,42 %');
+    const out = html(GeneratorView, { view: goto(16, null, 5), locked: false });
+    for (const id of ['gen-volume', 'gen-manifest', 'gen-confusion', 'gen-hard', 'gen-unit']) expect(out).toContain(id);
+    expect(out).toContain('VP 63');
+    expect(store().evaluation).toBe(v.evaluation);
+  });
+
+  it('generador: enmascaradas, esquema y ajustes por capacidad quedan visibles', () => {
+    const masked = goto(16, 'masked', 5);
+    expect(masked.generator?.comparison.masked).toBe(13);
+    const outMasked = html(GeneratorView, { view: masked, locked: false });
+    expect(outMasked).toContain('gen-masked-examples');
+    expect(outMasked).toContain('R00001 · CON-01');
+    const schema = goto(16, 'schema', 5);
+    expect(schema.generator?.comparison.schemaChange?.detected).toBe(true);
+    expect(schema.generator?.comparison.excludedError.cells).toBe(214);
+    expect(html(GeneratorView, { view: schema, locked: false })).toContain('gen-schema-note');
+    const capacity = goto(16, 'capacity', 5);
+    const adj = capacity.generator!.run.generated.params.adjustments;
+    expect(adj.some((a) => a.source === 'capacity')).toBe(true);
+    const outCap = html(GeneratorView, { view: capacity, locked: false });
+    expect(outCap).toContain('data-source="capacity"');
+    expect(outCap).toContain('Capacidad del dataset');
+  });
+
+  it('generador con candado: parámetros y volumen sí; ajustes, manifiesto y comparación no', () => {
+    const v = goto(16, 'capacity', 5);
+    const out = html(GeneratorView, { view: v, locked: true });
+    expect(out).toContain('gen-volume');
+    expect(out).not.toMatch(/gen-adjustments|gen-manifest|gen-confusion|gen-hard|gen-unit|capacity|Capacidad|Precisión|Recall|VP /i);
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
+    expect(html(OperationBand, { view: v, locked: true, compact: true })).not.toMatch(/VP|F1/);
+    const final = goto(16, 'schema', 5);
+    const finalBand = html(OperationBand, { view: final, locked: true, compact: false });
+    expect(finalBand).not.toMatch(/«desconocido»|CMP-01|detectado como error|data-field="(resultado|evidencia|explicacion)"/);
+    expect(html(SidePanel, { view: final, locked: true, tabOverride: 'code' })).not.toMatch(/UNKNOWN|desconocido|NOT_APPLICABLE/);
+  });
+
+  it('generador: N grande se evalúa completo y la matriz dibuja 50 filas e indica el volumen lógico', () => {
+    store().setChapter(16);
+    store().setGen({ n: 2000 });
+    const v = here(5);
+    const total = v.evaluation.records.length;
+    expect(total).toBeGreaterThan(2000);
+    expect(v.n).toBe(v.evaluation.cells.length);
+    const matrix = html(MatrixView, { view: v, locked: false, ui: { filter: 'all', group: false, multi: false, page: 0, selected: null } });
+    expect(matrix.match(/data-record="R\d+" data-rule/g)?.length).toBe(PAGE_SIZE * v.evaluation.rules.length);
+    expect(matrix).toContain(`Se muestran ${PAGE_SIZE} de ${total} registros`);
+    expect(matrix).toContain('volumen lógico');
+    const gen = html(GeneratorView, { view: v, locked: false });
+    expect(gen).toContain(`<small>por página, de ${new Intl.NumberFormat('es-CO').format(total)}</small>`);
+  });
+
+  it('generador: lo pedido se acota, se registra y regenera; una unidad inválida se rechaza', () => {
+    store().setChapter(16);
+    store().setGen({ n: 3, missingRate: -2, schemaColumn: 'zzz' as never, bogus: 1 } as never);
+    expect(store().genRequested).not.toHaveProperty('bogus');
+    const v = here(1);
+    const adj = v.generator!.run.generated.params.adjustments;
+    expect(adj.map((a) => a.field)).toEqual(expect.arrayContaining(['n', 'missingRate', 'schemaColumn']));
+    expect(v.generator!.params.n).toBe(10);
+    expect(v.evaluation.records.length).toBeGreaterThanOrEqual(10);
+    expect(store().setUnit('pair')).toBe(true);
+    expect(store().setUnit('otra' as never)).toBe(false);
+    expect(store().genUnit).toBe('pair');
+    store().setVariant('record');
+    expect(store().genUnit).toBe('record');
+    expect(store().genRequested).not.toHaveProperty('n');
+  });
+
+  it('generador en Laboratorio: los controles aparecen solo en ese modo y sin candado', () => {
+    const v = goto(16, null, 2);
+    expect(html(GeneratorView, { view: v, locked: false })).not.toContain('gen-lab');
+    modes.setMode('lab');
+    try {
+      const out = html(GeneratorView, { view: v, locked: false });
+      for (const id of ['gen-lab', 'lab-gen-n', 'lab-gen-seed', 'lab-gen-overlap', 'lab-gen-schemaChange', 'lab-gen-schemaColumn']) expect(out).toContain(id);
+      expect(html(GeneratorView, { view: v, locked: true })).not.toContain('gen-lab');
+    } finally { modes.setMode('exploration'); }
+  });
+
+  it('las preguntas de los capítulos 14 y 16 no adelantan la respuesta ni los resultados', () => {
+    for (const ch of [14, 16]) {
+      expect(questionsOf(ch).length).toBeGreaterThanOrEqual(3);
+      expect((NOTES[ch] ?? []).length).toBeGreaterThanOrEqual(3);
+    }
+    for (const q of QUESTIONS.filter((x) => x.chapter === 14 || x.chapter === 16)) {
+      const shown = `${q.context} ${q.prompt}`.toLowerCase();
+      expect(shown, q.id).not.toContain(q.answer.slice(0, 30).toLowerCase());
+    }
   });
 });

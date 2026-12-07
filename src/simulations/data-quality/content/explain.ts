@@ -25,6 +25,7 @@ export const cellLabel = (recordId: string, ruleId: string, state: ValidationSta
 
 /* ── Condición legible de una regla ── */
 
+const KIND_NAME: Readonly<Record<string, string>> = { string: 'texto', integer: 'entero', decimal: 'decimal', date: 'fecha', boolean: 'lógico' };
 const list = (values: readonly string[]): string => values.join(', ');
 
 /** Operador declarativo de la regla, en español. */
@@ -33,7 +34,7 @@ export function conditionText(rule: RuleDef): string {
   let text: string;
   switch (c.op) {
     case 'notNull': text = `${c.column} tiene valor${c.emptyIsMissing ? ' (la cadena vacía cuenta como ausente)' : ''}`; break;
-    case 'type': text = `${c.column} es de tipo ${c.type}`; break;
+    case 'type': text = `${c.column} es de tipo ${KIND_NAME[c.type] ?? c.type}`; break;
     case 'pattern': text = `${c.column} cumple el patrón «${PATTERNS[c.pattern]?.label ?? c.pattern}»`; break;
     case 'range': text = c.min !== undefined && c.max !== undefined ? `${c.column} está entre ${show(c.min)} y ${show(c.max)}` : c.min !== undefined ? `${c.column} ≥ ${show(c.min)}` : `${c.column} ≤ ${show(c.max ?? 0)}`; break;
     case 'inSet': text = `${c.column} pertenece a {${list(c.values)}}`; break;
@@ -136,7 +137,7 @@ function explanationOf(rule: RuleDef, state: ValidationState, cell: CellResult |
   const subject = cell ? `${cell.recordId}` : 'los registros';
   switch (state) {
     case 'PASS': return `${cell ? `El registro ${subject} cumple` : 'Todos los registros evaluados cumplen'} la regla: ${rule.description}`;
-    case 'FAIL': return `${cell ? `El registro ${subject}` : 'Al menos un registro'} incumple la regla y genera una incidencia (un par registro–regla con resultado FAIL). ${rule.description}`;
+    case 'FAIL': return `${cell ? `El registro ${subject}` : 'Al menos un registro'} incumple la regla y genera una incidencia (un par registro–regla con resultado «falla»). ${rule.description}`;
     case 'UNKNOWN': return 'No se puede decidir: falta la referencia o el dato. No cuenta como cumplimiento ni como incumplimiento, pero baja la cobertura de la regla.';
     case 'NOT_APPLICABLE': return 'La regla no aplica: queda fuera del denominador del indicador. Que falte un valor es asunto de la regla de completitud.';
     case 'ERROR': return 'La regla no se pudo ejecutar (configuración o referencia no disponible). Es un fallo de la regla, no del dato: no genera incidencia ni dice si el dato es correcto.';
@@ -146,7 +147,7 @@ function explanationOf(rule: RuleDef, state: ValidationState, cell: CellResult |
 
 function treatmentOf(rule: RuleDef, state: ValidationState): string {
   switch (state) {
-    case 'FAIL': return `${POLICY_LABEL[rule.policy]} (política de ${rule.id}). El resultado técnico FAIL se conserva aunque se acepte una excepción.`;
+    case 'FAIL': return `${POLICY_LABEL[rule.policy]} (política de ${rule.id}). El resultado técnico «falla» se conserva aunque se acepte una excepción.`;
     case 'UNKNOWN': return 'Obtener la referencia o el dato que falta antes de decidir. No tratarlo como incumplimiento.';
     case 'ERROR': return 'Reparar la regla o restablecer la referencia; no se debe tratar el dato.';
     case 'NOT_APPLICABLE': return 'Ninguno: la regla no aplica.';

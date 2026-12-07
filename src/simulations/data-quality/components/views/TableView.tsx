@@ -1,3 +1,4 @@
+import { KIND_LABEL } from '../../content/labels';
 import { show } from '../../domain/evaluate';
 import { PAGE_SIZE, useDq } from '../../state/store';
 import { paginate, type DqView } from '../../state/view';
@@ -38,7 +39,7 @@ export function TableView({ view, tableOverride }: { view: DqView; locked: boole
         <table className="grid" data-testid="grid">
           <thead>
             <tr>
-              {table.columns.map((c) => <th key={c.name} scope="col">{c.label}<small>{c.name} · {c.kind}{c.required ? '' : ' · opcional'}</small></th>)}
+              {table.columns.map((c) => <th key={c.name} scope="col">{c.label}<small>{c.name} · {KIND_LABEL[c.kind]}{c.required ? '' : ' · opcional'}</small></th>)}
             </tr>
           </thead>
           <tbody>

@@ -65,6 +65,8 @@ const IDLE: Record<string, string> = {
   cause: 'Avance un paso para empezar la investigación.',
   remediation: 'Avance un paso para aplicar la primera acción del plan.',
   governance: 'Avance un paso para recorrer la primera etapa del ciclo de vida.',
+  ml: 'Avance un paso para entrenar la primera tubería.',
+  generator: 'Avance un paso para generar el dataset sintético.',
 };
 
 /**

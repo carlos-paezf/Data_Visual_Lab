@@ -1,3 +1,4 @@
+import { KIND_LABEL } from '../../content/labels';
 import { num, PROFILE_METHODS } from '../../content/programs';
 import { pct } from '../../domain/metrics';
 import type { ColumnProfile } from '../../domain/profiling';
@@ -63,7 +64,7 @@ export function ProfileView({ view, locked }: ViewProps) {
       </div>
       {!col ? <p className="verdict" data-testid="profile-empty">Elija una columna o avance un paso: el perfil se calcula sobre los valores de la tabla, sin aplicar reglas.</p> : (
         <>
-          <h3 data-testid="profile-title">{col.name} <small className="muted">· {col.kind} · {f.table.columns[f.index ?? 0].label}</small></h3>
+          <h3 data-testid="profile-title">{col.name} <small className="muted">· {KIND_LABEL[col.kind]} · {f.table.columns[f.index ?? 0].label}</small></h3>
           <dl className="facts profile-facts" data-testid="profile-facts">
             <div><dt>Filas</dt><dd>{col.profile.count}</dd></div>
             <div><dt>Nulos</dt><dd data-testid="profile-nulls">{col.profile.nulls}</dd></div>

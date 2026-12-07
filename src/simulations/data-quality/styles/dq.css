@@ -250,6 +250,18 @@
   [data-testid='roles-matrix'] td { text-align: center; }
   &.compact .layers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   &.compact .gov-grid, &.compact .rem-top { grid-template-columns: minmax(0, 1fr); }
+  /* ── Calidad para ML y laboratorio del generador ───────────────────── */
+  .ml-view, .generator-view { display: grid; gap: 8px; align-content: start; }
+  .ml-top { display: grid; grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr); gap: 10px; align-items: start; }
+  .ml-top .mini td { text-align: right; }
+  .mini tr.invalid th, .mini tr.invalid td { background: color-mix(in srgb, var(--dq-fail) 12%, transparent); }
+  .mini small.flag { color: var(--dq-fail); font-weight: 700; }
+  .invalid-box { border: 1px dashed var(--dq-fail); border-radius: 6px; padding: 2px 6px 6px; }
+  .mini tr.capacity th, .mini tr.capacity td { background: color-mix(in srgb, var(--dq-unknown) 18%, transparent); }
+  .gen-confusion { display: grid; grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr); gap: 10px; align-items: start; }
+  .ml-view h3 { margin: 0 0 4px; }
+  .manifest summary { cursor: pointer; color: var(--text-2); min-height: 24px; font-size: max(0.88em, 10.5px); }
+  &.compact .ml-top, &.compact .gen-confusion { grid-template-columns: minmax(0, 1fr); }
   /* Mínimo legible de 10,5 px también en los elementos compartidos de la botonera y del código. */
   .segmented button, .kind, .editor-foot { font-size: max(10.5px, 0.82em); }
 }

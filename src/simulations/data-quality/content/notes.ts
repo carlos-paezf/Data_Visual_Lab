@@ -77,4 +77,18 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
     'Contraste R07 (excepción) y R08 (en revisión): solo una llega a cerrarse.',
     'Use la matriz de roles para justificar quién aprueba excepciones.',
   ],
+  14: [
+    'Pida primero una predicción: ¿mejorará el modelo tratado al contaminado? Y si mejora, ¿alcanzará a la referencia?',
+    'Avance una tubería por paso y lea la banda: filas, duplicados de prueba presentes en el entrenamiento y filas desplazadas.',
+    'Deje la comparación honesta: en la configuración por defecto el tratado no mejora al contaminado.',
+    'Muestre «Variante experimental» al final y pregunte por qué un F1 de 96 % no es un buen resultado.',
+    'En modo Laboratorio, aumente el desfase o la subrepresentación y observe que el tratamiento no los corrige.',
+  ],
+  16: [
+    'Recorra las cinco etapas: generar, evaluar, leer el manifiesto, comparar y casos difíciles.',
+    'Contraste «Por par» y «Por registro»: el mismo dataset da recall distinto porque la unidad es distinta.',
+    'Con «Anomalías solapadas» busque un par enmascarado en la matriz y explique por qué cuenta como falso negativo.',
+    'Con «Tasas altas en pocos registros» lea la tabla de ajustes: pedido frente a aplicado y su origen.',
+    'En Laboratorio suba N a 10.000: la matriz solo dibuja 50 filas por página, el volumen lógico sigue siendo el mismo.',
+  ],
 };

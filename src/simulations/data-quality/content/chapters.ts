@@ -1,11 +1,17 @@
+import type { ExperimentConfig } from '../domain/ml';
+import type { GeneratorParams } from '../domain/generator';
+
+/** Unidad con la que se compara lo detectado con la verdad de referencia: par registro–regla o registro. */
+export type ComparisonUnitId = 'pair' | 'record';
+
 /** Granularidad de la reproducción del programa «Reglas»: una columna de la matriz por paso o una celda por paso. */
 export type Granularity = 'rule' | 'cell';
 
 /** Vistas del área de detalle. Cada capítulo abre la suya; en exploración se puede cambiar. */
-export type ViewId = 'matrix' | 'table' | 'indicators' | 'rules' | 'profile' | 'integrity' | 'index' | 'cause' | 'remediation' | 'governance';
+export type ViewId = 'matrix' | 'table' | 'indicators' | 'rules' | 'profile' | 'integrity' | 'index' | 'cause' | 'remediation' | 'governance' | 'ml' | 'generator';
 
 /** Programa que recorre un capítulo: reglas (regla o celda por paso), perfilamiento (columna por paso) o integridad (operación DML por paso). */
-export type ProgramKind = 'rules' | 'profile' | 'integrity' | 'cause' | 'remediation' | 'governance';
+export type ProgramKind = 'rules' | 'profile' | 'integrity' | 'cause' | 'remediation' | 'governance' | 'ml' | 'generator';
 
 export const VIEWS: readonly { id: ViewId; label: string; hint: string }[] = [
   { id: 'matrix', label: 'Matriz', hint: 'Registros por reglas: el resultado de cada comprobación' },
@@ -17,6 +23,8 @@ export const VIEWS: readonly { id: ViewId; label: string; hint: string }[] = [
   { id: 'cause', label: 'Causa raíz', hint: 'Cadena de propagación desde el indicador hasta la fuente, con la evidencia de cada eslabón' },
   { id: 'remediation', label: 'Remediación', hint: 'Plan de tratamiento: antes y después de cada acción, bitácora y procedencia del valor' },
   { id: 'governance', label: 'Gobernanza', hint: 'Roles, permisos y etapas del ciclo de vida de una incidencia' },
+  { id: 'ml', label: 'Modelo', hint: 'Tres tuberías sobre los mismos datos: referencia, contaminada y tratada, con su configuración y sus métricas' },
+  { id: 'generator', label: 'Laboratorio', hint: 'Dataset sintético con verdad de referencia y su comparación con lo que detectan las reglas' },
   { id: 'index', label: 'Índice', hint: 'Índice ponderado de calidad y adecuación por propósito' },
 ];
 
@@ -50,6 +58,11 @@ export interface Variant {
   plan?: 'responsible' | 'impute' | 'exclude-all';
   /** Gobernanza: incidencia seguida («registro|regla»). */
   incident?: string;
+  /** ML: configuración del experimento (parcial; el dominio la sanea). */
+  ml?: Partial<ExperimentConfig>;
+  /** Generador: parámetros del dataset sintético (parciales; el dominio los sanea) y unidad de comparación. */
+  generator?: Partial<GeneratorParams>;
+  unit?: ComparisonUnitId;
   index?: { missing?: 'block' | 'renormalize' | 'zero'; useBlocking?: boolean; minCoverage?: number };
 }
 
@@ -95,7 +108,7 @@ export const ROADMAP: readonly { id: number; title: string; program: string; obj
   { id: 16, title: 'Laboratorio', program: 'Generador', objective: 'Medir la capacidad de detección (precision, recall) frente a una verdad de referencia independiente.' },
 ];
 
-/** Capítulos implementados (Incrementos B y C: 1–11). La estructura admite los dieciséis: basta con añadir entradas. */
+/** Capítulos implementados: los dieciséis del guion. */
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1, title: 'Fundamentos', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base',
@@ -198,6 +211,17 @@ export const CHAPTERS: readonly Chapter[] = [
     ],
   },
   {
+    id: 14, title: 'Calidad para ML', program: 'ml', view: 'ml', views: ['ml'], granularity: 'rule', dataset: 'base',
+    objective: 'Comparar métricas de referencia, contaminadas y tratadas sin suponer que el tratamiento siempre mejora.',
+    narrative: 'Un modelo de abandono se entrena tres veces: con datos limpios, con datos contaminados y con datos contaminados y tratados. El tratamiento corrige lo que puede corregir, pero no todo, y su efecto se mide en lugar de suponerse. La variante con fuga de datos es un experimento incorrecto y no se compara como mejor resultado.',
+    variants: [
+      { id: 'default', label: 'Contaminación moderada', granularity: 'rule', dataset: 'base' },
+      { id: 'clean', label: 'Sin contaminación', granularity: 'rule', dataset: 'base', ml: { missingRate: 0, noiseSd: 0, labelFlipRate: 0, duplicateRate: 0, outlierRate: 0, shiftMagnitude: 0, underrepresentation: 0, irrelevantCount: 0 } },
+      { id: 'leakage', label: 'Variante experimental', granularity: 'rule', dataset: 'base', ml: { leakage: true } },
+      { id: 'heavy', label: 'Contaminación fuerte', granularity: 'rule', dataset: 'base', ml: { missingRate: 0.3, labelFlipRate: 0.2, shiftMagnitude: 1.5, underrepresentation: 0.9 } },
+    ],
+  },
+  {
     id: 15, title: 'Gobernanza', program: 'governance', view: 'governance', views: ['governance'], granularity: 'rule', dataset: 'base',
     objective: 'Asignar cada etapa del ciclo de una incidencia a su rol y separar ejecución técnica de responsabilidad.',
     narrative: 'Una incidencia recorre diez etapas, desde definir la regla hasta cerrar y monitorear. La bitácora de la remediación decide en qué etapa está y quién actuó. Quien ejecuta la corrección no es quien responde por el dato.',
@@ -206,6 +230,18 @@ export const CHAPTERS: readonly Chapter[] = [
       { id: 'R07|TIM-01', label: 'R07 · excepción de negocio', granularity: 'rule', dataset: 'base', incident: 'R07|TIM-01' },
       { id: 'R08|CON-01', label: 'R08 · ciudad en revisión', granularity: 'rule', dataset: 'base', incident: 'R08|CON-01' },
       { id: 'R05|INT-01', label: 'R05 · cliente en cuarentena', granularity: 'rule', dataset: 'base', incident: 'R05|INT-01' },
+    ],
+  },
+  {
+    id: 16, title: 'Laboratorio', program: 'generator', view: 'generator', views: ['generator', 'matrix', 'table'], granularity: 'rule', dataset: 'base',
+    objective: 'Medir la capacidad de detección (precision, recall) frente a una verdad de referencia independiente.',
+    narrative: 'El generador siembra anomalías y guarda un manifiesto de lo que sembró, sin consultar al motor. Las siete reglas base evalúan el dataset y la comparación cuenta aciertos y fallos contra esa verdad, por par registro–regla o por registro. Lo que ninguna regla cubre y lo que queda enmascarado también cuenta.',
+    variants: [
+      { id: 'pair', label: 'Por par registro–regla', granularity: 'rule', dataset: 'base', unit: 'pair' },
+      { id: 'record', label: 'Por registro', granularity: 'rule', dataset: 'base', unit: 'record' },
+      { id: 'masked', label: 'Anomalías solapadas', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { overlap: 0.9, referentialRate: 0.2, inconsistentRate: 0.1, seed: 3 } },
+      { id: 'schema', label: 'Cambio de esquema', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { schemaChange: true, schemaColumn: 'email' } },
+      { id: 'capacity', label: 'Tasas altas en pocos registros', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { n: 30, missingRate: 0.5, invalidRate: 0.4, duplicateRate: 0.5, contradictoryRate: 0.5 } },
     ],
   },
 ];

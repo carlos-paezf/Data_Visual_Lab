@@ -1,11 +1,14 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
-import { chapterById, programOf, variantOf, type Chapter, type Granularity, type ProgramKind } from '../content/chapters';
+import { chapterById, programOf, variantOf, type Chapter, type ComparisonUnitId, type Granularity, type ProgramKind } from '../content/chapters';
 import { causeBand, governanceBand, remediationBand, type CauseFacts, type GovernanceFacts, type RemediationFacts } from '../content/programs2';
 import { integrityBand, profileBand, type IntegrityFacts, type ProfileFacts, type ProgramBand, type ProgramHistoryEntry } from '../content/programs';
 import { shortText, stepFacts, type StepFacts } from '../content/explain';
+import { generatorBand, GENERATOR_STEPS, mlBand, experimentOf, type GeneratorFacts, type MlFacts } from '../content/programs3';
 import { checkpoints } from '../domain/evaluate';
+import type { GeneratorParams } from '../domain/generator';
+import type { ExperimentConfig } from '../domain/ml';
 import { dimensionScores, indicators, summary, type DimensionScore, type Indicator, type Summary } from '../domain/metrics';
 import type { CellResult, Evaluation, ValidationState } from '../domain/types';
 import { modes, PAGE_SIZE, playback, useDq, type MatrixFilter } from './store';
@@ -46,10 +49,15 @@ export interface DqView {
   cause: CauseFacts | null;
   remediation: RemediationFacts | null;
   governance: GovernanceFacts | null;
+  ml: MlFacts | null;
+  generator: GeneratorFacts | null;
 }
 
-export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
-  if (chapter.program !== 'rules') return programView(evaluation, chapter, variantId, position);
+/** Configuración del Laboratorio (capítulos 14 y 16): lo que pidió quien usa el simulador, antes de sanearse. */
+export interface LabInput { ml?: Partial<ExperimentConfig>; generator?: Partial<GeneratorParams>; unit?: ComparisonUnitId }
+
+export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number, lab?: LabInput): DqView {
+  if (chapter.program !== 'rules') return programView(evaluation, chapter, variantId, position, lab);
   const { granularity } = programOf(chapter, variantId);
   const cps = checkpoints(evaluation, granularity);
   const steps = cps.length - 1;
@@ -62,14 +70,14 @@ export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: stri
   const step = stepFacts({ ev: evaluation, granularity, position: at, steps, n, prev, before, after: now, incidentsBefore: summary(evaluation, prev).incidents, incidentsAfter: sum.incidents });
   return {
     chapter, variantId, evaluation, granularity, position: at, steps, n, prev, indicators: now, previous: before, summary: sum, dimensions: dimensionScores(evaluation, n), step,
-    program: 'rules', unit: granularity === 'rule' ? 'Regla' : 'Celda', band: null, history: null, profile: null, integrity: null, cause: null, remediation: null, governance: null,
+    program: 'rules', unit: granularity === 'rule' ? 'Regla' : 'Celda', band: null, history: null, profile: null, integrity: null, cause: null, remediation: null, governance: null, ml: null, generator: null,
   };
 }
 
-const NONE = { profile: null, integrity: null, cause: null, remediation: null, governance: null } as const;
+const NONE = { profile: null, integrity: null, cause: null, remediation: null, governance: null, ml: null, generator: null } as const;
 
 /** Programas sin matriz (perfilamiento, integridad): los indicadores de reglas se muestran completos solo donde se usan. */
-function programView(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
+function programView(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number, lab?: LabInput): DqView {
   const variant = variantOf(chapter, variantId);
   const all = evaluation.cells.length;
   const base = { chapter, variantId, evaluation, granularity: 'rule' as Granularity, n: all, prev: all, indicators: indicators(evaluation, all), previous: indicators(evaluation, all), summary: summary(evaluation, all), dimensions: dimensionScores(evaluation, all), step: null };
@@ -77,6 +85,17 @@ function programView(evaluation: Evaluation, chapter: Chapter, variantId: string
     const r = profileBand(variant, position);
     const steps = r.facts.table.columns.length;
     return { ...base, position: Math.max(0, Math.min(steps, Math.round(position))), steps, program: 'profile', unit: 'Columna', band: r.band, history: r.history, ...NONE, profile: r.facts };
+  }
+  if (chapter.program === 'ml') {
+    const r = mlBand(variant, experimentOf(lab?.ml ?? variant?.ml ?? {}), position);
+    return { ...base, position: r.facts.shown, steps: r.facts.pipelines.length, program: 'ml', unit: 'Tubería', band: r.band, history: r.history, ...NONE, ml: r.facts };
+  }
+  if (chapter.program === 'generator') {
+    const unit = lab?.unit ?? variant?.unit ?? 'pair';
+    const r = generatorBand(variant, lab?.generator ?? variant?.generator ?? {}, unit, position);
+    const ev = r.facts.run.evaluation;
+    const cells = ev.cells.length;
+    return { ...base, evaluation: ev, n: cells, prev: cells, indicators: indicators(ev, cells), previous: indicators(ev, cells), summary: summary(ev, cells), dimensions: dimensionScores(ev, cells), position: r.facts.stage, steps: GENERATOR_STEPS, program: 'generator', unit: 'Etapa', band: r.band, history: r.history, ...NONE, generator: r.facts };
   }
   if (chapter.program === 'cause') {
     const r = causeBand(variant, evaluation, position);
@@ -99,8 +118,11 @@ export function useView(): DqView {
   const evaluation = useDq((s) => s.evaluation);
   const chapterId = useDq((s) => s.chapterId);
   const variantId = useDq((s) => s.variantId);
+  const mlRequested = useDq((s) => s.mlRequested);
+  const genRequested = useDq((s) => s.genRequested);
+  const genUnit = useDq((s) => s.genUnit);
   const snapshot = usePlaybackSnapshot(playback);
-  return useMemo(() => viewAt(evaluation, chapterById(chapterId), variantId, snapshot.position), [evaluation, chapterId, variantId, snapshot.position]);
+  return useMemo(() => viewAt(evaluation, chapterById(chapterId), variantId, snapshot.position, { ml: mlRequested, generator: genRequested, unit: genUnit }), [evaluation, chapterId, variantId, snapshot.position, mlRequested, genRequested, genUnit]);
 }
 
 /* ── Matriz: estado visible de una celda, filtro, columnas y paginación ── */

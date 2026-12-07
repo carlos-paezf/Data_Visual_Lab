@@ -1,4 +1,5 @@
 import type { Variant } from './chapters';
+import { KIND_LABEL } from './labels';
 import { PROFILING_METHODS, profileTable, type ColumnProfile, type TableProfile } from '../domain/profiling';
 import { CONSTRAINTS, runIntegrity, type Constraint, type DmlOp, type Enforcement, type IntegrityKind, type IntegrityState, type OnDelete } from '../domain/integrity';
 import { baseDataset } from '../domain/dataset';
@@ -79,7 +80,7 @@ export function profileBand(variant: Variant | undefined, position: number): { b
   const outliers = numeric?.potentialOutliers ?? [];
   const nulls = p.nulls + p.empty + p.blank;
   const fields: BandField[] = [
-    { id: 'entrada', label: 'Entrada', text: `${table.label} · ${col.name} (${col.kind}) · ${p.count} filas` },
+    { id: 'entrada', label: 'Entrada', text: `${table.label} · ${col.name} (${KIND_LABEL[col.kind]}) · ${p.count} filas` },
     { id: 'regla', label: 'Medida', text: numeric ? 'Cuartiles y cercas de Tukey (IQR)' : p.date ? 'Rango de fechas y fechas inválidas' : 'Nulos, vacíos, distintos y patrones de forma' },
     { id: 'condicion', label: 'Criterio', text: numeric ? `Potencialmente atípico: fuera de [${num(numeric.fenceLow)}; ${num(numeric.fenceHigh)}] (Q1 − 1,5·IQR; Q3 + 1,5·IQR)` : 'Una medida describe la columna; no decide si un valor es válido.' },
     { id: 'observado', label: 'Valor observado', text: observed(p) },

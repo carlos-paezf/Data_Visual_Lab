@@ -392,7 +392,7 @@ test('la biblioteca abre el simulador y la ruta carga con el término del módul
   await page.locator('.app[data-module="data-quality"][data-ready="true"]').waitFor();
   await expect(page.getByRole('heading', { level: 1, name: /Data Quality & Integrity/ })).toBeAttached();
   await expect(page.locator('#chapter-select')).toHaveValue('1');
-  await expect(page.locator('#chapter-select option')).toHaveCount(14);
+  await expect(page.locator('#chapter-select option')).toHaveCount(16);
 });
 
 test('capítulo 2: el perfil de la columna amount marca −45.000 como atípico y 150.000 no', async ({ page }) => {
@@ -548,11 +548,15 @@ test('capítulo 13: plan responsable con la excepción que mantiene FAIL, proced
   await expect(page.getByTestId('rem-empty')).toBeVisible();
   await run(page, 'p.seek(5)');
   await expect(page.getByTestId('rem-row-5')).toContainText('Excepción autorizada');
-  await expect(page.getByTestId('rem-row-5')).toContainText('FAIL → FAIL');
-  await expect(page.getByTestId('rem-row-5')).toContainText('ACCEPTED_EXCEPTION');
+  await expect(page.getByTestId('rem-row-5')).toContainText('falla → falla');
+  await expect(page.getByTestId('rem-row-5')).toContainText('Excepción aceptada');
   await expect(page.getByTestId('rem-row-1')).toContainText('confirmado');
   await run(page, 'p.seek(7)');
   await expect(page.getByTestId('rem-published-now')).toContainText('7 · 625.000 COP');
+  await expect(page.getByTestId('rem-published-original')).toContainText('10 · 850.000 COP');
+  await expect(page.getByTestId('rem-published-delta')).toContainText('−1 ventas');
+  await expect(page.getByTestId('rem-row-2')).toContainText('Registro retirado de la versión publicada');
+  await expect(page.getByTestId('rem-row-3')).toContainText('cuarentena');
   await expect(page.getByTestId('rem-dimensions')).toContainText('85,71 %');
   await expect(page.getByTestId('rem-treatments')).toContainText('R07 · TIM-01');
   await page.locator('#variant-select').selectOption('impute');
@@ -576,7 +580,7 @@ test('capítulo 15: roles y etapas de la incidencia según la bitácora', async 
   await page.locator('#variant-select').selectOption('R08|CON-01');
   await run(page, 'p.seek(10)');
   await expect(page.getByTestId('gov-stage-10')).toContainText('Sin responsable');
-  await expect(page.getByTestId('gov-incident')).toContainText('UNDER_REVIEW');
+  await expect(page.getByTestId('gov-incident')).toContainText('En revisión');
   await page.locator('#variant-select').selectOption('R07|TIM-01');
   await run(page, 'p.seek(6)');
   await expect(page.getByTestId('gov-stage-6')).toContainText('Negocio');
@@ -590,14 +594,136 @@ test('evaluación en causa raíz, remediación y gobernanza: sin respuestas visi
   await run(page, 's.setChapter(13); p.seek(5)');
   await expect(page.getByTestId('rem-dimensions')).toHaveCount(0);
   await expect(page.getByTestId('rem-treatments')).toHaveCount(0);
-  await expect(page.getByTestId('rem-log')).not.toContainText('ACCEPTED_EXCEPTION');
-  await expect(page.getByTestId('rem-log')).not.toContainText('FAIL');
+  await expect(page.getByTestId('rem-log')).not.toContainText('Excepción aceptada');
+  await expect(page.getByTestId('rem-log')).not.toContainText('falla');
   await run(page, 's.setChapter(15); p.seek(10)');
   await expect(page.getByTestId('gov-stage-6')).not.toContainText('Propietario');
-  await expect(page.getByTestId('gov-incident')).not.toContainText('REMEDIATED');
+  await expect(page.getByTestId('gov-incident')).not.toContainText('Remediada');
+  await expect(page.getByTestId('roles-matrix')).toHaveCount(0);
   await expect(page.locator('[data-field="resultado"], [data-field="evidencia"]')).toHaveCount(0);
   const labels = await page.evaluate(() => [...document.querySelectorAll('[title], [aria-label]')].map((el) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`).join(' | '));
   expect(labels).not.toMatch(/causa raíz|causa inmediata|hipótesis|excepción aceptada|rechazad/i);
+});
+
+test('capítulo 14: el tratado no mejora al contaminado, la fuga se marca inválida y el laboratorio muestra pedido, aceptado y ajustes', async ({ page }) => {
+  await open(page, 's.setChapter(14)');
+  await expect(page.getByTestId('band-idle')).toBeVisible();
+  await expect(page.getByTestId('ml-empty')).toBeVisible();
+  await page.getByRole('button', { name: 'Siguiente tubería' }).click();
+  await page.getByRole('button', { name: 'Siguiente tubería' }).click();
+  await page.getByRole('button', { name: 'Siguiente tubería' }).click();
+  await expect(page.getByTestId('ml-f1-reference')).toHaveText('56,25 %');
+  await expect(page.getByTestId('ml-f1-contaminated')).toHaveText('49,31 %');
+  await expect(page.getByTestId('ml-f1-treated')).toHaveText('47,55 %');
+  await expect(page.getByTestId('ml-reading')).toContainText('no mejora el F1');
+  await expect(page.getByTestId('ml-reading')).toContainText('no corrige');
+  await expect(page.getByTestId('ml-effective')).toContainText('803');
+  await expect(page.getByTestId('ml-config')).toContainText('Pedido');
+  await expect(page.getByTestId('ml-leakage')).toHaveCount(0);
+  // Variante experimental: aparte, inválida y sin entrar en la lectura.
+  await run(page, 's.setVariant("leakage"); p.seek(4)');
+  await expect(page.getByTestId('ml-leakage')).toContainText('inválida');
+  await expect(page.getByTestId('ml-leak-note')).toContainText('no es un buen resultado');
+  await expect(page.getByTestId('ml-pipelines')).not.toContainText('Variante experimental');
+  await expect(page.getByTestId('ml-reading')).not.toContainText(/fuga|experimental/i);
+  // Laboratorio: confirmación diferida, acotado por el dominio y constancia del ajuste.
+  await run(page, 'm.setMode("lab"); s.setVariant("default"); p.seek(3)');
+  const rate = page.getByTestId('lab-ml-missingRate');
+  await rate.fill('150');
+  await expect(page.getByTestId('ml-f1-treated')).toHaveText('47,55 %');
+  await rate.press('Enter');
+  await expect(page.getByTestId('ml-adjustments')).toContainText('Celdas nulas');
+  await expect(page.getByTestId('ml-adjustments')).toContainText('Por encima del máximo');
+  await expect(page.getByTestId('ml-config')).toContainText('1,5');
+  await expect(page.getByTestId('ml-config')).toContainText('60 %');
+  await page.getByTestId('lab-ml-leakage').check();
+  await expect(page.getByTestId('sim-time')).toContainText('de 4');
+  await page.getByTestId('lab-ml-noiseSd').fill('');
+  await page.getByTestId('lab-ml-noiseSd').blur();
+  await expect(page.getByTestId('lab-ml-noiseSd')).toHaveValue('0.3');
+});
+
+test('evaluación en calidad para ML: sin métricas, contaminación efectiva ni la palabra inválida', async ({ page }) => {
+  await open(page, 's.setChapter(14); s.setVariant("leakage"); p.seek(4); m.setMode("evaluation")');
+  await expect(page.getByTestId('ml-pipelines')).toBeVisible();
+  await expect(page.getByTestId('ml-effective')).toHaveCount(0);
+  await expect(page.getByTestId('ml-reading')).toHaveCount(0);
+  await expect(page.getByTestId('ml-adjustments')).toHaveCount(0);
+  await expect(page.locator('[data-field="resultado"], [data-field="evidencia"], [data-field="explicacion"]')).toHaveCount(0);
+  const text = await page.locator('.dq-stage').innerText();
+  expect(text).not.toMatch(/F1|Exactitud|Precisi[oó]n|Recall|inv[aá]lid|fuga|buen resultado|derivada de la etiqueta|se obtiene a partir/i);
+  await page.getByTestId('side-history').click();
+  await expect(page.locator('.side-body')).not.toContainText(/inv[aá]lid|F1/i);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[title], [aria-label]')].map((el) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`).join(' | '));
+  expect(labels).not.toMatch(/inv[aá]lid|fuga|mejor resultado/i);
+  const code = await page.locator('.dq').innerText();
+  expect(code).not.toMatch(/FUGA|derivar_de_la_etiqueta/);
+});
+
+test('capítulo 16: unidad par y registro, enmascaradas, cambio de esquema y ajustes por capacidad', async ({ page }) => {
+  await open(page, 's.setChapter(16); p.seek(5)');
+  await expect(page.getByTestId('gen-total')).toContainText('214');
+  await expect(page.getByTestId('gen-tp')).toHaveText('VP 63');
+  await expect(page.getByTestId('gen-precision')).toHaveText('100 %');
+  await expect(page.getByTestId('gen-unruled')).toContainText('5');
+  await page.getByTestId('gen-unit').selectOption('record');
+  await expect(page.getByTestId('gen-recall')).toHaveText('92,42 %');
+  await expect(page.getByTestId('gen-fn')).toHaveText('FN 5');
+  await run(page, 's.setVariant("masked"); p.seek(5)');
+  await expect(page.getByTestId('gen-masked')).toHaveText('13');
+  await expect(page.getByTestId('gen-masked-examples')).toContainText('R00001 · CON-01');
+  await run(page, 's.setVariant("schema"); p.seek(5)');
+  await expect(page.getByTestId('gen-schema')).toContainText('detectado como error');
+  await expect(page.getByTestId('gen-excluded')).toHaveText('214');
+  await run(page, 's.setVariant("capacity"); p.seek(5)');
+  await expect(page.locator('[data-testid="gen-adjustments"] tr[data-source="capacity"]').first()).toBeVisible();
+  await expect(page.getByTestId('gen-adjustments')).toContainText('Capacidad del dataset');
+});
+
+test('capítulo 16 en Laboratorio: confirmación diferida, N grande con 50 filas por página y volumen lógico', async ({ page }) => {
+  await open(page, 'm.setMode("lab"); s.setChapter(16); p.seek(5)');
+  const n = page.getByTestId('lab-gen-n');
+  await n.fill('5000');
+  await expect(page.getByTestId('gen-total')).toContainText('214');
+  await n.press('Enter');
+  await expect(page.getByTestId('gen-total')).toContainText('5.350');
+  await expect(page.getByTestId('gen-rendered')).toContainText('50');
+  await page.getByTestId('lab-gen-overlap').fill('900');
+  await page.getByTestId('lab-gen-overlap').press('Enter');
+  await expect(page.getByTestId('gen-adjustments')).toContainText('Solapamiento de anomalías');
+  await page.getByTestId('lab-gen-schemaChange').check();
+  await expect(page.getByTestId('gen-schema')).toContainText('email');
+  await page.getByTestId('view-matrix').click();
+  await expect(page.locator('[data-testid="matrix"] tbody tr[data-record]')).toHaveCount(50);
+  await expect(page.getByTestId('matrix-notice')).toContainText('Se muestran 50 de 5');
+  await expect(page.getByTestId('matrix-notice')).toContainText('volumen lógico');
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await expect(page.locator('[data-testid="matrix"] tbody tr[data-record]')).toHaveCount(50);
+});
+
+test('evaluación en el laboratorio del generador: sin ajustes, manifiesto ni comparación', async ({ page }) => {
+  await open(page, 's.setChapter(16); s.setVariant("capacity"); p.seek(5); m.setMode("evaluation")');
+  await expect(page.getByTestId('gen-volume')).toBeVisible();
+  for (const id of ['gen-adjustments', 'gen-manifest', 'gen-confusion', 'gen-hard', 'gen-unit', 'gen-lab']) await expect(page.getByTestId(id)).toHaveCount(0);
+  const text = await page.locator('.dq-stage').innerText();
+  expect(text).not.toMatch(/capacidad|Precisi[oó]n|Recall|VP |«desconocido»|CMP-01|R00001/i);
+  await expect(page.locator('[data-field="resultado"], [data-field="evidencia"], [data-field="impacto"]')).toHaveCount(0);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[title], [aria-label]')].map((el) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`).join(' | '));
+  expect(labels).not.toMatch(/capacidad|enmascarad|falso/i);
+});
+
+test('ningún estado, tratamiento ni tipo se muestra con su identificador en inglés', async ({ page }) => {
+  const RAW = /\b(OPEN|UNDER_REVIEW|QUARANTINED|REMEDIATED|ACCEPTED_EXCEPTION|CLOSED|PASS|FAIL|UNKNOWN|NOT_APPLICABLE|NOT_EVALUATED|ERROR|string|integer|boolean)\b/;
+  await open(page);
+  const cases: [number, string | null, number, string?][] = [[1, null, 7], [2, 'sales', 6], [3, null, 8], [5, null, 5], [8, 'later', 7], [9, 'detection', 6], [10, 'by-cell', 70], [10, 'fallen-ref', 7], [11, 'default', 7], [12, 'chain', 7], [12, 'incidents', 7], [13, 'responsible', 7], [13, 'impute', 3], [15, 'R06|ACC-01', 10], [15, 'R07|TIM-01', 10], [14, 'default', 3], [14, 'leakage', 4], [16, 'pair', 5], [16, 'schema', 5], [16, 'capacity', 5]];
+  for (const [chapter, variant, at] of cases) {
+    await run(page, `s.setChapter(${chapter}); ${variant ? `s.setVariant(${JSON.stringify(variant)});` : ''} p.seek(${at}); s.set({ showSide: false })`);
+    for (const view of await page.locator('[data-testid^="view-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''))) {
+      await page.getByTestId(view).click();
+      const text = await page.locator('.dq-stage').innerText();
+      const m = RAW.exec(text); expect(m ? JSON.stringify(text.slice(Math.max(0, m.index - 60), m.index + 40)) : null, `cap. ${chapter} ${variant ?? ''} ${view}`).toBeNull();
+    }
+  }
 });
 
 const AXE_STATES: { id: string; setup: string }[] = [
@@ -639,6 +765,15 @@ const AXE_STATES: { id: string; setup: string }[] = [
   { id: 'gobernanza: en revisión', setup: 's.setChapter(15); s.setVariant("R08|CON-01"); p.seek(10); s.set({ showSide: true, sideTab: "explain" })' },
   { id: 'gobernanza: evaluación', setup: 's.setChapter(15); p.seek(8); m.setMode("evaluation")' },
   { id: 'completitud con FMT-02', setup: 's.setChapter(3)' },
+  { id: 'ML: tres tuberías', setup: 's.setChapter(14); p.seek(3)' },
+  { id: 'ML: variante experimental', setup: 's.setChapter(14); s.setVariant("leakage"); p.seek(4)' },
+  { id: 'ML: laboratorio', setup: 'm.setMode("lab"); s.setChapter(14); p.seek(3)' },
+  { id: 'ML: evaluación', setup: 's.setChapter(14); s.setVariant("leakage"); p.seek(4); m.setMode("evaluation")' },
+  { id: 'laboratorio del generador', setup: 's.setChapter(16); p.seek(5)' },
+  { id: 'generador: capacidad', setup: 's.setChapter(16); s.setVariant("capacity"); p.seek(5)' },
+  { id: 'generador: modo laboratorio', setup: 'm.setMode("lab"); s.setChapter(16); p.seek(5)' },
+  { id: 'generador: matriz con N grande', setup: 's.setChapter(16); s.setGen({ n: 1500 }); p.seek(5); s.set({ view: "matrix" })' },
+  { id: 'generador: evaluación', setup: 's.setChapter(16); s.setVariant("masked"); p.seek(5); m.setMode("evaluation")' },
   { id: 'evaluación: indicadores', setup: 's.setChapter(1); p.seek(7); s.set({ view: "indicators" }); m.setMode("evaluation")' },
 ];
 
@@ -678,5 +813,15 @@ for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
     await saveShot(page, `docs/capturas/data-quality/cap13-remediacion-${width}x${height}.png`);
     await run(page, 's.setChapter(15); s.setVariant("R07|TIM-01"); p.seek(10)');
     await saveShot(page, `docs/capturas/data-quality/cap15-gobernanza-${width}x${height}.png`);
+    await run(page, 's.setChapter(14); p.seek(3)');
+    await saveShot(page, `docs/capturas/data-quality/cap14-ml-${width}x${height}.png`);
+    await run(page, 's.setVariant("leakage"); p.seek(4)');
+    await saveShot(page, `docs/capturas/data-quality/cap14-ml-fuga-${width}x${height}.png`);
+    await run(page, 's.setChapter(16); s.setVariant("masked"); p.seek(5)');
+    await saveShot(page, `docs/capturas/data-quality/cap16-laboratorio-${width}x${height}.png`);
+    await run(page, 'm.setMode("lab"); s.setChapter(16); s.setGen({ n: 3000 }); p.seek(5)');
+    await saveShot(page, `docs/capturas/data-quality/cap16-n-grande-${width}x${height}.png`);
+    await run(page, 's.set({ view: "matrix" })');
+    await saveShot(page, `docs/capturas/data-quality/cap16-matriz-paginada-${width}x${height}.png`);
   });
 }

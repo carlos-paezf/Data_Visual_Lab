@@ -3,8 +3,9 @@ import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
 import { integrityCode, profileActive, profileCode } from '../content/programs';
 import { causeCode, governanceCodeOf, remediationCodeOf, type ProgramCode } from '../content/programs2';
+import { generatorCode, mlCode } from '../content/programs3';
 import { listingOf, PY_KEYWORDS, SQL_KEYWORDS, type CodeKind } from '../content/code';
-import { STATE_GLYPH } from '../content/explain';
+import { STATE_GLYPH, STATE_LABEL } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
 import { playback, useDq, type SideTab } from '../state/store';
 import type { DqView } from '../state/view';
@@ -38,6 +39,8 @@ function ProgramListings({ view, instant, locked }: { view: DqView; instant: boo
     if (view.program === 'cause' && view.cause) code = causeCode(view.cause);
     else if (view.program === 'remediation' && view.remediation) code = remediationCodeOf(view.remediation);
     else if (view.program === 'governance' && view.governance) code = governanceCodeOf(view.governance, view.position);
+    else if (view.program === 'ml' && view.ml) code = mlCode(view.ml);
+    else if (view.program === 'generator' && view.generator) code = generatorCode(view.generator);
     else code = integrityCode(view.integrity?.op ?? null);
     ({ sql, pandas, sqlActive, pandasActive } = code);
   }
@@ -105,7 +108,7 @@ function History({ view, locked }: { view: DqView; locked: boolean }) {
       key: k, at: `Paso ${k}`, source: rule, sourceClass: !locked && worst?.state === 'FAIL' ? 'failed' : '',
       label: view.granularity === 'cell' ? `${at[0]?.recordId} · ${rule}` : `Regla ${rule}`,
       // Con el candado el historial no adelanta resultados: solo dice qué se inspeccionó.
-      note: locked ? '' : view.granularity === 'cell' ? `${STATE_GLYPH[worst?.state ?? 'NOT_EVALUATED']} ${worst?.state ?? ''}` : `${at.filter((c) => c.state === 'FAIL').length} ✕`,
+      note: locked ? '' : view.granularity === 'cell' ? `${STATE_GLYPH[worst?.state ?? 'NOT_EVALUATED']} ${STATE_LABEL[worst?.state ?? 'NOT_EVALUATED']}` : `${at.filter((c) => c.state === 'FAIL').length} ✕`,
       onSelect: () => playback.seek(k),
     };
   });

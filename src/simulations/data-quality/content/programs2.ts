@@ -1,7 +1,9 @@
 import type { Variant } from './chapters';
+import { esText, stateText, treatmentText } from './labels';
 import { num, type BandField, type ProgramBand, type ProgramHistoryEntry } from './programs';
 import { baseDataset } from '../domain/dataset';
 import { show } from '../domain/evaluate';
+import { CAPABILITY_LABEL } from './labels';
 import { ROLES, roleInfo, lifecycle, type Lifecycle } from '../domain/governance';
 import { DIMENSION_LABEL, dimensionScores } from '../domain/metrics';
 import { propagate, traceIncident, type CauseNode, type Propagation, type Trace } from '../domain/propagation';
@@ -122,6 +124,16 @@ const REM_CODE: Record<string, string> = {
 };
 export const REMEDIATION_STRATEGIES = Object.keys(REM_CODE);
 
+/** Qué le pasó al valor o al registro, en lenguaje de negocio (no «valor → valor» cuando la acción retira el registro). */
+export function resultText(e: LogEntry): string {
+  if (e.rejected) return `Rechazada: ${e.rejected}`;
+  if (e.strategy === 'quarantine') return 'Registro apartado en cuarentena';
+  if (e.strategy === 'deduplicate' || e.strategy === 'exclude') return 'Registro retirado de la versión publicada';
+  if (e.strategy === 'request-source') return 'Sin cambio: solicitud enviada a la fuente';
+  if (e.strategy === 'exception') return 'Sin cambio: riesgo aceptado';
+  return `${show(e.original)} → ${show(e.result)}`;
+}
+
 const pubText = (s: Snapshot) => `${s.published.records} ventas · ${num(s.published.amount)} COP`;
 
 export function remediationBand(variant: Variant | undefined, position: number): { band: ProgramBand | null; facts: RemediationFacts; history: ProgramHistoryEntry[] } {
@@ -133,7 +145,7 @@ export function remediationBand(variant: Variant | undefined, position: number):
   const entry = at === 0 ? null : state.log[at - 1];
   const actions = PLANS[plan].actions;
   const facts: RemediationFacts = { label: PLANS[plan].label, actions, states, state, before, entry };
-  const history = state.log.map((e) => ({ label: `${e.recordId} · ${STRATEGY_LABEL[e.strategy]}`, note: e.rejected ? '✕ rechazada' : `✓ ${e.treatment}`, source: e.ruleId, bad: !!e.rejected }));
+  const history = state.log.map((e) => ({ label: `${e.recordId} · ${STRATEGY_LABEL[e.strategy]}`, note: e.rejected ? '✕ rechazada' : `✓ ${treatmentText(e.treatment)}`, source: e.ruleId, bad: !!e.rejected }));
   if (!entry) return { band: null, facts, history };
   const a = actions[at - 1];
   const rejected = entry.rejected !== null;
@@ -141,24 +153,24 @@ export function remediationBand(variant: Variant | undefined, position: number):
     : entry.strategy === 'exception' ? 'La excepción registra una decisión de negocio; el resultado técnico sigue en FAIL y el incumplimiento queda documentado.'
       : entry.strategy === 'impute' ? `Se completó el campo, pero el valor es ${entry.provenance}: imputar no demuestra que sea exacto.`
         : entry.strategy === 'request-source' || entry.strategy === 'quarantine' ? 'El dato no se inventa: se apartó o se pidió a la fuente, a costa de publicar menos ventas.'
-          : entry.after === 'FAIL' ? 'Se actuó, pero la revalidación sigue dando FAIL: la incidencia no se cierra.' : 'La revalidación con el mismo motor confirma el resultado.';
+          : entry.after === 'FAIL' ? 'Se actuó, pero la revalidación sigue dando «falla»: la incidencia no se cierra.' : 'La revalidación con el mismo motor confirma el resultado.';
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `${a.recordId} · ${a.ruleId} · ${entry.column ?? '—'}` },
     { id: 'regla', label: 'Estrategia', text: STRATEGY_LABEL[a.strategy] },
     { id: 'condicion', label: 'Motivo', text: a.reason },
     { id: 'observado', label: 'Valor observado', text: `Original: ${show(entry.original)} · actúa ${roleInfo(a.actor).label}${a.approver ? ` · aprueba ${roleInfo(a.approver).label}` : ''}` },
-    { id: 'resultado', label: 'Resultado', secret: true, text: rejected ? `RECHAZADA: ${entry.rejected}` : `APLICADA: ${show(entry.original)} → ${show(entry.result)} (procedencia: ${entry.provenance})` },
-    { id: 'evidencia', label: 'Evidencia', secret: true, text: entry.evidence },
-    { id: 'impacto', label: 'Impacto en métricas', secret: true, text: `Resultado técnico ${entry.before} → ${entry.after} · publicadas: ${pubText(before)} → ${pubText(state)}` },
+    { id: 'resultado', label: 'Resultado', secret: true, text: rejected ? `RECHAZADA: ${entry.rejected}` : `APLICADA: ${resultText(entry)} (procedencia: ${entry.provenance})` },
+    { id: 'evidencia', label: 'Evidencia', secret: true, text: esText(entry.evidence) },
+    { id: 'impacto', label: 'Impacto en métricas', secret: true, text: `Resultado técnico ${stateText(entry.before)} → ${stateText(entry.after)} · publicadas: ${pubText(before)} → ${pubText(state)}` },
     { id: 'codigo', label: 'Código (línea activa)', text: REM_CODE[a.strategy] },
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: explanation },
-    { id: 'tratamiento', label: 'Tratamiento', secret: true, wide: true, text: `Tratamiento de la incidencia: ${entry.treatment}.` },
+    { id: 'tratamiento', label: 'Tratamiento', secret: true, wide: true, text: `Tratamiento de la incidencia: ${treatmentText(entry.treatment)}.` },
   ];
   const short = `${a.recordId} · ${STRATEGY_LABEL[a.strategy]}`;
   const open = Object.values(state.treatments).filter((t) => t === 'OPEN').length;
   return {
     band: {
-      unit: 'Acción', fields, short, full: `${short} · ${rejected ? 'rechazada' : entry.treatment}`, tone: rejected ? 'bad' : 'ok',
+      unit: 'Acción', fields, short, full: `${short} · ${rejected ? 'rechazada' : treatmentText(entry.treatment)}`, tone: rejected ? 'bad' : 'ok',
       metrics: [['Ventas publicadas', pubText(state)], ['Incidencias abiertas', String(open)], ['Acciones rechazadas', String(state.log.filter((e) => e.rejected).length)], ['Excluidas / en cuarentena', `${state.excluded.length} / ${state.quarantined.length}`]],
     },
     facts, history,
@@ -197,17 +209,17 @@ export function governanceBand(variant: Variant | undefined, position: number): 
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `Incidencia ${recordId} · ${ruleId}` },
     { id: 'regla', label: 'Etapa', text: `${at}. ${st.stage}` },
-    { id: 'condicion', label: 'Estado de la incidencia', text: `Tratamiento ${life.treatment}` },
+    { id: 'condicion', label: 'Estado de la incidencia', text: `Tratamiento: ${treatmentText(life.treatment)}` },
     { id: 'observado', label: 'Valor observado', text: st.done ? 'Etapa completada.' : 'Etapa pendiente: nadie ha actuado todavía.' },
     { id: 'resultado', label: 'Resultado', secret: true, text: actor ? `Actúa: ${actor.label}` : 'Sin responsable: la etapa no ocurrió.' },
-    { id: 'evidencia', label: 'Evidencia', secret: true, text: st.detail },
-    { id: 'impacto', label: 'Impacto en métricas', secret: true, text: actor ? `Puede: ${actor.can.join(', ')}.` : '—' },
+    { id: 'evidencia', label: 'Evidencia', secret: true, text: esText(st.detail, STRATEGY_LABEL) },
+    { id: 'impacto', label: 'Impacto en métricas', secret: true, text: actor ? `Puede: ${actor.can.map((c) => CAPABILITY_LABEL[c].toLowerCase()).join(', ')}.` : '—' },
     { id: 'codigo', label: 'Código (línea activa)', text: `SELECT * FROM bitacora WHERE registro = '${recordId}' AND regla = '${ruleId}' ORDER BY n;` },
-    { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: actor ? `${actor.label}: ${actor.responsibility}` : 'Mientras no haya revalidación con la regla en PASS o una excepción aprobada, la incidencia no se cierra.' },
+    { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: actor ? `${actor.label}: ${actor.responsibility}` : 'Mientras no haya revalidación con la regla en «cumple» o una excepción aprobada, la incidencia no se cierra.' },
     { id: 'tratamiento', label: 'Posible tratamiento', secret: true, wide: true, text: ownerRole ? `Quien aprueba o responde por el dato: ${ownerRole.label}.` : '—' },
   ];
   const short = `${recordId} · ${ruleId}: ${st.stage}`;
-  return { band: { unit: 'Etapa', fields, short, full: `${short} · ${actor ? actor.label : 'pendiente'}`, tone: st.done ? 'ok' : 'info', metrics: [['Etapa', `${at} de ${GOVERNANCE_STEPS}`], ['Tratamiento', life.treatment], ['Etapa en curso', life.stages[life.current].stage], ['Completadas', String(life.stages.filter((s) => s.done).length)]] }, facts, history };
+  return { band: { unit: 'Etapa', fields, short, full: `${short} · ${actor ? actor.label : 'pendiente'}`, tone: st.done ? 'ok' : 'info', metrics: [['Etapa', `${at} de ${GOVERNANCE_STEPS}`], ['Tratamiento', treatmentText(life.treatment)], ['Etapa en curso', life.stages[life.current].stage], ['Completadas', String(life.stages.filter((s) => s.done).length)]] }, facts, history };
 }
 
 /* ── Listados ilustrativos ───────────────────────────────────────────── */

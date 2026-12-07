@@ -1,4 +1,5 @@
-import { dimensionsBeforeAfter } from '../../content/programs2';
+import { stateText, treatmentText } from '../../content/labels';
+import { dimensionsBeforeAfter, resultText } from '../../content/programs2';
 import { num } from '../../content/programs';
 import { roleInfo } from '../../domain/governance';
 import { pct } from '../../domain/metrics';
@@ -11,6 +12,8 @@ import type { ViewProps } from '../ViewArea';
  * incidencia. El resultado técnico (FAIL/PASS) y el tratamiento son columnas distintas. Con el candado se muestran
  * las acciones y los valores originales, pero no sus resultados.
  */
+const signed = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0');
+
 export function RemediationView({ view, locked }: ViewProps) {
   const f = view.remediation;
   if (!f) return null;
@@ -22,8 +25,9 @@ export function RemediationView({ view, locked }: ViewProps) {
       {!locked && (
         <div className="rem-top">
           <dl className="facts" data-testid="rem-published">
-            <div><dt>Ventas publicadas antes</dt><dd>{f.before.published.records} · {num(f.before.published.amount)} COP</dd></div>
-            <div><dt>Ventas publicadas ahora</dt><dd data-testid="rem-published-now">{f.state.published.records} · {num(f.state.published.amount)} COP</dd></div>
+            <div><dt>Versión original</dt><dd data-testid="rem-published-original">{f.states[0].published.records} · {num(f.states[0].published.amount)} COP</dd></div>
+            <div><dt>Versión publicada ahora</dt><dd data-testid="rem-published-now">{f.state.published.records} · {num(f.state.published.amount)} COP</dd></div>
+            <div><dt>Cambio de la última acción</dt><dd data-testid="rem-published-delta">{signed(f.state.published.records - f.before.published.records)} ventas · {signed(f.state.published.amount - f.before.published.amount)} COP</dd></div>
           </dl>
           <table className="mini" data-testid="rem-dimensions">
             <caption>Resultado por dimensión: original frente a la versión actual</caption>
@@ -37,16 +41,16 @@ export function RemediationView({ view, locked }: ViewProps) {
         <div className="table-wrap" tabIndex={0} role="region" aria-label="Bitácora de remediación">
           <table className="grid" data-testid="rem-log">
             <thead><tr>
-              <th scope="col">N.º</th><th scope="col">Registro</th><th scope="col">Regla</th><th scope="col">Estrategia</th><th scope="col">Actúa</th><th scope="col">Original</th>
-              {!locked && <><th scope="col">Resultado</th><th scope="col">Procedencia</th><th scope="col">Técnico</th><th scope="col">Tratamiento</th></>}
+              <th scope="col">N.º</th><th scope="col">Registro · regla</th><th scope="col">Estrategia</th><th scope="col">Actúa</th><th scope="col">Original</th>
+              {!locked && <><th scope="col">Resultado</th><th scope="col">Procedencia</th><th scope="col">Resultado técnico y tratamiento</th></>}
             </tr></thead>
             <tbody>
               {f.state.log.map((e) => (
                 <tr key={e.n} data-testid={`rem-row-${e.n}`} className={e.rejected && !locked ? 'rejected' : undefined}>
-                  <th scope="row">{e.n}</th><td>{e.recordId}</td><td>{e.ruleId}</td><td>{STRATEGY_LABEL[e.strategy]}</td><td>{roleInfo(e.actor).label}</td><td>{show(e.original)}</td>
+                  <th scope="row">{e.n}</th><td>{e.recordId} · {e.ruleId}</td><td>{STRATEGY_LABEL[e.strategy]}</td><td>{roleInfo(e.actor).label}</td><td>{show(e.original)}</td>
                   {!locked && <>
-                    <td>{e.rejected ? <b>✕ Rechazada: {e.rejected}</b> : show(e.result)}</td>
-                    <td>{e.provenance}</td><td>{e.before} → {e.after}</td><td>{e.treatment}</td>
+                    <td>{e.rejected ? <b>✕ {resultText(e)}</b> : resultText(e)}</td>
+                    <td>{e.provenance}</td><td>{stateText(e.before)} → {stateText(e.after)} · <b>{treatmentText(e.treatment)}</b></td>
                   </>}
                 </tr>
               ))}
@@ -62,7 +66,7 @@ export function RemediationView({ view, locked }: ViewProps) {
             {treatments.map(([k, t]) => {
               const [rid, rule] = k.split('|');
               const cell = f.state.evaluation.cells.find((c) => c.recordId === rid && c.ruleId === rule);
-              return <tr key={k}><th scope="row">{rid} · {rule}</th><td>{t}</td><td>{cell ? cell.state : 'fuera de la versión publicada'}</td></tr>;
+              return <tr key={k}><th scope="row">{rid} · {rule}</th><td>{treatmentText(t)}</td><td>{cell ? stateText(cell.state) : 'fuera de la versión publicada'}</td></tr>;
             })}
           </tbody>
         </table>
