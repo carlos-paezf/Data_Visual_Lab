@@ -22,6 +22,23 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
+## Cierre de la Fase 3 (ETL vs. ELT)
+
+Última ejecución: 6 de diciembre de 2026, Windows 11, sobre el commit `ba77099` (los commits posteriores solo cambian
+documentación y capturas). Detalle del módulo en [etl-vs-elt/pruebas.md](etl-vs-elt/pruebas.md).
+
+| Tipo | Alcance | Resultado |
+|---|---|---|
+| Verificación de tipos | `tsc --noEmit` (estricto) | Sin errores |
+| Vitest | 8 archivos: motor 54, Fase 2 53, plataforma 18, extensibilidad 9, contratos del armazón 10, núcleo compartido 16, dominio ETL/ELT 68, módulo ETL/ELT 28 | **256/256** |
+| Playwright, regresión completa | 12 archivos, 333 pruebas por navegador (229 de Batch vs. Stream y plataforma, sin cambios; 62 + 42 de ETL vs. ELT) | Chromium **333/333**, WebKit **333/333** |
+| Firefox | — | **No ejecutado**: el navegador no arranca en este equipo. Limitación aceptada |
+| Build de producción | `npm run build` | Correcto; CSP presente; sin `__dvl`, `__dvl_etl`, `__fixture` ni fixture en `dist/`; sin URL de otros orígenes salvo espacios de nombres y enlaces de error de React |
+| Dependencias | `npm audit` | 0 vulnerabilidades |
+| Benchmarks | Motor e interfaz de ETL vs. ELT | Ejecutados antes de la segunda comprobación; ver [etl-vs-elt/benchmarks.md](etl-vs-elt/benchmarks.md). El de Batch vs. Stream no se repitió (su motor no cambió) |
+
+La matriz siguiente es la del cierre de la Fase 2.2 y se conserva como histórico.
+
 ## Matriz de pruebas (cierre de la Fase 2.2)
 
 Última ejecución: 6 de diciembre de 2026, Windows 11, Playwright 1.65, sobre el commit de correcciones `a99cac7`.
