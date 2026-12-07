@@ -12,6 +12,7 @@ import { EQUIVALENCE_FAIL, EQUIVALENCE_OK, LATENCY_NOTE, PHASE_CAPTION, pedagogy
 import { fmt, fmtMoney } from '../src/simulations/integration-vs-federation/content/format';
 import { concealedKeys, QUESTIONS } from '../src/simulations/integration-vs-federation/content/questions';
 import { hybridNote, labNote, lineageNote, securityNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { joinStrategyLabel, systemLabel } from '../src/simulations/integration-vs-federation/content/format';
 import { bestFor, cacheKeyRows, DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO, hybridOptions, labAccept, labExecute, lineageFor, optimizationRows, securityFor } from '../src/simulations/integration-vs-federation/state/govern';
 import { saveShot } from './helpers';
 import { joinDifference, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
@@ -557,14 +558,14 @@ test.describe('Integración frente a federación', () => {
     test('capítulo 8: caso, tipo de join, estrategia y particiones; las cifras son las de planJoin', async ({ page }) => {
       const errors = watchErrors(page);
       await open(page, 's.setChapter(8)');
-      await expect(page.getByTestId('join-used')).toHaveText('centralized');
+      await expect(page.getByTestId('join-used')).toHaveText('Centralizado');
       for (const s of JOIN_STRATEGIES) {
         await page.getByTestId(`jstrat-${s.id}`).click();
         const o = joinFor('escenario', 'left', s.id, 4).outcome!;
-        await expect(page.getByTestId('join-requested')).toHaveText(s.id);
-        await expect(page.getByTestId('join-used')).toContainText(o.used);
+        await expect(page.getByTestId('join-requested')).toHaveText(joinStrategyLabel(s.id));
+        await expect(page.getByTestId('join-used')).toContainText(joinStrategyLabel(o.used));
         await expect(page.getByTestId('join-ext-bytes')).toHaveText(`${fmt(o.totals.externalBytes)} B`);
-        await expect(page.getByTestId('join-system')).toHaveText(o.joinSystem);
+        await expect(page.getByTestId('join-system')).toHaveText(systemLabel(o.joinSystem));
       }
       // Con el CRM «delegated» no es posible: se marca como alternativa.
       await page.getByTestId('jstrat-delegated').click();
@@ -882,7 +883,7 @@ test.describe('Integración frente a federación', () => {
       const options = hybridOptions();
       await expect(page.locator('[data-testid="hybrid-table"] tbody tr')).toHaveCount(options.length);
       const winners = new Set<string>();
-      for (const c of ['bytes', 'stale', 'latency', 'cost', 'availability'] as const) {
+      for (const c of ['bytes', 'stale', 'latency', 'cost'] as const) {
         await page.getByTestId(`hyb-crit-${c}`).click();
         const best = bestFor(c, options);
         winners.add(best.join('|'));
@@ -986,7 +987,7 @@ test.describe('Integración frente a federación', () => {
         { setup: 's.setChapter(13); s.set({ secRequest: "clientes" })', texts: [securityNote('Analista comercial', denied, []), ...denied.outcome.decision.reasons], visible: ['sec-decision', 'sec-result', 'sec-optimization', 'sec-cache'] },
         { setup: 's.setChapter(13); s.set({ secRole: "gestor-bogota", secRequest: "ventas" })', texts: [securityNote('Gestor regional (Bogotá)', securityFor('gestor-bogota', 'ventas', 'federation', 'none'), optimizationRows('gestor-bogota', 'ventas'))], visible: ['sec-decision', 'sec-table'] },
         { setup: 's.setChapter(14); s.set({ lineageScenario: "cambio", lineageGroup: "Sin correspondencia" })', texts: [lineageNote(lineageFor('federation', 'left', 'cambio', 'Sin correspondencia'), 'ventas', 'cambio')], visible: ['lin-value', 'lin-provenance', 'lin-versions', 'lin-execution'] },
-        { setup: 's.setChapter(15); s.set({ hybridCriterion: "availability" })', texts: [hybridNote('availability', hybridOptions())], visible: ['hybrid-table'] },
+        { setup: 's.setChapter(15); s.set({ hybridCriterion: "latency" })', texts: [hybridNote('latency', hybridOptions())], visible: ['hybrid-table'] },
         {
           setup: 's.setChapter(16); s.set({ labReq: { ...s.labReq, records: 50 }, labDown: ["erp"], labPredRows: 100, labPredBest: "predicate" }); s.set({ labRegistered: true }); s.set({ labRan: true })',
           texts: [labNote(lab, 100, 'predicate'), lab.lab.insight], visible: ['lab-params', 'lab-prediction'], absent: ['lab-result', 'lab-note'],
@@ -1005,7 +1006,115 @@ test.describe('Integración frente a federación', () => {
       await expect(page.getByTestId('lab-result')).toBeVisible();
       await expect(page.getByTestId('lab-note')).toBeVisible();
     });
-  });  test('capturas de documentación (capítulos 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 y 16 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
+  });
+
+  test.describe('correcciones de las revisiones independientes', () => {
+    test('R3-01 y R3-05: a 1280×720 con Código y Métricas, lo estimado se ve entero, no queda tapado y las métricas ocupan como mucho ~30 % del alto', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await open(page, 's.setChapter(1); p.seek(6); s.set({ showSide: true, showMetrics: true, sideTab: "code" })');
+      const est = page.locator('[data-testid="metrics"] section[data-kind="estimated"]');
+      await expect(est).toBeVisible();
+      const geo = await page.evaluate(() => {
+        const e = document.querySelector('[data-testid="metrics"] section[data-kind="estimated"]') as HTMLElement;
+        const side = document.querySelector('.side-col') as HTMLElement;
+        const metrics = document.querySelector('[data-testid="metrics"]') as HTMLElement;
+        const stage = document.querySelector('.stage-col') as HTMLElement;
+        const r = e.getBoundingClientRect();
+        const s = side.getBoundingClientRect();
+        // Cada punto de la franja de «Estimado por el modelo» debe pertenecer a las métricas (no al panel lateral).
+        const probes = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 4, r.bottom - 4]];
+        const covered = probes.filter(([x, y]) => { const t = document.elementFromPoint(x, y); return !t || !metrics.contains(t); }).length;
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, sideLeft: s.left, covered, vw: window.innerWidth, vh: window.innerHeight, mh: metrics.getBoundingClientRect().height, sh: stage.getBoundingClientRect().height };
+      });
+      expect(geo.covered).toBe(0);
+      expect(geo.right).toBeLessThanOrEqual(geo.sideLeft + 1);
+      expect(geo.left).toBeGreaterThanOrEqual(0);
+      expect(geo.bottom).toBeLessThanOrEqual(geo.vh);
+      expect(geo.mh / geo.sh).toBeLessThanOrEqual(0.32);
+      await expect(page.getByTestId('e-latency')).toBeVisible();
+      await expect(page.locator('[data-testid="metrics"] .badge-kind[data-kind="estimated"]')).toContainText('Estimado por el modelo');
+    });
+
+    test('R4-02, R4-03, R4-05 y R4-01: con candado los capítulos 6, 9 y 15 no exponen veredictos, data-* ni el nombre de la variante', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await open(page);
+      const cases: { setup: string; absent: string[]; present: string[] }[] = [
+        {
+          setup: 's.setChapter(6); s.setVariant("semantic-unsafe"); s.set({ stage: "transfer" })',
+          absent: ['data-match=', 'data-state=', 'data-unsafe=', 'data-variant=', 'semantic-unsafe', 'Semántica distinta: delegación insegura', 'no coincide con la referencia', 'configuración insegura', 'ignoreSemantics', 'sobra: la referencia'],
+          present: ['Referencia: ventas'],
+        },
+        {
+          setup: 's.setChapter(9); s.set({ freshnessId: "copia-vieja", stage: "freshness" })',
+          absent: ['data-consistent=', 'data-stale=', 'data-variant=', 'desactualizada', 'Lecturas coordinadas', 'Instantánea consistente ✕'],
+          present: ['Versión leída', 'Modificada en'],
+        },
+        {
+          setup: 's.setChapter(15); s.set({ hybridCriterion: "bytes" })',
+          absent: ['data-best=', 'mejor cifra', 'no es la mejor'],
+          present: ['Latencia de carga'],
+        },
+      ];
+      for (const c of cases) {
+        await run(page, `m.setMode("exploration", "clave"); ${c.setup}; m.setMode("evaluation", "clave")`);
+        const text = await corpus(page);
+        for (const a of c.absent) expect(text, `${c.setup} no debe contener «${a}»`).not.toContain(a);
+        for (const p of c.present) expect(text, `${c.setup} debe contener «${p}»`).toContain(p);
+        // Sin candado esas mismas marcas sí existen (la prueba falla si el candado no las oculta).
+        await run(page, 'm.unlockAnswers("clave")');
+        const open = await corpus(page);
+        expect(c.absent.some((a) => open.includes(a)), `${c.setup}: sin candado debe haber alguna de las marcas`).toBe(true);
+      }
+    });
+
+    test('R3-02: la vista de joins muestra las estrategias y los sistemas en español', async ({ page }) => {
+      await open(page, 's.setChapter(8); s.set({ stage: "joins", joinCase: "escenario", joinStrategy: "delegated" })');
+      const text = await page.getByTestId('joins-view').innerText();
+      for (const en of ['centralized', 'ship-small', 'repartition', 'delegated', ' fed ', '→ fed ']) expect(text.toLowerCase(), en).not.toContain(en);
+      expect(text).toContain('Centralizado');
+      expect(text).toContain('Motor federado');
+    });
+
+    test('R3-04 y R3-10: fuera del plan, el reloj y el código se rotulan como plan del escenario; el laboratorio no dice «SIN EJECUTAR»', async ({ page }) => {
+      await open(page, 's.setChapter(13)');
+      await expect(page.getByTestId('sim-time')).toContainText('Plan del escenario');
+      await expect(page.getByTestId('status')).not.toContainText('SIN EJECUTAR');
+      await run(page, 's.setChapter(1)');
+      await expect(page.getByTestId('status')).toContainText('SIN EJECUTAR');
+      await run(page, 's.setChapter(16)');
+      await expect(page.getByTestId('status')).toHaveCount(0);
+      expect(await page.locator('.app-header').innerText()).not.toContain('SIN EJECUTAR');
+      await run(page, 's.setChapter(6); s.set({ stage: "transfer", showSide: true, sideTab: "code" })');
+      await expect(page.locator('.side-body')).toContainText('plan del escenario');
+    });
+
+    test('R4-07: el código del capítulo 13 sale de la consulta efectiva del rol y anota la política', async ({ page }) => {
+      await open(page, 's.setChapter(13); s.set({ secRole: "gestor-bogota", secRequest: "ventas", showSide: true, sideTab: "code", codeKind: "sql" })');
+      await expect(page.locator('.side-body')).toContainText('Filtrado por fila');
+      await expect(page.locator('.side-body')).toContainText('Bogot');
+      await run(page, 's.set({ secRole: "analista" })');
+      await expect(page.locator('.side-body')).not.toContainText('Filtrado por fila');
+      await run(page, 's.set({ secRequest: "clientes" })');
+      await expect(page.locator('.side-body')).toContainText('Denegada antes de planificar');
+    });
+
+    test('R3-03: la presentación amplía la tipografía al menos 1,2 veces y el capítulo 8 oculta pares y cardinalidades', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await open(page, 's.setChapter(8); s.set({ stage: "joins" })');
+      const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.app') as Element).fontSize));
+      const base = await size();
+      await run(page, 'm.setMode("presentation")');
+      const big = await size();
+      expect(big / base).toBeGreaterThanOrEqual(1.19);
+      await expect(page.locator('.joins section[aria-label="Pares emparejados"]')).toBeHidden();
+      await expect(page.locator('.joins section[aria-label="Cardinalidades"]')).toBeHidden();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1 || document.documentElement.scrollHeight > window.innerHeight + 1);
+      expect(overflow).toBe(false);
+    });
+  });
+
+  test('capturas de documentación (capítulos 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 y 16 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Las capturas de documentación se toman solo con Chromium.');
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, 's.setChapter(3); p.seek(p.getSnapshot().max - 3); s.set({ showSide: true, showMetrics: true, sideTab: "code" })');

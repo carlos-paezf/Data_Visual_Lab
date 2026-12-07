@@ -19,7 +19,7 @@ const WHO: Record<string, string> = { 'u-analista': 'Analista comercial', 'u-ges
  * mismo rol muestran que la delegación y la copia no cambian lo que se entrega; la caché lleva el contexto de autorización.
  * Es un modelo educativo y local, no una implementación de seguridad empresarial.
  */
-export function SecurityView({ view, hidden }: { view: IvfView; hidden: ReadonlySet<string> }) {
+export function SecurityView({ view, hidden, locked = false }: { view: IvfView; hidden: ReadonlySet<string>; locked?: boolean }) {
   const role = useIvf((s) => s.secRole);
   const reqId = useIvf((s) => s.secRequest);
   const set = useIvf((s) => s.set);
@@ -76,6 +76,7 @@ export function SecurityView({ view, hidden }: { view: IvfView; hidden: Readonly
             </div>
           )}
           {!d.allowed && <p className="join-error" data-testid="sec-denied"><i className="glyph" aria-hidden="true">⊗</i> Solicitud denegada: no se devuelve ninguna fila. No es «cero filas»; el dato no se entrega.</p>}
+          {d.allowed && res.outcome.error && <p className="join-error" data-testid="sec-error"><i className="glyph" aria-hidden="true">✕</i> Autorizada, pero sin resultado: {res.outcome.error}</p>}
           {res.outcome.run && res.matchesReference !== null && (
             <p className="muted" data-testid="sec-reference" data-match={res.matchesReference ? 'true' : 'false'}><i className="glyph" aria-hidden="true">{res.matchesReference ? '✓' : '✕'}</i> {res.matchesReference ? 'Coincide' : 'No coincide'} con la referencia independiente evaluada con la consulta efectiva.</p>
           )}
@@ -94,13 +95,13 @@ export function SecurityView({ view, hidden }: { view: IvfView; hidden: Readonly
               ? (
                 <div className="rel-wrap">
                   <table className="mini" data-testid="sec-exposure-table">
-                    <caption>Operadores con datos personales en memoria ({view.variant.label})</caption>
+                    <caption>Operadores con datos personales en memoria{locked ? '' : ` (${view.variant.label})`}</caption>
                     <thead><tr><th scope="col">Operador</th><th scope="col">Ubicación</th><th scope="col">Columnas personales</th></tr></thead>
                     <tbody>{res.exposure.map((x) => <tr key={x.node}><th scope="row">{x.node}</th><td className="txt">{x.location}</td><td className="txt">{x.columns.join(', ')}</td></tr>)}</tbody>
                   </table>
                 </div>
               )
-              : <p className="muted" data-testid="sec-exposure-none"><i className="glyph" aria-hidden="true">✓</i> Ninguna columna personal llega al motor con esta ruta ({view.variant.label}).</p>}
+              : <p className="muted" data-testid="sec-exposure-none"><i className="glyph" aria-hidden="true">✓</i> Ninguna columna personal llega al motor con esta ruta{locked ? '' : ` (${view.variant.label})`}.</p>}
         </section>
       )}
 

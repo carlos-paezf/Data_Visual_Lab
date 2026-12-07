@@ -165,7 +165,7 @@ export function LabView({ hidden }: { hidden: ReadonlySet<string> }) {
             </table>
           </div>
           <dl className="facts-list">
-            <div><dt>Menos bytes</dt><dd data-testid="lab-fewest">{exec.lab.variants.find((v) => v.id === exec.lab.fewestBytes)?.label}</dd></div>
+            <div><dt>Menos bytes</dt><dd data-testid="lab-fewest">{exec.lab.variants.filter((v) => v.bytes === Math.min(...exec.lab.variants.map((x) => x.bytes))).map((v) => v.label).join(' y ')}</dd></div>
             <div><dt>Consulta del escenario</dt><dd data-testid="lab-scenario">{STATUS[exec.scenario.status] ?? exec.scenario.status}{exec.scenario.total ? ` · ${exec.scenario.total.transacciones} transacciones por ${fmt(exec.scenario.total.ventas)}` : ' · sin cifra'}</dd></div>
           </dl>
           <p className="muted">{exec.lab.disclaimer}</p>

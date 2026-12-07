@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GLOSSARY } from '../src/shared/glossary/glossary';
+import { cutNote, MAX_ROWS } from '../src/simulations/etl-vs-elt/components/format';
 import { QuestionList, TeacherPanel, type TeacherSection } from '../src/shared/teacher/TeacherPanel';
 import { TeacherDrawer as BvsTeacherDrawer } from '../src/simulations/batch-vs-streaming/components/teacher/TeacherDrawer';
 import { questionsOf, TeacherDrawer as EtlTeacherDrawer } from '../src/simulations/etl-vs-elt/components/TeacherDrawer';
@@ -257,8 +258,8 @@ describe('núcleo compartido: panel del docente, usado por los dos simuladores',
 });
 
 describe('ETL vs. ELT: capacidad oficial', () => {
-  it('las vistas de detalle recortan las listas largas y lo dicen', async () => {
-    const { cutNote, MAX_ROWS } = await import('../src/simulations/etl-vs-elt/components/format');
+  // Import estático (arriba): el import() dinámico se transformaba en frío dentro del límite de 5 s y fallaba por carga en el suite completo.
+  it('las vistas de detalle recortan las listas largas y lo dicen', () => {
     expect(cutNote(MAX_ROWS)).toBeNull();
     expect(cutNote(MAX_ROWS + 1)).toContain(`Se muestran ${MAX_ROWS} de ${MAX_ROWS + 1}`);
   });

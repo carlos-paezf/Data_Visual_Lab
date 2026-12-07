@@ -1,5 +1,6 @@
 import type { PushdownId } from '../content/chapters';
 import { baseCatalog, sourceOf } from '../domain/catalog';
+import { EXPLAIN_DIALECT, explainFor, PYTHON_DIALECT, pythonFor, SQL_DIALECT, sqlFor, type CodeView } from '../domain/code';
 import { cacheKey, type CachePolicy } from '../domain/cache';
 import { DEFAULT_COST, run } from '../domain/execute';
 import { lineageOf, type Lineage } from '../domain/lineage';
@@ -84,6 +85,48 @@ const OPTIMIZATIONS: readonly { id: string; label: string; strategy: Strategy; p
 /** La misma solicitud del mismo rol con cada optimización: las políticas se aplican antes de planificar, así que no cambian. */
 export const optimizationRows = (role: Role, requestId: string): OptimizationRow[] => OPTIMIZATIONS.map((o) => ({ ...o, result: securityFor(role, requestId, o.strategy, o.pushdown) }));
 
+export interface SecurityCode { sql: CodeView; python: CodeView; explain: CodeView }
+const secCode = new Map<string, SecurityCode>();
+/**
+ * Código ilustrativo del capítulo 13: se genera con la CONSULTA EFECTIVA (`authorize(...).query`: con el filtro y el join que la
+ * política inyectó) y anota la política aplicada. Una solicitud denegada no genera consulta. Las líneas del SQL y del pandas
+ * salen de `sqlFor` / `pythonFor` del dominio; el EXPLAIN, del plan de la ejecución autorizada.
+ */
+export function securityCode(role: Role, requestId: string, strategy: Strategy, pushdown: PushdownId): SecurityCode {
+  const key = `${role}|${requestId}|${strategy}|${pushdown}`;
+  let c = secCode.get(key);
+  if (c) return c;
+  const def = SEC_REQUESTS.find((x) => x.id === requestId) ?? SEC_REQUESTS[0];
+  const res = securityFor(role, def.id, strategy, pushdown);
+  const d = res.outcome.decision;
+  const head = (mark: string): string[] => [
+    `${mark} Rol: ${SEC_PRINCIPALS[role].name} · contexto ${d.authContext}`,
+    `${mark} Políticas: ${d.policies.join('; ')}`,
+    ...(res.effectiveFilter ? [`${mark} La política añadió el filtro ${res.effectiveFilter} y ${res.effectiveJoin} JOIN antes de planificar`] : []),
+    ...(d.masked.length ? [`${mark} Se enmascaran al salir: ${d.masked.join(', ')}`] : []),
+  ];
+  const view = (dialect: string, mark: string, body: string[]): CodeView => ({ dialect, lines: [...head(mark), ...body], marks: {} });
+  const none = (mark: string): string[] => [`${mark} ${d.allowed ? `No se generó consulta: ${res.outcome.error ?? 'sin resultado'}` : `Denegada antes de planificar: no se genera consulta.`}`];
+  const q = d.query;
+  if (d.allowed && q) {
+    const sql = sqlFor(q, strategy); const py = pythonFor(q);
+    const ex = res.outcome.run ? explainFor(res.outcome.run.plan) : null;
+    c = { sql: view(sql.dialect, '--', sql.lines), python: view(py.dialect, '#', py.lines), explain: ex ? view(ex.dialect, '·', ex.lines) : view(EXPLAIN_DIALECT, '·', none('·')) };
+  } else if (d.allowed && def.request.kind === 'detail') {
+    const r = def.request;
+    const cols = r.columns.map((x) => (d.masked.includes(x) ? `mask(${x}) AS ${x}` : x)).join(', ');
+    c = {
+      sql: view(SQL_DIALECT, '--', [`SELECT ${cols}`, `FROM ${r.source}.${r.table};`]),
+      python: view(PYTHON_DIALECT, '#', [`df = ${r.source}.${r.table}[${JSON.stringify(r.columns)}]`, ...(d.masked.length ? [`# columnas enmascaradas: ${d.masked.join(', ')}`] : [])]),
+      explain: view(EXPLAIN_DIALECT, '·', ['Lectura de detalle: sin plan de agregación.']),
+    };
+  } else {
+    c = { sql: view(SQL_DIALECT, '--', none('--')), python: view(PYTHON_DIALECT, '#', none('#')), explain: view(EXPLAIN_DIALECT, '·', none('·')) };
+  }
+  secCode.set(key, c);
+  return c;
+}
+
 export interface CacheKeyRow { role: Role; name: string; authContext: string; effectiveQuery: string; key: string }
 /** Clave de caché de la consulta de ventas para el analista y el gestor: incluye el contexto de autorización. */
 export function cacheKeyRows(): CacheKeyRow[] {
@@ -132,13 +175,17 @@ export function lineageFor(strategy: Strategy, join: 'left' | 'inner', scenario:
 
 /* ── Capítulo 15: arquitecturas híbridas ─────────────────────────────────────────────────────────────────────────── */
 
-export type HybridCriterion = 'bytes' | 'stale' | 'latency' | 'cost' | 'availability';
+/**
+ * La disponibilidad con una fuente caída NO es un criterio: cada fila se probó con un incidente y una política distintos
+ * (la integración con la carga fallida y copia anterior; la federación con el ERP caído y política «fallar»), de modo que
+ * las cifras no son comparables entre filas. Se muestra por fila con su política, sin marcar una mejor.
+ */
+export type HybridCriterion = 'bytes' | 'stale' | 'latency' | 'cost';
 export const HYBRID_CRITERIA: readonly { id: HybridCriterion; label: string; rule: string }[] = [
   { id: 'bytes', label: 'Menos bytes por consulta', rule: 'la cifra más baja de bytes por consulta' },
   { id: 'stale', label: 'Menos datos viejos', rule: 'la menor proporción de consultas con datos viejos' },
-  { id: 'latency', label: 'Menor latencia', rule: 'la menor latencia estimada por consulta' },
+  { id: 'latency', label: 'Menor latencia', rule: 'la menor latencia estimada por consulta; la integración no entra porque su carga se paga aparte' },
   { id: 'cost', label: 'Menor costo', rule: 'el menor costo ilustrativo en el horizonte por defecto' },
-  { id: 'availability', label: 'Responde con una fuente caída', rule: 'seguir respondiendo cuando una fuente falla (incidentes del dominio)' },
 ];
 export const HYBRID_CRITERION_IDS: readonly string[] = HYBRID_CRITERIA.map((c) => c.id);
 
@@ -153,6 +200,8 @@ export interface HybridOption {
   bytesPerQuery: number | null;
   staleQueries: number | null;
   latencyMs: number | null;
+  /** Latencia estimada de la carga (solo integración): se paga aparte de la consulta y no entra en la comparación de latencia. */
+  loadLatencyMs: number | null;
   cost: number | null;
   /** Qué entrega ante una fuente caída (incidentes del dominio). null: el simulador no lo evalúa para esta opción. */
   availability: { answers: boolean; text: string } | null;
@@ -178,27 +227,27 @@ export function hybridOptions(): HybridOption[] {
   const cacheOpt = (policy: CachePolicy, id: string, label: string, description: string): HybridOption => {
     const s = cacheFor(policy, 100);
     const answered = s.events.length - s.denied;
-    return { id, label, description, queries: answered, loadBytes: null, bytesPerQuery: Math.round(s.totalBytes / Math.max(1, answered)), staleQueries: s.staleServed, latencyMs: Math.round((s.totalLatencyMs / Math.max(1, answered)) * 100) / 100, cost: null, availability: null };
+    return { id, label, description, queries: answered, loadBytes: null, bytesPerQuery: Math.round(s.totalBytes / Math.max(1, answered)), staleQueries: s.staleServed, latencyMs: Math.round((s.totalLatencyMs / Math.max(1, answered)) * 100) / 100, loadLatencyMs: null, cost: null, availability: null };
   };
   const matOpt = (mode: 'parcial' | 'completa', id: string, label: string, description: string): HybridOption => {
     const ev = materializationFor(mode);
-    return { id, label, description, queries: ev.length, loadBytes: null, bytesPerQuery: avg(ev.map((e) => e.queryBytes)), staleQueries: ev.filter((e) => e.stale).length, latencyMs: null, cost: null, availability: null };
+    return { id, label, description, queries: ev.length, loadBytes: null, bytesPerQuery: avg(ev.map((e) => e.queryBytes)), staleQueries: ev.filter((e) => e.stale).length, latencyMs: null, loadLatencyMs: null, cost: null, availability: null };
   };
   hybridMemo = [
     {
       id: 'integration', label: 'Integración (copia en el DWH)', description: 'Se consulta la copia; la lectura de las fuentes ocurre en la carga. Datos viejos: consulta en t = 120 s con T007 llegado en t = 60 s.',
       queries: 1, loadBytes: none.integration.observed.loadBytes, bytesPerQuery: none.integration.observed.queryBytes, staleQueries: old.staleIntegration.length ? 1 : 0,
-      latencyMs: none.integration.estimated.latencyMs, cost: costNone.integration.total, availability: fromIncident(14, 'version-anterior', 'falla la carga y se conserva la copia anterior'),
+      latencyMs: none.integration.estimated.latencyMs, loadLatencyMs: none.integration.estimated.loadLatencyMs, cost: costNone.integration.total, availability: fromIncident(14, 'version-anterior', 'falla la carga y se conserva la copia anterior'),
     },
     {
       id: 'federation', label: 'Federación sin delegación', description: 'Cada consulta lee las fuentes en origen; no hay copia que envejezca.',
       queries: 1, loadBytes: null, bytesPerQuery: none.federation.observed.queryBytes, staleQueries: live.staleFederation.length ? 1 : 0,
-      latencyMs: none.federation.estimated.latencyMs, cost: costNone.federation.total, availability: fromIncident(1, 'fallar', 'el ERP no responde, política fallar'),
+      latencyMs: none.federation.estimated.latencyMs, loadLatencyMs: null, cost: costNone.federation.total, availability: fromIncident(1, 'fallar', 'el ERP no responde, política fallar'),
     },
     {
       id: 'federation-full', label: 'Federación con delegación', description: 'Cada fuente filtra, proyecta y agrega lo que su conector admite antes de enviar.',
       queries: 1, loadBytes: null, bytesPerQuery: full.federation.observed.queryBytes, staleQueries: live.staleFederation.length ? 1 : 0,
-      latencyMs: full.federation.estimated.latencyMs, cost: costFull.federation.total, availability: fromIncident(1, 'fallar', 'el ERP no responde, política fallar'),
+      latencyMs: full.federation.estimated.latencyMs, loadLatencyMs: null, cost: costFull.federation.total, availability: fromIncident(1, 'fallar', 'el ERP no responde, política fallar'),
     },
     cacheOpt('ttl', 'cache-ttl', 'Caché con TTL sobre federación', 'Las solicitudes del capítulo 10 con TTL de 100 s; las denegadas no cuentan como respondidas.'),
     cacheOpt('ttl-invalidate', 'cache-invalidate', 'Caché con TTL e invalidación sobre federación', 'Igual secuencia; una versión nueva en origen descarta la entrada.'),
@@ -210,12 +259,12 @@ export function hybridOptions(): HybridOption[] {
 
 /** Opciones con la mejor cifra según un criterio (las opciones sin cifra se omiten; un empate marca todas). */
 export function bestFor(criterion: HybridCriterion, options: readonly HybridOption[] = hybridOptions()): string[] {
-  if (criterion === 'availability') return options.filter((o) => o.availability?.answers === true).map((o) => o.id);
   const value = (o: HybridOption): number | null => {
     switch (criterion) {
       case 'bytes': return o.bytesPerQuery;
       case 'stale': return o.staleQueries === null ? null : o.staleQueries / Math.max(1, o.queries);
-      case 'latency': return o.latencyMs;
+      // La latencia de consulta de la integración no incluye su carga: no se premia (la carga se muestra aparte).
+      case 'latency': return o.loadLatencyMs === null ? o.latencyMs : null;
       default: return o.cost;
     }
   };

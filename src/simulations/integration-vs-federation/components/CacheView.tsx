@@ -44,7 +44,7 @@ export function CacheView({ hidden }: { hidden: ReadonlySet<string> }) {
 
       {!hidden.has('cache:timeline') && (
         <section className="pl-card wide" aria-label="Línea de tiempo de la caché">
-          <h3>Línea de tiempo <small>reloj simulado · el ERP recibe T007 en t = 60 s</small></h3>
+          <h3>Línea de tiempo <small>reloj simulado · la tienda en línea recibe T007 en t = 60 s</small></h3>
           <ol className="timeline" aria-hidden="true" data-testid="cache-strip">
             {sim.events.map((e, i) => (
               <li key={i} data-outcome={e.outcome} style={{ left: `${(e.at / last) * 100}%` }}><i className="glyph">{OUTCOME_GLYPH[e.outcome]}</i><span>{secs(e.at)}</span></li>

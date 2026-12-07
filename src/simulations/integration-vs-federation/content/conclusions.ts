@@ -7,7 +7,7 @@ import { aggregateRows, capabilityRows, delegableOf, physicalSummary, reductionP
 import { CACHE_POLICIES, MATERIALIZATIONS, type AvailParams, type AvailRun, type CostComparison, type CostRequest, type CostSweepRow, type FreshnessPair, type SemanticComparison } from '../state/operate';
 import type { CacheSimulation } from '../domain/cache';
 import { bestFor, HYBRID_CRITERIA, LAB_VARIANT_LABEL, type HybridCriterion, type HybridOption, type LabExecution, type LineageResult, type OptimizationRow, type SecurityResult } from '../state/govern';
-import { fmt, fmtMoney as money, fmtMs, plural } from './format';
+import { fmt, fmtMoney as money, fmtMs, joinStrategyLabel, plural, spanishStrategies, systemLabel } from './format';
 
 /**
  * Textos de conclusión de los exploradores de los capítulos 2 y 5 a 8. Se calculan con cifras del dominio y son los que
@@ -58,9 +58,9 @@ export function aggregationNote(): string {
 export function joinsNote(o: JoinOutcome): string {
   const s = o.stats;
   const card = s.cardinality === 'none' ? 'sin claves en común' : `cardinalidad ${s.cardinality}`;
-  return `Estrategia aplicada: «${o.used}». `
-    + `El join corre en ${o.joinSystem} y entrega ${plural(s.resultRows, 'fila', 'filas')} de ${plural(s.leftRows, 'fila izquierda', 'filas izquierdas')} (${card}; factor de multiplicación ${String(Math.round(s.fanOut * 100) / 100).replace('.', ',')}). `
-    + `${s.nullKeysLeft + s.nullKeysRight > 0 ? 'Las claves nulas no emparejan nunca. ' : ''}${s.duplicateKeysRight > 0 ? 'Hay claves repetidas en la derecha: el join multiplica sus filas. ' : ''}${o.notes.join(' ')}`;
+  return `Estrategia aplicada: «${joinStrategyLabel(o.used)}». `
+    + `El join corre en ${systemLabel(o.joinSystem)} y entrega ${plural(s.resultRows, 'fila', 'filas')} de ${plural(s.leftRows, 'fila izquierda', 'filas izquierdas')} (${card}; factor de multiplicación ${String(Math.round(s.fanOut * 100) / 100).replace('.', ',')}). `
+    + `${s.nullKeysLeft + s.nullKeysRight > 0 ? 'Las claves nulas no emparejan nunca. ' : ''}${s.duplicateKeysRight > 0 ? 'Hay claves repetidas en la derecha: el join multiplica sus filas. ' : ''}${spanishStrategies(o.notes.join(' '))}`;
 }
 
 const signed = (n: number): string => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
@@ -138,7 +138,7 @@ export function securityNote(roleName: string, res: SecurityResult, optimization
   if (!parts.length) parts.push('la política no cambió la consulta');
   const same = optimizations.filter((o) => o.result.total && res.total && o.result.total.transacciones === res.total.transacciones && o.result.total.ventas === res.total.ventas).length;
   const tail = res.total
-    ? ` Con las ${optimizations.length} rutas (copia, federación sin delegación, con filtro delegado y con delegación completa), ${same} entregan la misma cifra: ninguna optimización salta el permiso.`
+    ? ` Con las ${optimizations.length} rutas (copia, federación sin delegación, con filtro delegado y con delegación completa), ${same === optimizations.length ? 'todas entregan la misma cifra: ninguna optimización salta el permiso' : `${same} entregan la misma cifra y las demás difieren: hay que revisar qué optimización cambia lo que se entrega`}.`
     : '';
   return `Autorizada para ${roleName}: ${parts.join('; ')}.${tail}`;
 }
@@ -159,9 +159,10 @@ export function lineageNote(l: LineageResult, column: string, scenario: string):
 export function hybridNote(criterion: HybridCriterion, options: readonly HybridOption[]): string {
   const crit = HYBRID_CRITERIA.find((c) => c.id === criterion) ?? HYBRID_CRITERIA[0];
   const best = bestFor(criterion, options).map((id) => options.find((o) => o.id === id)?.label ?? id);
-  const none = options.filter((o) => (criterion === 'cost' ? o.cost === null : criterion === 'availability' ? o.availability === null : criterion === 'latency' ? o.latencyMs === null : false)).length;
+  const none = options.filter((o) => (criterion === 'cost' ? o.cost === null : criterion === 'latency' ? o.latencyMs === null || o.loadLatencyMs !== null : false)).length;
   return `Con el criterio «${crit.label}» (${crit.rule}) la cifra mejor es la de: ${best.join(', ') || 'ninguna opción'}. Con otro criterio la opción cambia: no hay una combinación mejor en general. `
-    + (none ? `El simulador no evalúa este criterio para ${plural(none, 'opción', 'opciones')}; se muestran con «—» y no cuentan.` : 'Todas las opciones tienen cifra para este criterio.');
+    + (none ? `Para este criterio ${plural(none, 'opción queda', 'opciones quedan')} fuera de la comparación (sin cifra o con la carga aparte) y se muestran con «—» o por separado.` : 'Todas las opciones tienen cifra para este criterio.')
+    + ' La disponibilidad con una fuente caída no se compara: cada fila se probó con otro incidente y otra política.';
 }
 
 /** Capítulo 16: la predicción frente al resultado del motor. */
@@ -169,6 +170,12 @@ export function labNote(e: LabExecution, predictedRows: number, predictedBest: s
   const actual = e.predicateTransferred;
   const diff = predictedRows - actual;
   const rowsText = diff === 0 ? `Acertó las filas transferidas con el filtro delegado (${fmt(actual)}).` : `Predijo ${fmt(predictedRows)} filas transferidas con el filtro delegado y el motor transfirió ${fmt(actual)} (${diff > 0 ? '+' : ''}${fmt(diff)}).`;
-  const bestText = predictedBest === e.lab.fewestBytes ? `Acertó la variante con menos bytes: ${LAB_VARIANT_LABEL[e.lab.fewestBytes]}.` : `Predijo «${LAB_VARIANT_LABEL[predictedBest as keyof typeof LAB_VARIANT_LABEL] ?? predictedBest}» y la de menos bytes fue «${LAB_VARIANT_LABEL[e.lab.fewestBytes]}».`;
+  // Un empate en bytes mínimos tiene varios ganadores: acierta quien nombre cualquiera de ellos.
+  const min = Math.min(...e.lab.variants.map((v) => v.bytes));
+  const winners = e.lab.variants.filter((v) => v.bytes === min).map((v) => v.id);
+  const names = winners.map((id) => `«${LAB_VARIANT_LABEL[id]}»`).join(' y ');
+  const bestText = winners.includes(predictedBest as typeof winners[number])
+    ? `Acertó la variante con menos bytes: ${names}${winners.length > 1 ? ' (empatan)' : ''}.`
+    : `Predijo «${LAB_VARIANT_LABEL[predictedBest as keyof typeof LAB_VARIANT_LABEL] ?? predictedBest}» y la de menos bytes ${winners.length > 1 ? 'fueron' : 'fue'} ${names}.`;
   return `${rowsText} ${bestText} Con los mismos parámetros y la misma semilla el resultado se repite.`;
 }

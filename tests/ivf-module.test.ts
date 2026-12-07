@@ -649,13 +649,17 @@ describe('Integración frente a federación: variante semántica (capítulo 6)',
     const view = viewNow();
     const c = semanticFor('unsafe');
     const open = html(TransferView, { view, hidden: new Set<string>() });
-    const locked = html(TransferView, { view, hidden: concealedKeys(6, true) });
+    const locked = html(TransferView, { view, hidden: concealedKeys(6, true), locked: true });
     expect(open).toContain('data-testid="semantic-table"');
     expect(open).toMatch(/data-group="bogota" data-state="sobra"/);
     expect(open).toContain('data-testid="semantic-note"');
     expect(open).toContain(semanticNote(c).slice(0, 40));
+    expect(open).toContain('data-testid="semantic-match"');
+    expect(open).toContain('data-variant="semantic-unsafe"');
     expect(locked).toContain('data-testid="semantic-table"');
-    expect(locked).toContain('data-testid="semantic-match"');
+    expect(locked).toContain('Referencia: ventas');
+    // R4-03 y R4-05: solo cifras obtenidas y de referencia; sin veredicto, sin la configuración y sin el nombre de la variante.
+    for (const leak of ['data-testid="semantic-match"', 'data-match', 'data-state', 'data-unsafe', 'data-variant', 'semantic-unsafe', 'coincide', 'sobra', 'insegura', 'ignoreSemantics', variantsOf(chapterById(6)).find((v) => v.id === 'semantic-unsafe')!.label]) expect(locked, leak).not.toContain(leak);
     for (const hide of ['data-testid="semantic-note"', 'data-testid="semantic-decisions"', 'configuración insegura', semanticNote(c).slice(0, 40)]) expect(locked, hide).not.toContain(hide);
     expect(open).not.toContain('data-testid="lab-table"');
     // El conmutador LEFT/INNER no se ofrece: la consulta es fija.
@@ -668,7 +672,7 @@ describe('Integración frente a federación: variante semántica (capítulo 6)',
     expect(q.answer).toContain(fmt(unsafe.total.ventas));
     expect(q.answer).toContain('«bogota»');
     expect(q.evidence).toEqual(['semantic:table']);
-    expect(q.reveals).toEqual(['text:semantic', 'plan:decisions']);
+    expect(q.reveals).toEqual(['text:semantic', 'plan:decisions', 'semantic:verdict']);
     expect(concealedKeys(6, true).has('semantic:table')).toBe(false);
     expect(concealedKeys(6, true).has('text:semantic')).toBe(true);
     // Las decisiones del planificador (el motivo de no delegar) tampoco se ven en el plan ni en el EXPLAIN con el candado.
@@ -725,7 +729,13 @@ describe('Integración frente a federación: capítulos 9 a 12', () => {
     expect(open).toContain(freshnessNote(p).slice(0, 40));
     expect(open).toContain(`data-testid="fresh-integration-count">${p.integration.report.total.transacciones}`);
     for (const k of ['fresh-integration-table', 'fresh-federation-table', 'fresh-routes']) expect(locked, k).toContain(`data-testid="${k}"`);
-    expect(locked).toContain('desactualizada');
+    // R4-02: con candado se conserva la evidencia (versiones e instantes) y se retiran los veredictos y sus atributos data-*.
+    expect(open).toContain('desactualizada');
+    expect(open).toContain('Instantánea consistente');
+    expect(open).toContain('data-consistent');
+    for (const leak of ['desactualizada', 'vigente</td>', 'Lecturas coordinadas', 'Instantánea consistente</dt>', 'data-consistent', 'data-stale', 'data-variant']) expect(locked, leak).not.toContain(leak);
+    expect(locked).toContain('Versión leída');
+    expect(locked).toContain('Modificada en');
     expect(locked).not.toContain('data-testid="freshness-note"');
     expect(locked).not.toContain(freshnessNote(p).slice(0, 40));
     expect(locked).not.toContain('no por un defecto del motor');
@@ -985,7 +995,10 @@ describe('Integración frente a federación: capítulos 13 a 16', () => {
   it('híbridas: cada criterio marca opciones distintas, las cifras sin evaluar son «—» y no hay un ganador universal', () => {
     const options = hybridOptions();
     expect(options.map((o) => o.id)).toEqual(['integration', 'federation', 'federation-full', 'cache-ttl', 'cache-invalidate', 'mat-partial', 'mat-full']);
-    expect(bestFor('availability', options)).toEqual(['integration']);
+    // R1-04/R2-05: la disponibilidad no es criterio (cada fila se probó con otro incidente) y la integración no gana en latencia sin su carga.
+    expect(HYBRID_CRITERIA.map((c) => c.id)).toEqual(['bytes', 'stale', 'latency', 'cost']);
+    expect(options[0].loadLatencyMs).not.toBeNull();
+    expect(bestFor('latency', options)).not.toContain('integration');
     expect(bestFor('bytes', options)).toContain('mat-full');
     expect(bestFor('stale', options)).toContain('federation');
     const winners = HYBRID_CRITERIA.map((c) => bestFor(c.id, options).join('|'));
@@ -998,6 +1011,11 @@ describe('Integración frente a federación: capítulos 13 a 16', () => {
     const locked = html(HybridView, { hidden: concealedKeys(15, true) });
     expect(locked).toContain('data-testid="hybrid-table"');
     expect(locked).not.toContain('data-testid="hybrid-note"');
+    // R4-01: con candado no se marca la mejor cifra (ni texto ni data-best); abierto sí.
+    expect(open).toContain('data-best="true"');
+    expect(open).toContain('mejor cifra');
+    for (const leak of ['data-best', 'mejor cifra', 'no es la mejor', 'Según el criterio']) expect(locked, leak).not.toContain(leak);
+    expect(open).toContain('Latencia de carga');
     expect(view.chapter.id).toBe(15);
   });
 
@@ -1065,7 +1083,8 @@ describe('Integración frente a federación: capítulos 13 a 16', () => {
     expect(a('q-ivf-optimizacion-permisos')).toContain('u-gestor');
     expect(a('q-ivf-linaje-bogota')).toContain('T001, T003');
     expect(a('q-ivf-linaje-sin-correspondencia')).toContain('T005');
-    expect(a('q-ivf-hibrido-criterio')).toContain('Responde con una fuente caída: Integración');
+    expect(a('q-ivf-hibrido-criterio')).toContain('Menor latencia: ');
+    expect(a('q-ivf-hibrido-criterio')).not.toContain('Responde con una fuente caída');
     const lab = labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO);
     expect(a('q-ivf-lab-prediccion')).toContain(fmt(lab.predicateTransferred));
     expect(a('q-ivf-lab-saneado')).toContain('aceptado 100');
@@ -1081,5 +1100,69 @@ describe('Integración frente a federación: capítulos 13 a 16', () => {
     }
     const src = readFileSync('src/simulations/integration-vs-federation/content/governQuestions.ts', 'utf8');
     for (const l of src.split('\n').filter((x) => x.trim().startsWith('answer:'))) expect(l, l.slice(0, 60)).not.toMatch(/\d[\d.]*\s?B\b/);
+  });
+});
+
+import { securityCode, SEC_PRINCIPALS as SEC_P } from '../src/simulations/integration-vs-federation/state/govern';
+import { joinStrategyLabel, spanishStrategies, systemLabel } from '../src/simulations/integration-vs-federation/content/format';
+import { sameJson } from '../src/simulations/integration-vs-federation/state/scenario';
+import { authorize as authorizeRole } from '../src/simulations/integration-vs-federation/domain/security';
+import { queryFor as queryForJoin } from '../src/simulations/integration-vs-federation/state/scenario';
+
+describe('Correcciones de las revisiones independientes', () => {
+  it('R4-07: el código del capítulo 13 sale de la consulta efectiva del rol y anota la política', () => {
+    const gestor = securityCode('gestor-bogota', 'ventas', 'federation', 'none');
+    const analista = securityCode('analista', 'ventas', 'federation', 'none');
+    const eff = authorizeRole(SEC_P['gestor-bogota'], { kind: 'aggregate', query: queryForJoin('left') }, 0).query!;
+    expect(eff.dimFilter).toBeTruthy();
+    expect(gestor.sql.lines.join('\n')).toMatch(/Bogot/);
+    expect(gestor.sql.lines.join('\n')).toContain('Filtrado por fila');
+    expect(gestor.sql.lines.join('\n')).toContain('La política añadió el filtro city = Bogotá');
+    expect(analista.sql.lines.join('\n')).not.toContain('Filtrado por fila');
+    expect(gestor.sql.lines.join('\n')).not.toBe(analista.sql.lines.join('\n'));
+    const denied = securityCode('analista', 'clientes', 'federation', 'none');
+    expect(denied.sql.lines.join('\n')).toContain('Denegada antes de planificar');
+    expect(denied.sql.lines.join('\n')).not.toContain('SELECT');
+  });
+
+  it('R3-02: los ids ingleses de las estrategias y los sistemas se muestran en español', () => {
+    expect(joinStrategyLabel('centralized')).toBe('Centralizado');
+    expect(joinStrategyLabel('ship-small')).toBe('Mover la pequeña');
+    expect(systemLabel('fed')).toBe('Motor federado');
+    expect(systemLabel('crm')).toBe('CRM');
+    expect(systemLabel('fed:particiones')).toBe('Motor federado (particiones)');
+    expect(spanishStrategies('se aplica «centralized» y «semi-join»')).toBe('se aplica «Centralizado» y «Semi-join»');
+    const note = joinsNote(joinFor('escenario', 'left', 'delegated', 4).outcome!);
+    expect(note).not.toMatch(/«(centralized|delegated|ship-small|semi-join|broadcast|repartition)»/);
+    expect(note).not.toMatch(/\bfed\b/);
+  });
+
+  it('R4-12: la comparación de versiones no depende del orden de las claves', () => {
+    expect(sameJson({ a: 1, b: { x: 1, y: 2 } })).toBe(sameJson({ b: { y: 2, x: 1 }, a: 1 }));
+    expect(sameJson({ a: 1 })).not.toBe(sameJson({ a: 2 }));
+  });
+
+  it('R2-09 y R1-05: la nota de seguridad no afirma de más y el laboratorio admite empates', () => {
+    const rows = optimizationRows('analista', 'ventas');
+    const res = securityFor('analista', 'ventas', 'federation', 'none');
+    expect(securityNote('Analista comercial', res, rows)).toContain('ninguna optimización salta el permiso');
+    const broken = rows.map((r, i) => (i === 0 && r.result.total ? { ...r, result: { ...r.result, total: { ...r.result.total, ventas: r.result.total.ventas + 1 } } } : r));
+    expect(securityNote('Analista comercial', res, broken)).not.toContain('ninguna optimización salta el permiso');
+    const exec = labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO);
+    const tie = { ...exec, lab: { ...exec.lab, variants: exec.lab.variants.map((v) => ({ ...v, bytes: 100 })) } };
+    const text = labNote(tie, 1000, 'none');
+    expect(text).toContain('empatan');
+    expect(text).toContain('Acertó la variante con menos bytes');
+  });
+
+  it('R1-02 y R1-03: la pregunta de estrategias nombra la que más mueve y T007 pertenece a la tienda en línea', () => {
+    const q = QUESTIONS.find((x) => x.id === 'q-ivf-estrategia-crm')!;
+    expect(q.answer).not.toContain(').)');
+    expect(q.answer).toContain('de la que más mueve («');
+    expect(q.answer).toMatch(/«Delegado» no es posible/);
+    const c = QUESTIONS.find((x) => x.id === 'q-ivf-cache-obsoleta')!;
+    expect(c.context).toContain('tienda en línea');
+    expect(c.context).not.toContain('ERP recibe T007');
+    expect(readFileSync('src/simulations/integration-vs-federation/components/CacheView.tsx', 'utf8')).not.toContain('el ERP recibe T007');
   });
 });

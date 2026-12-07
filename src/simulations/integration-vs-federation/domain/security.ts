@@ -7,7 +7,9 @@ import { IvfError, type Catalog, type Query, type Relation, type RunContext, typ
 /**
  * Seguridad y gobernanza EDUCATIVAS y locales: no es una implementación de seguridad empresarial.
  * Las políticas se evalúan antes de planificar y se inyectan en el plan (filtro por fila, minimización de columnas),
- * de modo que ninguna optimización (delegación, caché, materialización) puede saltárselas.
+ * de modo que la delegación no puede saltárselas. La caché incluye el contexto de autorización en su clave. La
+ * materialización (`simulateMaterialization`) modela vigencia, no acceso: la autorización se aplica a la entrada de la
+ * consulta (`secureExecute`), no dentro de ese simulador (R2-02, documentado en limitaciones.md).
  */
 
 export type Role = 'analista' | 'gestor-bogota' | 'auditoria' | 'administrador';

@@ -21,6 +21,27 @@ export const plural = (n: number, one: string, many: string): string => `${fmt(n
 /** «3 filas × 5 columnas». */
 export const dims = (rows: number, cols: number): string => `${plural(rows, 'fila', 'filas')} × ${plural(cols, 'columna', 'columnas')}`;
 
+/** Rótulos en español de las estrategias de join (los ids del dominio son los nombres técnicos en inglés). */
+export const JOIN_STRATEGY_LABEL: Readonly<Record<string, string>> = {
+  centralized: 'Centralizado', 'ship-small': 'Mover la pequeña', 'semi-join': 'Semi-join', delegated: 'Delegado', broadcast: 'Difusión (broadcast)', repartition: 'Reparto por hash (shuffle)',
+};
+export const joinStrategyLabel = (id: string): string => JOIN_STRATEGY_LABEL[id] ?? id;
+/** Sustituye los ids de estrategia entre comillas angulares de un texto del dominio («centralized» → «Centralizado»). */
+export const spanishStrategies = (text: string): string => text
+  .replace(/«([a-z-]+)»/g, (m, id: string) => (id in JOIN_STRATEGY_LABEL ? `«${JOIN_STRATEGY_LABEL[id]}»` : m))
+  .replace(/\b(centralized|ship-small|semi-join|delegated|broadcast|repartition)\b/g, (id: string) => JOIN_STRATEGY_LABEL[id])
+  .replace(/\b(fed|dwh|ecommerce|erp|crm)\b/g, (id: string) => systemLabel(id));
+
+/** Rótulos en español de los sistemas del plan de un join (fuentes y motor federado). */
+const SYSTEM_LABEL: Readonly<Record<string, string>> = {
+  fed: 'Motor federado', dwh: 'DWH', ecommerce: 'Tienda en línea', erp: 'ERP', crm: 'CRM', segments: 'API de segmentos',
+};
+export const systemLabel = (id: string): string => {
+  const [base, rest] = id.split(':');
+  const name = SYSTEM_LABEL[base] ?? base;
+  return rest === 'particiones' ? `${name} (particiones)` : rest ? `${name}: ${rest}` : name;
+};
+
 /** Ubicación de un operador en el rótulo del diagrama. */
 export const LOCATION_LABEL: Record<Location, string> = {
   source: 'En la fuente', network: 'Red', 'federation-engine': 'Motor federado', warehouse: 'DWH', cache: 'Caché',

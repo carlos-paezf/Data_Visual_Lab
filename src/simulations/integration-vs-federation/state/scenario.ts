@@ -106,11 +106,19 @@ export interface Equivalence {
   equal: boolean;
 }
 
+/** JSON con las claves ordenadas: dos objetos con las mismas claves y valores comparan igual aunque difiera el orden de inserción. */
+function canonical(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(',')}]`;
+  if (x !== null && typeof x === 'object') return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical((x as Record<string, unknown>)[k])}`).join(',')}}`;
+  return JSON.stringify(x) ?? 'null';
+}
+export const sameJson = canonical;
+
 /** Comparador integración ↔ federación sobre la misma instantánea, verificado contra la referencia independiente. */
 export function equivalenceFor(join: JoinChoice, federationPushdown: PushdownId, shape: QueryShape = 'base'): Equivalence {
   const integration = runFor('integration', join, 'none', shape);
   const federation = runFor('federation', join, federationPushdown, shape);
-  const sameSnapshot = JSON.stringify(integration.snapshot.versions) === JSON.stringify(federation.snapshot.versions);
+  const sameSnapshot = canonical(integration.snapshot.versions) === canonical(federation.snapshot.versions);
   const integrationMatches = matchesReference(integration, join, shape);
   const federationMatches = matchesReference(federation, join, shape);
   return { integration, federation, sameSnapshot, integrationMatches, federationMatches, equal: sameSnapshot && integrationMatches && federationMatches };

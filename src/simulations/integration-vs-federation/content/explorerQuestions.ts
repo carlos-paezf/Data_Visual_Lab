@@ -1,6 +1,6 @@
 import { runFor } from '../state/scenario';
 import { aggregateRows, capabilityRows, delegableOf, joinCompareFor, joinFor, labFor, physicalSummary, reductionPct, schemaRows, transferRows } from '../state/explore';
-import { fmt, plural } from './format';
+import { fmt, joinStrategyLabel, plural, spanishStrategies } from './format';
 import type { IvfQuestion } from './questions';
 
 /**
@@ -37,6 +37,7 @@ const nulls = joinFor('claves-nulas', 'inner', 'centralized', 4).outcome!;
 const nullsLeft = joinFor('claves-nulas', 'left', 'centralized', 4).outcome!;
 const sc = joinCompareFor('escenario', 'left', 4);
 const scMin = sc.reduce((a, b) => (b.totals.externalBytes < a.totals.externalBytes ? b : a));
+const scMax = sc.reduce((a, b) => (b.totals.externalBytes > a.totals.externalBytes ? b : a));
 const scMins = sc.filter((c) => c.totals.externalBytes === scMin.totals.externalBytes);
 const scDelegated =sc.find((c) => c.requested === 'delegated')!;
 const scCentral = sc.find((c) => c.requested === 'centralized')!;
@@ -114,7 +115,7 @@ export const EXPLORER_QUESTIONS: readonly IvfQuestion[] = [
     objective: 'Calcular la reducción de filas y bytes al delegar el filtro de la consulta.',
     context: 'La consulta pide solo las ventas con importe de al menos 60.000.',
     prompt: 'Compare «Sin delegación» y «Filtro delegado»: ¿cuántas filas y bytes cruzan la red en total y por fuente?',
-    answer: `Sin delegar cruzan ${plural(predSum.pr, 'fila', 'filas')} y ${fmt(predSum.pb)} B; con el filtro delegado, ${plural(predSum.r, 'fila', 'filas')} y ${fmt(predSum.b)} B (${reductionPct(predSum.pb, predSum.b)} % menos). ${pred.map((r) => `${r.name}: ${r.plainRows} → ${r.rows} filas`).join('; ')}. La fuente que no recibe el filtro, el CRM, transfiere lo mismo.`,
+    answer: `Sin delegar cruzan ${plural(predSum.pr, 'fila', 'filas')} y ${fmt(predSum.pb)} B; con el filtro delegado, ${plural(predSum.r, 'fila', 'filas')} y ${fmt(predSum.b)} B (${reductionPct(predSum.pb, predSum.b)} % menos). ${pred.map((r) => `${r.name}: ${r.plainRows} → ${plural(r.rows, 'fila', 'filas')}`).join('; ')}. La fuente que no recibe el filtro, el CRM, transfiere lo mismo.`,
     why: 'El filtro delegado descarta filas en la fuente, antes de la red. Solo ahorra en las tablas a las que se aplica y siempre que el conector lo admita.',
     misconceptions: [
       'Creer que el filtro delegado cambia el resultado.',
@@ -222,8 +223,8 @@ export const EXPLORER_QUESTIONS: readonly IvfQuestion[] = [
     id: 'q-ivf-estrategia-crm', chapter: 8,
     objective: 'Elegir la estrategia de join que menos transfiere y explicar por qué otra no es posible.',
     context: 'En el escenario, los hechos ya están en el motor federado y la dimensión vive en el CRM, que no hace joins.',
-    prompt: 'Compare las seis estrategias en «Escenario: hechos y CRM»: ¿cuál mueve menos bytes por la red? ¿Qué ocurre con «delegated»?',
-    answer: `${scMins.length === 1 ? `Mueve menos bytes «${scMins[0].requested}»` : `Mueven lo mínimo (${scMins.map((c) => `«${c.requested}»`).join(', ')})`}: ${fmt(scMin.totals.externalBytes)} B por la red, frente a ${fmt(Math.max(...sc.map((c) => c.totals.externalBytes)))} B de la que más mueve (centralized: ${fmt(scCentral.totals.externalBytes)} B). «delegated»${scDelegated.fallback ? `no es posible (${scDelegated.fallback.reason}) y se aplica «${scDelegated.used}»` : 'se aplica'}. Con el cliente C01 duplicado el mismo join devuelve ${plural(dup.stats.resultRows, 'fila', 'filas')} en lugar de ${base.stats.resultRows}.`,
+    prompt: 'Compare las seis estrategias en «Escenario: hechos y CRM»: ¿cuál mueve menos bytes por la red? ¿Qué ocurre con «Delegado»?',
+    answer: `${scMins.length === 1 ? `Mueve menos bytes «${joinStrategyLabel(scMins[0].requested)}»` : `Mueven lo mínimo (${scMins.map((c) => `«${joinStrategyLabel(c.requested)}»`).join(', ')})`}: ${fmt(scMin.totals.externalBytes)} B por la red, frente a ${fmt(scMax.totals.externalBytes)} B de la que más mueve («${joinStrategyLabel(scMax.requested)}»). La estrategia centralizada mueve ${fmt(scCentral.totals.externalBytes)} B. «Delegado» ${scDelegated.fallback ? `no es posible (${spanishStrategies(scDelegated.fallback.reason).replace(/[.\s]+$/, '')}) y se aplica «${joinStrategyLabel(scDelegated.used)}»` : 'se aplica'}. Con el cliente C01 duplicado el mismo join devuelve ${plural(dup.stats.resultRows, 'fila', 'filas')} en lugar de ${base.stats.resultRows}.`,
     why: 'Delegar un join exige que ambas relaciones vivan en la misma fuente y que esta lo declare. Si no, el planificador vuelve a la estrategia centralizada y lo registra.',
     misconceptions: [
       'Suponer que cualquier fuente puede ejecutar un join.',

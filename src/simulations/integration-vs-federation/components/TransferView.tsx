@@ -17,28 +17,31 @@ const STATE_TEXT: Record<SemanticRow['state'], { glyph: string; text: string }> 
  */
 function SemanticCard({ pushdown, label, hidden }: { pushdown: PushdownId; label: string; hidden: ReadonlySet<string> }) {
   const c = semanticFor(pushdown);
+  // Con el candado solo se muestran las cifras obtenidas y las de la referencia: «coincide / sobra / no coincide» y la
+  // configuración insegura son el veredicto (también sus atributos data-*).
+  const verdict = !hidden.has('semantic:verdict');
   return (
-    <section className="pl-card wide semantic-card" aria-label="Semántica de comparación" data-testid="semantic-card" data-unsafe={c.unsafe ? 'true' : 'false'}>
+    <section className="pl-card wide semantic-card" aria-label="Semántica de comparación" data-testid="semantic-card" {...(verdict ? { 'data-unsafe': c.unsafe ? 'true' : 'false' } : {})}>
       <h3>Semántica de comparación <small>observado: el resultado y la referencia independiente los calcula el dominio</small></h3>
       <dl className="facts-list">
         <div><dt>Comparación del CRM</dt><dd data-testid="semantic-collation">{c.crmCollation === 'ci-ai' ? 'ci-ai: sin distinguir mayúsculas ni tildes' : 'binaria'}</dd></div>
         <div><dt>Ciudades en el CRM</dt><dd>{c.crmCities.map((x) => `${x.customer}: ${x.city}`).join('; ')}</dd></div>
         <div><dt>Filtro delegado al CRM</dt><dd data-testid="semantic-pushed"><i className="glyph" aria-hidden="true">{c.pushedFilter ? '✓' : '✕'}</i> {c.pushedFilter ? 'sí' : 'no: se filtra en el motor federado'}</dd></div>
-        <div><dt>Configuración</dt><dd>{c.unsafe ? 'insegura (ignoreSemantics): solo para mostrar el error' : 'segura (el planificador comprueba la semántica)'}</dd></div>
+        {verdict && <div><dt>Configuración</dt><dd>{c.unsafe ? 'insegura (ignoreSemantics): solo para mostrar el error' : 'segura (el planificador comprueba la semántica)'}</dd></div>}
       </dl>
       <div className="rel-wrap">
         <table className="mini counts" data-testid="semantic-table">
-          <caption>Resultado de «{label}» frente a la referencia independiente</caption>
-          <thead><tr><th scope="col">Grupo</th><th scope="col">Transacc.</th><th scope="col">Ventas</th><th scope="col">Referencia: transacc.</th><th scope="col">Referencia: ventas</th><th scope="col">Estado</th></tr></thead>
+          <caption>{verdict ? `Resultado de «${label}» frente a la referencia independiente` : 'Resultado obtenido frente a la referencia independiente'}</caption>
+          <thead><tr><th scope="col">Grupo</th><th scope="col">Transacc.</th><th scope="col">Ventas</th><th scope="col">Referencia: transacc.</th><th scope="col">Referencia: ventas</th>{verdict && <th scope="col">Estado</th>}</tr></thead>
           <tbody>
             {c.rows.map((r) => (
-              <tr key={r.city} data-group={r.city} data-state={r.state}>
+              <tr key={r.city} data-group={r.city} {...(verdict ? { 'data-state': r.state } : {})}>
                 <th scope="row">{r.city}</th><td>{r.transacciones ?? '—'}</td><td>{r.ventas === null ? '—' : fmt(r.ventas)}</td><td>{r.refTransacciones ?? '—'}</td><td>{r.refVentas === null ? '—' : fmt(r.refVentas)}</td>
-                <td className="txt"><i className="glyph" aria-hidden="true">{STATE_TEXT[r.state].glyph}</i> {STATE_TEXT[r.state].text}</td>
+                {verdict && <td className="txt"><i className="glyph" aria-hidden="true">{STATE_TEXT[r.state].glyph}</i> {STATE_TEXT[r.state].text}</td>}
               </tr>
             ))}
           </tbody>
-          <tfoot><tr data-total="true"><th scope="row">Total</th><td data-testid="semantic-count">{c.total.transacciones}</td><td data-testid="semantic-sales">{fmt(c.total.ventas)}</td><td>{c.refTotal.transacciones}</td><td>{fmt(c.refTotal.ventas)}</td><td className="txt" data-testid="semantic-match" data-match={c.matches ? 'true' : 'false'}><i className="glyph" aria-hidden="true">{c.matches ? '✓' : '✕'}</i> {c.matches ? 'coincide con la referencia' : 'no coincide con la referencia'}</td></tr></tfoot>
+          <tfoot><tr data-total="true"><th scope="row">Total</th><td data-testid="semantic-count">{c.total.transacciones}</td><td data-testid="semantic-sales">{fmt(c.total.ventas)}</td><td>{c.refTotal.transacciones}</td><td>{fmt(c.refTotal.ventas)}</td>{verdict && <td className="txt" data-testid="semantic-match" data-match={c.matches ? 'true' : 'false'}><i className="glyph" aria-hidden="true">{c.matches ? '✓' : '✕'}</i> {c.matches ? 'coincide con la referencia' : 'no coincide con la referencia'}</td>}</tr></tfoot>
         </table>
       </div>
       {!hidden.has('text:semantic') && (
@@ -61,7 +64,7 @@ const pctText =(plain: number, now: number): string => {
  * motor con la misma consulta); un laboratorio con la selectividad y las columnas proyectadas (`runLab`); y, en el
  * capítulo 7, qué agregados se pueden delegar como parciales.
  */
-export function TransferView({ view, hidden }: { view: IvfView; hidden: ReadonlySet<string> }) {
+export function TransferView({ view, hidden, locked = false }: { view: IvfView; hidden: ReadonlySet<string>; locked?: boolean }) {
   const selectivity = useIvf((s) => s.labSelectivity);
   const columns = useIvf((s) => s.labColumns);
   const set = useIvf((s) => s.set);
@@ -72,12 +75,13 @@ export function TransferView({ view, hidden }: { view: IvfView; hidden: Readonly
   const total = rows.reduce((a, r) => ({ read: a.read + r.read, plainRows: a.plainRows + r.plainRows, plainBytes: a.plainBytes + r.plainBytes, rows: a.rows + r.rows, bytes: a.bytes + r.bytes }),
     { read: 0, plainRows: 0, plainBytes: 0, rows: 0, bytes: 0 });
   return (
-    <div className="transfer" data-testid="transfer-view" data-variant={view.variant.id}>
+    // Con el candado el id y el rótulo de la variante pueden nombrar la respuesta («Semántica distinta: delegación insegura»).
+    <div className="transfer" data-testid="transfer-view" {...(locked ? {} : { 'data-variant': view.variant.id })}>
       <section className="pl-card wide" aria-label="Transferencia por fuente">
         <h3>Transferencia por fuente <small>observado: lo cuenta el motor con la consulta del escenario</small></h3>
         <div className="rel-wrap">
           <table className="mini counts transfer-table" data-testid="transfer-table">
-            <caption>Filas, columnas y bytes que cruzan la red: sin delegación y con «{view.variant.label}»</caption>
+            <caption>{locked ? 'Filas, columnas y bytes que cruzan la red: sin delegación y con la variante elegida' : `Filas, columnas y bytes que cruzan la red: sin delegación y con «${view.variant.label}»`}</caption>
             <thead>
               <tr><th scope="col">Fuente</th><th scope="col">Filas leídas</th><th scope="col">Filas sin delegar</th><th scope="col">Col. sin delegar</th><th scope="col">Bytes sin delegar</th>
                 <th scope="col">Filas ahora</th><th scope="col">Col. ahora</th><th scope="col">Bytes ahora</th><th scope="col">Cambio de bytes</th><th scope="col">Delegado a la fuente</th></tr>
@@ -125,6 +129,7 @@ export function TransferView({ view, hidden }: { view: IvfView; hidden: Readonly
       )}
 
       {semantic && !hidden.has('semantic:table') && <SemanticCard pushdown={view.variant.pushdown} label={view.variant.label} hidden={hidden} />}
+
 
       {!semantic && !hidden.has('transfer:table') && (
         <section className="pl-card wide" aria-label="Laboratorio de delegación">

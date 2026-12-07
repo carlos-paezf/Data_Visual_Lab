@@ -165,7 +165,7 @@ export const CHAPTERS: readonly Chapter[] = [
     notes: [
       'Empiece por el escenario del informe y cambie la estrategia: las filas del resultado no cambian, los bytes sí.',
       'Pase al caso «Muchos a muchos» y observe cómo el join multiplica las filas.',
-      'Con el CRM, que no hace joins, «delegated» no es posible y el planificador vuelve a «centralized» con su motivo.',
+      'Con el CRM, que no hace joins, «Delegado» no es posible y el planificador vuelve a «Centralizado» con su motivo.',
     ],
   },
   {
@@ -299,3 +299,6 @@ export const stagesOf = (chapter: Chapter): readonly StageViewId[] => chapter.st
 /** Variantes de un capítulo disponible (siempre hay al menos una). */
 export const variantsOf = (chapter: Chapter): readonly ChapterVariant[] => chapter.variants ?? [];
 export const variantOf = (chapter: Chapter, id: string | null | undefined): ChapterVariant => variantsOf(chapter).find((v) => v.id === id) ?? variantsOf(chapter)[0];
+
+/** Vistas que recorren el plan del escenario (operador activo, reloj y métricas por operador); las demás tienen sus propias cifras. */
+export const PLAN_STAGES: readonly string[] = ['plan', 'planning'];

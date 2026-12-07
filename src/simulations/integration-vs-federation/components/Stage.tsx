@@ -42,13 +42,13 @@ export function Stage({ view, locked, hidden }: { view: IvfView; locked: boolean
         {current === 'comparison' && <Comparator view={view} hidden={hidden} />}
         {current === 'sources' && <SourcesView hidden={hidden} />}
         {current === 'planning' && <PlanningView view={view} hidden={hidden} />}
-        {current === 'transfer' && <TransferView view={view} hidden={hidden} />}
+        {current === 'transfer' && <TransferView view={view} hidden={hidden} locked={locked} />}
         {current === 'joins' && <JoinsView view={view} hidden={hidden} />}
         {current === 'freshness' && <FreshnessView view={view} hidden={hidden} />}
         {current === 'cache' && <CacheView hidden={hidden} />}
-        {current === 'costs' && <CostsView view={view} hidden={hidden} />}
+        {current === 'costs' && <CostsView view={view} hidden={hidden} locked={locked} />}
         {current === 'availability' && <AvailabilityView view={view} hidden={hidden} />}
-        {current === 'security' && <SecurityView view={view} hidden={hidden} />}
+        {current === 'security' && <SecurityView view={view} hidden={hidden} locked={locked} />}
         {current === 'lineage' && <LineageView view={view} hidden={hidden} />}
         {current === 'hybrid' && <HybridView hidden={hidden} />}
         {current === 'lab' && <LabView hidden={hidden} />}

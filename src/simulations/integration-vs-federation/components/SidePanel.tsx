@@ -2,7 +2,9 @@ import { CodeListing } from '../../../shared/code-viewer/CodeListing';
 import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
 import { useReducedMotion } from '../../../shared/ui/motion';
+import { PLAN_STAGES, stagesOf } from '../content/chapters';
 import { CODE_FOOT, CONCEPTS, pedagogyOf } from '../content/explain';
+import { securityCode } from '../state/govern';
 import { LOCATION_LABEL, OP_STATE } from '../content/format';
 import { nodeLineMap, type CodeView } from '../domain/code';
 import { codeFor } from '../state/scenario';
@@ -27,24 +29,40 @@ function withoutDecisions(v: CodeView): CodeView {
   return { ...v, lines: v.lines.slice(0, Math.max(0, at - 1)) };
 }
 
+/**
+ * Código del panel lateral. En la vista del plan (capítulos 1 a 8 y la pestaña «Plan») resalta el operador activo. En el
+ * capítulo 13 se genera con la consulta efectiva del rol elegido. En las demás vistas es el plan del escenario del capítulo 1:
+ * se rotula así y no muestra operador activo ni «sin ejecutar», porque esas vistas no recorren el plan.
+ */
 function CodePane({ view, hidden, instant }: { view: IvfView; hidden: ReadonlySet<string>; instant: boolean }) {
   const kind = useIvf((s) => s.codeKind);
   const set = useIvf((s) => s.set);
-  const codes = codeFor(view.strategy, view.join, view.variant.pushdown, view.variant.shape);
+  const stored = useIvf((s) => s.stage);
+  const role = useIvf((s) => s.secRole);
+  const reqId = useIvf((s) => s.secRequest);
+  const stages = stagesOf(view.chapter);
+  const stage = stages.includes(stored) ? stored : stages[0];
+  const security = stage === 'security';
+  const planView = PLAN_STAGES.includes(stage);
+  const codes = security ? securityCode(role, reqId, view.strategy, view.variant.pushdown) : codeFor(view.strategy, view.join, view.variant.pushdown, view.variant.shape);
   const meta = KINDS.find((k) => k.id === kind) ?? KINDS[0];
   const raw = kind === 'sql' ? codes.sql : kind === 'python' ? codes.python : codes.explain;
   const cv = kind === 'explain' && hidden.has('plan:decisions') ? withoutDecisions(raw) : raw;
-  const map = kind === 'explain' ? codes.explain.nodeLines : nodeLineMap(raw, view.run.plan);
-  const a = view.active;
+  const map = !planView || security ? {} : kind === 'explain' ? (codes as ReturnType<typeof codeFor>).explain.nodeLines : nodeLineMap(raw, view.run.plan);
+  const a = planView ? view.active : null;
   const lines = a ? map[a.step.node.id] ?? [] : [];
+  const status = security ? 'consulta efectiva del rol' : planView ? (a ? `▶ operador ${a.index + 1}` : '○ sin ejecutar') : 'plan del escenario';
+  const vars: [string, string][] = planView
+    ? [['operador', a ? `${a.index + 1}/${view.steps}` : '—'], ['ubicación', a ? LOCATION_LABEL[a.step.node.location] : '—']]
+    : [['código de', security ? 'la solicitud elegida' : 'el plan del escenario']];
   return (
     <div className="code-pane">
       <div className="segmented code-kinds" role="group" aria-label="Formato del código">
         {KINDS.map((k) => <button key={k.id} type="button" className={kind === k.id ? 'on' : ''} aria-pressed={kind === k.id} data-testid={`code-${k.id}`} onClick={() => set({ codeKind: k.id })}>{k.label}</button>)}
       </div>
       <div className="editors">
-        <CodeListing file={meta.file} kind={cv.dialect} kindTitle={cv.dialect} status={a ? `▶ operador ${a.index + 1}` : '○ sin ejecutar'}
-          variables={[['operador', a ? `${a.index + 1}/${view.steps}` : '—'], ['ubicación', a ? LOCATION_LABEL[a.step.node.location] : '—']]}
+        <CodeListing file={meta.file} kind={cv.dialect} kindTitle={cv.dialect} status={status}
+          variables={vars}
           lines={cv.lines.map((text) => ({ text }))} activeIndex={lines[0] ?? -1}
           notice={a && lines.length === 0 ? 'Este operador no tiene una línea propia en este formato.' : undefined}
           footer={CODE_FOOT} instant={instant} keywords={kind === 'sql' ? SQL_KEYWORDS : PY_KEYWORDS} comment={kind === 'sql' ? '--' : '#'} />

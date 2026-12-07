@@ -77,7 +77,7 @@ export const OPERATE_QUESTIONS: readonly IvfQuestion[] = [
     ],
     demo: 'Capítulo 6: elija la variante «Semántica distinta: delegación insegura», abra la pestaña «Transferencia» y lea la comparación con la referencia; repita con «plan correcto».',
     // Las decisiones del planificador explican por qué no se delega: son la conclusión, también en el plan y en el EXPLAIN.
-    evidence: ['semantic:table'], reveals: ['text:semantic', 'plan:decisions'],
+    evidence: ['semantic:table'], reveals: ['text:semantic', 'plan:decisions', 'semantic:verdict'],
   },
 
   /* ── 9. Vigencia y consistencia ──────────────────────────────────────── */
@@ -95,7 +95,7 @@ export const OPERATE_QUESTIONS: readonly IvfQuestion[] = [
       'Pensar que la federación devuelve siempre «el mismo dato» que el DWH.',
     ],
     demo: 'Capítulo 9, pestaña «Vigencia»: elija «Instantánea integrada anterior» y lea la tabla de versiones y la comparación de rutas.',
-    evidence: ['freshness:table', 'freshness:routes'], reveals: ['text:freshness'],
+    evidence: ['freshness:table', 'freshness:routes'], reveals: ['text:freshness', 'fresh:verdict'],
   },
   {
     id: 'q-ivf-instantanea-global', chapter: 9,
@@ -112,14 +112,14 @@ export const OPERATE_QUESTIONS: readonly IvfQuestion[] = [
       'Confundir la hora de la consulta con la hora de lectura de cada tabla.',
     ],
     demo: 'Capítulo 9, pestaña «Vigencia»: elija «Sin coordinación global» y compare las horas de lectura de cada tabla.',
-    evidence: ['freshness:table'], reveals: ['text:freshness'],
+    evidence: ['freshness:table'], reveals: ['text:freshness', 'fresh:verdict'],
   },
 
   /* ── 10. Caché y materialización ─────────────────────────────────────── */
   {
     id: 'q-ivf-cache-obsoleta', chapter: 10,
     objective: 'Predecir los resultados de una secuencia de consultas con TTL y con TTL más invalidación.',
-    context: 'El ERP recibe T007 en t = 60 s. Se consulta en seis instantes, con TTL de 100 s.',
+    context: 'La tienda en línea recibe T007 en t = 60 s. Se consulta en seis instantes, con TTL de 100 s.',
     prompt: 'Con política «TTL» y TTL de 100 s, ¿qué ocurre en cada consulta y cuántas respuestas con datos viejos se sirven? ¿Cambia algo con invalidación?',
     answer: `TTL: ${timeline(ttl)}; ${plural(ttl.staleServed, 'respuesta con datos viejos', 'respuestas con datos viejos')}. TTL + invalidación: ${timeline(inv)}; ${plural(inv.staleServed, 'respuesta con datos viejos', 'respuestas con datos viejos')}.`,
     why: 'Con solo TTL, un acierto puede servir un dato que ya cambió en origen hasta que expire. La invalidación compara versiones y descarta la entrada, a cambio de más consultas a las fuentes.',

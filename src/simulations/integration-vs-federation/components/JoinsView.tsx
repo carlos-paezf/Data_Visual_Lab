@@ -1,5 +1,5 @@
 import { joinsNote } from '../content/conclusions';
-import { fmt, fmtMs, fmtValue } from '../content/format';
+import { fmt, fmtMs, fmtValue, joinStrategyLabel, spanishStrategies, systemLabel } from '../content/format';
 import type { JoinOutcome } from '../domain/joins';
 import { JOIN_STRATEGIES, joinCaseInfos, joinCompareFor, joinFor } from '../state/explore';
 import { useIvf } from '../state/store';
@@ -63,15 +63,15 @@ export function JoinsView({ view, hidden }: { view: IvfView; hidden: ReadonlySet
         )}
       </div>
 
-      {error && <p className="join-error" role="alert" data-testid="join-error"><i className="glyph" aria-hidden="true">✕</i> {error}</p>}
+      {error && <p className="join-error" role="alert" data-testid="join-error"><i className="glyph" aria-hidden="true">✕</i> {spanishStrategies(error)}</p>}
 
       {outcome && (
         <>
           <section className="pl-card" aria-label="Resumen del join">
             <dl className="facts-list" data-testid="join-summary">
-              <div><dt>Pedida</dt><dd data-testid="join-requested">{outcome.requested}</dd></div>
-              <div><dt>Aplicada</dt><dd data-testid="join-used" data-fallback={outcome.fallback ? 'true' : 'false'}>{outcome.used}{outcome.fallback ? ' (alternativa)' : ''}</dd></div>
-              <div><dt>El join corre en</dt><dd data-testid="join-system">{outcome.joinSystem}</dd></div>
+              <div><dt>Pedida</dt><dd data-testid="join-requested">{joinStrategyLabel(outcome.requested)}</dd></div>
+              <div><dt>Aplicada</dt><dd data-testid="join-used" data-fallback={outcome.fallback ? 'true' : 'false'}>{joinStrategyLabel(outcome.used)}{outcome.fallback ? ' (alternativa)' : ''}</dd></div>
+              <div><dt>El join corre en</dt><dd data-testid="join-system">{systemLabel(outcome.joinSystem)}</dd></div>
               <div><dt>Bytes por la red</dt><dd data-testid="join-ext-bytes">{fmt(outcome.totals.externalBytes)} B</dd></div>
               <div><dt>Bytes internos</dt><dd data-testid="join-int-bytes">{fmt(outcome.totals.internalBytes)} B</dd></div>
               <div><dt>Solicitudes</dt><dd data-testid="join-requests">{fmt(outcome.totals.requests)}</dd></div>
@@ -89,7 +89,7 @@ export function JoinsView({ view, hidden }: { view: IvfView; hidden: ReadonlySet
                   <tbody>
                     {outcome.transfers.length ? outcome.transfers.map((t) => (
                       <tr key={t.step} data-scope={t.scope}>
-                        <td>{t.step}</td><td className="txt">{t.what}</td><td className="txt">{t.from} → {t.to}</td><td>{fmt(t.rows)}</td><td>{t.columns}</td><td>{fmt(t.bytes)} B</td><td>{t.requests}</td>
+                        <td>{t.step}</td><td className="txt">{t.what}</td><td className="txt">{systemLabel(t.from)} → {systemLabel(t.to)}</td><td>{fmt(t.rows)}</td><td>{t.columns}</td><td>{fmt(t.bytes)} B</td><td>{t.requests}</td>
                         <td className="txt">{t.scope === 'external' ? 'red' : 'interno'}</td>
                       </tr>
                     )) : <tr><td className="txt" colSpan={8}>Nada viaja: las dos relaciones ya están donde corre el join.</td></tr>}
@@ -109,7 +109,7 @@ export function JoinsView({ view, hidden }: { view: IvfView; hidden: ReadonlySet
                   <tbody>
                     {compare.map((c) => (
                       <tr key={c.requested} data-strategy={c.requested} data-fallback={c.fallback ? 'true' : 'false'} aria-current={c.requested === strategy ? 'true' : undefined}>
-                        <th scope="row">{c.requested}{c.requested === strategy ? ' (elegida)' : ''}</th><td className="txt">{c.used}</td><td className="txt">{c.joinSystem}</td>
+                        <th scope="row">{joinStrategyLabel(c.requested)}{c.requested === strategy ? ' (elegida)' : ''}</th><td className="txt">{joinStrategyLabel(c.used)}</td><td className="txt">{systemLabel(c.joinSystem)}</td>
                         <td data-testid={`jc-${c.requested}-bytes`}>{fmt(c.totals.externalBytes)} B</td><td>{fmt(c.totals.internalBytes)} B</td><td>{c.totals.requests}</td>
                         <td>{fmtMs(c.totals.estimatedMs)} ms</td><td>{c.stats.resultRows}</td>
                       </tr>

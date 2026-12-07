@@ -19,7 +19,7 @@ const PARTS: readonly { key: keyof Omit<CostBreakdown, 'label'>; label: string }
  * motor), ESTIMADO por el modelo (latencia por camino crítico y suma de trabajo) y SUPUESTO (precios, horizonte). Los
  * parámetros se muestran como solicitados y aceptados: el modelo nunca recibe un valor fuera de rango.
  */
-export function CostsView({ view, hidden }: { view: IvfView; hidden: ReadonlySet<string> }) {
+export function CostsView({ view, hidden, locked = false }: { view: IvfView; hidden: ReadonlySet<string>; locked?: boolean }) {
   const requested = useIvf((s) => s.costRequest);
   const set = useIvf((s) => s.set);
   const [resetKey, setResetKey] = useState(0);
@@ -37,7 +37,7 @@ export function CostsView({ view, hidden }: { view: IvfView; hidden: ReadonlySet
     { id: 'sources', label: 'Fuentes leídas', value: (x) => fmt(x.observed.sourcesRead) },
   ];
   return (
-    <div className="costs operate" data-testid="costs-view" data-variant={view.variant.id}>
+    <div className="costs operate" data-testid="costs-view" {...(locked ? {} : { 'data-variant': view.variant.id })}>
       {!hidden.has('costs:observed') && (
         <section className="pl-card" aria-label="Cifras observadas" data-kind="observed">
           <h3><span className="badge-kind" data-kind="observed"><i className="glyph" aria-hidden="true">■</i> Observado</span> lo cuenta el motor <small>volúmenes de una ejecución</small></h3>

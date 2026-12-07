@@ -1,6 +1,6 @@
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import { ShellHeader } from '../../../shared/simulation-shell/ShellHeader';
-import { AVAILABLE_CHAPTERS, chapterById, variantsOf } from '../content/chapters';
+import { AVAILABLE_CHAPTERS, chapterById, PLAN_STAGES, stagesOf, variantsOf } from '../content/chapters';
 import { playback, useIvf } from '../state/store';
 
 /** Solo los capítulos con interfaz: los pendientes no se ofrecen ni se muestran como terminados. */
@@ -25,11 +25,19 @@ export function Header({ libraryHref, term, locked }: { libraryHref: string; ter
   const snapshot = usePlaybackSnapshot(playback);
   const chapter = chapterById(chapterId);
   const variants = variantsOf(chapter);
+  // El reloj y el estado cuentan los operadores del plan del capítulo 1. En las vistas que no recorren ese plan se rotulan como
+  // «Plan del escenario» (y sin «SIN EJECUTAR», que en esas vistas no significa nada); el laboratorio no tiene plan que recorrer.
+  const stored = useIvf((s) => s.stage);
+  const stages = stagesOf(chapter);
+  const stage = stages.includes(stored) ? stored : stages[0];
+  const planStage = PLAN_STAGES.includes(stage);
   return (
     <ShellHeader libraryHref={libraryHref} term={term} logo={LOGO}
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => setChapter(Number(id))}
       variants={variants.length > 1 ? variants.map((v) => ({ id: v.id, label: v.label })) : undefined} variantId={variantId} onVariant={setVariant}
       objective={chapter.objective} locked={locked} glossaryModuleId="integration-vs-federation"
-      playback={snapshot} statusLabels={{ idle: 'SIN EJECUTAR', ended: 'FIN DEL PLAN' }} />
+      playback={stage === 'lab' ? null : snapshot}
+      clock={planStage ? undefined : { label: 'Plan del escenario', value: `Plan del escenario · ${snapshot.positionLabel}` }}
+      statusLabels={planStage ? { idle: 'SIN EJECUTAR', ended: 'FIN DEL PLAN' } : { idle: 'PLAN EN PAUSA', ended: 'FIN DEL PLAN' }} />
   );
 }

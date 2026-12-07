@@ -69,7 +69,7 @@ export const GOVERN_QUESTIONS: readonly IvfQuestion[] = [
     objective: 'Distinguir quién puede ver datos personales individuales, quién los ve enmascarados y por qué el enmascaramiento ocurre antes de salir de la frontera.',
     context: 'El CRM guarda nombre y correo de cada cliente, clasificados como datos personales.',
     prompt: 'Pida «Clientes con nombre y correo (detalle)» con los roles de analista, auditoría y administración. ¿Qué entrega cada uno y qué columnas se enmascaran?',
-    answer: `Analista: ${analistaClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'}. Auditoría: ${auditoriaClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'} con ${auditoriaClientes.outcome.decision.masked.join(' y ') || 'ninguna columna'} enmascaradas${firstMasked ? ` (por ejemplo ${String(firstMasked.name)} y ${String(firstMasked.email)})` : ''}. Administración: ${adminClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'} con ${adminClientes.outcome.decision.masked.length ? adminClientes.outcome.decision.masked.join(' y ') : 'ninguna columna'} enmascaradas.`,
+    answer: `Analista: ${analistaClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'}. Auditoría: ${auditoriaClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'} ${auditoriaClientes.outcome.decision.masked.length ? `con ${auditoriaClientes.outcome.decision.masked.join(' y ')} enmascaradas` : 'sin columnas enmascaradas'}${firstMasked ? ` (por ejemplo ${String(firstMasked.name)} y ${String(firstMasked.email)})` : ''}. Administración: ${adminClientes.outcome.decision.allowed ? 'autorizado' : 'denegado'} ${adminClientes.outcome.decision.masked.length ? `con ${adminClientes.outcome.decision.masked.join(' y ')} enmascaradas` : 'sin columnas enmascaradas'}.`,
     why: 'El enmascaramiento se aplica antes de que el dato salga de la frontera de la fuente o del motor: lo que no sale enmascarado no se puede desenmascarar después en una capa superior. Quien solo necesita agregados no recibe individuos.',
     misconceptions: [
       'Pensar que enmascarar es una decisión de la pantalla y no del motor.',
@@ -162,16 +162,16 @@ export const GOVERN_QUESTIONS: readonly IvfQuestion[] = [
     id: 'q-ivf-hibrido-criterio', chapter: 15,
     objective: 'Justificar una combinación con las cifras de la tabla y reconocer que cambia según el criterio.',
     context: 'Un equipo debe decidir cómo servir el informe con los datos de las tres fuentes.',
-    prompt: 'Recorra los cinco criterios. ¿Qué opción tiene la mejor cifra con cada uno y por qué no hay una recomendación para todos los casos?',
-    answer: `${bestText}. La opción cambia con el criterio, y varias cifras no se evalúan para todas las opciones.`,
-    why: 'Cada combinación mueve el costo de un lugar a otro: la copia gana en latencia y disponibilidad pero envejece; la federación está al día pero depende de las fuentes; la caché y la materialización intercambian vigencia por bytes.',
+    prompt: 'Recorra los cuatro criterios. ¿Qué opción tiene la mejor cifra con cada uno y por qué no hay una recomendación para todos los casos?',
+    answer: `${bestText}. La opción cambia con el criterio, y varias cifras no se evalúan para todas las opciones. La disponibilidad con una fuente caída no se compara porque cada fila se probó con otro incidente.`,
+    why: 'Cada combinación mueve el costo de un lugar a otro: la copia consulta sin leer las fuentes pero paga una carga aparte y envejece; la federación está al día pero depende de las fuentes; la caché y la materialización intercambian vigencia por bytes.',
     misconceptions: [
       'Buscar «la» mejor arquitectura sin fijar un criterio.',
       'Comparar cifras de secuencias distintas sin fijarse en cuántas consultas tiene cada una.',
       'Tomar «—» como si fuera cero.',
     ],
     demo: 'Capítulo 15, pestaña «Híbridas»: cambie el criterio y observe qué fila se marca.',
-    evidence: ['hybrid:table'], reveals: ['text:hybrid'],
+    evidence: ['hybrid:table'], reveals: ['text:hybrid', 'hybrid:best'],
   },
   {
     id: 'q-ivf-hibrido-parcial', chapter: 15,
@@ -186,7 +186,7 @@ export const GOVERN_QUESTIONS: readonly IvfQuestion[] = [
       'Olvidar que la volatilidad depende de la fuente.',
     ],
     demo: 'Capítulo 15: compare las dos filas de materialización con el criterio «Menos datos viejos».',
-    evidence: ['hybrid:table'], reveals: ['text:hybrid'],
+    evidence: ['hybrid:table'], reveals: ['text:hybrid', 'hybrid:best'],
   },
 
   /* ── 16. Laboratorio ────────────────────────────────────────────────── */

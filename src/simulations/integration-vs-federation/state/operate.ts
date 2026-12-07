@@ -129,7 +129,7 @@ export const MATERIALIZATIONS: readonly { id: MaterializationMode; label: string
 ];
 export const TTL_RANGE = { min: 10, max: 300, step: 10, default: 100 } as const;
 
-/** El ERP recibe T007 en t = 60 s: toda la línea de tiempo comparte ese cambio. */
+/** La tienda en línea recibe T007 en t = 60 s: toda la línea de tiempo comparte ese cambio. */
 export const CACHE_CATALOG = baseCatalog([T007_EVENT]);
 const ANALISTA: Principal = { id: 'u-analista', role: 'analista', name: 'Analista comercial' };
 const GESTOR: Principal = { id: 'u-gestor', role: 'gestor-bogota', name: 'Gestor regional (Bogotá)' };

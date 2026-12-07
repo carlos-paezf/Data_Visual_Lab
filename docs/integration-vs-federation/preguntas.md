@@ -158,7 +158,7 @@ Total: 45 preguntas.
 - **Id:** `q-ivf-filtro-bytes`
 - **Objetivo:** Calcular la reducción de filas y bytes al delegar el filtro de la consulta.
 - **Contexto:** La consulta pide solo las ventas con importe de al menos 60.000.
-- **Respuesta:** Sin delegar cruzan 10 filas y 1.580 B; con el filtro delegado, 7 filas y 1.180 B (25 % menos). Tienda en línea: 3 → 2 filas; ERP de ventas en tienda: 3 → 1 filas; CRM de clientes: 4 → 4 filas. La fuente que no recibe el filtro, el CRM, transfiere lo mismo.
+- **Respuesta:** Sin delegar cruzan 10 filas y 1.580 B; con el filtro delegado, 7 filas y 1.180 B (25 % menos). Tienda en línea: 3 → 2 filas; ERP de ventas en tienda: 3 → 1 fila; CRM de clientes: 4 → 4 filas. La fuente que no recibe el filtro, el CRM, transfiere lo mismo.
 - **Por qué:** El filtro delegado descarta filas en la fuente, antes de la red. Solo ahorra en las tablas a las que se aplica y siempre que el conector lo admita.
 - **Concepciones erróneas:** Creer que el filtro delegado cambia el resultado. · Suponer que el ahorro afecta a todas las fuentes por igual. · Olvidar que la dimensión del CRM no se filtra.
 - **Comprobación en el simulador:** Capítulo 6, pestaña «Transferencia»: alterne las dos variantes y lea la tabla por fuente.
@@ -184,7 +184,7 @@ Total: 45 preguntas.
 - **Por qué:** Que un conector admita el operador no basta: si su semántica de comparación difiere de la del motor, delegarlo cambia el resultado. El planificador comprueba la semántica además de la capacidad; la configuración insegura existe solo para mostrar el error.
 - **Concepciones erróneas:** Pensar que todo filtro que el conector admite se puede delegar sin cambiar el resultado. · Creer que la diferencia es un error de los datos y no de la semántica de comparación. · Suponer que la referencia independiente y el plan inseguro coinciden porque «filtran igual».
 - **Comprobación en el simulador:** Capítulo 6: elija la variante «Semántica distinta: delegación insegura», abra la pestaña «Transferencia» y lea la comparación con la referencia; repita con «plan correcto».
-- **Evidencia visible:** `semantic:table` · **Oculta con candado:** `text:semantic`, `plan:decisions`
+- **Evidencia visible:** `semantic:table` · **Oculta con candado:** `text:semantic`, `plan:decisions`, `semantic:verdict`
 
 ## Capítulo 7 · Projection y Aggregation Pushdown
 
@@ -245,12 +245,12 @@ Total: 45 preguntas.
 - **Comprobación en el simulador:** Capítulo 8: elija «Claves nulas», alterne INNER y LEFT y lea la fila «NULL (no empareja)» de la tabla de claves.
 - **Evidencia visible:** `joins:stats` · **Oculta con candado:** `text:joins`
 
-### Compare las seis estrategias en «Escenario: hechos y CRM»: ¿cuál mueve menos bytes por la red? ¿Qué ocurre con «delegated»?
+### Compare las seis estrategias en «Escenario: hechos y CRM»: ¿cuál mueve menos bytes por la red? ¿Qué ocurre con «Delegado»?
 
 - **Id:** `q-ivf-estrategia-crm`
 - **Objetivo:** Elegir la estrategia de join que menos transfiere y explicar por qué otra no es posible.
 - **Contexto:** En el escenario, los hechos ya están en el motor federado y la dimensión vive en el CRM, que no hace joins.
-- **Respuesta:** Mueven lo mínimo («centralized», «ship-small», «delegated», «broadcast», «repartition»): 400 B por la red, frente a 650 B de la que más mueve (centralized: 400 B). «delegated»no es posible (hechos (UNION ALL) y CRM de clientes viven en sistemas distintos (fed y crm).) y se aplica «centralized». Con el cliente C01 duplicado el mismo join devuelve 8 filas en lugar de 6.
+- **Respuesta:** Mueven lo mínimo («Centralizado», «Mover la pequeña», «Delegado», «Difusión (broadcast)», «Reparto por hash (shuffle)»): 400 B por la red, frente a 650 B de la que más mueve («Semi-join»). La estrategia centralizada mueve 400 B. «Delegado» no es posible (hechos (UNION ALL) y CRM de clientes viven en sistemas distintos (Motor federado y CRM)) y se aplica «Centralizado». Con el cliente C01 duplicado el mismo join devuelve 8 filas en lugar de 6.
 - **Por qué:** Delegar un join exige que ambas relaciones vivan en la misma fuente y que esta lo declare. Si no, el planificador vuelve a la estrategia centralizada y lo registra.
 - **Concepciones erróneas:** Suponer que cualquier fuente puede ejecutar un join. · Creer que la estrategia que mueve menos bytes es siempre la más rápida. · Ignorar que una clave duplicada en la dimensión cambia el resultado.
 - **Comprobación en el simulador:** Capítulo 8: en «Escenario: hechos y CRM» pulse las seis estrategias y lea la tabla comparativa.
@@ -267,7 +267,7 @@ Total: 45 preguntas.
 - **Por qué:** La copia es tan vigente como su última sincronización. Dos rutas pueden ser correctas y dar cifras distintas a la misma hora si leyeron versiones distintas.
 - **Concepciones erróneas:** Tomar cualquier diferencia entre rutas por un defecto del motor. · Creer que la copia integrada siempre está al día. · Pensar que la federación devuelve siempre «el mismo dato» que el DWH.
 - **Comprobación en el simulador:** Capítulo 9, pestaña «Vigencia»: elija «Instantánea integrada anterior» y lea la tabla de versiones y la comparación de rutas.
-- **Evidencia visible:** `freshness:table`, `freshness:routes` · **Oculta con candado:** `text:freshness`
+- **Evidencia visible:** `freshness:table`, `freshness:routes` · **Oculta con candado:** `text:freshness`, `fresh:verdict`
 
 ### En «Sin coordinación global», ¿en qué instante se leyó cada tabla y forman las lecturas una instantánea global consistente?
 
@@ -278,7 +278,7 @@ Total: 45 preguntas.
 - **Por qué:** Una instantánea global consistente exige coordinar la lectura de todas las fuentes en un mismo instante. Sin coordinación, cada tabla puede reflejar un momento distinto.
 - **Concepciones erróneas:** Creer que leer «a la vez» garantiza consistencia. · Pensar que si cada fuente es consistente por sí sola, la combinación también lo es. · Confundir la hora de la consulta con la hora de lectura de cada tabla.
 - **Comprobación en el simulador:** Capítulo 9, pestaña «Vigencia»: elija «Sin coordinación global» y compare las horas de lectura de cada tabla.
-- **Evidencia visible:** `freshness:table` · **Oculta con candado:** `text:freshness`
+- **Evidencia visible:** `freshness:table` · **Oculta con candado:** `text:freshness`, `fresh:verdict`
 
 ## Capítulo 10 · Caché y materialización
 
@@ -286,7 +286,7 @@ Total: 45 preguntas.
 
 - **Id:** `q-ivf-cache-obsoleta`
 - **Objetivo:** Predecir los resultados de una secuencia de consultas con TTL y con TTL más invalidación.
-- **Contexto:** El ERP recibe T007 en t = 60 s. Se consulta en seis instantes, con TTL de 100 s.
+- **Contexto:** La tienda en línea recibe T007 en t = 60 s. Se consulta en seis instantes, con TTL de 100 s.
 - **Respuesta:** TTL: t = 0 s Analista comercial: fallo; t = 30 s Analista comercial: acierto; t = 45 s Gestor regional (Bogotá): fallo; t = 70 s Analista comercial: acierto desactualizado; t = 130 s Analista comercial: expirada; t = 150 s Analista comercial: denegada; 1 respuesta con datos viejos. TTL + invalidación: t = 0 s Analista comercial: fallo; t = 30 s Analista comercial: acierto; t = 45 s Gestor regional (Bogotá): fallo; t = 70 s Analista comercial: invalidada; t = 130 s Analista comercial: acierto; t = 150 s Analista comercial: denegada; 0 respuestas con datos viejos.
 - **Por qué:** Con solo TTL, un acierto puede servir un dato que ya cambió en origen hasta que expire. La invalidación compara versiones y descarta la entrada, a cambio de más consultas a las fuentes.
 - **Concepciones erróneas:** Creer que un acierto de caché siempre devuelve el dato vigente. · Pensar que el TTL protege de los datos viejos antes de que expire. · Suponer que invalidar no tiene costo.
@@ -414,7 +414,7 @@ Total: 45 preguntas.
 - **Id:** `q-ivf-enmascaramiento`
 - **Objetivo:** Distinguir quién puede ver datos personales individuales, quién los ve enmascarados y por qué el enmascaramiento ocurre antes de salir de la frontera.
 - **Contexto:** El CRM guarda nombre y correo de cada cliente, clasificados como datos personales.
-- **Respuesta:** Analista: denegado. Auditoría: autorizado con name y email enmascaradas (por ejemplo A*** y a***@ejemplo.test). Administración: autorizado con ninguna columna enmascaradas.
+- **Respuesta:** Analista: denegado. Auditoría: autorizado con name y email enmascaradas (por ejemplo A*** y a***@ejemplo.test). Administración: autorizado sin columnas enmascaradas.
 - **Por qué:** El enmascaramiento se aplica antes de que el dato salga de la frontera de la fuente o del motor: lo que no sale enmascarado no se puede desenmascarar después en una capa superior. Quien solo necesita agregados no recibe individuos.
 - **Concepciones erróneas:** Pensar que enmascarar es una decisión de la pantalla y no del motor. · Creer que auditoría ve los datos completos porque «audita». · Suponer que si el analista no ve el correo, tampoco puede inferirlo de un agregado fino.
 - **Comprobación en el simulador:** Capítulo 13: elija la solicitud de detalle de clientes y recorra los cuatro roles.
@@ -479,16 +479,16 @@ Total: 45 preguntas.
 
 ## Capítulo 15 · Arquitecturas híbridas
 
-### Recorra los cinco criterios. ¿Qué opción tiene la mejor cifra con cada uno y por qué no hay una recomendación para todos los casos?
+### Recorra los cuatro criterios. ¿Qué opción tiene la mejor cifra con cada uno y por qué no hay una recomendación para todos los casos?
 
 - **Id:** `q-ivf-hibrido-criterio`
 - **Objetivo:** Justificar una combinación con las cifras de la tabla y reconocer que cambia según el criterio.
 - **Contexto:** Un equipo debe decidir cómo servir el informe con los datos de las tres fuentes.
-- **Respuesta:** Menos bytes por consulta: Integración (copia en el DWH), Materialización completa del resultado; Menos datos viejos: Federación sin delegación, Federación con delegación, Caché con TTL e invalidación sobre federación; Menor latencia: Integración (copia en el DWH); Menor costo: Integración (copia en el DWH); Responde con una fuente caída: Integración (copia en el DWH). La opción cambia con el criterio, y varias cifras no se evalúan para todas las opciones.
-- **Por qué:** Cada combinación mueve el costo de un lugar a otro: la copia gana en latencia y disponibilidad pero envejece; la federación está al día pero depende de las fuentes; la caché y la materialización intercambian vigencia por bytes.
+- **Respuesta:** Menos bytes por consulta: Integración (copia en el DWH), Materialización completa del resultado; Menos datos viejos: Federación sin delegación, Federación con delegación, Caché con TTL e invalidación sobre federación; Menor latencia: Caché con TTL sobre federación, Caché con TTL e invalidación sobre federación; Menor costo: Integración (copia en el DWH). La opción cambia con el criterio, y varias cifras no se evalúan para todas las opciones. La disponibilidad con una fuente caída no se compara porque cada fila se probó con otro incidente.
+- **Por qué:** Cada combinación mueve el costo de un lugar a otro: la copia consulta sin leer las fuentes pero paga una carga aparte y envejece; la federación está al día pero depende de las fuentes; la caché y la materialización intercambian vigencia por bytes.
 - **Concepciones erróneas:** Buscar «la» mejor arquitectura sin fijar un criterio. · Comparar cifras de secuencias distintas sin fijarse en cuántas consultas tiene cada una. · Tomar «—» como si fuera cero.
 - **Comprobación en el simulador:** Capítulo 15, pestaña «Híbridas»: cambie el criterio y observe qué fila se marca.
-- **Evidencia visible:** `hybrid:table` · **Oculta con candado:** `text:hybrid`
+- **Evidencia visible:** `hybrid:table` · **Oculta con candado:** `text:hybrid`, `hybrid:best`
 
 ### Compare «Materialización parcial» con «Materialización completa del resultado». ¿Qué bytes mueve y cuántas consultas sirven datos viejos? ¿Es una buena idea materializar los hechos aquí?
 
@@ -499,7 +499,7 @@ Total: 45 preguntas.
 - **Por qué:** Integrar lo estable y federar lo volátil solo funciona si se acierta qué es estable. Con otra volatilidad, la misma combinación sirve datos viejos.
 - **Concepciones erróneas:** Creer que «parcial» es siempre un punto medio entre las dos opciones. · Suponer que leer la dimensión en vivo hace actual todo el resultado. · Olvidar que la volatilidad depende de la fuente.
 - **Comprobación en el simulador:** Capítulo 15: compare las dos filas de materialización con el criterio «Menos datos viejos».
-- **Evidencia visible:** `hybrid:table` · **Oculta con candado:** `text:hybrid`
+- **Evidencia visible:** `hybrid:table` · **Oculta con candado:** `text:hybrid`, `hybrid:best`
 
 ## Capítulo 16 · Laboratorio
 
