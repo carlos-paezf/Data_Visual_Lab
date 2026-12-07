@@ -231,6 +231,25 @@ Lectura:
   de la Fase 2.1 y están en los crudos.
 - No se repitió el benchmark del motor: la fase no modificó `engine/`.
 
+## Fases 4 y 5: Data Quality e Integración vs. Federación (7 de diciembre de 2026)
+
+Cada simulador documenta sus mediciones:
+
+- [data-quality/benchmarks.md](data-quality/benchmarks.md).
+- [integration-vs-federation/benchmarks.md](integration-vs-federation/benchmarks.md).
+
+En el cierre de la Fase 5 (`5cff12d`) se repitieron solo los benchmarks de IvF cuyos caminos cambiaron: el motor y la
+interfaz en producción. No hubo regresión: la interfaz se mantiene en el suelo de dos fotogramas, con 0 tareas largas y
+0 errores de consola.
+
+En IvF, «registros» significa cosas distintas según la medición:
+
+- en el benchmark del dominio, transacciones en total;
+- en el laboratorio, registros generados en una sola tabla.
+
+Las latencias que muestra la interfaz son estimaciones del modelo de las arquitecturas, no tiempo de cómputo del
+simulador.
+
 ## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
 
 El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se

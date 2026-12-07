@@ -20,7 +20,8 @@ Estados:
 Commits de corrección:
 
 - `d0daf24`: dominio y núcleo.
-- Commit de interfaz posterior, registrado en la [bitácora](bitacora.md).
+- `7089c3b`: interfaz y contenido (agente de interfaz, verificado por el director).
+- `f1dd8a6`: hallazgos de la verificación independiente final (VF-01 y observaciones bajas).
 
 ## Altos
 
@@ -83,6 +84,32 @@ Commits de corrección:
 - **Corrección**: import estático, con las mismas aserciones.
 - **Verificación**: suite completo 649/649 en dos ejecuciones seguidas.
 
-## Verificación independiente
+## Verificación independiente final (sobre `7089c3b`)
 
-Pendiente: un verificador independiente revisa las correcciones de los hallazgos altos. Su resultado se añade aquí.
+Tres agentes que no implementaron lo que revisan, en paralelo y con pruebas propias temporales (`zz-*`) que borraron
+al terminar.
+
+| Hallazgo | Verificador | Veredicto | Evidencia |
+|---|---|---|---|
+| R2-01 / R4-10 | Dominio | Verificado con observaciones bajas | La misma constante en la descripción y en la comprobación. `cancelar` → cancelado y `fallar` → fallido, ambos con `total: null` e indicador «Sin cifra (…)», nunca 0. Latencia 500 ms. Límite estricto (`>`): con la estimación exactamente en 500 ms la consulta se completa; con 500,01, se cancela. La interfaz muestra «✕ cancelado» |
+| R4-06 | Dominio | Verificado | El SQL generado se ejecutó **dentro de la prueba del verificador** con `node:sqlite`: 120 combinaciones de 3 catálogos (base, ciudad nula, comilla en el valor), LEFT e INNER, 5 filtros de dimensión, con y sin filtro de hechos, en integración y federación. 0 divergencias frente a `run()` y `referenceResult`. El filtro de dimensión nunca queda en el WHERE posterior al join. La aplicación no ejecuta el SQL: sigue siendo ilustrativo |
+| R3-01 | Interfaz | Verificado con observaciones | Chromium y WebKit a 1280×720, 1366×768 y 1920×1080, 20 estados cada uno: capítulos, modos, A+, paneles. Intersección nula con el panel lateral y 0 de 9 puntos tapados (`elementFromPoint`). Capturas inspeccionadas |
+| R4-01 | Interfaz | Verificado | Se recorrió el `outerHTML` completo de `.app` buscando `mejor`, `◆`, `best`, `gana` y `recomend`: 0 coincidencias con candado, en ambos navegadores, con criterios, variantes, paneles y recarga. Sin candado hay 18, y con respuestas autorizadas vuelven. Las cifras para responder siguen visibles. `hybrid:best` está solo en `reveals` |
+| Independencia de dominio | Dominio | Verificado | Se crearon a propósito una importación entre simuladores y un ciclo: fallaron 4 pruebas de las guardas. Tras borrarlos: 26/26 |
+| D-5 (Data Quality) | Focalizado | Verificado | 14 fragmentos medidos con `getClientRects`, una línea cada uno. 56 celdas de la bitácora revisadas, en 1280 y 1920, Chromium y WebKit |
+| Movimiento reducido | Focalizado | Verificado | 4 simuladores × 3 preferencias × `reduce` / `no-preference`. Texto y estado lógico idénticos entre preferencias |
+| R3-06 | Focalizado | Verificado | 4 simuladores × 2 navegadores. Al abrir una pregunta, entrar en evaluación o abrir una pregunta con candado, Espacio e Intro no revelan ninguna respuesta |
+
+### Hallazgos de la verificación
+
+| Id | Severidad | Hallazgo | Estado |
+|---|---|---|---|
+| VF-01 | Baja-media | En Presentación compacta (1280×720, 1366×768) el bloque «Estimado» quedaba recortado dentro del panel de métricas (40 px). Lo introdujo el límite del 30 % de R3-05 | Corregido en `f1dd8a6`: en Presentación las métricas toman el alto de su contenido, con tope del 50 %. Hay E2E nueva en Chromium y WebKit, y la captura se inspeccionó. **Solo lo verificó su implementador.** Con escalas extremas (Presentación más A+ ×6) el bloque se desplaza dentro de su región, que es enfocable |
+| VF-02 | Baja | La latencia del incidente 12 aparecía como «641.504 ms» | Corregido: «641,5 ms» |
+| VF-03 | Baja | Con `fallar` no se decía cuándo se emite el error. El límite de igualdad no estaba documentado | Corregido: «al agotarlo…». En el código consta que «supera» significa estrictamente mayor |
+| VF-04 | Baja | El pandas ilustrativo con `!=` conservaba los nulos (`NaN != v`) | Corregido: `& .notna()` |
+| VF-05 | Baja, latente | El resultado cancelado adjunta en `runs` la ejecución que se habría completado | Aceptado y documentado en el código: la cifra publicada es `total`, que es null, y ningún consumidor publica `runs` |
+| VF-06 | Baja | Con INNER, un cliente emparejado con ciudad nula se rotula «Sin correspondencia» en el motor y como NULL en el SQL | Aceptado: las cifras coinciden y los datos base no lo alcanzan |
+| VF-07 | Informativo | El SQL de federación escribe el filtro de dimensión en el CTE de la fuente aunque el planificador lo evalúe en el motor | Aceptado: el EXPLAIN muestra dónde se evalúa |
+| VF-08 | Informativo | `extensibility.test.ts` enumera los 4 simuladores. Un quinto quedaría cubierto por la guarda genérica de `shared-core.test.ts`, no por esa lista | Aceptado: actualizar la lista al añadir un simulador |
+| VF-09 | Observación | Batch vs. Stream en WebKit: con el foco en el panel lateral, Espacio cerró la pregunta proyectada sin revelarla, por el atajo de reproducción | Sin acción: no revela nada |

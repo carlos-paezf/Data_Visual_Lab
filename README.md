@@ -8,10 +8,11 @@ Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisici
 | Batch vs. Stream Processing (Batch, Microbatch, Streaming, ventanas, garantías de entrega) | **Disponible** |
 | ETL vs. ELT (extracción, staging y Raw, calidad, JOIN, carga e idempotencia, linaje, costos, gobernanza, fallos) | **Disponible** |
 | Data Quality & Integrity (dimensiones, reglas declarativas, matriz registro × regla, perfilamiento, integridad, índices, causa raíz, remediación, ML, gobernanza, verdad de referencia) | **Disponible** |
-| Integración vs. federación · Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
+| Integración vs. Federación (fuentes heterogéneas, planificador con delegación por capacidades y semántica, joins distribuidos, vigencia, caché y materialización, costos, disponibilidad, seguridad, linaje, arquitecturas híbridas, laboratorio) | **Disponible** |
+| Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
 
 Todo lo que se ve —paquetes o registros, código resaltado, explicaciones, métricas y gráficas— se deriva del motor
-determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT; reglas declarativas evaluadas celda a celda en Data Quality). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
+determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT; reglas declarativas evaluadas celda a celda en Data Quality; consulta tipada planificada como DAG de operadores sobre fuentes simuladas, con referencia independiente, en Integración vs. Federación). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
 1920×1080 o superior; el diagrama es legible desde 1280×720 (maquetación compacta).
 
 ## Requisitos
@@ -45,11 +46,12 @@ npm run preview
 | Comando | Qué ejecuta |
 |---|---|
 | `npm run typecheck` | Verificación de tipos (TypeScript estricto) |
-| `npm test` | Pruebas unitarias y de integración (Vitest, 256) |
-| `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright; 333 por navegador). Incluye Firefox, que no arranca en el equipo de desarrollo |
+| `npm test` | Pruebas unitarias y de integración (Vitest; 651 al cierre de la Fase 5) |
+| `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright; al cierre de la Fase 5: 771 en Chromium, 768 + 3 omitidas en WebKit). Incluye Firefox, que no arranca en el equipo de desarrollo |
 | `npx playwright test --project=chromium --project=webkit` | La misma batería en los dos navegadores verificados |
-| `npm run bench` | Benchmark del motor de Batch vs. Stream |
-| `npx vitest run --config vitest.bench.config.ts bench/etl.bench.ts` | Benchmark del motor de ETL vs. ELT |
+| `npm run bench` | Benchmarks de los motores (`bench/*.bench.ts`: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación) |
+| `npx vitest run --config vitest.bench.config.ts bench/ivf.bench.ts` | Solo el motor de Integración vs. Federación (análogo para `etl`, `dq`, `engine`) |
+| `node scripts/bench-ivf-ui.mjs <etiqueta>` | Interfaz de IvF (requiere un servidor; ver `docs/integration-vs-federation/benchmarks.md`) |
 | `node scripts/capturas.mjs` | Regenera las capturas de `docs/capturas/` (requiere `npm run dev` activo) |
 
 La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium webkit`.
@@ -85,6 +87,9 @@ La primera vez que se ejecute Playwright en otro equipo: `npx playwright install
 - [Núcleo compartido y guía para incorporar un simulador](docs/nucleo-compartido.md)
 - [Limitaciones y evolución](docs/limitaciones-y-evolucion.md)
 - **ETL vs. ELT** (`docs/etl-vs-elt/`): [arquitectura](docs/etl-vs-elt/arquitectura.md), [dominio](docs/etl-vs-elt/dominio.md), [contratos](docs/etl-vs-elt/contratos.md), [motor](docs/etl-vs-elt/motor.md), [escenarios](docs/etl-vs-elt/escenarios.md), [reglas](docs/etl-vs-elt/reglas.md), [linaje](docs/etl-vs-elt/linaje.md), [métricas](docs/etl-vs-elt/metricas.md), [guía docente](docs/etl-vs-elt/guia-docente.md), [preguntas](docs/etl-vs-elt/preguntas.md), [pruebas](docs/etl-vs-elt/pruebas.md), [benchmarks](docs/etl-vs-elt/benchmarks.md), [hallazgos de la Fase 3](docs/etl-vs-elt/registro-hallazgos-fase-3.md), [limitaciones](docs/etl-vs-elt/limitaciones.md) y [especificación](docs/especificaciones/etl-vs-elt.md)
+- **Data Quality & Integrity** (`docs/data-quality/`): [arquitectura](docs/data-quality/arquitectura.md), [dominio](docs/data-quality/dominio.md), [dimensiones](docs/data-quality/dimensiones.md), [reglas y métricas](docs/data-quality/reglas-y-metricas.md), [perfilamiento](docs/data-quality/perfilamiento.md), [integridad](docs/data-quality/integridad.md), [remediación](docs/data-quality/remediacion.md), [ML](docs/data-quality/ml.md), [gobernanza](docs/data-quality/gobernanza.md), [generador y verdad de referencia](docs/data-quality/generador-y-verdad.md), [escenarios](docs/data-quality/escenarios.md), [guía docente](docs/data-quality/guia-docente.md), [pruebas](docs/data-quality/pruebas.md), [benchmarks](docs/data-quality/benchmarks.md), [hallazgos](docs/data-quality/hallazgos.md), [limitaciones](docs/data-quality/limitaciones.md) y [bitácora](docs/data-quality/bitacora.md)
+- **Integración vs. Federación** (`docs/integration-vs-federation/`): [arquitectura](docs/integration-vs-federation/arquitectura.md), [dominio](docs/integration-vs-federation/dominio.md), [fuentes y conectores](docs/integration-vs-federation/fuentes-y-conectores.md), [planificador y operadores](docs/integration-vs-federation/planificador-y-operadores.md), [vigencia, caché y materialización](docs/integration-vs-federation/vigencia-cache-y-materializacion.md), [métricas y costos](docs/integration-vs-federation/metricas-y-costos.md), [seguridad, gobernanza y linaje](docs/integration-vs-federation/seguridad-gobernanza-y-linaje.md), [escenarios e incidentes](docs/integration-vs-federation/escenarios-e-incidentes.md), [guía docente](docs/integration-vs-federation/guia-docente.md), [preguntas](docs/integration-vs-federation/preguntas.md), [pruebas](docs/integration-vs-federation/pruebas.md), [benchmarks](docs/integration-vs-federation/benchmarks.md), [hallazgos](docs/integration-vs-federation/hallazgos.md), [limitaciones](docs/integration-vs-federation/limitaciones.md) y [bitácora](docs/integration-vs-federation/bitacora.md)
+- [Preparación para la Arquitectura Medallion](docs/preparacion-medallion.md) (evaluación; no implementada)
 - [Revisiones de la Fase 1](docs/revisiones.md) (histórico)
 - Capturas: `docs/capturas/`
 

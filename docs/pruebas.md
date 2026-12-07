@@ -22,6 +22,31 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
+## Baseline vigente: cierre de la Fase 5 (cuatro simuladores)
+
+Ejecución del 7 de diciembre de 2026 sobre `5cff12d`.
+
+**Entorno:** Windows 11 Home, Node v22.15.0, Vitest 5.1.2, Playwright 1.65.2.
+
+**Simuladores:** Batch vs. Stream, ETL vs. ELT, Data Quality & Integrity e Integración vs. Federación.
+
+**Detalle:** [integration-vs-federation/pruebas.md](integration-vs-federation/pruebas.md), con las dos ejecuciones
+previas, que tuvieron fallos y no se combinan con esta.
+
+| Tipo | Comando | Resultado |
+|---|---|---|
+| Tipos | `npm run typecheck` | Sin errores |
+| Unitarias e integración | `npm test` | **651/651** (27 archivos) |
+| E2E | `npx playwright test --project=chromium --project=webkit` | Chromium **771** pasan; WebKit **768** pasan y **3** omitidas; **0 fallan**; 0 reintentos; 11 min 54 s |
+| Firefox | — | **No ejecutado**: el navegador no arranca en este equipo. Limitación aceptada |
+| Build | `npm run build` | Correcto. CSP presente y efectiva en Chromium y WebKit; sin ganchos `__dvl*`, `eval`, `new Function` ni fixture en `dist/` |
+| Dependencias | `npm audit`, `npm audit --omit=dev` | 0 vulnerabilidades en ambos |
+
+**Omitidas.** Las 3 están en WebKit y son deliberadas: `dq.spec.ts` «capturas del capítulo 10» (1280×720 y 1920×1080)
+e `ivf.spec.ts` «capturas de documentación». Escriben capturas y solo corren en Chromium. No se cuentan como aprobadas.
+
+Las secciones siguientes son históricas.
+
 ## Cierre de la Fase 3 (ETL vs. ELT)
 
 Última ejecución: 6 de diciembre de 2026, Windows 11, sobre el commit `ba77099` (los commits posteriores solo cambian

@@ -18,6 +18,15 @@ diseño) y por qué no se corrige en esta fase.
   (`secureExecute`) y la caché la incluye en su clave; `simulateMaterialization` no vuelve a autorizar.
 - **Los totales de una ejecución fallida** (R2-11) suman 0 en `totalsOf`. Ningún llamador los publica: el indicador y
   las vistas comprueban antes el estado de la ejecución.
+- **Presupuesto de latencia estricto.** El incidente 12 cancela o falla solo si la estimación supera los 500 ms; si es
+  exactamente igual, la consulta se completa, igual que el timeout del ejecutor. Una consulta cancelada conserva en
+  `runs` la ejecución que se habría completado, para inspeccionar el plan. La cifra publicada es `total`, que es null
+  (VF-05).
+- **Cliente emparejado con atributo nulo** (VF-06). Con INNER JOIN, un cliente que sí cruza pero tiene ciudad nula se
+  rotula «Sin correspondencia» en el motor y aparece como NULL en el SQL ilustrativo. Las cifras coinciden; los datos
+  base no contienen ese caso.
+- **El SQL de federación muestra el filtro de dimensión en el CTE de la fuente** aunque el planificador lo evalúe en el
+  motor, por ejemplo por la intercalación del CRM (VF-07). El EXPLAIN indica dónde se evalúa.
 - **La seguridad es educativa y local.** Roles, clasificación, enmascaramiento y auditoría son simulados. No es una
   implementación de seguridad empresarial ni usa credenciales.
 
@@ -28,6 +37,9 @@ diseño) y por qué no se corrige en esta fase.
   núcleo compartido, común a los cuatro simuladores.
 - **El candado de evaluación es pedagógico** (R4-14). Se guarda en `sessionStorage` y oculta conclusiones en la
   interfaz. No protege contra quien inspeccione el código o el almacenamiento del navegador.
+- **Escalas tipográficas extremas en compacto.** En Presentación a 1280×720 o 1366×768 las métricas toman el alto de
+  su contenido hasta el 50 % del escenario. Con la tipografía ampliada más allá de lo habitual (A+ repetido), el bloque
+  «Estimado» se desplaza dentro de su región, que es enfocable con el teclado (VF-01).
 - **Firefox no se prueba.** En este equipo el Firefox de Playwright no arranca. Las E2E corren en Chromium y WebKit.
 
 ## De la medición
