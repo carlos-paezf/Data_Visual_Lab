@@ -1,7 +1,7 @@
 import { tabSkipsLinks } from './helpers';
 import { expect, test } from '@playwright/test';
 
-const PLANNED = ['integration-vs-federation', 'medallion', 'cdc',
+const PLANNED = ['medallion', 'cdc',
   'warehouse-lake-lakehouse', 'data-lineage', 'data-governance', 'mdm', 'dataops'];
 
 test('la biblioteca es la pantalla principal y no carga el código de la simulación', async ({ page }) => {
@@ -16,9 +16,12 @@ test('la biblioteca es la pantalla principal y no carga el código de la simulac
 
 test('solo los módulos implementados se pueden abrir; los planificados no son enlaces', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('a.lib-card')).toHaveCount(3);
+  // Cuatro disponibles desde la Fase 5 (Integración vs. Federación pasó de planificada a disponible en ecf6e8c).
+  await expect(page.locator('a.lib-card')).toHaveCount(4);
   await expect(page.getByTestId('open-etl-vs-elt')).toContainText('ETL vs. ELT');
   await expect(page.getByTestId('open-data-quality')).toContainText('Data Quality & Integrity');
+  await expect(page.getByTestId('open-integration-vs-federation')).toBeVisible();
+  await expect(page.getByTestId('planned-integration-vs-federation')).toHaveCount(0);
   for (const id of PLANNED) {
     const card = page.getByTestId(`planned-${id}`);
     await expect(card).toContainText('no disponible');
@@ -49,7 +52,7 @@ test('una ruta a un módulo planificado o inexistente muestra la biblioteca con 
     await page.goto(`/#/sim/${id}`);
     await page.reload();
     await expect(page.getByRole('alert')).toContainText(id);
-    await expect(page.locator('a.lib-card')).toHaveCount(3);
+    await expect(page.locator('a.lib-card')).toHaveCount(4);
   }
 });
 
