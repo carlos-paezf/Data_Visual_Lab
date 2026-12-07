@@ -1,6 +1,16 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
+// Imports estáticos: los import() dinámicos dentro de las pruebas se transformaban en frío dentro del límite de 5 s
+// y fallaban por carga en el suite completo (regresión final de la Fase 5). Las aserciones no cambian.
+import { MAX_RECORDS, generateScenario, withIncidents } from '../src/simulations/etl-vs-elt/domain/scenario';
+import { lineageOf } from '../src/simulations/etl-vs-elt/domain/lineage';
+import { AggregateLens, JoinLens, LoadLens } from '../src/simulations/etl-vs-elt/components/lenses/IntegrationLenses';
+import { CostLens, ExtractionLens, LayersLens, QuarantineLens, ZonesLens } from '../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses';
+import { FlowLens } from '../src/simulations/etl-vs-elt/components/lenses/FlowLens';
+import { RecordLens, TablesLens } from '../src/simulations/etl-vs-elt/components/lenses/DataLenses';
+import { Lanes } from '../src/simulations/etl-vs-elt/components/Lanes';
+import { apartOf } from '../src/simulations/etl-vs-elt/components/format';
 import { GLOSSARY } from '../src/shared/glossary/glossary';
 import { cutNote, MAX_ROWS } from '../src/simulations/etl-vs-elt/components/format';
 import { QuestionList, TeacherPanel, type TeacherSection } from '../src/shared/teacher/TeacherPanel';
@@ -265,8 +275,6 @@ describe('ETL vs. ELT: capacidad oficial', () => {
   });
 
   it('el linaje de un indicador con el lote máximo conserva todos los contribuyentes y no duplica aristas', async () => {
-    const { generateScenario, MAX_RECORDS } = await import('../src/simulations/etl-vs-elt/domain/scenario');
-    const { lineageOf } = await import('../src/simulations/etl-vs-elt/domain/lineage');
     const scenario = generateScenario({ records: MAX_RECORDS, sources: 4, pNull: 0, pDuplicate: 0, pBadAmount: 0, pBadDate: 0, pOrphan: 0, seed: 42 });
     const c = compare(scenario);
     const end = stateAt(c, 'elt', c.positions.length - 1);
@@ -323,10 +331,6 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
   const html = (component: unknown, view: View, locked: boolean) => renderToStaticMarkup(createElement(component as never, { view, locked, lab: false } as never));
 
   it('Carga, Agregación, Zonas, Cuarentena, Operación y Extracción', async () => {
-    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
-    const { AggregateLens, LoadLens } = await import('../src/simulations/etl-vs-elt/components/lenses/IntegrationLenses');
-    const { ExtractionLens, QuarantineLens, ZonesLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
-    const { FlowLens } = await import('../src/simulations/etl-vs-elt/components/lenses/FlowLens');
     const view = await build(2, withIncidents(baseScenario({ loadStrategy: 'append', runs: 2, piiControl: 'none', staging: 'persistent' }), ['null-value']));
     const cases: [string, unknown, View, string[]][] = [
       ['load', LoadLens, view, ['Repetir la carga', 'Estrategia de carga']],
@@ -352,11 +356,6 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
   });
 
   it('segunda comprobación: ninguna vista razona el resultado con candado, en ningún paso (N1–N3)', async () => {
-    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
-    const { JoinLens, LoadLens } = await import('../src/simulations/etl-vs-elt/components/lenses/IntegrationLenses');
-    const { CostLens, LayersLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
-    const { RecordLens } = await import('../src/simulations/etl-vs-elt/components/lenses/DataLenses');
-    const { FlowLens } = await import('../src/simulations/etl-vs-elt/components/lenses/FlowLens');
     const at = async (scenario: ReturnType<typeof baseScenario>, step: number): Promise<View> => {
       const v = await build(2, scenario);
       const lane = (s: 'etl' | 'elt') => ({ strategy: s, trace: v.comparison[s], state: stateAt(v.comparison, s, step), op: opAt(v.comparison, s, step), applied: v.comparison.positions[step][s] });
@@ -405,10 +404,6 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
   });
 
   it('gate Fase 3 (G1–G4): código, carriles y cuarentena no delatan estrategia, causa ni registro perdido', async () => {
-    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
-    const { listingOf } = await import('../src/simulations/etl-vs-elt/content/code');
-    const { Lanes } = await import('../src/simulations/etl-vs-elt/components/Lanes');
-    const { QuarantineLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
     // G1: la carga y el JOIN del listado son genéricos con candado.
     const giveaways = ['append', 'overwrite', 'insert(', 'sin clave', 'PRIMARY KEY', 'TRUNCATE', 'MERGE', 'how="', 'LEFT JOIN', 'validate='];
     for (const loadStrategy of ['merge', 'append', 'overwrite', 'insert'] as const) {
@@ -437,8 +432,6 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
     const closed = lanes(lost, true);
     for (const t of [', perdido', ', duplicado', '· Perdido', '· Duplicado', 'perdidos <b', 'duplicados <b']) expect(closed, `carriles: «${t}»`).not.toContain(t);
     // Verificación focalizada (G3b/G4b): Cuarentena, Tablas y comparador tampoco distinguen duplicado ni perdido.
-    const { RecordLens, TablesLens } = await import('../src/simulations/etl-vs-elt/components/lenses/DataLenses');
-    const { apartOf } = await import('../src/simulations/etl-vs-elt/components/format');
     const lostRec = lost.etl.state.records.find((r) => r.status === 'dropped');
     expect(lostRec, 'el escenario debe perder un registro en el JOIN').toBeTruthy();
     const giveaway = ['Duplicado', 'Perdido', '2×', '✕', 'Duplicados apartados'];
