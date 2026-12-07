@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 3 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality) y las demás planificadas (sin código ni enlace) |
+| `catalog.ts` | Lista de simulaciones: 4 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación) y las demás planificadas (sin código ni enlace) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 
@@ -145,6 +145,30 @@ src/simulations/etl-vs-elt/
 - Sin persistencia propia: no escribe en `localStorage`. La marca de evaluación usa la clave del núcleo con su identificador.
 - No importa nada de `batch-vs-streaming`, ni al revés.
 
+## Módulo `data-quality` (Fase 4)
+
+Tercer simulador. Documentación propia en [data-quality/](data-quality/arquitectura.md). Dominio puro: dataset con
+verdad de referencia y generador con semilla, reglas declarativas evaluadas celda a celda, perfilamiento, integridad
+(restricción frente a detección), índices de calidad, propagación, remediación con procedencia, ML y gobernanza.
+No importa de otros simuladores.
+
+## Módulo `integration-vs-federation` (Fase 5)
+
+Cuarto simulador. Documentación propia en [integration-vs-federation/](integration-vs-federation/arquitectura.md).
+
+```
+src/simulations/integration-vs-federation/
+  domain/      Catálogo de fuentes, operadores, planificador, ejecutor de DAG, referencia independiente, vigencia,
+               caché, seguridad, linaje, incidentes, costos, joins distribuidos, laboratorio y código ilustrativo
+  state/       Almacén, escenario, vista derivada y cálculos memorizados por capítulo
+  content/     16 capítulos, 45 preguntas, conclusiones, guía docente
+  components/  Vistas por capítulo, diagrama de plan, paneles
+```
+
+- Sin motor SQL: la consulta es un `Query` tipado; el SQL, pandas y EXPLAIN mostrados son ilustrativos y lo dicen.
+- Bytes y filas los cuenta el motor; la latencia es una estimación del modelo y se rotula así.
+- El dominio no importa React, Zustand ni el núcleo compartido.
+
 ## Seguridad
 
 - CSP por `<meta>` inyectada en la compilación de producción (`vite.config.ts`). Sin scripts ni estilos en línea en
@@ -194,8 +218,9 @@ están en `shared` desde la Fase 2.2; el panel del docente sigue en el módulo.
   (`createStepPlayback` o un adaptador sobre el almacén del módulo). Ver [nucleo-compartido.md](nucleo-compartido.md).
 - Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
 - Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
-- Gancho de inspección para pruebas: hoy `window.__dvl` es el almacén de Batch vs. Stream. Un módulo nuevo debe
-  registrar el suyo con otro nombre (`window.__dvl_<id>`) y solo en desarrollo o con `VITE_DVL_BENCH=1`.
+- Gancho de inspección para pruebas: `window.__dvl` es el almacén de Batch vs. Stream; los demás usan
+  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf`. Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
+  solo en desarrollo o con `VITE_DVL_BENCH=1`; la compilación normal no contiene ninguno.
 
 ## Deuda conocida
 

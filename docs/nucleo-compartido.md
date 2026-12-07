@@ -244,7 +244,24 @@ asigna a cada paso la posición de ETL y la de ELT, y una sola reproducción por
 | Específico | Dominio, contenidos, almacén y vista, matriz paginada, vistas por programa, estilos bajo `.dq` |
 
 Riesgos añadidos: `NumberField` está duplicado en ETL y Data Quality (extraerlo exige regresión de ambos);
-`prefers-reduced-motion` del sistema no inicializa el modo reducido del armazón (FE-15, propuesta).
+`prefers-reduced-motion` del sistema no inicializa el modo reducido del armazón (FE-15, propuesta; resuelto en la
+Fase 5, ver abajo).
+
+## Cuarto consumidor: Integración vs. Federación (Fase 5)
+
+`src/simulations/integration-vs-federation/` usa `shared` sin importar de los otros simuladores. Su dominio no importa
+ni siquiera el núcleo. Detalle en [integration-vs-federation/arquitectura.md](integration-vs-federation/arquitectura.md).
+
+| Clasificación | Piezas |
+|---|---|
+| Reutilizado sin cambios | `SimulationShell`, `ShellControls`, `createStepPlayback`, `createModeSession`, `CodeListing`, `OperationLog`, `TeacherPanel`, `Tabs`, `useMedia`, glosario |
+| Cambios del núcleo durante la fase (retrocompatibles) | **Movimiento** (`motion.ts`, `DisplayControls`; `f8a4a70`): preferencia automática / sin animación / con animación; la automática sigue `prefers-reduced-motion` (resuelve FE-15). **`ShellHeader`**: bajo candado el `<select>` de variantes usa el índice como `value` y no el id, que podía revelar la respuesta. **`useShortcuts`** (`07202ad`): Espacio sobre una casilla, un botón de opción o un `switch` los activa y no reproduce. **`QuestionCard`** (`d0daf24`, R3-06): ya no enfoca «Revelar» al abrirse, así que Espacio no revela la respuesta por accidente |
+| Glosario | 14 términos nuevos; `data-lineage` y `data-masking` pasan a compartirse con IvF |
+| Específico | Dominio, contenidos, almacén y vista, `PlanDiagram` y vistas por capítulo, estilos bajo `.ivf` |
+
+Los cuatro cambios del núcleo se cubren con pruebas propias (`tests/motion.test.ts`, `e2e/motion.spec.ts`,
+`e2e/shell.spec.ts`) y con la regresión E2E de los cuatro simuladores. El candidato a extraer, si otro simulador lo
+necesita, es `PlanDiagram`. Para Medallion, ver [preparacion-medallion.md](preparacion-medallion.md).
 
 ## Qué sigue siendo específico de Batch vs. Stream
 

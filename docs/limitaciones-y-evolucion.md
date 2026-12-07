@@ -99,7 +99,9 @@ Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md). ARQ2-01 (
 Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
 [registro-hallazgos-fase-2-2.md](registro-hallazgos-fase-2-2.md).
 
-Las limitaciones propias del segundo simulador están en [etl-vs-elt/limitaciones.md](etl-vs-elt/limitaciones.md).
+Limitaciones propias de cada simulador: [ETL vs. ELT](etl-vs-elt/limitaciones.md),
+[Data Quality & Integrity](data-quality/limitaciones.md) e
+[Integración vs. Federación](integration-vs-federation/limitaciones.md).
 
 Límites del núcleo compartido tras la Fase 3:
 
@@ -112,6 +114,16 @@ Límites del núcleo compartido tras la Fase 3:
 - El panel del docente se superpone al escenario en ambos simuladores (política del armazón; FE-05 de la Fase 3).
 - Un armazón por página: `SimulationShell` usa selectores e identificadores fijos (`.side-col`, `#chapter-select`).
 - El fixture tabular no está en el build; solo se sirve desde el servidor de desarrollo.
+
+Estado del núcleo tras la Fase 5 (vigente; lo anterior es histórico):
+
+- Cuatro consumidores reales: Batch vs. Stream, ETL vs. ELT, Data Quality e Integración vs. Federación, más el fixture.
+- La preferencia de movimiento (automática / sin animación / con animación) es del núcleo y la automática sigue
+  `prefers-reduced-motion`.
+- `QuestionCard` no registra la predicción del estudiante (R3-07 de la Fase 5; PED-04): sigue siendo una propuesta.
+- El candado de evaluación es pedagógico (`sessionStorage`), no un control de seguridad.
+- `mulberry32` está copiado en tres dominios y `NumberField` en dos simuladores: candidatos a extraer cuando haya
+  un consumidor más ([preparacion-medallion.md](preparacion-medallion.md)).
 
 ## Recomendaciones de evolución
 

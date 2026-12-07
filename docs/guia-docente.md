@@ -1,7 +1,15 @@
 # Guía del docente
 
 Simulación «Batch vs. Stream Processing» de Data Visual Lab.
-La guía de «ETL vs. ELT» está en [etl-vs-elt/guia-docente.md](etl-vs-elt/guia-docente.md).
+Las guías de los otros simuladores disponibles:
+
+- «ETL vs. ELT»: [etl-vs-elt/guia-docente.md](etl-vs-elt/guia-docente.md).
+- «Data Quality & Integrity»: [data-quality/guia-docente.md](data-quality/guia-docente.md).
+- «Integración vs. Federación»: [integration-vs-federation/guia-docente.md](integration-vs-federation/guia-docente.md).
+  Se genera desde el código, junto con el [banco de preguntas](integration-vs-federation/preguntas.md).
+
+Común a los cuatro: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
+de visualización. La automática sigue la configuración del sistema operativo, y ninguna cambia cifras ni resultados.
 
 ## Antes de la clase
 
