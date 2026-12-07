@@ -1,0 +1,232 @@
+{
+  "entorno": {
+    "navegador": "chromium",
+    "viewport": "1920x1080",
+    "fecha": "2026-12-07",
+    "url": "http://localhost:4176/"
+  },
+  "laboratorio": [
+    {
+      "registros": 100,
+      "parametros_ms": 0.4,
+      "parametros_pintado_ms": 32.7,
+      "aceptados": 100,
+      "registrar_pintado_ms": 33.6,
+      "ejecutar_ms": 0.4,
+      "ejecutar_pintado_ms": 33,
+      "ejecutado": true,
+      "resultado_visible": 1,
+      "tareas_largas": 0,
+      "tarea_larga_max_ms": 0,
+      "dom": 540,
+      "heap_mb": 14
+    },
+    {
+      "registros": 500,
+      "parametros_ms": 0.1,
+      "parametros_pintado_ms": 34.1,
+      "aceptados": 500,
+      "registrar_pintado_ms": 35.2,
+      "ejecutar_ms": 0.2,
+      "ejecutar_pintado_ms": 31.8,
+      "ejecutado": true,
+      "resultado_visible": 1,
+      "tareas_largas": 0,
+      "tarea_larga_max_ms": 0,
+      "dom": 540,
+      "heap_mb": 14
+    },
+    {
+      "registros": 2000,
+      "parametros_ms": 0.2,
+      "parametros_pintado_ms": 33.5,
+      "aceptados": 2000,
+      "registrar_pintado_ms": 34.3,
+      "ejecutar_ms": 0.2,
+      "ejecutar_pintado_ms": 33.2,
+      "ejecutado": true,
+      "resultado_visible": 1,
+      "tareas_largas": 0,
+      "tarea_larga_max_ms": 0,
+      "dom": 540,
+      "heap_mb": 14
+    },
+    {
+      "registros": 5000,
+      "parametros_ms": 0.1,
+      "parametros_pintado_ms": 33.4,
+      "aceptados": 5000,
+      "registrar_pintado_ms": 33.3,
+      "ejecutar_ms": 0.1,
+      "ejecutar_pintado_ms": 33.4,
+      "ejecutado": true,
+      "resultado_visible": 1,
+      "tareas_largas": 0,
+      "tarea_larga_max_ms": 0,
+      "dom": 540,
+      "heap_mb": 15
+    },
+    {
+      "registros": 10000,
+      "parametros_ms": 0.1,
+      "parametros_pintado_ms": 33.7,
+      "aceptados": 10000,
+      "registrar_pintado_ms": 33.1,
+      "ejecutar_ms": 0,
+      "ejecutar_pintado_ms": 32.9,
+      "ejecutado": true,
+      "resultado_visible": 1,
+      "tareas_largas": 0,
+      "tarea_larga_max_ms": 0,
+      "dom": 540,
+      "heap_mb": 15
+    }
+  ],
+  "capitulos": [
+    {
+      "capitulo": 1,
+      "cambiar_pintado_ms": 31.2,
+      "paso_pintado_ms": 31.4,
+      "ir_al_final_pintado_ms": 33.3,
+      "retroceder_pintado_ms": 33.1,
+      "pasos": 13,
+      "dom": 542
+    },
+    {
+      "capitulo": 2,
+      "cambiar_pintado_ms": 35.1,
+      "paso_pintado_ms": 31.8,
+      "ir_al_final_pintado_ms": 33.1,
+      "retroceder_pintado_ms": 34.4,
+      "pasos": 15,
+      "dom": 552
+    },
+    {
+      "capitulo": 3,
+      "cambiar_pintado_ms": 32.3,
+      "paso_pintado_ms": 32.9,
+      "ir_al_final_pintado_ms": 33.8,
+      "retroceder_pintado_ms": 33.6,
+      "pasos": 17,
+      "dom": 487
+    },
+    {
+      "capitulo": 4,
+      "cambiar_pintado_ms": 33.4,
+      "paso_pintado_ms": 33.5,
+      "ir_al_final_pintado_ms": 32.5,
+      "retroceder_pintado_ms": 32.7,
+      "pasos": 15,
+      "dom": 570
+    },
+    {
+      "capitulo": 5,
+      "cambiar_pintado_ms": 33.8,
+      "paso_pintado_ms": 33.6,
+      "ir_al_final_pintado_ms": 33.9,
+      "retroceder_pintado_ms": 32.3,
+      "pasos": 15,
+      "dom": 966
+    },
+    {
+      "capitulo": 6,
+      "cambiar_pintado_ms": 34,
+      "paso_pintado_ms": 32.5,
+      "ir_al_final_pintado_ms": 33.8,
+      "retroceder_pintado_ms": 32.7,
+      "pasos": 15,
+      "dom": 497
+    },
+    {
+      "capitulo": 7,
+      "cambiar_pintado_ms": 33.2,
+      "paso_pintado_ms": 33.4,
+      "ir_al_final_pintado_ms": 33.6,
+      "retroceder_pintado_ms": 33.9,
+      "pasos": 13,
+      "dom": 536
+    },
+    {
+      "capitulo": 8,
+      "cambiar_pintado_ms": 33.1,
+      "paso_pintado_ms": 33.7,
+      "ir_al_final_pintado_ms": 32.9,
+      "retroceder_pintado_ms": 33.5,
+      "pasos": 13,
+      "dom": 646
+    },
+    {
+      "capitulo": 9,
+      "cambiar_pintado_ms": 33.1,
+      "paso_pintado_ms": 32.7,
+      "ir_al_final_pintado_ms": 33.9,
+      "retroceder_pintado_ms": 33.3,
+      "pasos": 13,
+      "dom": 538
+    },
+    {
+      "capitulo": 10,
+      "cambiar_pintado_ms": 33.8,
+      "paso_pintado_ms": 32.3,
+      "ir_al_final_pintado_ms": 34.7,
+      "retroceder_pintado_ms": 31.9,
+      "pasos": 13,
+      "dom": 586
+    },
+    {
+      "capitulo": 11,
+      "cambiar_pintado_ms": 34.7,
+      "paso_pintado_ms": 32.4,
+      "ir_al_final_pintado_ms": 33.2,
+      "retroceder_pintado_ms": 33.9,
+      "pasos": 13,
+      "dom": 603
+    },
+    {
+      "capitulo": 12,
+      "cambiar_pintado_ms": 32.2,
+      "paso_pintado_ms": 33.9,
+      "ir_al_final_pintado_ms": 33.4,
+      "retroceder_pintado_ms": 33.5,
+      "pasos": 13,
+      "dom": 518
+    },
+    {
+      "capitulo": 13,
+      "cambiar_pintado_ms": 33.5,
+      "paso_pintado_ms": 32.6,
+      "ir_al_final_pintado_ms": 34.7,
+      "retroceder_pintado_ms": 32.3,
+      "pasos": 13,
+      "dom": 636
+    },
+    {
+      "capitulo": 14,
+      "cambiar_pintado_ms": 34.1,
+      "paso_pintado_ms": 32.7,
+      "ir_al_final_pintado_ms": 32.9,
+      "retroceder_pintado_ms": 33.2,
+      "pasos": 13,
+      "dom": 551
+    },
+    {
+      "capitulo": 15,
+      "cambiar_pintado_ms": 33.2,
+      "paso_pintado_ms": 33.9,
+      "ir_al_final_pintado_ms": 33.2,
+      "retroceder_pintado_ms": 32.8,
+      "pasos": 13,
+      "dom": 488
+    },
+    {
+      "capitulo": 16,
+      "cambiar_pintado_ms": 33.4,
+      "paso_pintado_ms": 33.6,
+      "ir_al_final_pintado_ms": 33.4,
+      "retroceder_pintado_ms": 33.5,
+      "pasos": 13,
+      "dom": 494
+    }
+  ],
+  "errores_consola": []
+}
