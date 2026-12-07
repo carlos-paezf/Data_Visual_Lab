@@ -3,12 +3,14 @@ import { deepFreeze } from './freeze';
 import { decideGate, evaluateConditions, gateAdvances } from './gate';
 import { PRODUCT_IDS, buildCandidate, cityRowsOf, nonPublishable, publishVersion, supersede } from './gold';
 import { ingestDelivery, salesRows } from './ingest';
-import { RULES_V1, validateRuleSet } from './rules';
+import { DataError, canonicalJson, clip, cloneData, hashText, own } from './safe';
+import { RULES_V1, isRecord, validateRuleSet } from './rules';
 import { buildSilver, reconcileQuarantine, silverTotal } from './silver';
 import { catalogAt, goldAt, publishedOf, silverAt } from './versions';
+import { DATASET_IDS, PROMOTION_POLICIES, RUN_KINDS, SILVER_WRITE_MODES, SOURCE_IDS } from './types';
 import type {
   BronzeRow, BronzeVersion, CatalogVersion, Checkpoint, ConfigError, Counters, CounterKey, DataContract, DraftOperation, GateDecision, GoldRow, LakeState, Operation, PipelineRun,
-  ProductId, ProductVersion, PromotionPolicy, RunIncident, RunOutcome, RunRequest, RunView, RuleSet, SilverVersion, SilverWriteMode,
+  ProductId, ProductVersion, PromotionPolicy, RunIncident, RunKind, RunOutcome, RunRequest, RunView, RuleSet, SilverVersion, SilverWriteMode, ExceptionGrant, Delivery,
 } from './types';
 
 /**
@@ -26,44 +28,113 @@ const gateOp = (g: GateDecision, layer: Operation['layer']): DraftOperation => (
   lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
 });
 
-export function runPipeline(state: LakeState, request: RunRequest): { state: LakeState; run: PipelineRun } {
+/** Valida la petición como dato: enumerados exactos (sin `trim`), `at` entero no negativo y no anterior al reloj, entregas bien formadas. */
+function validateRequest(req: RunRequest, clock: number): ConfigError[] {
+  const errors: ConfigError[] = [];
+  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path: clip(path, 300), message: clip(message, 400) });
+  const kind: unknown = own(req, 'kind'); const policy: unknown = own(req, 'policy'); const mode: unknown = own(req, 'silverWriteMode'); const at: unknown = own(req, 'at');
+  if (typeof kind !== 'string' || !(RUN_KINDS as readonly string[]).includes(kind)) err('invalid-value', '$.kind', `Tipo de ejecución no válido: ${clip(kind)}`);
+  if (policy !== undefined && (typeof policy !== 'string' || !(PROMOTION_POLICIES as readonly string[]).includes(policy))) err('invalid-value', '$.policy', `Política de promoción no válida: ${clip(policy)}`);
+  if (mode !== undefined && (typeof mode !== 'string' || !(SILVER_WRITE_MODES as readonly string[]).includes(mode))) err('invalid-value', '$.silverWriteMode', `Modo de escritura no válido: ${clip(mode)}`);
+  if (at !== undefined) {
+    if (typeof at !== 'number' || !Number.isFinite(at) || !Number.isInteger(at) || at < 0) err('invalid-value', '$.at', 'El instante de la ejecución (at) debe ser un entero finito no negativo');
+    else if (at < clock) err('invalid-value', '$.at', `El instante de la ejecución (at = ${at}) no puede ser anterior al reloj del lago (${clock})`);
+  }
+  for (const k of ['idempotentIngest', 'applyCorrections', 'failPublish'] as const) {
+    const v = own(req, k);
+    if (v !== undefined && typeof v !== 'boolean') err('invalid-type', `$.${k}`, `${k} debe ser booleano`);
+  }
+  const cv = own(req, 'catalogVersion');
+  if (cv !== undefined && typeof cv !== 'string') err('invalid-type', '$.catalogVersion', 'catalogVersion debe ser texto');
+  const deliveries = own(req, 'deliveries');
+  if (deliveries !== undefined) {
+    if (!Array.isArray(deliveries)) err('invalid-type', '$.deliveries', 'Las entregas deben ser una lista');
+    else deliveries.forEach((d: unknown, i: number) => {
+      const p = `$.deliveries[${i}]`;
+      if (!isRecord(d)) return err('not-an-object', p, 'La entrega debe ser un objeto');
+      if (typeof own(d, 'eventId') !== 'string' || own(d, 'eventId') === '') err('missing-field', `${p}.eventId`, 'Falta eventId');
+      if (typeof own(d, 'batchId') !== 'string') err('missing-field', `${p}.batchId`, 'Falta batchId');
+      const src = own(d, 'sourceId'); const ds = own(d, 'dataset'); const ra = own(d, 'receivedAt'); const fl = own(d, 'failure'); const recs = own(d, 'records');
+      if (typeof src !== 'string' || !(SOURCE_IDS as readonly string[]).includes(src)) err('invalid-value', `${p}.sourceId`, `Fuente no válida: ${clip(src)}`);
+      if (typeof ds !== 'string' || !(DATASET_IDS as readonly string[]).includes(ds)) err('invalid-value', `${p}.dataset`, `Dataset no válido: ${clip(ds)}`);
+      if (typeof ra !== 'number' || !Number.isInteger(ra) || ra < 0) err('invalid-value', `${p}.receivedAt`, 'receivedAt debe ser un entero no negativo');
+      if (fl !== undefined && fl !== 'transport-error' && fl !== 'technical-reject') err('invalid-value', `${p}.failure`, `Fallo simulado no válido: ${clip(fl)}`);
+      if (!Array.isArray(recs)) err('missing-field', `${p}.records`, 'Faltan los registros de la entrega');
+      else recs.forEach((r: unknown, j: number) => {
+        const q = `${p}.records[${j}]`;
+        if (!isRecord(r)) return err('not-an-object', q, 'El registro debe ser un objeto');
+        if (typeof own(r, 'recordId') !== 'string') err('missing-field', `${q}.recordId`, 'Falta recordId');
+        const rs = own(r, 'sourceId');
+        if (typeof rs !== 'string' || !(SOURCE_IDS as readonly string[]).includes(rs)) err('invalid-value', `${q}.sourceId`, `Fuente no válida: ${clip(rs)}`);
+        if (!isRecord(own(r, 'payload'))) err('invalid-type', `${q}.payload`, 'La carga útil debe ser un objeto');
+      });
+    });
+  }
+  return errors;
+}
+
+/** Normaliza las concesiones vigentes para la huella: ordenadas por grantId y contenido. */
+const normalizeGrants = (grants: readonly ExceptionGrant[]): string =>
+  canonicalJson([...grants].map((g) => canonicalJson(g)).sort());
+
+export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: LakeState; run: PipelineRun } {
   const runId = `RUN-${pad(state.runs.length + 1, 3)}`;
-  const deliveries = request.deliveries ?? [];
-  const at = request.at ?? Math.max(state.clock, ...deliveries.map((d) => d.receivedAt + 1));
-  const policy: PromotionPolicy = request.policy ?? 'reject-affected';
-  const writeMode: SilverWriteMode = request.silverWriteMode ?? 'merge';
   const ops: DraftOperation[] = [];
-  const checkpoints: Checkpoint[] = [];
+  let checkpoints: Checkpoint[] = [];
   const incidents: RunIncident[] = [];
   const gates: GateDecision[] = [];
   const goldVersions: Partial<Record<ProductId, number>> = {};
   let s = state;
   let bronzeVersion: number | null = null; let silverVersion: number | null = null;
+  let fingerprint: string | undefined; let fingerprintParts: Record<string, string> | undefined;
+
+  // Copia estructural de la petición: no se congela ni se retiene el objeto del llamador; lo no compatible con JSON es una configuración inválida.
+  let request: RunRequest; let requestErrors: ConfigError[] = [];
+  try {
+    if (!isRecord(rawRequest)) throw new DataError('La petición debe ser un objeto');
+    request = deepFreeze(cloneData(rawRequest));
+    requestErrors = validateRequest(request, state.clock);
+  } catch (e) {
+    request = deepFreeze({ kind: 'initial' } as RunRequest);
+    requestErrors = [{ code: 'invalid-value', path: '$', message: `La petición no es un dato JSON válido: ${e instanceof DataError ? clip(e.message) : 'acceso que lanza una excepción (getter o Proxy)'}` }];
+  }
+  const requestOk = requestErrors.length === 0;
+  const kind: RunKind = (RUN_KINDS as readonly string[]).includes(request.kind) ? request.kind : 'initial';
+  const deliveries: readonly Delivery[] = requestOk ? request.deliveries ?? [] : [];
+  const at = requestOk ? request.at ?? Math.max(state.clock, ...deliveries.map((d) => d.receivedAt + 1)) : state.clock;
+  const policy: PromotionPolicy = requestOk ? request.policy ?? 'reject-affected' : 'reject-affected';
+  const writeMode: SilverWriteMode = requestOk ? request.silverWriteMode ?? 'merge' : 'merge';
 
   const finish = (outcome: RunOutcome, extra: { publishedVersion?: number; configErrors?: readonly ConfigError[] } = {}): { state: LakeState; run: PipelineRun } => {
     const operations = ops.map((o, i): Operation => deepFreeze({ ...o, opId: `${runId}-OP${pad(i + 1, 3)}` }));
+    const stamped = fingerprint ? checkpoints.map((c): Checkpoint => ({ ...c, configFingerprint: fingerprint })) : checkpoints;
     const run: PipelineRun = deepFreeze({
-      runId, kind: request.kind, request, at, operations, checkpoints, outcome, incidents, gates, bronzeVersion, silverVersion, goldVersions,
+      runId, kind, request, at, operations, checkpoints: stamped, outcome, incidents, gates, bronzeVersion, silverVersion, goldVersions,
       ...(extra.publishedVersion !== undefined ? { publishedVersion: extra.publishedVersion } : {}), ...(extra.configErrors ? { configErrors: extra.configErrors } : {}),
+      ...(fingerprint ? { configFingerprint: fingerprint, configParts: fingerprintParts } : {}),
     });
-    return { state: { ...s, runs: [...s.runs, run], checkpoints: [...s.checkpoints, ...checkpoints], clock: Math.max(s.clock, at) + 1 }, run };
+    return { state: { ...s, runs: [...s.runs, run], checkpoints: [...s.checkpoints, ...stamped], clock: Math.max(s.clock, at) + 1 }, run };
   };
   const fail = (code: string, layer: RunIncident['layer'], message: string, errors?: readonly ConfigError[]) => {
     incidents.push({ code, layer, message });
     ops.push({ layer, kind: 'noop', input: { runId }, output: {}, result: 'failed', evidence: message, state: 'failed', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} } });
     return finish('failed', errors ? { configErrors: errors } : {});
   };
+  const describe = (errors: readonly ConfigError[]) => errors.slice(0, 20).map((e) => `${e.path} ${e.message}`).join('; ') + (errors.length > 20 ? `; … (${errors.length - 20} más)` : '');
+
+  if (!requestOk) return fail('invalid-config', 'bronze', `Petición inválida: ${describe(requestErrors)}`, requestErrors);
 
   // 0. Configuración: se valida como dato (nunca se ejecuta). Una configuración inválida se rechaza sin tocar nada.
   const rv = request.rules === undefined ? ({ ok: true, value: RULES_V1 } as const) : validateRuleSet(request.rules);
-  if (!rv.ok) return fail('invalid-config', 'bronze', `Conjunto de reglas inválido: ${rv.errors.map((e) => `${e.path} ${e.message}`).join('; ')}`, rv.errors);
+  if (!rv.ok) return fail('invalid-config', 'bronze', `Conjunto de reglas inválido: ${describe(rv.errors)}`, rv.errors);
   const rules: RuleSet = rv.value;
   const cv = request.contracts === undefined ? ({ ok: true, value: CONTRACTS_V1 } as const) : validateContractSet(request.contracts, rules);
-  if (!cv.ok) return fail('invalid-config', 'bronze', `Contratos inválidos: ${cv.errors.map((e) => `${e.path} ${e.message}`).join('; ')}`, cv.errors);
+  if (!cv.ok) return fail('invalid-config', 'bronze', `Contratos inválidos: ${describe(cv.errors)}`, cv.errors);
   const contracts: readonly DataContract[] = cv.value;
   const gv0 = request.exceptions === undefined ? ({ ok: true, value: [] } as const) : validateExceptionGrants(request.exceptions, rules, contracts);
-  if (!gv0.ok) return fail('invalid-config', 'bronze', `Concesiones inválidas: ${gv0.errors.map((e) => `${e.path} ${e.message}`).join('; ')}`, gv0.errors);
+  if (!gv0.ok) return fail('invalid-config', 'bronze', `Concesiones inválidas: ${describe(gv0.errors)}`, gv0.errors);
   const grants = gv0.value.filter((g) => g.expires === undefined || g.expires >= at);
+  const expiredGrants = gv0.value.filter((g) => g.expires !== undefined && g.expires < at);
   const versionsOfContracts = contractVersions(contracts);
 
   // 1. Ingestión (idempotente por eventId salvo que se desactive).
@@ -91,30 +162,50 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   } else bronzeVersion = lastB.version;
   checkpoints.push({ runId, layer: 'bronze', version: bronzeVersion, at, valid: true });
 
-  // 3. Silver: reanuda desde el último checkpoint válido tras un fallo, o calcula.
+  // 3. Silver: reanuda desde el último checkpoint válido y compatible tras un fallo, o calcula.
+  let catalog: CatalogVersion | null = null;
+  if (request.catalogVersion !== undefined) {
+    catalog = catalogAt(s, request.catalogVersion) ?? null;
+    if (!catalog) return fail('unknown-catalog', 'bronze', `La versión de catálogo ${clip(request.catalogVersion)} no existe`);
+  } else catalog = s.catalogs[s.catalogs.length - 1] ?? null;
+  // Huella de configuración: todo lo que puede cambiar el resultado de Silver/Gold para el mismo Bronze.
+  fingerprintParts = {
+    bronze: String(bronzeVersion), catalog: catalog?.version ?? '∅', rules: hashText(canonicalJson(rules)), contracts: hashText(canonicalJson(contracts)),
+    policy, grants: hashText(normalizeGrants(grants)), writeMode, corrections: request.applyCorrections === false ? 'off' : 'on',
+  };
+  fingerprint = `cfg-${hashText(canonicalJson(fingerprintParts))}`;
   const prevRun = s.runs[s.runs.length - 1];
-  const resumable = request.kind === 'retry' && prevRun?.outcome === 'failed' && prevRun.silverVersion !== null && prevRun.bronzeVersion === bronzeVersion
-    && s.checkpoints.some((c) => c.runId === prevRun.runId && c.layer === 'silver' && c.valid);
+  const retryAfterFailure = request.kind === 'retry' && prevRun?.outcome === 'failed' && prevRun.silverVersion !== null;
+  let resumeFrom: SilverVersion | null = null;
+  if (retryAfterFailure) {
+    const prevSilver = silverAt(s, prevRun.silverVersion!);
+    const cp = s.checkpoints.find((c) => c.runId === prevRun.runId && c.layer === 'silver' && c.valid);
+    const differs = Object.keys(fingerprintParts).filter((k) => prevRun.configParts?.[k] !== fingerprintParts![k]);
+    let why: string | null = null;
+    if (!cp) why = 'no hay un checkpoint válido de Silver';
+    else if (!prevSilver || prevSilver.purged) why = 'el Silver del checkpoint fue purgado o no existe';
+    else if (cp.configFingerprint === undefined || cp.configFingerprint !== fingerprint) why = `checkpoint incompatible con la configuración (difieren: ${differs.length ? differs.join(', ') : 'huella sin registrar'})`;
+    if (why === null) resumeFrom = prevSilver!;
+    else ops.push({
+      layer: 'silver', kind: 'noop', input: { fromRun: prevRun.runId, layer: 'silver' }, output: { resumed: 'no', differs: differs.join(',') }, result: 'checkpoint incompatible',
+      evidence: `Checkpoint incompatible con la configuración: reproceso desde Bronze (${why})`, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+    });
+  }
   let silver: SilverVersion;
-  if (resumable) {
-    silver = silverAt(s, prevRun!.silverVersion!)!;
+  if (resumeFrom) {
+    silver = resumeFrom;
     ops.push({
       layer: 'silver', kind: 'resume-checkpoint', input: { fromRun: prevRun!.runId, layer: 'silver' }, output: { silverVersion: silver.version }, result: 'reanudado',
-      evidence: `Reanuda desde el checkpoint válido de Silver@${silver.version} de ${prevRun!.runId}; no se recalcula Silver`, state: 'applied', lineage: { from: [], to: [] },
+      evidence: `Reanuda desde el checkpoint válido de Silver@${silver.version} de ${prevRun!.runId} (huella de configuración idéntica); no se recalcula Silver`, state: 'applied', lineage: { from: [], to: [] },
       effect: { recordIds: [], location: null, counters: {} },
     });
   } else {
-    let catalog: CatalogVersion | null = null;
-    if (request.catalogVersion !== undefined) {
-      catalog = catalogAt(s, request.catalogVersion) ?? null;
-      if (!catalog) return fail('unknown-catalog', 'bronze', `La versión de catálogo ${request.catalogVersion} no existe`);
-    } else catalog = s.catalogs[s.catalogs.length - 1] ?? null;
     const corrections = request.applyCorrections === false ? [] : s.corrections;
     const prev = s.silverVersions[s.silverVersions.length - 1];
     const incremental = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined;
     const sales = salesRows(s);
     const rowsIn: readonly BronzeRow[] = incremental ? sales.filter((r) => !prev.processedRowIds.includes(r.rowId)) : sales;
-    const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants });
+    const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants, expiredGrants, at });
     ops.push(...b.operations);
     gates.push(b.gate);
     const rows = incremental ? [...prev.rows, ...b.rows] : b.rows;
@@ -157,7 +248,7 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   const qDup = silver.quarantine.filter((q) => q.category === 'duplicate-excess').length;
   const sg = decideGate('silver→gold', policy, evaluateConditions(cG.promotionCondition, cG, {
     originals: silver.originals, accepted: silver.rows.length, rejected: qRej, duplicates: qDup, held: silver.heldValid, catalogRowCount: silver.catalogVersion ? catalogAt(s, silver.catalogVersion)?.rows.length ?? null : null,
-  }), silver.rows.map((r) => r.recordId), { grants });
+  }), silver.rows.map((r) => r.recordId), { grants, expiredGrants, at });
   gates.push(sg);
   ops.push(gateOp(sg, 'gold'));
   if (!gateAdvances(sg)) return blockedAll(sg, `Gold no calculado (${sg.decision}): ${sg.reasons[0] ?? 'gate silver→gold'}`);
@@ -187,7 +278,7 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   const gc = decideGate('gold→consumo', policy, evaluateConditions(cC.publicationCondition, cC, {
     originals: silver.originals, accepted: silver.rows.length, rejected: qRej, duplicates: qDup, held: silver.heldValid, silverTotal: silverTotal(silver.rows),
     goldTotal: cityRows.reduce((t, r) => t + r.total, 0), schemaViolations: validateRows(GOLD_CITY_SCHEMA, cityRows).length, coverage: city.coverage,
-  }), silver.rows.map((r) => r.recordId), { grants });
+  }), silver.rows.map((r) => r.recordId), { grants, expiredGrants, at });
   gates.push(gc);
   ops.push(gateOp(gc, 'gold'));
   if (!gateAdvances(gc)) {
@@ -195,7 +286,8 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
     return finish(gc.decision === 'review-required' ? 'review-required' : 'blocked');
   }
   const warned = gc.checks.some((c) => c.status !== 'pass' && c.status !== 'not-applicable');
-  const withExceptions = silver.rows.some((r) => r.exceptionRef !== undefined) || sg.exceptions.length > 0 || gc.checks.some((c) => c.exceptionRef !== undefined);
+  const withExceptions = silver.rows.some((r) => r.exceptionRef !== undefined) || silver.gate.checks.some((c) => c.exceptionRef !== undefined) || sg.exceptions.length > 0
+    || sg.checks.some((c) => c.exceptionRef !== undefined) || gc.checks.some((c) => c.exceptionRef !== undefined);
   const withQuality = (v: ProductVersion): ProductVersion => (withExceptions ? deepFreeze({ ...v, qualityStatus: 'with-exceptions' as const }) : warned ? deepFreeze({ ...v, qualityStatus: 'warnings' as const }) : v);
 
   // 6. Publicación atómica.

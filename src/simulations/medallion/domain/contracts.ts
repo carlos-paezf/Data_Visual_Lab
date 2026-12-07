@@ -1,4 +1,5 @@
 import { deepFreeze } from './freeze';
+import { clip, guard, hasOwn, own, setOwn } from './safe';
 import { isRecord } from './rules';
 import { CONDITION_CHECKS } from './types';
 import type { Condition, ConditionType, ConfigError, DataContract, ExceptionGrant, DatasetId, FieldSpec, FieldType, GateId, RuleSet, Validated } from './types';
@@ -99,7 +100,7 @@ export function validateRows(schema: readonly FieldSpec[], rows: readonly object
   rows.forEach((row, index) => {
     const rec = row as Record<string, unknown>;
     for (const f of schema) {
-      const v = rec[f.name];
+      const v = own(rec, f.name);
       if (v === undefined || v === null) {
         if (f.required && !(f.nullable && v === null)) out.push({ index, field: f.name, message: `falta el campo obligatorio ${f.name}` });
         continue;
@@ -129,62 +130,75 @@ const CLASSES: readonly string[] = ['public', 'internal', 'restricted'];
  * de un enumerado cerrado, umbrales numéricos y referencias a reglas existentes (si se pasa el `RuleSet`).
  */
 export function validateContractSet(input: unknown, rules?: RuleSet): Validated<readonly DataContract[]> {
+  return guard('Los contratos', () => validateContractSetUnsafe(input, rules));
+}
+
+function validateContractSetUnsafe(input: unknown, rules?: RuleSet): Validated<readonly DataContract[]> {
   const errors: ConfigError[] = [];
-  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path, message });
+  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path: clip(path, 300), message: clip(message, 400) });
   if (!Array.isArray(input)) return { ok: false, errors: [{ code: 'not-an-object', path: '$', message: 'Los contratos deben ser una lista' }] };
   const ids = new Set<string>();
   const out: DataContract[] = [];
   input.forEach((raw: unknown, i: number) => {
     const p = `$[${i}]`;
     if (!isRecord(raw)) return err('not-an-object', p, 'El contrato debe ser un objeto');
-    const str = (k: string) => (typeof raw[k] === 'string' && (raw[k] as string).trim() !== '' ? (raw[k] as string) : (err('missing-field', `${p}.${k}`, `Falta ${k}`), ''));
+    const str = (k: string) => { const v = own(raw, k); return typeof v === 'string' && v.trim() !== '' ? v : (err('missing-field', `${p}.${k}`, `Falta ${k}`), ''); };
     const id = str('id'); const version = str('version');
-    if (id && ids.has(id)) err('duplicate-id', `${p}.id`, `Contrato duplicado: ${id}`);
+    if (id && ids.has(id)) err('duplicate-id', `${p}.id`, `Contrato duplicado: ${clip(id)}`);
     ids.add(id);
-    if (typeof raw.gate !== 'string' || !(GATES as readonly string[]).includes(raw.gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${String(raw.gate)}`);
+    const gate = own(raw, 'gate');
+    if (typeof gate !== 'string' || !(GATES as readonly string[]).includes(gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${clip(gate)}`);
     for (const k of ['producer', 'consumer', 'owner', 'dataset', 'validFrom', 'frequency', 'treatment']) str(k);
-    if (typeof raw.compatibility !== 'string' || !COMPAT.includes(raw.compatibility)) err('invalid-value', `${p}.compatibility`, 'Compatibilidad no válida');
-    if (typeof raw.classification !== 'string' || !CLASSES.includes(raw.classification)) err('invalid-value', `${p}.classification`, 'Clasificación no válida');
-    if (!Array.isArray(raw.schema)) err('missing-field', `${p}.schema`, 'Falta el esquema');
+    const compatibility = own(raw, 'compatibility'); const classification = own(raw, 'classification');
+    if (typeof compatibility !== 'string' || !COMPAT.includes(compatibility)) err('invalid-value', `${p}.compatibility`, 'Compatibilidad no válida');
+    if (typeof classification !== 'string' || !CLASSES.includes(classification)) err('invalid-value', `${p}.classification`, 'Clasificación no válida');
+    const rawSchema = own(raw, 'schema');
+    if (!Array.isArray(rawSchema)) err('missing-field', `${p}.schema`, 'Falta el esquema');
     const schema: FieldSpec[] = [];
-    (Array.isArray(raw.schema) ? raw.schema : []).forEach((f: unknown, j: number) => {
-      if (!isRecord(f) || typeof f.name !== 'string' || f.name === '') return err('invalid-value', `${p}.schema[${j}]`, 'Campo sin nombre');
-      if (typeof f.type !== 'string' || !FIELD_TYPES.includes(f.type)) return err('invalid-type', `${p}.schema[${j}].type`, `Tipo de campo no válido: ${String(f.type)}`);
-      if (f.pattern !== undefined) {
-        try { new RegExp(String(f.pattern)); } catch { return err('invalid-value', `${p}.schema[${j}].pattern`, 'Patrón no válido'); }
+    (Array.isArray(rawSchema) ? rawSchema : []).forEach((f: unknown, j: number) => {
+      const fname = own(f, 'name'); const ftype = own(f, 'type'); const fpattern = own(f, 'pattern');
+      if (!isRecord(f) || typeof fname !== 'string' || fname === '') return err('invalid-value', `${p}.schema[${j}]`, 'Campo sin nombre');
+      if (typeof ftype !== 'string' || !FIELD_TYPES.includes(ftype)) return err('invalid-type', `${p}.schema[${j}].type`, `Tipo de campo no válido: ${clip(ftype)}`);
+      if (fpattern !== undefined) {
+        if (typeof fpattern !== 'string') return err('invalid-type', `${p}.schema[${j}].pattern`, 'El patrón debe ser texto');
+        try { new RegExp(fpattern); } catch { return err('invalid-value', `${p}.schema[${j}].pattern`, 'Patrón no válido'); }
       }
-      schema.push({ name: f.name, type: f.type as FieldType, required: f.required !== false, ...(f.nullable === true ? { nullable: true } : {}), ...(typeof f.pattern === 'string' ? { pattern: f.pattern } : {}) });
+      schema.push({ name: fname, type: ftype as FieldType, required: own(f, 'required') !== false, ...(own(f, 'nullable') === true ? { nullable: true } : {}), ...(typeof fpattern === 'string' ? { pattern: fpattern } : {}) });
     });
-    const strList = (k: string): string[] => (Array.isArray(raw[k]) && (raw[k] as unknown[]).every((x) => typeof x === 'string') ? (raw[k] as string[]) : (err('invalid-type', `${p}.${k}`, `${k} debe ser una lista de textos`), []));
+    const strList = (k: string): string[] => { const v = own(raw, k); return Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : (err('invalid-type', `${p}.${k}`, `${k} debe ser una lista de textos`), []); };
     const keys = strList('keys'); const ruleRefs = strList('rules');
-    if (rules) for (const r of ruleRefs) if (!rules.rules.some((x) => x.id === r)) err('unknown-reference', `${p}.rules`, `Regla inexistente: ${r}`);
+    if (rules) for (const r of ruleRefs) if (!rules.rules.some((x) => x.id === r)) err('unknown-reference', `${p}.rules`, `Regla inexistente: ${clip(r)}`);
     const thresholds: Record<string, number> = {};
-    if (!isRecord(raw.thresholds)) err('missing-field', `${p}.thresholds`, 'Faltan los umbrales');
-    else for (const [k, v] of Object.entries(raw.thresholds)) {
+    const rawThresholds = own(raw, 'thresholds');
+    if (!isRecord(rawThresholds)) err('missing-field', `${p}.thresholds`, 'Faltan los umbrales');
+    else for (const [k, v] of Object.entries(rawThresholds)) {
       if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) err('invalid-value', `${p}.thresholds.${k}`, 'El umbral debe ser un número finito no negativo');
       else if ((k === 'minCoverage' || k === 'maxRejectRate') && v > 1) err('invalid-value', `${p}.thresholds.${k}`, 'La proporción debe estar entre 0 y 1');
-      else thresholds[k] = v;
+      else setOwn(thresholds, k, v);
     }
     const conds = (k: string): Condition[] => {
-      if (!Array.isArray(raw[k])) { err('missing-field', `${p}.${k}`, `Falta ${k}`); return []; }
+      const rawList = own(raw, k);
+      if (!Array.isArray(rawList)) { err('missing-field', `${p}.${k}`, `Falta ${k}`); return []; }
       const list: Condition[] = [];
-      (raw[k] as unknown[]).forEach((c, j) => {
+      rawList.forEach((c: unknown, j: number) => {
         const q = `${p}.${k}[${j}]`;
-        if (!isRecord(c) || typeof c.id !== 'string' || c.id === '') return err('missing-field', q, 'Condición sin identificador');
-        if (typeof c.check !== 'string' || !(CONDITION_CHECKS as readonly string[]).includes(c.check)) return err('unknown-kind', `${q}.check`, `Comprobación no permitida: ${String(c.check)}`);
-        if (typeof c.severity !== 'string' || !SEVS.includes(c.severity)) return err('invalid-value', `${q}.severity`, 'Severidad no válida');
-        if (typeof c.type !== 'string' || !COND_TYPES.includes(c.type)) return err('invalid-value', `${q}.type`, 'Tipo de condición no válido');
-        if (c.threshold !== undefined && (typeof c.threshold !== 'string' || !(c.threshold in thresholds))) return err('unknown-reference', `${q}.threshold`, `Umbral inexistente: ${String(c.threshold)}`);
-        list.push({ id: c.id, type: c.type as ConditionType, severity: c.severity as Condition['severity'], description: String(c.description ?? ''), check: c.check as Condition['check'], ...(typeof c.threshold === 'string' ? { threshold: c.threshold } : {}) });
+        const cid = own(c, 'id'); const ccheck = own(c, 'check'); const cseverity = own(c, 'severity'); const ctype = own(c, 'type'); const cthreshold = own(c, 'threshold');
+        if (!isRecord(c) || typeof cid !== 'string' || cid === '') return err('missing-field', q, 'Condición sin identificador');
+        if (typeof ccheck !== 'string' || !(CONDITION_CHECKS as readonly string[]).includes(ccheck)) return err('unknown-kind', `${q}.check`, `Comprobación no permitida: ${clip(ccheck)}`);
+        if (typeof cseverity !== 'string' || !SEVS.includes(cseverity)) return err('invalid-value', `${q}.severity`, 'Severidad no válida');
+        if (typeof ctype !== 'string' || !COND_TYPES.includes(ctype)) return err('invalid-value', `${q}.type`, 'Tipo de condición no válido');
+        if (cthreshold !== undefined && (typeof cthreshold !== 'string' || !hasOwn(thresholds, cthreshold))) return err('unknown-reference', `${q}.threshold`, `Umbral inexistente: ${clip(cthreshold)}`);
+        const cdesc = own(c, 'description');
+        list.push({ id: cid, type: ctype as ConditionType, severity: cseverity as Condition['severity'], description: typeof cdesc === 'string' ? cdesc : '', check: ccheck as Condition['check'], ...(typeof cthreshold === 'string' ? { threshold: cthreshold } : {}) });
       });
       return list;
     };
     const promotionCondition = conds('promotionCondition'); const publicationCondition = conds('publicationCondition');
     out.push({
-      id, version, gate: raw.gate as GateId, producer: String(raw.producer), consumer: String(raw.consumer), owner: String(raw.owner), dataset: String(raw.dataset),
-      schema, keys, rules: ruleRefs, thresholds, validFrom: String(raw.validFrom), ...(typeof raw.validTo === 'string' ? { validTo: raw.validTo } : {}),
-      frequency: String(raw.frequency), compatibility: raw.compatibility as DataContract['compatibility'], classification: raw.classification as DataContract['classification'],
-      treatment: String(raw.treatment), promotionCondition, publicationCondition,
+      id, version, gate: gate as GateId, producer: String(own(raw, 'producer')), consumer: String(own(raw, 'consumer')), owner: String(own(raw, 'owner')), dataset: String(own(raw, 'dataset')),
+      schema, keys, rules: ruleRefs, thresholds, validFrom: String(own(raw, 'validFrom')), ...(typeof own(raw, 'validTo') === 'string' ? { validTo: own(raw, 'validTo') as string } : {}),
+      frequency: String(own(raw, 'frequency')), compatibility: compatibility as DataContract['compatibility'], classification: classification as DataContract['classification'],
+      treatment: String(own(raw, 'treatment')), promotionCondition, publicationCondition,
     });
   });
   for (const g of GATES) if (!out.some((c) => c.gate === g)) err('missing-field', '$', `Falta el contrato del gate ${g}`);
@@ -196,24 +210,29 @@ export function validateContractSet(input: unknown, rules?: RuleSet): Validated<
  * y quién la autoriza y por qué; `recordId` ausente significa una condición de conjunto.
  */
 export function validateExceptionGrants(input: unknown, rules: RuleSet, contracts: readonly DataContract[]): Validated<readonly ExceptionGrant[]> {
+  return guard('Las concesiones', () => validateExceptionGrantsUnsafe(input, rules, contracts));
+}
+
+function validateExceptionGrantsUnsafe(input: unknown, rules: RuleSet, contracts: readonly DataContract[]): Validated<readonly ExceptionGrant[]> {
   if (!Array.isArray(input)) return { ok: false, errors: [{ code: 'not-an-object', path: '$', message: 'Las concesiones deben ser una lista' }] };
   const errors: ConfigError[] = [];
-  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path, message });
+  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path: clip(path, 300), message: clip(message, 400) });
   const known = new Set([...rules.rules.map((r) => r.id), ...contracts.flatMap((c) => [...c.promotionCondition, ...c.publicationCondition].map((x) => x.id))]);
   const seen = new Set<string>();
   const out: ExceptionGrant[] = [];
   input.forEach((raw: unknown, i: number) => {
     const p = `$[${i}]`;
     if (!isRecord(raw)) return err('not-an-object', p, 'La concesión debe ser un objeto');
-    const text = (k: string): string => (typeof raw[k] === 'string' && (raw[k] as string).trim() !== '' ? (raw[k] as string) : (err('missing-field', `${p}.${k}`, `Falta ${k}`), ''));
+    const text = (k: string): string => { const v = own(raw, k); return typeof v === 'string' && v.trim() !== '' ? v : (err('missing-field', `${p}.${k}`, `Falta ${k}`), ''); };
     const grantId = text('grantId'); const ruleId = text('ruleId'); const authorizedBy = text('authorizedBy'); const reason = text('reason');
-    if (grantId && seen.has(grantId)) err('duplicate-id', `${p}.grantId`, `Concesión duplicada: ${grantId}`);
+    if (grantId && seen.has(grantId)) err('duplicate-id', `${p}.grantId`, `Concesión duplicada: ${clip(grantId)}`);
     seen.add(grantId);
-    if (typeof raw.gate !== 'string' || !(GATES as readonly string[]).includes(raw.gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${String(raw.gate)}`);
-    if (ruleId && !known.has(ruleId)) err('unknown-reference', `${p}.ruleId`, `Regla o condición inexistente: ${ruleId}`);
-    if (raw.recordId !== undefined && (typeof raw.recordId !== 'string' || raw.recordId === '')) err('invalid-type', `${p}.recordId`, 'recordId debe ser texto no vacío');
-    if (raw.expires !== undefined && (typeof raw.expires !== 'number' || !Number.isFinite(raw.expires))) err('invalid-type', `${p}.expires`, 'expires debe ser un tick numérico');
-    out.push({ grantId, gate: raw.gate as GateId, ruleId, ...(typeof raw.recordId === 'string' ? { recordId: raw.recordId } : {}), authorizedBy, reason, ...(typeof raw.expires === 'number' ? { expires: raw.expires } : {}) });
+    const gate = own(raw, 'gate'); const recordId = own(raw, 'recordId'); const expires = own(raw, 'expires');
+    if (typeof gate !== 'string' || !(GATES as readonly string[]).includes(gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${clip(gate)}`);
+    if (ruleId && !known.has(ruleId)) err('unknown-reference', `${p}.ruleId`, `Regla o condición inexistente: ${clip(ruleId)}`);
+    if (recordId !== undefined && (typeof recordId !== 'string' || recordId === '')) err('invalid-type', `${p}.recordId`, 'recordId debe ser texto no vacío');
+    if (expires !== undefined && (typeof expires !== 'number' || !Number.isFinite(expires))) err('invalid-type', `${p}.expires`, 'expires debe ser un tick numérico');
+    out.push({ grantId, gate: gate as GateId, ruleId, ...(typeof recordId === 'string' ? { recordId } : {}), authorizedBy, reason, ...(typeof expires === 'number' ? { expires } : {}) });
   });
   return errors.length ? { ok: false, errors } : { ok: true, value: deepFreeze(out) };
 }

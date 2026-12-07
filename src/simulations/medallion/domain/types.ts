@@ -12,6 +12,12 @@ export type PromotionPolicy = 'reject-affected' | 'block-all' | 'allow-warnings'
 export type Severity = 'blocking' | 'error' | 'warning';
 export type SilverWriteMode = 'merge' | 'append';
 
+/** Enumerados cerrados de configuración externa (se comparan sin normalizar: sin `trim` ni cambio de mayúsculas). */
+export const PROMOTION_POLICIES: readonly PromotionPolicy[] = ['reject-affected', 'block-all', 'allow-warnings', 'require-review', 'authorized-exception'];
+export const SILVER_WRITE_MODES: readonly SilverWriteMode[] = ['merge', 'append'];
+export const SOURCE_IDS: readonly SourceId[] = ['ecommerce', 'stores', 'crm', 'billing', 'aux'];
+export const DATASET_IDS: readonly DatasetId[] = ['bronze.ventas_raw', 'bronze.clientes_raw', 'bronze.correcciones'];
+
 // ---------------------------------------------------------------------------------------------------------------
 // Origen e ingestión
 // ---------------------------------------------------------------------------------------------------------------
@@ -408,9 +414,12 @@ export interface Checkpoint {
   readonly version: number;
   readonly at: number;
   readonly valid: boolean;
+  /** Huella determinista de la configuración con la que se produjo el checkpoint (ver `configFingerprint`). */
+  readonly configFingerprint?: string;
 }
 
 export type RunKind = 'initial' | 'reprocess' | 'incremental' | 'retry';
+export const RUN_KINDS: readonly RunKind[] = ['initial', 'reprocess', 'incremental', 'retry'];
 export type RunOutcome = 'published' | 'unchanged' | 'blocked' | 'review-required' | 'failed';
 
 export interface RunRequest {
@@ -453,6 +462,10 @@ export interface PipelineRun {
   readonly goldVersions: Readonly<Partial<Record<ProductId, number>>>;
   readonly publishedVersion?: number;
   readonly configErrors?: readonly ConfigError[];
+  /** Huella de configuración de la ejecución (Bronze consumido, catálogo, reglas, contratos, política, concesiones vigentes, modo de escritura). */
+  readonly configFingerprint?: string;
+  /** Huella por componente: permite explicar qué difiere entre dos ejecuciones. */
+  readonly configParts?: Readonly<Record<string, string>>;
 }
 
 export interface RetentionPolicy { readonly keepLast: number | null }

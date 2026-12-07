@@ -69,6 +69,24 @@ negativos, `qualityStatus: 'with-exceptions'` y recuento de contribuyentes excep
 `scenarioException` (concesión para R06) → 320.000. En implementación por el mismo ingeniero; requiere verificación
 independiente posterior.
 
+### Verificación independiente de D-B1 y sondeo adversarial temprano (revisor Sonnet, modelo solicitado: sonnet)
+
+D-B1 **resuelto** (`75faf86`): concesiones por par (registro, regla) y gate; no negativos y problemas estructurales
+no exceptuables; `scenarioException` 320.000; 700 casos aleatorios en los que motor y oráculo coinciden.
+Hallazgos nuevos:
+
+| Id | Severidad | Hallazgo | Causa raíz (Opus) | Estado |
+|---|---|---|---|---|
+| VB-01 | Alta | Un reintento tras fallo de publicación reutiliza un Silver construido con otra política y elude `block-all` (publica 280.000) | La reanudación no compara la configuración del checkpoint con la del reintento | En corrección: huella de configuración por checkpoint; si difiere, reproceso desde Bronze registrado |
+| VB-07 | Media | Condición de conjunto exceptuada en silver→gold no marca Gold `with-exceptions` | `withExceptions` no mira los checks de silver→gold | En corrección |
+| VB-03 / VB-04 | Media / baja | Nombres heredados de `Object.prototype` en campos o umbrales hacen lanzar al motor o validan como existentes | Búsquedas con `in` / índice sobre objetos con prototipo | En corrección |
+| VB-05 | Media | `at` sin validar (NaN, Infinity, retroceso que revive concesiones caducadas) | Falta de validación del reloj | En corrección |
+| VB-08 / VB-09 / VB-10 | Baja | Getters o Proxy hostiles lanzan; se congelan objetos del llamador; `policy` y `kind` sin validar | Validación incompleta de la petición | En corrección |
+| VB-02 | Informativa | Retención 0 y reintento: cierra por el lado seguro | Misma raíz que VB-01 | Cubierto por VB-01 |
+
+El archivo de pruebas del revisor pasa a ser regresión permanente (`tests/medallion-adversarial.test.ts`). VB-01
+requiere verificación independiente posterior.
+
 ## Limitaciones aceptadas heredadas
 
 Firefox bloqueado en el entorno local; lectores de pantalla sin validación manual; proyector físico no evaluado;

@@ -1,5 +1,6 @@
 import { DATASET_SCHEMAS } from './contracts';
 import { deepFreeze } from './freeze';
+import { hasOwn, own } from './safe';
 import type { BronzeRow, CatalogVersion, Correction, Delivery, IngestionEvent, LakeState, RetentionPolicy } from './types';
 
 /**
@@ -40,8 +41,9 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
   if (idempotent && state.receipts.some((r) => r.eventId === delivery.eventId && r.outcome === 'persisted')) {
     return reject(mk('duplicate-delivery', `El evento ${delivery.eventId} ya estaba persistido: no se vuelve a escribir`));
   }
+  if (!hasOwn(DATASET_SCHEMAS, delivery.dataset)) return reject(mk('parse-error', 'Dataset de la entrega no reconocido'));
   // Bronze conserva el origen tal cual: solo se exige la presencia de cada campo del esquema (el valor vacío se valida en Silver).
-  const violations = delivery.records.flatMap((r, index) => DATASET_SCHEMAS[delivery.dataset].filter((f) => f.required && typeof r.payload[f.name] !== 'string').map((f) => ({ index, message: `falta el campo ${f.name}` })));
+  const violations = delivery.records.flatMap((r, index) => DATASET_SCHEMAS[delivery.dataset].filter((f) => f.required && typeof own(r.payload, f.name) !== 'string').map((f) => ({ index, message: `falta el campo ${f.name}` })));
   const badCorrection = delivery.dataset === 'bronze.correcciones' && delivery.records.some((r) => !CORRECTION_FIELDS.includes(r.payload.field ?? ''));
   if (violations.length > 0 || badCorrection) {
     const first = violations[0];

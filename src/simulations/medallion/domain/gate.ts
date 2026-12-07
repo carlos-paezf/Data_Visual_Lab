@@ -1,3 +1,4 @@
+import { clip, own } from './safe';
 import type { CheckResult, Condition, DataContract, ExceptionGrant, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
 
 /**
@@ -28,7 +29,8 @@ export interface GateContext {
 /** Evalúa las condiciones declarativas de un contrato (a nivel de conjunto: sin `recordId`). */
 export function evaluateConditions(conditions: readonly Condition[], contract: DataContract, ctx: GateContext): CheckResult[] {
   return conditions.map((c) => {
-    const limit = c.threshold ? contract.thresholds[c.threshold] : undefined;
+    const rawLimit = c.threshold ? own(contract.thresholds, c.threshold) : undefined;
+    const limit = typeof rawLimit === 'number' ? rawLimit : undefined;
     let status: CheckResult['status']; let observed: string | null; let expected: string;
     switch (c.check) {
       case 'catalog-evidence':
@@ -66,6 +68,10 @@ export interface GateOptions {
   readonly grants?: readonly ExceptionGrant[];
   /** Reglas que ninguna concesión puede exceptuar (p. ej. no-negativo). */
   readonly nonExceptableRules?: ReadonlySet<string>;
+  /** Concesiones caducadas en el instante de la ejecución (no se aplican; solo dejan rastro en `reasons`). */
+  readonly expiredGrants?: readonly ExceptionGrant[];
+  /** Instante de la ejecución (para el rastro de concesiones caducadas). */
+  readonly at?: number;
 }
 
 /**
@@ -84,7 +90,7 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
   for (const c of problems) if (c.recordId !== undefined) recordProblems.set(c.recordId, [...(recordProblems.get(c.recordId) ?? []), c]);
   const reasons: string[] = [];
   const setWarnings = problems.filter((c) => c.recordId === undefined && c.severity !== 'blocking');
-  for (const c of setWarnings) reasons.push(`Aviso de conjunto ${c.ruleId}: ${c.status} (observado ${c.observed ?? '—'}, esperado ${c.expected})`);
+  for (const c of setWarnings) reasons.push(`Aviso de conjunto ${clip(c.ruleId)}: ${c.status} (observado ${clip(c.observed ?? '—')}, esperado ${clip(c.expected)})`);
   const unpromotable = opts.unpromotable ?? new Set<string>();
   const done = (decision: GateOutcome, promoted: readonly string[], held: readonly string[], exceptions: readonly string[] = [], out: readonly CheckResult[] = checks): GateDecision =>
     ({ gate, policy, checks: out, decision, promoted, held, exceptions, reasons });
@@ -95,10 +101,11 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
     const never = opts.nonExceptableRules ?? new Set<string>();
     const grantFor = (c: CheckResult) => grants.find((g) => g.ruleId === c.ruleId && g.recordId === c.recordId && !never.has(c.ruleId));
     if (grants.length === 0) reasons.push('Política authorized-exception sin concesión: se trata como reject-affected (excepción sin concesión)');
+    for (const g of (opts.expiredGrants ?? []).filter((x) => x.gate === gate)) reasons.push(`Concesión ${clip(g.grantId)} caducada (expira en ${g.expires}${opts.at !== undefined ? `, ejecución en ${opts.at}` : ''}): no se aplica`);
     for (const g of grants) {
-      if (never.has(g.ruleId)) reasons.push(`Concesión ${g.grantId} rechazada: la regla ${g.ruleId} no es exceptuable en este escenario`);
-      else if (g.recordId !== undefined && unpromotable.has(g.recordId)) reasons.push(`Concesión ${g.grantId} rechazada: el registro ${g.recordId} tiene un problema estructural (no interpretable)`);
-      else if (!problems.some((c) => c.ruleId === g.ruleId && c.recordId === g.recordId)) reasons.push(`Concesión ${g.grantId} sin efecto: no hay incumplimiento de ${g.ruleId}${g.recordId ? ` en ${g.recordId}` : ''} en este gate`);
+      if (never.has(g.ruleId)) reasons.push(`Concesión ${clip(g.grantId)} rechazada: la regla ${clip(g.ruleId)} no es exceptuable en este escenario`);
+      else if (g.recordId !== undefined && unpromotable.has(g.recordId)) reasons.push(`Concesión ${clip(g.grantId)} rechazada: el registro ${clip(g.recordId)} tiene un problema estructural (no interpretable)`);
+      else if (!problems.some((c) => c.ruleId === g.ruleId && c.recordId === g.recordId)) reasons.push(`Concesión ${clip(g.grantId)} sin efecto: no hay incumplimiento de ${clip(g.ruleId)}${g.recordId ? ` en ${clip(g.recordId)}` : ''} en este gate`);
     }
     // Un registro se exceptúa solo si TODOS sus problemas tienen concesión y no es estructuralmente imposible de promover.
     const excepted = new Set<string>();
@@ -109,26 +116,26 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
     const base = decideGate(gate, 'reject-affected', remaining, candidateIds);
     const out = checks.map((c) => { const r = refOf(c); return r ? { ...c, exceptionRef: r } : c; });
     const exceptions = base.promoted.filter((id) => excepted.has(id));
-    for (const id of exceptions) reasons.push(`Registro ${id} promovido por excepción ${[...new Set(out.filter((c) => c.recordId === id && c.exceptionRef).map((c) => c.exceptionRef))].join(', ')}: conserva el incumplimiento original`);
-    for (const c of exceptedSet) reasons.push(`Condición bloqueante ${c.ruleId} (${c.status}) aceptada por la concesión ${grantFor(c)!.grantId}`);
+    for (const id of exceptions) reasons.push(`Registro ${clip(id)} promovido por excepción ${[...new Set(out.filter((c) => c.recordId === id && c.exceptionRef).map((c) => clip(c.exceptionRef)))].join(', ')}: conserva el incumplimiento original`);
+    for (const c of exceptedSet) reasons.push(`Condición bloqueante ${clip(c.ruleId)} (${c.status}) aceptada por la concesión ${clip(grantFor(c)!.grantId)}`);
     return { ...base, policy, checks: out, exceptions, reasons: [...new Set([...reasons, ...base.reasons])] };
   }
 
   const recordBlocking = [...recordProblems.values()].some((cs) => cs.some((c) => c.severity === 'blocking'));
   if (setBlocking.length > 0) {
-    for (const c of setBlocking) reasons.push(`Condición bloqueante ${c.ruleId} no cumplida (${c.status}): ${c.status === 'insufficient-evidence' ? 'la ausencia de evidencia no equivale a cumplimiento' : `observado ${c.observed ?? '—'}, esperado ${c.expected}`}`);
+    for (const c of setBlocking) reasons.push(`Condición bloqueante ${clip(c.ruleId)} no cumplida (${c.status}): ${c.status === 'insufficient-evidence' ? 'la ausencia de evidencia no equivale a cumplimiento' : `observado ${clip(c.observed ?? '—')}, esperado ${clip(c.expected)}`}`);
     return done(policy === 'require-review' ? 'review-required' : 'blocked', [], [...candidateIds]);
   }
   if ((policy === 'block-all' || policy === 'require-review') && recordBlocking) {
-    for (const [id, cs] of recordProblems) for (const c of cs) if (c.severity === 'blocking') reasons.push(`Registro ${id}: condición bloqueante ${c.ruleId} (${c.status}) impide promover el conjunto`);
+    for (const [id, cs] of recordProblems) for (const c of cs) if (c.severity === 'blocking') reasons.push(`Registro ${clip(id)}: condición bloqueante ${clip(c.ruleId)} (${c.status}) impide promover el conjunto`);
     return done(policy === 'require-review' ? 'review-required' : 'blocked', [], [...candidateIds]);
   }
   const holdAll = policy === 'reject-affected';
   const held = candidateIds.filter((id) => (recordProblems.get(id) ?? []).some((c) => holdAll || c.severity !== 'warning'));
   for (const id of candidateIds) {
     const cs = recordProblems.get(id) ?? [];
-    if (held.includes(id)) reasons.push(`Registro ${id} excluido: ${cs.map((c) => c.ruleId).join(', ')}`);
-    else if (cs.length) reasons.push(`Registro ${id} promovido con aviso: ${cs.map((c) => c.ruleId).join(', ')}`);
+    if (held.includes(id)) reasons.push(`Registro ${clip(id)} excluido: ${cs.map((c) => clip(c.ruleId)).join(', ')}`);
+    else if (cs.length) reasons.push(`Registro ${clip(id)} promovido con aviso: ${cs.map((c) => clip(c.ruleId)).join(', ')}`);
   }
   const promoted = candidateIds.filter((id) => !held.includes(id));
   return done(held.length === 0 ? 'authorized' : promoted.length === 0 ? 'blocked' : 'partial', promoted, held);

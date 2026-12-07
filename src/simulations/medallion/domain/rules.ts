@@ -1,4 +1,5 @@
 import { deepFreeze } from './freeze';
+import { clip, guard, own, setOwn } from './safe';
 import { RULE_KINDS } from './types';
 import type { CatalogVersion, CheckResult, ConfigError, RuleDef, RuleSet, Severity, Validated } from './types';
 
@@ -58,10 +59,12 @@ export interface RecordContext {
   readonly correctedFields?: readonly string[];
 }
 
-const present = (v: string | undefined): v is string => v !== undefined && v.trim() !== '';
+const present = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+/** Campo efectivo de un registro: solo miembros propios (un nombre como «constructor» nunca resuelve a un miembro heredado). */
+const fieldOf = (ctx: RecordContext, name: string): string | undefined => { const v = own(ctx.fields, name); return typeof v === 'string' ? v : undefined; };
 const customerCity = (ctx: RecordContext): string | null | undefined => {
   if (!ctx.catalog || ctx.catalog.rows.length === 0) return undefined; // sin evidencia
-  const c = ctx.catalog.rows.find((r) => r.customerId === ctx.fields.cliente?.trim());
+  const c = ctx.catalog.rows.find((r) => r.customerId === fieldOf(ctx, 'cliente')?.trim());
   return c ? c.cityRaw : null; // null = cliente inexistente
 };
 
@@ -70,29 +73,30 @@ export function evaluateRule(rule: RuleDef, ctx: RecordContext): CheckResult | n
   const base = { checkId: `${rule.id}:${ctx.recordId}`, ruleId: rule.id, ruleVersion: rule.version, recordId: ctx.recordId, severity: rule.severity };
   const res = (field: string | undefined, observed: string | null, expected: string, status: CheckResult['status']): CheckResult =>
     ({ ...base, ...(field ? { field } : {}), observed, expected, status });
-  const amount = parseAmount(ctx.fields.importe);
+  const importe = fieldOf(ctx, 'importe'); const fecha = fieldOf(ctx, 'fecha'); const cliente = fieldOf(ctx, 'cliente');
+  const amount = parseAmount(importe);
   switch (rule.kind) {
     case 'dedupe-business-key': return null;
     case 'required': {
-      const fields = String(rule.params.fields ?? 'txn,cliente,importe,fecha').split(',').map((f) => f.trim());
-      const missing = fields.filter((f) => !present(ctx.fields[f]));
+      const fields = String(own(rule.params, 'fields') ?? 'txn,cliente,importe,fecha').split(',').map((f) => f.trim());
+      const missing = fields.filter((f) => !present(fieldOf(ctx, f)));
       return res(undefined, missing.length ? `ausentes: ${missing.join(', ')}` : null, `campos obligatorios: ${fields.join(', ')}`, missing.length ? 'fail' : 'pass');
     }
     case 'parse-amount': {
-      if (!present(ctx.fields.importe)) return res('importe', null, 'entero con «.» como separador de miles', 'not-applicable');
-      return res('importe', ctx.fields.importe, 'entero con «.» como separador de miles (p. ej. 100.000)', amount === null ? 'fail' : 'pass');
+      if (!present(importe)) return res('importe', null, 'entero con «.» como separador de miles', 'not-applicable');
+      return res('importe', importe, 'entero con «.» como separador de miles (p. ej. 100.000)', amount === null ? 'fail' : 'pass');
     }
     case 'non-negative':
-      return res('importe', ctx.fields.importe ?? null, 'importe ≥ 0', amount === null ? 'not-applicable' : amount >= 0 ? 'pass' : 'fail');
+      return res('importe', importe ?? null, 'importe ≥ 0', amount === null ? 'not-applicable' : amount >= 0 ? 'pass' : 'fail');
     case 'amount-range': {
-      const max = Number(rule.params.max);
-      return res('importe', ctx.fields.importe ?? null, `importe ≤ ${max}`, amount === null ? 'not-applicable' : amount <= max ? 'pass' : 'fail');
+      const max = Number(own(rule.params, 'max'));
+      return res('importe', importe ?? null, `importe ≤ ${max}`, amount === null ? 'not-applicable' : amount <= max ? 'pass' : 'fail');
     }
     case 'strict-date': {
-      if (!present(ctx.fields.fecha)) return res('fecha', null, 'fecha dd/mm/aaaa existente', 'not-applicable');
+      if (!present(fecha)) return res('fecha', null, 'fecha dd/mm/aaaa existente', 'not-applicable');
       // El valor de origen debe ser dd/mm/aaaa; una corrección vinculada puede venir también en ISO.
-      const ok = (ctx.correctedFields?.includes('fecha') ? parseCorrectionDate(ctx.fields.fecha) : parseStrictDate(ctx.fields.fecha)) !== null;
-      return res('fecha', ctx.fields.fecha, 'fecha dd/mm/aaaa existente (o aaaa-mm-dd en una corrección)', ok ? 'pass' : 'fail');
+      const ok = (ctx.correctedFields?.includes('fecha') ? parseCorrectionDate(fecha) : parseStrictDate(fecha)) !== null;
+      return res('fecha', fecha, 'fecha dd/mm/aaaa existente (o aaaa-mm-dd en una corrección)', ok ? 'pass' : 'fail');
     }
     case 'normalize-city': {
       const raw = customerCity(ctx);
@@ -101,10 +105,10 @@ export function evaluateRule(rule: RuleDef, ctx: RecordContext): CheckResult | n
       return res('ciudad', raw, 'ciudad no vacía en el catálogo', normalizeCity(raw) === '' ? 'fail' : 'pass');
     }
     case 'referential': {
-      if (!present(ctx.fields.cliente)) return res('cliente', null, 'cliente existente en el catálogo', 'not-applicable');
+      if (!present(cliente)) return res('cliente', null, 'cliente existente en el catálogo', 'not-applicable');
       const raw = customerCity(ctx);
-      if (raw === undefined) return res('cliente', ctx.fields.cliente, 'cliente existente en el catálogo', 'insufficient-evidence');
-      return res('cliente', ctx.fields.cliente, 'cliente existente en el catálogo', raw === null ? 'fail' : 'pass');
+      if (raw === undefined) return res('cliente', cliente, 'cliente existente en el catálogo', 'insufficient-evidence');
+      return res('cliente', cliente, 'cliente existente en el catálogo', raw === null ? 'fail' : 'pass');
     }
   }
 }
@@ -133,30 +137,39 @@ export const RULES_V1: RuleSet = deepFreeze({
 const SEVERITIES: readonly string[] = ['blocking', 'error', 'warning'];
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Valida un conjunto de reglas recibido como dato. Nunca ejecuta nada: devuelve errores tipados. */
+/** Valida un conjunto de reglas recibido como dato. Nunca ejecuta nada: devuelve errores tipados (también ante getters o Proxy que lanzan). */
 export function validateRuleSet(input: unknown): Validated<RuleSet> {
+  return guard('El conjunto de reglas', () => validateRuleSetUnsafe(input));
+}
+
+function validateRuleSetUnsafe(input: unknown): Validated<RuleSet> {
   const errors: ConfigError[] = [];
-  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path, message });
+  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path: clip(path, 300), message: clip(message, 400) });
   if (!isRecord(input)) return { ok: false, errors: [{ code: 'not-an-object', path: '$', message: 'El conjunto de reglas debe ser un objeto' }] };
-  if (typeof input.version !== 'string' || input.version.trim() === '') err('missing-field', '$.version', 'Falta la versión del conjunto de reglas');
-  if (!Array.isArray(input.rules)) err('missing-field', '$.rules', 'Falta la lista de reglas');
+  const version = own(input, 'version'); const rawRules = own(input, 'rules');
+  if (typeof version !== 'string' || version.trim() === '') err('missing-field', '$.version', 'Falta la versión del conjunto de reglas');
+  if (!Array.isArray(rawRules)) err('missing-field', '$.rules', 'Falta la lista de reglas');
   const rules: RuleDef[] = [];
   const seen = new Set<string>();
-  (Array.isArray(input.rules) ? input.rules : []).forEach((raw: unknown, i: number) => {
+  (Array.isArray(rawRules) ? rawRules : []).forEach((raw: unknown, i: number) => {
     const p = `$.rules[${i}]`;
     if (!isRecord(raw)) return err('not-an-object', p, 'La regla debe ser un objeto');
-    if (typeof raw.id !== 'string' || raw.id.trim() === '') return err('missing-field', `${p}.id`, 'Falta el identificador de la regla');
-    if (seen.has(raw.id)) err('duplicate-id', `${p}.id`, `Regla duplicada: ${raw.id}`);
-    seen.add(raw.id);
-    if (typeof raw.version !== 'string' || raw.version === '') err('missing-field', `${p}.version`, 'Falta la versión de la regla');
-    if (typeof raw.kind !== 'string' || !(RULE_KINDS as readonly string[]).includes(raw.kind)) return err('unknown-kind', `${p}.kind`, `Tipo de regla no permitido: ${String(raw.kind)}`);
-    if (typeof raw.severity !== 'string' || !SEVERITIES.includes(raw.severity)) err('invalid-value', `${p}.severity`, `Severidad no válida: ${String(raw.severity)}`);
-    if (raw.field !== undefined && typeof raw.field !== 'string') err('invalid-type', `${p}.field`, 'El campo debe ser texto');
-    const params = raw.params ?? {};
-    if (!isRecord(params) || Object.values(params).some((v) => !['string', 'number', 'boolean'].includes(typeof v))) return err('invalid-type', `${p}.params`, 'Los parámetros deben ser un objeto de valores simples (sin código)');
-    if (raw.kind === 'amount-range' && !(typeof params.max === 'number' && Number.isFinite(params.max) && params.max > 0)) err('invalid-value', `${p}.params.max`, 'amount-range exige un máximo numérico positivo');
-    if (raw.kind === 'required' && !(typeof params.fields === 'string' && params.fields.trim() !== '')) err('invalid-value', `${p}.params.fields`, 'required exige la lista de campos');
-    rules.push({ id: raw.id, version: String(raw.version), kind: raw.kind as RuleDef['kind'], ...(typeof raw.field === 'string' ? { field: raw.field } : {}), severity: raw.severity as Severity, params: { ...(params as RuleDef['params']) } });
+    const id = own(raw, 'id'); const rversion = own(raw, 'version'); const kind = own(raw, 'kind'); const severity = own(raw, 'severity'); const rfield = own(raw, 'field');
+    if (typeof id !== 'string' || id.trim() === '') return err('missing-field', `${p}.id`, 'Falta el identificador de la regla');
+    if (seen.has(id)) err('duplicate-id', `${p}.id`, `Regla duplicada: ${clip(id)}`);
+    seen.add(id);
+    if (typeof rversion !== 'string' || rversion === '') err('missing-field', `${p}.version`, 'Falta la versión de la regla');
+    if (typeof kind !== 'string' || !(RULE_KINDS as readonly string[]).includes(kind)) return err('unknown-kind', `${p}.kind`, `Tipo de regla no permitido: ${clip(kind)}`);
+    if (typeof severity !== 'string' || !SEVERITIES.includes(severity)) err('invalid-value', `${p}.severity`, `Severidad no válida: ${clip(severity)}`);
+    if (rfield !== undefined && typeof rfield !== 'string') err('invalid-type', `${p}.field`, 'El campo debe ser texto');
+    const params = own(raw, 'params') ?? {};
+    if (!isRecord(params) || Object.keys(params).some((k) => !['string', 'number', 'boolean'].includes(typeof (params as Record<string, unknown>)[k]))) return err('invalid-type', `${p}.params`, 'Los parámetros deben ser un objeto de valores simples (sin código)');
+    const pmax = own(params, 'max'); const pfields = own(params, 'fields');
+    if (kind === 'amount-range' && !(typeof pmax === 'number' && Number.isFinite(pmax) && pmax > 0)) err('invalid-value', `${p}.params.max`, 'amount-range exige un máximo numérico positivo');
+    if (kind === 'required' && !(typeof pfields === 'string' && pfields.trim() !== '')) err('invalid-value', `${p}.params.fields`, 'required exige la lista de campos');
+    const copy: Record<string, string | number | boolean> = {};
+    for (const k of Object.keys(params)) setOwn(copy, k, (params as Record<string, unknown>)[k]);
+    rules.push({ id, version: String(rversion), kind: kind as RuleDef['kind'], ...(typeof rfield === 'string' ? { field: rfield } : {}), severity: severity as Severity, params: copy });
   });
-  return errors.length ? { ok: false, errors } : { ok: true, value: deepFreeze({ version: String(input.version), rules }) };
+  return errors.length ? { ok: false, errors } : { ok: true, value: deepFreeze({ version: String(version), rules }) };
 }

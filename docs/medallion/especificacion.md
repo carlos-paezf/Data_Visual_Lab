@@ -184,6 +184,15 @@ publicación vigente solo cambia si el gate `gold→consumo` autoriza y la escri
 fallo reanuda desde el último checkpoint válido; si el checkpoint se pierde o es inconsistente (I13), reprocesa
 desde Bronze y la idempotencia garantiza el mismo resultado.
 
+**Huella de configuración.** Cada checkpoint (y cada ejecución, como `configFingerprint`) guarda una huella determinista de
+lo que determina el resultado para un mismo Bronze: versión de Bronze consumida, versión de catálogo, contenido normalizado de
+reglas y contratos (id, versión y definición), política, concesiones vigentes ordenadas, modo de escritura y aplicación de
+correcciones; `configParts` expone el desglose por componente. Un reintento solo reanuda si el checkpoint es válido, su Silver
+no está purgado y su huella coincide con la de la petición; en otro caso reprocesa desde Bronze y lo registra como operación
+«checkpoint incompatible con la configuración» indicando las claves que difieren, de modo que el resultado equivale al de una
+ejecución desde cero con esa configuración. Además, la petición se valida como dato (enumerados exactos, `at` entero no negativo
+y no anterior al reloj, copia estructural sin congelar los objetos del llamador) y cualquier fallo de lectura es `invalid-config`.
+
 ## 8. Invariantes (normativos; cada uno con prueba)
 
 1. Conservación de la entrada de Silver: `originales = aceptados + rechazados + duplicados excedentes` por
@@ -256,3 +265,82 @@ experiencia vertical recorre el escenario completo y las pruebas de plataforma p
 | `mulberry32` / `createRng` / `deriveSeed` | **Extraer** a `src/shared/random/rng.ts` | Cuatro copias idénticas bit a bit (BvS, ETL, DQ, IvF); Medallion sería la quinta. Lógica pura sin dominio. Se preservan las secuencias con pruebas de valores dorados antes y después |
 | `PlanDiagram` (IvF) | **No extraer** por ahora | Contrato acoplado a `IvfView` (ubicación por nodo de un plan de consulta). El diagrama de capas de Medallion tiene otra semántica; se reevalúa en el Incremento C con código real |
 | Vista de linaje | **No extraer** | Medallion define su modelo (tabla/columna/registro/ejecución/versión). Sin contrato común con ETL ni IvF demostrado |
+
+## Anexo D — Diseño del Incremento D (incidentes, esquemas, gobernanza, Backfill y rollback)
+
+Decisiones de la dirección técnica. Todo es dominio puro; la interfaz llega en el Incremento E.
+
+### D.1 Datos restringidos y gobernanza (`governance.ts`)
+
+- El catálogo del CRM incorpora atributos ficticios restringidos: `email` (`cliente01@ejemplo.test`) y `documento`
+  (`CC-0000001`), clasificados `restricted`; `city` es `internal`; importes y fechas, `internal`. Los ocho registros
+  de ventas no cambian. `cat-v1` y `cat-v2` conservan las ciudades del escenario.
+- Silver minimiza: descarta `email` y `documento` y seudonimiza el cliente con un token determinista
+  (`CLI-` + hash no criptográfico de la clave y una sal fija del escenario, rotulado como seudonimización simulada, no
+  anonimización). Gold detalle (`ventas_detalle`) expone token, ciudad, importe y fecha; Gold agregado no expone
+  clientes.
+- Roles: Data Owner, Data Steward, Data Engineer, Data Custodian, Data Quality Analyst, Data Scientist, Auditor,
+  Consumidor. `canAccess(role, layer, dataset, column?) → 'allow' | 'masked' | 'deny'` con motivo. Regla clave: el
+  acceso a Gold no concede acceso a Bronze; la existencia de una copia no elimina la política. El Auditor lee
+  metadatos, recepciones y manifiestos de todas las capas, no payloads restringidos.
+- Retención por capa (`RetentionPolicy`): Bronze conserva payloads N versiones y luego **elimina de forma controlada**
+  los atributos restringidos (registra la eliminación, conserva identidad y hash del payload como evidencia);
+  Silver y Gold según `keepLast`. Las eliminaciones son operaciones registradas, nunca silenciosas.
+- El gate `gold→consumo` incluye la condición `GC-CLASIFICACION`: ningún producto publica columnas por encima de la
+  clasificación autorizada para sus consumidores (bloqueante).
+
+### D.2 Evolución de esquemas (`schema.ts`)
+
+`evaluateSchemaChange(contract, change, consumers) → { compatibility: 'compatible' | 'migration' | 'blocking',
+reasons, affectedConsumers, migration? }` para siete cambios: columna opcional nueva, columna obligatoria nueva,
+cambio de tipo, renombramiento, eliminación, campo anidado y esquema incompatible. La decisión depende del modo de
+compatibilidad del contrato (`backward` | `forward` | `full` | `none`), del formato de la fuente (CSV no admite
+anidamiento) y de las columnas que usa cada consumidor (un consumidor con `strictSchema` rompe ante columnas nuevas).
+Ejemplos obligatorios: columna opcional `canal` → compatible; obligatoria `canal` sin valor por defecto → migración;
+`importe` de texto a decimal → migración con CAST; renombrar `cliente` → migración (alias) o bloqueante si un
+consumidor la usa sin alias; eliminar `fecha` usada por `ventas_detalle` → bloqueante.
+
+### D.3 Incidentes (`incidents.ts`)
+
+Catálogo declarativo `IncidentDef { id, name, cause, layer, policyOptions, defaultPolicy, recovery, apply }`.
+`apply` transforma la petición o las entregas de forma pura; el efecto sale del motor, no de la vista. Cada
+incidente tiene una prueba que demuestra un cambio en el resultado (outcome, recuentos, publicación o linaje).
+
+| Id | Perturbación | Consecuencia esperada en el motor |
+|---|---|---|
+| I01 | Entrega con el último registro truncado | `parse-error` de la entrega completa; nada persiste; recepción registrada; recuperación: reentrega íntegra |
+| I02 | Fuente `stores` indisponible | `transport-error`; Silver sin R03, R05, R06; cobertura < umbral → publicación parcial rotulada incompleta (`reject-affected`) o bloqueada (`block-all`) |
+| I03 | R08 sin `customer_id` | rechazo estructural; no exceptuable |
+| I04 | Importe `cien mil` | `parse-amount` falla; cuarentena |
+| I05 | Reentrega de un evento | `duplicate-delivery`; resultado idéntico |
+| I06 | Misma transacción por dos fuentes | duplicado excedente por precedencia |
+| I07 | Cliente `C77` | referencial falla |
+| I08 | Proporción de rechazos sobre el umbral de `SG-RECHAZO` elevado a bloqueante en la variante | gate silver→gold bloquea |
+| I09 | Productor envía `cliente` renombrado a `client_id` | contrato incompatible en ingest→bronze; entrega `technical-reject` |
+| I10 | Error técnico en la operación de normalización | ejecución `failed`; checkpoint Bronze válido; publicación intacta |
+| I11 | Fallo de escritura de Silver | `failed`; Silver anterior y Gold vigentes intactos; reintento reanuda desde checkpoint Bronze |
+| I12 | Fallo de publicación de Gold (existe: `failPublish`) | `failed`; publicación anterior intacta |
+| I13 | Checkpoint perdido o inconsistente | se descarta el checkpoint; reproceso desde Bronze; mismo resultado por idempotencia |
+| I14 | Columna opcional `canal` añadida | compatible; persiste en Bronze; Silver la propaga; Gold sin cambios |
+| I15 | Regla de negocio `rules-v2` (importe mínimo 50.000) | reproceso con nueva versión y diff de indicadores |
+| I16 | Catálogo desactualizado (ventas más recientes que el catálogo) | R07 referencial falla; recuperación: `cat-v2` |
+| I17 | Reproceso del lote `B-2026-12-02` | Backfill acotado; el candidato combina el lote reprocesado con el Silver vigente fuera del intervalo; publicación atómica |
+| I18 | `ventas_detalle` mal configurado con `email` | `GC-CLASIFICACION` bloquea; ningún consumidor recibe el atributo |
+
+### D.4 Backfill, reprocesamiento y rollback (`pipeline.ts`, `versions.ts`)
+
+- `kind: 'backfill'` con `interval` (fechas de venta o lotes), `rulesVersion`, `contractVersion`,
+  `writePolicy: 'replace-partition' | 'merge'` y `products`. Una ejecución parcial nunca sustituye en silencio una
+  publicación completa: el candidato se calcula sobre el Silver completo (partición reprocesada + resto vigente) y
+  declara su cobertura; estados candidato → validación → confirmación → publicación, o fallo → recuperación.
+- Distinción normativa: **consulta histórica** (`goldAt`, solo lectura), **restauración** (copia una versión antigua
+  como versión nueva), **rollback** (mueve el puntero de publicación vigente a una versión anterior, registrado como
+  operación con motivo y responsable), **reprocesamiento** (recalcula desde Bronze), y **retroceso pedagógico**
+  (`stateAt` de la reproducción, no toca el lago). Ninguna borra versiones; la retención decide qué contenido se purga.
+- Tiempos: `dataTime` (fecha de venta), `ingestedAt`, `processedAt`, `publishedAt`; versiones de dataset y de
+  contrato separadas en el manifiesto.
+
+### D.5 Reglas y contratos versionados
+
+`rules-v2` y `contracts-v2` como datos declarativos. `diffContracts(a, b)` y `diffRules(a, b)` describen los cambios.
+El oráculo incorpora `rules-v2` por su cuenta.

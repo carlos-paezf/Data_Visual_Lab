@@ -1,4 +1,5 @@
 import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate';
+import { own } from './safe';
 import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
 import type {
   BronzeRow, CatalogVersion, CheckResult, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
@@ -24,6 +25,9 @@ export interface SilverInput {
   readonly policy: PromotionPolicy;
   /** Concesiones de excepción vigentes (validadas). */
   readonly grants?: readonly ExceptionGrant[];
+  /** Concesiones caducadas en `at` (solo dejan rastro en `reasons`). */
+  readonly expiredGrants?: readonly ExceptionGrant[];
+  readonly at?: number;
 }
 
 export interface SilverBuild {
@@ -45,7 +49,7 @@ interface Prepared {
 
 /** Precedencia de duplicados de negocio: ecommerce sobre stores; a igualdad, menor recordId; después, menor rowId. */
 export function compareByPrecedence(a: BronzeRow, b: BronzeRow): number {
-  const ra = SOURCE_RANK[a.sourceId] ?? 9; const rb = SOURCE_RANK[b.sourceId] ?? 9;
+  const ra = own<number>(SOURCE_RANK, a.sourceId) ?? 9; const rb = own<number>(SOURCE_RANK, b.sourceId) ?? 9;
   if (ra !== rb) return ra - rb;
   if (a.recordId !== b.recordId) return a.recordId < b.recordId ? -1 : 1;
   return a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0;
@@ -130,7 +134,7 @@ export function buildSilver(input: SilverInput): SilverBuild {
   const setChecks = evaluateConditions(contract.promotionCondition, contract, { catalogRowCount: catalogRows, originals: input.rows.length, accepted: 0, rejected: 0, duplicates: 0, held: 0 });
   const unpromotable = new Set(survivors.filter((p) => parseAmount(p.fields.importe) === null || !(p.fields.txn ?? '').trim() || !(p.fields.cliente ?? '').trim()).map((p) => p.row.recordId));
   const gate = decideGate('bronze→silver', policy, [...recordChecks, ...setChecks], survivors.map((p) => p.row.recordId), {
-    unpromotable, grants: input.grants,
+    unpromotable, grants: input.grants, expiredGrants: input.expiredGrants, at: input.at,
     // Las devoluciones (importes negativos) están fuera del caso: la regla no-negativo nunca se exceptúa.
     nonExceptableRules: new Set(rules.rules.filter((r) => r.kind === 'non-negative').map((r) => r.id)),
   });
