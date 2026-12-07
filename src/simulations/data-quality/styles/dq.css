@@ -184,7 +184,17 @@
   &.compact .dq-stage { gap: 4px; }
   &.compact .lens-body { padding: 6px 8px; }
   &.compact .rule-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-  &.presentation .band-grid dd { font-size: 0.96em; }
+  /* Presentación: menos información simultánea antes que menos tamaño. La banda deja solo lo esencial (entrada, regla,
+     valor observado, resultado y explicación); el resto se consulta en Exploración. Del panel lateral queda un listado
+     (el de Pandas) sin su pie. Todo es local a `.dq`. */
+  &.presentation .band-grid dd { font-size: 1em; }
+  &.presentation .band-grid > div:not([data-field='entrada'], [data-field='regla'], [data-field='observado'], [data-field='resultado'], [data-field='explicacion']) { display: none; }
+  &.presentation .editors > .editor:not(:first-child) { display: none; }
+  &.presentation .editors .editor-foot { display: none; }
+  /* Vistas con información repetida: el índice sin la fórmula ni la lista de motivos (están en la tabla de propósitos) y la
+     remediación sin la tabla de tratamientos (repite la última columna de la bitácora). */
+  &.presentation .index-view .formula, &.presentation .index-view .reasons { display: none; }
+  &.presentation [data-testid='rem-treatments'] { display: none; }
   /* ── Perfilamiento, integridad e índice ─────────────────────────────── */
   .band[data-tone='ok'] { border-left-color: var(--dq-pass); }
   .band[data-tone='bad'] { border-left-color: var(--dq-fail); }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { neutralLine } from '../content/code';
+import { concealedKeys } from '../content/questions';
 import { STATE_LABEL, shortText } from '../content/explain';
 import type { DqView } from '../state/view';
 import { STATE_CLASS } from './format';
@@ -87,6 +88,7 @@ function ProgramBandView({ view, locked, compact }: { view: DqView; locked: bool
     );
   }
   const tone = locked ? undefined : b.tone;
+  const hide = concealedKeys(view.chapter.id, locked);
   if (compact) {
     return (
       <section className="band compact-band" aria-label="Operación en curso" data-testid="band" data-tone={tone}>
@@ -97,8 +99,8 @@ function ProgramBandView({ view, locked, compact }: { view: DqView; locked: bool
   return (
     <section className="band" aria-label="Operación en curso" data-testid="band" data-tone={tone}>
       <dl key={view.position} className="band-grid">
-        {b.fields.filter((f) => !(locked && f.secret)).map((f) => {
-          const text = locked && f.lockedText !== undefined ? f.lockedText : f.text;
+        {b.fields.filter((f) => !(locked && (f.secret || (f.concealKey && hide.has(f.concealKey) && f.lockedText === undefined)))).map((f) => {
+          const text = locked && f.lockedText !== undefined && (!f.concealKey || hide.has(f.concealKey)) ? f.lockedText : f.text;
           return <Field key={f.id} id={f.id} label={f.label} wide={f.wide}>{f.id === 'codigo' ? <code>{codeText(text, locked)}</code> : text}</Field>;
         })}
       </dl>

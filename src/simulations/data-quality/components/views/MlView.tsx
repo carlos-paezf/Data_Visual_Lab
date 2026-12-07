@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { LEAK_FEATURE, type ConfigAdjustment, type ExperimentConfig, type PipelineResult } from '../../domain/ml';
-import { PIPELINE_LABEL, mlComparison } from '../../content/programs3';
+import { LEAK_LABEL_KEY, NEUTRAL_LEAK_LABEL, PIPELINE_LABEL, mlComparison, pipelineLabel } from '../../content/programs3';
 import { num } from '../../content/programs';
+import { concealedKeys } from '../../content/questions';
 import { pct } from '../../domain/metrics';
 import { useDq } from '../../state/store';
 import { useMode } from '../../state/view';
@@ -23,7 +24,7 @@ const FIELDS: readonly Field[] = [
   { key: 'underrepresentation', label: 'Subrepresentación en entrenamiento', percent: true, step: 5, range: '0–95 %' },
   { key: 'irrelevantCount', label: 'Variables irrelevantes', percent: false, step: 1, range: '0–20' },
 ];
-const LABEL: Record<string, string> = { ...Object.fromEntries(FIELDS.map((f) => [f.key, f.label])), leakage: 'Variante experimental con variable adicional' };
+const LABEL: Record<string, string> = { ...Object.fromEntries(FIELDS.map((f) => [f.key, f.label])), leakage: 'Variable adicional (cuarta tubería)' };
 
 const shown = (f: Field, v: unknown): string => (typeof v !== 'number' ? '—' : f.percent ? `${String(+(v * 100).toFixed(2)).replace('.', ',')} %` : String(v).replace('.', ','));
 const raw = (v: unknown): string => (typeof v === 'number' ? String(v).replace('.', ',') : typeof v === 'boolean' ? (v ? 'sí' : 'no') : v === undefined || v === null ? '—' : String(v));
@@ -73,10 +74,10 @@ function AdjustmentList({ items }: { items: readonly ConfigAdjustment[] }) {
   );
 }
 
-function Row({ p, locked, valid }: { p: PipelineResult; locked: boolean; valid: boolean }) {
+function Row({ p, locked, valid, concealed }: { p: PipelineResult; locked: boolean; valid: boolean; concealed: boolean }) {
   return (
     <tr data-testid={`ml-pipe-${p.name}`} className={valid || locked ? undefined : 'invalid'}>
-      <th scope="row">{PIPELINE_LABEL[p.name]}{!valid && !locked && <small className="flag">Inválida: no es una evaluación</small>}</th>
+      <th scope="row">{pipelineLabel(p.name, concealed)}{!valid && !locked && <small className="flag">Inválida: no es una evaluación</small>}</th>
       <td>{num(p.trainSize)} / {num(p.testSize)}</td>
       {!locked && <><td>{pct(p.metrics.accuracy)}</td><td>{pct(p.metrics.precision)}</td><td>{pct(p.metrics.recall)}</td><td data-testid={`ml-f1-${p.name}`}>{pct(p.metrics.f1)}</td><td>{p.confusion.tp} · {p.confusion.fp} · {p.confusion.tn} · {p.confusion.fn}</td></>}
     </tr>
@@ -90,6 +91,7 @@ function Row({ p, locked, valid }: { p: PipelineResult; locked: boolean; valid: 
  * contaminación efectiva, ajustes y lectura.
  */
 export function MlView({ view, locked }: ViewProps) {
+  const hide = concealedKeys(view.chapter.id, locked);
   const f = view.ml;
   const requestedStore = useDq((s) => s.mlRequested);
   const lab = useMode().mode === 'lab' && !locked;
@@ -107,15 +109,15 @@ export function MlView({ view, locked }: ViewProps) {
             <table className="mini" data-testid="ml-pipelines">
               <caption>{locked ? 'Tuberías' : 'Tuberías válidas (el modelo es el mismo; cambia el tratamiento de los datos)'}</caption>
               <thead><tr><th scope="col">Tubería</th><th scope="col">Entrenamiento / prueba</th>{!locked && <><th scope="col">Exactitud</th><th scope="col">Precisión</th><th scope="col">Recall</th><th scope="col">F1</th><th scope="col">VP · FP · VN · FN</th></>}</tr></thead>
-              <tbody>{valid.map((p) => <Row key={p.name} p={p} locked={locked} valid />)}</tbody>
+              <tbody>{valid.map((p) => <Row key={p.name} p={p} locked={locked} valid concealed={hide.has(LEAK_LABEL_KEY)} />)}</tbody>
             </table>
           </div>
           {leak && (
-            <div className={locked ? 'table-wrap' : 'table-wrap invalid-box'} tabIndex={0} role="region" aria-label="Variante experimental">
+            <div className={locked ? 'table-wrap' : 'table-wrap invalid-box'} tabIndex={0} role="region" aria-label={hide.has(LEAK_LABEL_KEY) ? NEUTRAL_LEAK_LABEL : 'Variante experimental'}>
               <table className="mini" data-testid="ml-leakage">
-                <caption>{locked ? 'Variante experimental' : 'Variante experimental inválida (no se compara con las anteriores)'}</caption>
+                <caption>{locked ? pipelineLabel('leakage', hide.has(LEAK_LABEL_KEY)) : 'Variante experimental inválida (no se compara con las anteriores)'}</caption>
                 <thead><tr><th scope="col">Tubería</th><th scope="col">Entrenamiento / prueba</th>{!locked && <><th scope="col">Exactitud</th><th scope="col">Precisión</th><th scope="col">Recall</th><th scope="col">F1</th><th scope="col">VP · FP · VN · FN</th></>}</tr></thead>
-                <tbody><Row p={leak} locked={locked} valid={false} /></tbody>
+                <tbody><Row p={leak} locked={locked} valid={false} concealed={hide.has(LEAK_LABEL_KEY)} /></tbody>
               </table>
               {!locked && <p className="verdict bad" data-testid="ml-leak-note">La variable {LEAK_FEATURE} se deriva de la etiqueta y no existe al predecir. Un F1 alto aquí no es un buen resultado: es una evaluación incorrecta.</p>}
             </div>

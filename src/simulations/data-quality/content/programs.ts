@@ -15,6 +15,8 @@ export interface BandField {
   id: string; label: string; text: string; secret?: boolean; wide?: boolean;
   /** Texto que sustituye a `text` con el candado de evaluación (el original adelanta la respuesta pero el campo debe verse). */
   lockedText?: string;
+  /** Clave declarativa (`reveals` de una pregunta): con el candado el campo se oculta, o se sustituye por `lockedText`, solo si la clave está ocultada. */
+  concealKey?: string;
 }
 
 export interface ProgramBand {

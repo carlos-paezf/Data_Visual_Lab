@@ -389,6 +389,62 @@ for (const chapter of Array.from({ length: 16 }, (_, i) => i + 1)) {
   });
 }
 
+test('presentación a 1920×1080: la banda muestra solo lo esencial y un solo listado; exploración lo muestra todo', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await open(page, 's.setChapter(1); p.seek(5); m.setMode("presentation")');
+  const visible = await page.locator('[data-testid="band"] .band-grid > div').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute('data-field')));
+  expect(visible).toEqual(['entrada', 'regla', 'observado', 'resultado', 'explicacion']);
+  expect(await page.locator('.editors .editor:visible').count()).toBe(1);
+  await run(page, 'm.setMode("exploration")');
+  await expect(page.locator('[data-testid="band"] [data-field="condicion"]')).toBeVisible();
+  expect(await page.locator('.editors .editor:visible').count()).toBe(3);
+});
+
+/** Texto visible, `sr-only`, `title` y `aria-label` de una región (o de todo el documento). */
+const textOf = (page: Page, selector: string) => page.evaluate((sel) => {
+  const root = document.querySelector(sel) ?? document.body;
+  const out: string[] = [(root as HTMLElement).innerText];
+  for (const el of root.querySelectorAll('*')) out.push(el.classList.contains('sr-only') ? el.textContent ?? '' : '', el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '');
+  return out.join(' | ');
+}, selector);
+
+test('evidencia frente a respuesta · cap. 12: la tabla del síntoma permanece visible con el candado y en exploración', async ({ page }) => {
+  await open(page, 's.setChapter(12); p.seek(3); m.setMode("evaluation")');
+  const table = page.getByTestId('cause-numbers');
+  for (const n of ['745.000', '685.000', '280.000', '160.000']) await expect(table).toContainText(n);
+  expect(await textOf(page, '[data-testid="cause-view"]')).not.toMatch(/causa raíz|compensación|hipótesis/i);
+  await run(page, 'm.setMode("exploration")');
+  await expect(page.getByTestId('cause-numbers')).toContainText('745.000');
+});
+
+test('evidencia frente a respuesta · cap. 14: el rótulo de la variante es neutro con el candado y completo en exploración', async ({ page }) => {
+  await open(page, 's.setChapter(14); s.setVariant("leakage"); p.seek(4); m.setMode("evaluation")');
+  await expect(page.getByTestId('band')).toBeVisible();
+  const regions = ['[data-testid="band"]', '.timeline', '[data-testid="ml-view"]', '.side-panel'];
+  for (const sel of regions) {
+    if (await page.locator(sel).count()) expect(await textOf(page, sel), sel).not.toMatch(/Variante experimental/);
+  }
+  await expect(page.getByTestId('band')).toContainText('Cuarta tubería');
+  await page.getByTestId('side-history').click();
+  await expect(page.locator('.side-panel')).toContainText('Cuarta tubería');
+  expect(await textOf(page, '.side-panel')).not.toMatch(/Variante experimental/);
+  expect(await textOf(page, '[data-testid="sim-time"]')).not.toMatch(/Variante experimental/);
+  await run(page, 'm.setMode("exploration")');
+  await expect(page.getByTestId('band')).toContainText('Variante experimental');
+});
+
+test('evidencia frente a respuesta · cap. 13: quién actúa permanece visible y el aprobador se oculta con el candado', async ({ page }) => {
+  await open(page, 's.setChapter(13); p.seek(5); m.setMode("evaluation")');
+  const band = page.getByTestId('band');
+  await expect(band.locator('[data-field="actor"]')).toBeVisible();
+  await expect(band.locator('[data-field="aprobador"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="rem-row-5"] td').nth(2)).not.toHaveText('');
+  expect(await textOf(page, '[data-testid="band"]')).not.toMatch(/Aprueba/);
+  await run(page, 'm.setMode("exploration")');
+  await expect(band.locator('[data-field="aprobador"]')).toBeVisible();
+  await expect(band.locator('[data-field="actor"]')).toBeVisible();
+});
+
 test('docente: las preguntas se proyectan sin respuesta y se revelan con el botón', async ({ page }) => {
   await open(page, 's.setChapter(1); p.seek(7); s.set({ teacher: true, showSide: false, teacherTab: "questions" })');
   await expect(page.getByRole('complementary', { name: 'Panel del docente' })).toBeVisible();

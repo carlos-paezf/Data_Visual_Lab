@@ -23,7 +23,8 @@ export function DisplayControls({ prefs, onChange }: { prefs: DisplayPrefs; onCh
     <>
       {motion ? (
         <button className={`btn toggle motion-pref ${prefs.reducedMotion ? 'on' : ''}`} data-testid="motion-pref" data-motion={motion}
-          aria-label={`${motionLabel(motion, system)}. Cambiar preferencia de movimiento`}
+          // El nombre accesible empieza por el texto visible (WCAG 2.5.3, regla axe label-content-name-mismatch).
+          aria-label={`${SHORT[motion]}: ${motionLabel(motion, system)}. Cambiar preferencia de movimiento`}
           title={`${motionLabel(motion, system)} · clic: automático → sin animación → con animación`}
           onClick={() => onChange({ motion: nextMotion(motion) })}>
           <Icon name="motion" size={16} /><span>{SHORT[motion]}</span>

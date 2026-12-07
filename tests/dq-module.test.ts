@@ -38,6 +38,14 @@ const store = () => useDq.getState();
 const viewNow = (): DqView => viewAt(store().evaluation, chapterById(store().chapterId), store().variantId, playback.getSnapshot().position);
 
 describe('Bloque 4: candado, entradas hostiles y listados', () => {
+  const html = (c: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c as never, props as never));
+  const goto = (chapter: number, variant: string | null, position: number): DqView => {
+    store().setChapter(chapter);
+    if (variant) store().setVariant(variant);
+    playback.seek(position);
+    const s = store();
+    return viewAt(s.evaluation, chapterById(s.chapterId), s.variantId, playback.getSnapshot().position, { ml: s.mlRequested, generator: s.genRequested, unit: s.genUnit });
+  };
   it('neutralLine quita los comentarios y conserva el número de líneas', async () => {
     const { neutralLine } = await import('../src/simulations/data-quality/content/code');
     expect(neutralLine('falla = x   # excedentes', '#')).toBe('falla = x');
@@ -47,6 +55,31 @@ describe('Bloque 4: candado, entradas hostiles y listados', () => {
       const l = listingOf(kind);
       expect(l.lines.map((x) => neutralLine(x.text, l.comment)).length).toBe(l.lines.length);
     }
+  });
+  it('concealedKeys: sin candado no oculta nada; con candado une los reveals y la evidencia gana', async () => {
+    const { concealedKeys } = await import('../src/simulations/data-quality/content/questions');
+    expect(concealedKeys(14, false).size).toBe(0);
+    expect([...concealedKeys(14, true)]).toEqual(['cap14:rotulo-variante']);
+    expect([...concealedKeys(13, true)]).toEqual(['band:aprobador']);
+    expect(concealedKeys(12, true).has('cap12:tabla-sintoma')).toBe(false);
+    expect(concealedKeys(1, true).size).toBe(0);
+    const q = (id: string, extra: object) => ({ id, chapter: 99, objective: '', context: '', prompt: '', answer: '', why: '', misconceptions: [], demo: '', ...extra }) as never;
+    const synthetic = [q('a', { reveals: ['x', 'y'] }), q('b', { evidence: ['y'] }), q('c', { reveals: ['z'], chapter: 98 })];
+    expect([...concealedKeys(99, true, synthetic)]).toEqual(['x']);
+  });
+  it('en cap. 14 con candado el rótulo de la variante es neutro; el de exploración se conserva', () => {
+    const v = goto(14, 'leakage', 4);
+    expect(v.band?.short).toBe('Cuarta tubería');
+    expect(v.band?.full).toContain('Variante experimental');
+    expect(html(OperationBand, { view: v, locked: true, compact: false })).not.toContain('Variante experimental');
+    expect(html(OperationBand, { view: v, locked: false, compact: false })).toContain('Variante experimental');
+  });
+  it('en cap. 13 el aprobador se oculta con el candado y el actor sigue visible', () => {
+    const v = goto(13, null, 5);
+    const locked = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(locked).toContain('data-field="actor"');
+    expect(locked).not.toContain('data-field="aprobador"');
+    expect(html(OperationBand, { view: v, locked: false, compact: false })).toContain('data-field="aprobador"');
   });
   it('hay listado Pandera con una línea activa por regla', () => {
     const l = listingOf('pandera');
@@ -721,7 +754,9 @@ describe('Data Quality: calidad para ML y laboratorio del generador (capítulos 
     const out = html(MlView, { view: v, locked: true });
     expect(out).not.toMatch(/F1|Exactitud|Precisión|Recall|ml-effective|ml-adjustments|ml-reading|ml-regions|inv[aá]lid|fuga|buen resultado|VP/i);
     expect(out).toContain('ml-pipelines');
-    expect(out).toContain('Variante experimental');
+    // Política evidencia frente a respuesta: el rótulo de la variante delata la respuesta y se sustituye por uno neutro.
+    expect(out).toContain('Cuarta tubería');
+    expect(out).not.toContain('Variante experimental');
     const band = html(OperationBand, { view: v, locked: true, compact: false });
     expect(band).not.toMatch(/data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"|inv[aá]lid|fuga|F1/i);
     const compact = html(OperationBand, { view: v, locked: true, compact: true });

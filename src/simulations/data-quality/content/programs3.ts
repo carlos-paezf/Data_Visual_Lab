@@ -35,6 +35,12 @@ export const PIPELINE_LABEL: Record<PipelineName, string> = {
   reference: 'Referencia', contaminated: 'Contaminado', treated: 'Tratado', leakage: 'Variante experimental',
 };
 
+/** Rótulo neutro de la tubería adicional: el de la variante experimental delata la respuesta de la pregunta de fuga. */
+export const NEUTRAL_LEAK_LABEL = 'Cuarta tubería';
+export const pipelineLabel = (name: PipelineName, concealed: boolean): string => (concealed && name === 'leakage' ? NEUTRAL_LEAK_LABEL : PIPELINE_LABEL[name]);
+/** Clave declarativa (en `reveals` de q-dq-ml-fuga) del rótulo de la variante. */
+export const LEAK_LABEL_KEY = 'cap14:rotulo-variante';
+
 const experiments = memo<ExperimentResult>(4);
 /** Experimento completo para una configuración (memorizado: es determinista y la partida de 10.000 filas (el máximo) tarda segundos). */
 export const experimentOf = (requested: Partial<ExperimentConfig>): ExperimentResult => experiments(keyOf(requested), () => runExperiment(requested));
@@ -101,7 +107,7 @@ const ML_ROLE: Record<PipelineName, string> = {
 export function mlBand(variant: Variant | undefined, result: ExperimentResult, position: number): { band: ProgramBand | null; facts: MlFacts; history: ProgramHistoryEntry[] } {
   void variant;
   const facts = mlFacts(result, position);
-  const history = facts.pipelines.slice(0, facts.shown).map((p) => ({ label: PIPELINE_LABEL[p.name], note: `F1 ${metric(p.metrics.f1)}${p.invalid ? ' · inválida' : ''}`, source: PIPELINE_LABEL[p.name], bad: p.invalid }));
+  const history = facts.pipelines.slice(0, facts.shown).map((p) => ({ label: PIPELINE_LABEL[p.name], note: `F1 ${metric(p.metrics.f1)}${p.invalid ? ' · inválida' : ''}`, source: PIPELINE_LABEL[p.name], bad: p.invalid, lockedLabel: pipelineLabel(p.name, true) }));
   const p = facts.current;
   if (!p) return { band: null, facts, history };
   const ref = result.reference.metrics;
@@ -109,8 +115,8 @@ export function mlBand(variant: Variant | undefined, result: ExperimentResult, p
   const valid = !p.invalid;
   const comparison = valid ? mlComparison(result) : [];
   const fields: BandField[] = [
-    { id: 'entrada', label: 'Entrada', text: `${PIPELINE_LABEL[p.name]} · ${num(p.datasetRows)} filas · entrenamiento ${num(p.trainSize)} · prueba ${num(p.testSize)}` },
-    { id: 'regla', label: 'Tubería', text: p.invalid ? 'Variante experimental' : PIPELINE_LABEL[p.name] },
+    { id: 'entrada', label: 'Entrada', concealKey: LEAK_LABEL_KEY, lockedText: `${pipelineLabel(p.name, true)} · ${num(p.datasetRows)} filas · entrenamiento ${num(p.trainSize)} · prueba ${num(p.testSize)}`, text: `${PIPELINE_LABEL[p.name]} · ${num(p.datasetRows)} filas · entrenamiento ${num(p.trainSize)} · prueba ${num(p.testSize)}` },
+    { id: 'regla', label: 'Tubería', concealKey: LEAK_LABEL_KEY, lockedText: pipelineLabel(p.name, true), text: p.invalid ? 'Variante experimental' : PIPELINE_LABEL[p.name] },
     { id: 'condicion', label: 'Condición', text: ML_ROLE[p.name] },
     { id: 'observado', label: 'Valor observado', text: `Positivos: entrenamiento ${pct(p.positiveRateTrain)}, prueba ${pct(p.positiveRateTest)} · duplicados de prueba presentes en el entrenamiento: ${p.duplicateTestRowsInTrain} · filas de prueba desplazadas: ${p.testRowsShifted}` },
     { id: 'resultado', label: 'Resultado', secret: true, text: `${p.invalid ? 'INVÁLIDA, no es una evaluación: ' : ''}exactitud ${metric(p.metrics.accuracy)} · precisión ${metric(p.metrics.precision)} · recall ${metric(p.metrics.recall)} · F1 ${metric(p.metrics.f1)}` },
@@ -120,10 +126,10 @@ export function mlBand(variant: Variant | undefined, result: ExperimentResult, p
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: p.invalid ? `${p.note} Una métrica alta aquí no es un buen resultado: la variable ${LEAK_FEATURE} no existe en el momento de predecir.` : p.note },
     { id: 'tratamiento', label: 'Lectura', secret: true, wide: true, text: p.name === 'treated' ? comparison.slice(1, 3).join(' ') : p.name === 'contaminated' ? comparison[1] ?? '—' : p.invalid ? 'Se muestra por separado y no cuenta como mejor resultado.' : 'Punto de comparación de las demás tuberías.' },
   ];
-  const short = PIPELINE_LABEL[p.name];
+  const short = pipelineLabel(p.name, true);
   return {
     band: {
-      unit: 'Tubería', fields, short, full: `${short} · F1 ${metric(p.metrics.f1)}${p.invalid ? ' · inválida' : ''}`, tone: p.invalid ? 'bad' : 'info',
+      unit: 'Tubería', fields, short, full: `${PIPELINE_LABEL[p.name]} · F1 ${metric(p.metrics.f1)}${p.invalid ? ' · inválida' : ''}`, tone: p.invalid ? 'bad' : 'info',
       metrics: [['Tubería', PIPELINE_LABEL[p.name]], ['F1', metric(p.metrics.f1)], ['Exactitud', metric(p.metrics.accuracy)], ['Filas de prueba', num(p.testSize)], ['Duplicados retirados', String(p.duplicatesRemoved)]],
     },
     facts, history,

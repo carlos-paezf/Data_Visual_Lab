@@ -293,6 +293,8 @@ export const QUESTIONS: readonly DqQuestion[] = [
       'Creer que el INNER JOIN corrige la duplicación.',
     ],
     demo: 'Capítulo 12: pasos 3 y 5, y la tabla «Indicador reportado frente a las ventas».',
+    // La tabla del síntoma (745.000 / 685.000, Medellín 280.000 / 160.000) es observación: no revela la causa raíz.
+    evidence: ['cap12:tabla-sintoma'],
   },
   {
     id: 'q-dq-remediacion-dimensiones', chapter: 13,
@@ -332,6 +334,9 @@ export const QUESTIONS: readonly DqQuestion[] = [
       'Pensar que ingeniería puede aprobar excepciones.',
     ],
     demo: 'Capítulo 13, variante «Con evidencia y responsables», paso 5: columnas Técnico y Tratamiento.',
+    // Se evalúa quién puede aprobar: el aprobador se oculta; quién actúa en el plan es contexto y se mantiene visible.
+    reveals: ['band:aprobador'],
+    evidence: ['cap13:responsables'],
   },
   {
     id: 'q-dq-gobernanza-roles', chapter: 15,
@@ -413,6 +418,8 @@ export const QUESTIONS: readonly DqQuestion[] = [
       'Creer que una variable muy predictiva siempre es buena.',
     ],
     demo: 'Capítulo 14, variante «Variante experimental», paso 4: recuadro de la variante y su nota.',
+    // El rótulo «Variante experimental» delata la respuesta: con el candado se sustituye por «Cuarta tubería».
+    reveals: ['cap14:rotulo-variante'],
   },
 
   /* ── 16. Laboratorio ─────────────────────────────────────────────────── */
@@ -469,3 +476,18 @@ export const QUESTIONS: readonly DqQuestion[] = [
     demo: 'Capítulo 16, variante «Recompras legítimas», etapa 4: recuento de falsos positivos.',
   },
 ];
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Política evidencia frente a respuesta: claves de elementos que deben ocultarse en un capítulo con el candado de
+ * evaluación. Es la unión de los `reveals` de las preguntas del capítulo, menos toda clave que otra pregunta del mismo
+ * capítulo declare como `evidence` (conflicto: la evidencia gana, porque ocultar lo que una pregunta necesita para
+ * resolverse la dejaría sin solución). Sin candado no se oculta nada.
+ */
+export function concealedKeys(chapterId: number, locked: boolean, questions: readonly DqQuestion[] = QUESTIONS): ReadonlySet<string> {
+  if (!locked) return NONE;
+  const own = questions.filter((q) => q.chapter === chapterId);
+  const evidence = new Set(own.flatMap((q) => q.evidence ?? []));
+  return new Set(own.flatMap((q) => q.reveals ?? []).filter((k) => !evidence.has(k)));
+}
