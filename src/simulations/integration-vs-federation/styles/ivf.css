@@ -161,6 +161,9 @@
   /* Maquetación compacta: las métricas ocupan como mucho ~30 % de la altura y, si el panel lateral está abierto, no quedan
      tapadas por él (se detienen donde empieza). */
   &.compact .stage-col .metrics { height: min(var(--metrics-h, 300px), 30%); }
+  /* VF-01: en Presentación la tipografía crece ×1,08; con el 30 % el bloque «Estimado» quedaba recortado (40 px a 1280×720).
+     El panel toma el alto de su contenido, con tope del 50 % del escenario; por encima se desplaza (región enfocable). */
+  &.compact[data-mode="presentation"] .stage-col .metrics { height: auto; max-height: 50%; }
   &.compact .main:has(> .side-col) .metrics { right: min(480px, 46vw); }
   &.compact .metric-wrap { padding: 4px 10px 6px; gap: 6px 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   &.compact .metric-block h3 { margin-bottom: 2px; }

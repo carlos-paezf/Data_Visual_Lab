@@ -40,6 +40,8 @@ export interface IncidentDef { id: number; title: string; description: string; p
 const q0 = () => salesByCity('left');
 const totalOf = (r: RunResult) => totalsOf(r.result);
 const fmt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+/** Milisegundos con un decimal y coma decimal, como en la interfaz (641,504 → «641,5»). */
+const fmtMs = (n: number) => { const [i, d] = (Math.round(n * 10) / 10).toFixed(1).split('.'); return `${fmt(Number(i))}${d === '0' ? '' : `,${d}`}`; };
 const ctxOf = (catalog: Catalog, over: Partial<RunContext> = {}): RunContext => ({ catalog, queryAt: 0, syncAt: 0, cost: DEFAULT_COST, ...over });
 const fed = (catalog: Catalog, over: Partial<RunContext> = {}, q: Query = q0(), pd = NO_PUSHDOWN) => run(plan(catalog, q, { strategy: 'federation', pushdown: pd }), ctxOf(catalog, over));
 const integ = (catalog: Catalog, syncAt: number, queryAt: number, q: Query = q0()) => run(plan(catalog, q, { strategy: 'integration', pushdown: NO_PUSHDOWN }), ctxOf(catalog, { syncAt, queryAt }));
@@ -208,12 +210,16 @@ export function runIncident(id: number, requested?: Policy): IncidentOutcome {
     }
     case 12: {
       const r = fed(base, { latencyFactor: { ecommerce: 20 } });
+      // «Supera» es estrictamente mayor, como el timeout del ejecutor: una estimación igual al presupuesto se completa.
+      // `runs` conserva la ejecución que se habría completado, solo para inspeccionar el plan y la latencia: la cifra
+      // publicada es `total`, que aquí es null.
       if (r.metrics.estimated.latencyMs > LATENCY_BUDGET_MS && (policy === 'cancelar' || policy === 'fallar')) {
-        const why = `La latencia estimada (${r.metrics.estimated.latencyMs} ms) supera el presupuesto de ${LATENCY_BUDGET_MS} ms`;
+        const why = `La latencia estimada (${fmtMs(r.metrics.estimated.latencyMs)} ms) supera el presupuesto de ${LATENCY_BUDGET_MS} ms`;
         return outcome(id, policy, null, policy === 'cancelar' ? 'cancelado' : 'fallido', policy === 'cancelar'
-          ? `${why}: la consulta se cancela al agotarlo y no se publica cifra.` : `${why}: la consulta termina en error y no se publica cifra.`, { runs: [r], latencyMs: LATENCY_BUDGET_MS });
+          ? `${why}: la consulta se cancela al agotarlo y no se publica cifra.`
+          : `${why}: al agotarlo la consulta termina con error (no se espera a que acabe) y no se publica cifra.`, { runs: [r], latencyMs: LATENCY_BUDGET_MS });
       }
-      return outcome(id, policy, r, 'completo', `Mismo resultado, más lento: ${r.metrics.estimated.latencyMs} ms frente a ${fed(base).metrics.estimated.latencyMs} ms.`);
+      return outcome(id, policy, r, 'completo', `Mismo resultado, más lento: ${fmtMs(r.metrics.estimated.latencyMs)} ms frente a ${fmtMs(fed(base).metrics.estimated.latencyMs)} ms.`);
     }
     case 13: {
       const slowNet = fed(base, { cost: { ...DEFAULT_COST, bytesPerMs: 10 } });

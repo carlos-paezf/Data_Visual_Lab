@@ -87,3 +87,19 @@ describe('R4-09: linaje de «Sin correspondencia»', () => {
     expect(l.reconstructs).toBe(true);
   });
 });
+
+describe('verificación independiente de la Fase 5: observaciones bajas', () => {
+  it('incidente 12: la latencia se escribe con coma decimal y «fallar» explica cuándo se emite el error', async () => {
+    const { runIncident } = await import('../src/simulations/integration-vs-federation/domain/incidents');
+    expect(runIncident(12, 'cancelar').explanation).toMatch(/\(641,5 ms\)/);
+    expect(runIncident(12, 'fallar').explanation).toMatch(/al agotarlo/);
+  });
+  it('pandas: «!=» descarta nulos como SQL', async () => {
+    const { pythonFor } = await import('../src/simulations/integration-vs-federation/domain/code');
+    const q: Query = { ...salesByCity('inner'), dimFilter: { column: 'city', op: '!=', value: 'Bogotá' }, filter: { column: 'customer_id', op: '!=', value: 'C01' } };
+    const lines = pythonFor(q).lines.join('\n');
+    expect(lines).toContain('.notna()');
+    expect(lines.match(/notna\(\)/g)).toHaveLength(2);
+    expect(pythonFor(bogotaSales()).lines.join('\n')).not.toContain('notna');
+  });
+});

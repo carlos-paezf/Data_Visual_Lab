@@ -1035,6 +1035,30 @@ test.describe('Integración frente a federación', () => {
       await expect(page.locator('[data-testid="metrics"] .badge-kind[data-kind="estimated"]')).toContainText('Estimado por el modelo');
     });
 
+    test('VF-01: en Presentación a 1280×720 y 1366×768 el bloque «Estimado» no queda recortado dentro de las métricas', async ({ page }) => {
+      for (const [w, h] of [[1280, 720], [1366, 768]] as const) {
+        for (const ch of [1, 15]) {
+          await page.setViewportSize({ width: w, height: h });
+          await open(page, `s.setChapter(${ch}); p.seek(6); s.set({ showSide: true, showMetrics: true, sideTab: "code" }); m.setMode("presentation")`);
+          await expect(page.locator('.app')).toHaveAttribute('data-mode', 'presentation');
+          const est = page.locator('[data-testid="metrics"] section[data-kind="estimated"]');
+          await expect(est).toBeVisible();
+          const g = await page.evaluate(() => {
+            const e = document.querySelector('[data-testid="metrics"] section[data-kind="estimated"]') as HTMLElement;
+            const wrap = e.closest('.metric-wrap') as HTMLElement;
+            const r = e.getBoundingClientRect();
+            const c = wrap.getBoundingClientRect();
+            return { overflow: wrap.scrollHeight - wrap.clientHeight, top: r.top, bottom: r.bottom, wTop: c.top, wBottom: c.bottom, vh: window.innerHeight };
+          });
+          const at = `${w}×${h} cap. ${ch}`;
+          expect(g.overflow, at).toBeLessThanOrEqual(1);
+          expect(g.top, at).toBeGreaterThanOrEqual(g.wTop - 1);
+          expect(g.bottom, at).toBeLessThanOrEqual(g.wBottom + 1);
+          expect(g.bottom, at).toBeLessThanOrEqual(g.vh);
+        }
+      }
+    });
+
     test('R4-02, R4-03, R4-05 y R4-01: con candado los capítulos 6, 9 y 15 no exponen veredictos, data-* ni el nombre de la variante', async ({ page }) => {
       test.setTimeout(90_000);
       await page.setViewportSize({ width: 1920, height: 1080 });

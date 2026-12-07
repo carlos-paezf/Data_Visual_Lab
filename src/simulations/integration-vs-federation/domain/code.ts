@@ -25,6 +25,11 @@ export const EXPLAIN_DIALECT = 'Plan educativo (no es la salida de un motor real
 const lit = (v: string | number): string => (typeof v === 'number' ? String(v) : `'${v.replace(/'/g, "''")}'`);
 const pyLit = (v: string | number): string => (typeof v === 'number' ? String(v) : JSON.stringify(v));
 const pyOp = (p: Predicate): string => p.op === '=' ? '==' : p.op;
+/** Condición pandas con la semántica de SQL: NULL nunca cumple el predicado (en pandas, `NaN != v` es verdadero). */
+const pyCond = (df: string, col: string, p: Predicate): string => {
+  const base = `${df}["${col}"] ${pyOp(p)} ${pyLit(p.value)}`;
+  return p.op === '!=' ? `(${base}) & ${df}["${col}"].notna()` : base;
+};
 
 class Writer {
   lines: string[] = [];
@@ -173,14 +178,14 @@ export function pythonFor(q: Query): CodeView {
     w.add(`${df} = ${df}[[${cols.map((c) => `"${f.map[c]}"`).join(', ')}]]${renames.length ? `.rename(columns={${renames.join(', ')}})` : ''}`, `src:${f.source}`);
   }
   w.add(names.length > 1 ? `hechos = pd.concat([${names.join(', ')}], ignore_index=True)  # UNION ALL` : `hechos = ${names[0]}`, 'union');
-  if (q.filter) w.add(`hechos = hechos[hechos["${q.filter.column}"] ${pyOp(q.filter)} ${pyLit(q.filter.value)}]`, 'filter');
+  if (q.filter) w.add(`hechos = hechos[${pyCond('hechos', q.filter.column, q.filter)}]`, 'filter');
   let frame = 'hechos';
   if (q.dimension && q.join) {
     const d = q.dimension;
     const df = `${d.source}_${d.table}`;
     const cols = dimColumns(q);
     const renames = cols.filter((c) => d.map[c] !== c).map((c) => `"${d.map[c]}": "${c}"`);
-    const base = q.dimFilter ? `${df}[${df}["${d.map[q.dimFilter.column]}"] ${pyOp(q.dimFilter)} ${pyLit(q.dimFilter.value)}]` : df;
+    const base = q.dimFilter ? `${df}[${pyCond(df, d.map[q.dimFilter.column], q.dimFilter)}]` : df;
     if (q.dimFilter) w.add('# El filtro de la dimensión se aplica antes del merge, como en la consulta tipada.', 'filter', 'dim-filter');
     w.add(`dimension = ${base}[[${cols.map((c) => `"${d.map[c]}"`).join(', ')}]]${renames.length ? `.rename(columns={${renames.join(', ')}})` : ''}`, `src:${d.source}`, ...(q.dimFilter ? ['filter', 'dim-filter'] : []));
     w.add('# Ojo: pandas empareja claves NaN entre sí; en SQL un NULL nunca encuentra pareja.', 'join');
