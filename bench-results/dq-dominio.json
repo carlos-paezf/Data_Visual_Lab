@@ -1,0 +1,74 @@
+[
+  {
+    "registros": 10,
+    "filas": 11,
+    "celdas": 77,
+    "generar_ms": 0.28,
+    "evaluar_ms": 0.28,
+    "paso_ms": 0.193,
+    "checkpoints_ms": 0.013,
+    "perfil_ms": 0.76,
+    "verdad_ms": 0.22,
+    "ml_ms": null
+  },
+  {
+    "registros": 100,
+    "filas": 107,
+    "celdas": 749,
+    "generar_ms": 0.71,
+    "evaluar_ms": 1.05,
+    "paso_ms": 0.244,
+    "checkpoints_ms": 0.002,
+    "perfil_ms": 2.53,
+    "verdad_ms": 1.16,
+    "ml_ms": 24.83
+  },
+  {
+    "registros": 500,
+    "filas": 535,
+    "celdas": 3745,
+    "generar_ms": 4.95,
+    "evaluar_ms": 5.26,
+    "paso_ms": 0.354,
+    "checkpoints_ms": 0.002,
+    "perfil_ms": 7.34,
+    "verdad_ms": 1.97,
+    "ml_ms": 33.31
+  },
+  {
+    "registros": 2000,
+    "filas": 2140,
+    "celdas": 14980,
+    "generar_ms": 9.45,
+    "evaluar_ms": 15.61,
+    "paso_ms": 0.776,
+    "checkpoints_ms": 0.002,
+    "perfil_ms": 20,
+    "verdad_ms": 5.21,
+    "ml_ms": 102.7
+  },
+  {
+    "registros": 5000,
+    "filas": 5350,
+    "celdas": 37450,
+    "generar_ms": 26.15,
+    "evaluar_ms": 38.49,
+    "paso_ms": 2.052,
+    "checkpoints_ms": 0.002,
+    "perfil_ms": 53.77,
+    "verdad_ms": 13.48,
+    "ml_ms": 271.41
+  },
+  {
+    "registros": 10000,
+    "filas": 10700,
+    "celdas": 74900,
+    "generar_ms": 54.72,
+    "evaluar_ms": 79.33,
+    "paso_ms": 4.235,
+    "checkpoints_ms": 0.002,
+    "perfil_ms": 93.83,
+    "verdad_ms": 27.04,
+    "ml_ms": 600.9
+  }
+]
