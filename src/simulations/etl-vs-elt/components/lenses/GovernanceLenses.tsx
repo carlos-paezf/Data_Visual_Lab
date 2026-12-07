@@ -140,7 +140,7 @@ export function ZonesLens({ view, locked }: LensProps) {
 }
 
 /** Capas dentro del destino: qué contiene cada una y qué instrucción la produce. */
-export function LayersLens({ view }: LensProps) {
+export function LayersLens({ view, locked }: LensProps) {
   const { elt, etl } = view;
   const sql = listingOf('elt', view.scenario.options);
   const line = (k: keyof typeof sql.lineOf) => sql.lines[sql.lineOf[k]].text;
@@ -153,12 +153,12 @@ export function LayersLens({ view }: LensProps) {
   ];
   return (
     <div className="layers" data-testid="layers">
-      <p className="verdict">En ELT las tres capas están <b>dentro</b> de la plataforma de destino y cada una se obtiene de la anterior con SQL. En ETL el destino solo recibe la última: <b>{plural(etl.state.target.length, 'fila', 'filas')}</b> en analytics.ventas.</p>
+      {!locked && <p className="verdict">En ELT las tres capas están <b>dentro</b> de la plataforma de destino y cada una se obtiene de la anterior con SQL. En ETL el destino solo recibe la última: <b>{plural(etl.state.target.length, 'fila', 'filas')}</b> en analytics.ventas.</p>}
       <ol className="layer-list">
         {layers.map((l) => (
           <li key={l.name} className={l.ready ? 'ready' : ''} data-testid={`layer-${l.name}`}>
             <h3>{l.name} <span className="badge">{l.ready ? `${plural(l.rows, 'fila', 'filas')}` : 'sin materializar'}</span></h3>
-            <p><b>{l.table}</b> · {l.text}</p>
+            <p><b>{l.table}</b>{locked ? '' : ` · ${l.text}`}</p>
             <pre tabIndex={0} aria-label={`Instrucción SQL que produce la capa ${l.name}`}>{l.code}</pre>
           </li>
         ))}
@@ -179,7 +179,7 @@ const COST_FIELDS: { key: keyof CostParams; label: string; step: number }[] = [
 const uc = (n: number) => `${n.toLocaleString('es-CO', { maximumFractionDigits: 2 })} uc`;
 
 /** Costos: modelo ilustrativo en unidades de costo definidas por el docente; no son precios de ningún proveedor. */
-export function CostLens({ view, lab }: LensProps) {
+export function CostLens({ view, lab, locked }: LensProps) {
   const params = useEtl((s) => s.cost);
   const setCost = useEtl((s) => s.setCost);
   const a = costOf(view.comparison.etl, params);
@@ -212,7 +212,7 @@ export function CostLens({ view, lab }: LensProps) {
             <span className="lane-etl" style={{ width: `${(a.total / max) * 100}%` }}>ETL</span>
             <span className="lane-elt" style={{ width: `${(b.total / max) * 100}%` }}>ELT</span>
           </div>
-          <p data-testid="cost-verdict"><b>{a.total === b.total ? 'Con estos parámetros cuestan lo mismo.' : `Con estos parámetros resulta menor el costo de ${a.total < b.total ? 'ETL' : 'ELT'}.`}</b> Cambie un precio unitario o la frecuencia de reproceso y la comparación puede invertirse.</p>
+          {!locked && <p data-testid="cost-verdict"><b>{a.total === b.total ? 'Con estos parámetros cuestan lo mismo.' : `Con estos parámetros resulta menor el costo de ${a.total < b.total ? 'ETL' : 'ELT'}.`}</b> Cambie un precio unitario o la frecuencia de reproceso y la comparación puede invertirse.</p>}
           <table className="mini">
             <caption>Proporciones medidas en la traza del escenario (por registro adquirido)</caption>
             <thead><tr><th scope="col">Magnitud</th><th scope="col">ETL</th><th scope="col">ELT</th></tr></thead>

@@ -37,8 +37,11 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 export interface Explanation { input: string; operation: string; output: string; why: string }
 
-/** Explicación de una operación, generada a partir de su resultado: entrada, operación, salida y por qué. */
-export function explainOp(op: OpResult): Explanation {
+/**
+ * Explicación de una operación, generada a partir de su resultado: entrada, operación, salida y por qué.
+ * Con candado (Evaluación) la salida se limita a lo observable: la nota del motor razona el resultado y no se muestra.
+ */
+export function explainOp(op: OpResult, locked = false): Explanation {
   const kind = (op.kind === 'retry' ? op.of : op.kind) as Exclude<OpKind, 'retry'>;
   const rule = op.ruleId ? ruleById(op.ruleId) : null;
   const first = op.changes[0];
@@ -49,7 +52,7 @@ export function explainOp(op: OpResult): Explanation {
     ? `${plural(op.issues.length, 'registro apartado', 'registros apartados')}: ${op.issues.slice(0, 4).map(({ rid, issue }) => `${rid} (${issue.field} = ${show(issue.found)})`).join(', ')}${op.issues.length > 4 ? '…' : ''}.`
     : '';
   const output = op.status === 'skipped' ? 'Sin efecto: la operación no se ejecuta.'
-    : [changes, issues].filter(Boolean).join(' ') || op.note || 'Ningún registro cambia ni se aparta.';
+    : [changes, issues].filter(Boolean).join(' ') || (locked ? '' : op.note) || 'Ningún registro cambia ni se aparta.';
   return {
     input: kind === 'rerun' ? 'El lote ya transformado por la primera ejecución.'
       : kind === 'extract' ? `${op.facts.disponibles ?? op.inputCount} registros disponibles en las fuentes.`

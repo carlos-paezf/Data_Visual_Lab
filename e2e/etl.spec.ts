@@ -308,6 +308,41 @@ test('FE-01 · Evaluación: las vistas no muestran veredictos, clasificaciones n
   await expect(page.getByTestId('record-issue')).not.toContainText('Valor esperado');
 });
 
+test('FE-01 (segunda comprobación) · Evaluación: Carga, Linaje e inspector no razonan el resultado', async ({ page }) => {
+  // Carga con fallo parcial y reintento: abierta explica; con candado solo lista paso, operación y estado.
+  await open(page, 's.setChapter(15); s.setVariant("load-append"); p.seek(99)');
+  await expect(page.getByTestId('load')).toContainText('publicación parcial');
+  await run(page, 'm.setMode("evaluation", "abc")');
+  await expect(page.getByTestId('load')).toBeVisible();
+  for (const text of ['publicación parcial', 'APPEND', 'sin transacción: quedaron']) await expect(page.getByTestId('load-etl').locator('.load-events')).not.toContainText(text);
+  await expect(page.getByTestId('load-etl').locator('.load-events')).toContainText('Fallida');
+  // Linaje de un registro descartado por un INNER JOIN: el nodo no dice por qué quedó fuera.
+  await run(page, 's.setChapter(8); s.setVariant("inner"); p.seek(99); s.set({ lens: "lineage", lineage: { type: "record", rid: "R07" } })');
+  await expect(page.getByTestId('lineage')).toContainText('Apartado');
+  for (const text of ['Descartado sin registro', 'INNER JOIN sin validación']) await expect(page.getByTestId('lineage')).not.toContainText(text);
+  // Inspector de un registro con cambios: se ve la regla, no la clase de cambio.
+  await run(page, 's.set({ lens: "record", selected: { rid: "R01", field: null } })');
+  for (const text of ['Conversión de tipo', 'Cambio de formato', 'Cambio de contenido']) {
+    await expect(page.getByTestId('record')).not.toContainText(text);
+    await expect(page.locator('body')).not.toContainText(text);
+  }
+});
+
+test('FE-07 (segunda comprobación) · un valor fuera de rango vuelve al vigente sin recalcular ni auditar', async ({ page }) => {
+  await open(page, 'm.setMode("lab"); s.setChapter(16); s.set({ teacher: true, teacherTab: "scenario" })');
+  const field = page.getByTestId('lab-records');
+  const audit = () => page.evaluate(() => (window as any).__dvl_etl.store.getState().audit.length);
+  const min = Number(await field.getAttribute('min'));
+  await field.fill(String(min));
+  await field.press('Enter');
+  const before = await audit();
+  await field.fill(String(min - 2));
+  await field.press('Enter');
+  await expect(field).toHaveValue(String(min));
+  await field.blur();
+  expect(await audit()).toBe(before);
+});
+
 test('FE-07 · los campos numéricos se aplican al confirmar, no en cada pulsación', async ({ page }) => {
   await open(page, 'm.setMode("lab"); s.setChapter(16); s.set({ teacher: true, teacherTab: "scenario" })');
   const field = page.getByTestId('lab-records');

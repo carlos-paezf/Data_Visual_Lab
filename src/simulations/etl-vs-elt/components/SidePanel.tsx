@@ -15,7 +15,7 @@ const lineKind = (lane: LaneView): Exclude<OpKind, 'retry'> | null => {
   return op ? ((op.kind === 'retry' ? op.of : op.kind) as Exclude<OpKind, 'retry'>) : null;
 };
 
-function Listing({ lane, view, instant }: { lane: LaneView; view: View; instant: boolean }) {
+function Listing({ lane, view, instant, locked }: { lane: LaneView; view: View; instant: boolean; locked: boolean }) {
   const listing = listingOf(lane.strategy, view.scenario.options);
   const kind = lineKind(lane);
   const op = lane.op;
@@ -23,7 +23,7 @@ function Listing({ lane, view, instant }: { lane: LaneView; view: View; instant:
     <CodeListing file={listing.file} kind={listing.kind} kindTitle={listing.kindTitle}
       status={op ? `▶ ${op.title}` : '○ sin ejecutar'}
       variables={[['entrada', String(op?.inputCount ?? 0)], ['salida', String(op?.outputCount ?? 0)], ['apartados', String(op?.issues.length ?? 0)]]}
-      notice={op?.status === 'failed' ? `La operación falló: ${op.note}` : op?.status === 'skipped' ? 'Operación omitida en esta configuración.' : undefined}
+      notice={op?.status === 'failed' ? (locked ? 'La operación falló.' : `La operación falló: ${op.note}`) : op?.status === 'skipped' ? 'Operación omitida en esta configuración.' : undefined}
       lines={listing.lines} activeIndex={kind ? listing.lineOf[kind] : -1}
       annotation={op ? `${op.inputCount} → ${op.outputCount}` : undefined} footer={listing.footer} instant={instant}
       keywords={lane.strategy === 'etl' ? PY_KEYWORDS : SQL_KEYWORDS} comment={lane.strategy === 'etl' ? '#' : '--'} />
@@ -143,7 +143,7 @@ export function RecordInspector({ view, locked = false }: { view: View; locked?:
       )}
       <span className="eyebrow">Cambios aplicados ({rec.changes.length})</span>
       <OperationHistory empty="Ningún valor ha cambiado todavía." entries={rec.changes.map((c, i) => ({
-        key: i, at: `Paso ${c.opIndex + 1}`, source: c.field, label: `${show(c.before)} → ${show(c.after)}`, note: `${CATEGORY_LABEL[c.category]} · ${c.ruleId} v${c.ruleVersion}`,
+        key: i, at: `Paso ${c.opIndex + 1}`, source: c.field, label: `${show(c.before)} → ${show(c.after)}`, note: locked ? `${c.ruleId} v${c.ruleVersion}` : `${CATEGORY_LABEL[c.category]} · ${c.ruleId} v${c.ruleVersion}`,
         onSelect: () => playback.seek(c.opIndex + 1),
       }))} />
     </InspectorPanel>
@@ -170,8 +170,8 @@ export function SidePanel({ view, locked }: { view: View; locked: boolean }) {
       <div id="etl-side-panel" role="tabpanel" className="side-body">
         {current === 'code' && (
           <div className="editors">
-            <Listing lane={view.etl} view={view} instant={reducedMotion} />
-            <Listing lane={view.elt} view={view} instant={reducedMotion} />
+            <Listing lane={view.etl} view={view} instant={reducedMotion} locked={locked} />
+            <Listing lane={view.elt} view={view} instant={reducedMotion} locked={locked} />
           </div>
         )}
         {current === 'explain' && <Explain view={view} />}

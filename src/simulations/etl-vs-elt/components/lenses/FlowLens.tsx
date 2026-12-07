@@ -24,7 +24,7 @@ function Effects({ lane, locked }: { lane: LaneView; locked: boolean }) {
               <tr key={i}>
                 <td>{/^R/.test(c.rid) ? <button type="button" className="link" onClick={() => pick(c.rid, c.field)}>{c.rid}</button> : c.rid}</td>
                 <td>{c.field}</td><td>{show(c.before)} <small>{c.beforeType}</small></td><td>{show(c.after)} <small>{c.afterType}</small></td>
-                <td>{CATEGORY_LABEL[c.category]}</td>
+                <td>{locked ? '—' : CATEGORY_LABEL[c.category]}</td>
               </tr>
             ))}
           </tbody>
@@ -54,7 +54,7 @@ function Effects({ lane, locked }: { lane: LaneView; locked: boolean }) {
 function Column({ lane, locked }: { lane: LaneView; locked: boolean }) {
   const { op, strategy } = lane;
   if (!op) return <article className={`flow-col lane-${strategy}`}><h3>{STRATEGY_LABEL[strategy]}</h3><p className="muted">Todavía no se ha ejecutado ninguna operación.</p></article>;
-  const x = explainOp(op);
+  const x = explainOp(op, locked);
   return (
     <article className={`flow-col lane-${strategy} op-${op.status}`} data-testid={`flow-${strategy}`}>
       <h3>

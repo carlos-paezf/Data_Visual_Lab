@@ -478,6 +478,7 @@ function apply(scenario: Scenario, strategy: Strategy, prev: PipelineState, item
       status = 'failed';
       note = atomic
         ? 'La carga falló dentro de una transacción: se revierte y el destino queda como estaba.'
+        : done.error ? `La carga falló y, además, el destino la rechazó. ${done.error}`
         : `La carga falló a mitad y sin transacción: quedaron escritas ${done.inserted + done.updated} de ${rows.length} filas (publicación parcial).`;
       if (!o.failure?.retry) patch({ halted: { kind: 'failure', stage: 'load', reason: 'la carga falló y no hay reintento.' } });
     } else if (done.error) {

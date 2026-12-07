@@ -101,7 +101,7 @@ export function TablesLens({ view }: LensProps) {
 }
 
 /** Comparador de registros: un registro, campo a campo, en las dos tuberías, con cada cambio clasificado. */
-export function RecordLens({ view }: LensProps) {
+export function RecordLens({ view, locked }: LensProps) {
   const selected = useEtl((s) => s.selected);
   const set = useEtl((s) => s.set);
   const all = view.scenario.batches.flatMap((b) => b.records.map((r) => ({ rid: r.rid, batch: b })));
@@ -134,7 +134,7 @@ export function RecordLens({ view }: LensProps) {
             {all.filter((x, i) => i < 200 || x.rid === rid).map((x) => <option key={x.rid} value={x.rid}>{x.rid} · {x.batch.sourceId} · {x.batch.batchId}</option>)}
           </select>
         </label>
-        <span className="lens-meta">El valor original nunca se pierde: cada cambio guarda el valor anterior, la regla y su versión.</span>
+        {!locked && <span className="lens-meta">El valor original nunca se pierde: cada cambio guarda el valor anterior, la regla y su versión.</span>}
       </div>
       <table className="grid compare">
         <caption className="sr-only">Registro {rid}: valor original y valor actual en ETL y en ELT</caption>
@@ -158,7 +158,7 @@ export function RecordLens({ view }: LensProps) {
         <thead><tr><th scope="col">Paso</th><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Después</th><th scope="col">Clase</th><th scope="col">Regla</th></tr></thead>
         <tbody>
           {changes.map((c, i) => (
-            <tr key={i}><td>{c.opIndex + 1}</td><td>{c.field}</td><td>{show(c.before)} <small>{c.beforeType}</small></td><td>{show(c.after)} <small>{c.afterType}</small></td><td>{CATEGORY_LABEL[c.category]}</td><td>{c.ruleId} v{c.ruleVersion}</td></tr>
+            <tr key={i}><td>{c.opIndex + 1}</td><td>{c.field}</td><td>{show(c.before)} <small>{c.beforeType}</small></td><td>{show(c.after)} <small>{c.afterType}</small></td><td>{locked ? '—' : CATEGORY_LABEL[c.category]}</td><td>{c.ruleId} v{c.ruleVersion}</td></tr>
           ))}
           {!changes.length && <tr><td colSpan={6} className="muted">Ningún valor ha cambiado todavía.</td></tr>}
         </tbody>

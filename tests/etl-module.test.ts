@@ -349,4 +349,57 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
     expect(html(FlowLens, mid, false)).toContain('Incompleto');
     for (const text of ['Incompleto', 'Explicación', 'title="']) expect(flow).not.toContain(text);
   });
+
+  it('segunda comprobación: ninguna vista razona el resultado con candado, en ningún paso (N1–N3)', async () => {
+    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
+    const { JoinLens, LoadLens } = await import('../src/simulations/etl-vs-elt/components/lenses/IntegrationLenses');
+    const { CostLens, LayersLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
+    const { RecordLens } = await import('../src/simulations/etl-vs-elt/components/lenses/DataLenses');
+    const { FlowLens } = await import('../src/simulations/etl-vs-elt/components/lenses/FlowLens');
+    const at = async (scenario: ReturnType<typeof baseScenario>, step: number): Promise<View> => {
+      const v = await build(2, scenario);
+      const lane = (s: 'etl' | 'elt') => ({ strategy: s, trace: v.comparison[s], state: stateAt(v.comparison, s, step), op: opAt(v.comparison, s, step), applied: v.comparison.positions[step][s] });
+      return { ...v, step, etl: lane('etl'), elt: lane('elt') };
+    };
+    // Vistas con veredicto o clasificación fija: abiertas lo muestran, con candado no.
+    const last = await build(2, withIncidents(baseScenario({ joinMode: 'inner', outputGate: false }), ['catalog-duplicate']));
+    // Linaje depende de la selección del almacén, que el render estático no lee: se comprueba en e2e/etl.spec.ts.
+    const fixed: [string, unknown, string[]][] = [
+      ['join', JoinLens, ['(inflada por clave repetida)', '(filas sin pareja fuera del resultado)', '(sin cambio)', 'title="']],
+      ['layers', LayersLens, ['dentro</b> de la plataforma', 'Copia fiel de lo extraído', 'Solo registros válidos']],
+      ['cost', CostLens, ['resulta menor el costo', 'cuestan lo mismo']],
+      ['record', RecordLens, ['Conversión de tipo', 'Cambio de formato', 'Cambio de contenido', 'El valor original nunca se pierde']],
+    ];
+    for (const [name, component, forbidden] of fixed) {
+      const open = html(component, last, false);
+      expect(forbidden.some((text) => open.includes(text)), `${name}: la vista abierta debe mostrar alguno de los textos`).toBe(true);
+      for (const text of forbidden) expect(html(component, last, true), `${name}: «${text}» con candado`).not.toContain(text);
+    }
+    // Carga y Operación, en todos los pasos de varios escenarios: la nota del motor nunca aparece con candado.
+    const scenarios = [
+      baseScenario(),
+      baseScenario({ loadStrategy: 'append', runs: 2 }),
+      baseScenario({ failure: { stage: 'load', atomic: false, retry: true }, loadStrategy: 'append' }),
+      baseScenario({ failure: { stage: 'load', atomic: true, retry: true } }),
+      baseScenario({ failure: { stage: 'load', atomic: false, retry: false } }),
+      withIncidents(baseScenario({ joinMode: 'left', outputGate: false }), ['catalog-duplicate']),
+    ];
+    let seen = 0;
+    for (const scenario of scenarios) {
+      const steps = compare(scenario).positions.length;
+      for (let step = 1; step < steps; step++) {
+        const v = await at(scenario, step);
+        const closed = html(LoadLens, v, true) + html(FlowLens, v, true);
+        for (const lane of [v.etl, v.elt]) {
+          for (const o of lane.trace.ops.slice(0, lane.applied)) {
+            if (o.note.length < 25) continue;
+            seen++;
+            expect(closed, `paso ${step}: nota «${o.note.slice(0, 50)}…» con candado`).not.toContain(o.note.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;'));
+          }
+        }
+        for (const text of ['Conversión de tipo', 'Cambio de formato', 'Cambio de contenido']) expect(closed).not.toContain(text);
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
 });

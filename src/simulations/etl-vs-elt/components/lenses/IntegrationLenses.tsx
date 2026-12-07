@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { show } from '../../content/explain';
+import { show, STATUS_LABEL } from '../../content/explain';
 import { join, joinInputs, type JoinType } from '../../domain/joins';
 import { COLUMN_LINEAGE, lineageOf, type LineageNode, type LineageSelection } from '../../domain/lineage';
 import { cop, RULES } from '../../domain/rules';
@@ -18,7 +18,7 @@ const JOIN_TYPES: { id: JoinType; label: string; tip: string }[] = [
 ];
 
 /** Visualizador de JOIN: correspondencias, filas sin pareja, cardinalidad y efecto sobre la suma. */
-export function JoinLens({ view }: LensProps) {
+export function JoinLens({ view, locked }: LensProps) {
   const focus = useEtl((s) => s.focus);
   const type = useEtl((s) => s.joinType);
   const key = useEtl((s) => s.joinKey);
@@ -41,7 +41,7 @@ export function JoinLens({ view }: LensProps) {
       <div className="lens-bar">
         <LaneSwitch />
         <div className="segmented" role="group" aria-label="Tipo de JOIN que se explora">
-          {JOIN_TYPES.map((t) => <button key={t.id} type="button" className={type === t.id ? 'on' : ''} aria-pressed={type === t.id} title={t.tip} onClick={() => set({ joinType: t.id })} data-testid={`join-${t.id}`}>{t.label}</button>)}
+          {JOIN_TYPES.map((t) => <button key={t.id} type="button" className={type === t.id ? 'on' : ''} aria-pressed={type === t.id} title={locked ? undefined : t.tip} onClick={() => set({ joinType: t.id })} data-testid={`join-${t.id}`}>{t.label}</button>)}
         </div>
         <span className="lens-meta">
           Exploración: no cambia la ejecución. El pipeline usa <b>{mode === 'validated' ? 'validación referencial + INNER JOIN' : mode === 'left' ? 'LEFT JOIN sin validación previa' : 'INNER JOIN sin validación previa'}</b>.
@@ -92,7 +92,7 @@ export function JoinLens({ view }: LensProps) {
         <div><dt>Transacciones sin cliente</dt><dd className={result.leftOnly.length ? 'bad' : ''}>{result.leftOnly.join(', ') || 'ninguna'}</dd></div>
         <div><dt>Clientes sin ventas</dt><dd>{result.rightOnly.join(', ') || 'ninguno'}</dd></div>
         <div><dt>Filas multiplicadas</dt><dd className={result.multiplied ? 'bad' : ''}>{result.multiplied}</dd></div>
-        <div><dt>Suma de importes</dt><dd className={inflated ? 'bad' : ''}>{cop(result.sumBefore)} → {cop(result.sum)}{inflated ? (result.sum > result.sumBefore ? ' (inflada por clave repetida)' : ' (filas sin pareja fuera del resultado)') : ' (sin cambio)'}</dd></div>
+        <div><dt>Suma de importes</dt><dd className={inflated ? 'bad' : ''}>{cop(result.sumBefore)} → {cop(result.sum)}{locked ? '' : inflated ? (result.sum > result.sumBefore ? ' (inflada por clave repetida)' : ' (filas sin pareja fuera del resultado)') : ' (sin cambio)'}</dd></div>
       </dl>
     </div>
   );
@@ -181,7 +181,7 @@ export function LoadLens({ view, locked }: LensProps) {
           {target.length > 12 && <tfoot><tr><td colSpan={6}>… y {target.length - 12} filas más (vista Tablas)</td></tr></tfoot>}
         </table>
         <ol className="load-events" aria-label="Cargas, reintentos y fallos hasta este paso">
-          {events.map((o) => <li key={o.index} className={o.status}><b>Paso {o.index + 1} · {o.title}:</b> {o.note}</li>)}
+          {events.map((o) => <li key={o.index} className={o.status}><b>Paso {o.index + 1} · {o.title}{locked ? ` · ${STATUS_LABEL[o.status]}` : ':'}</b>{locked ? '' : ` ${o.note}`}</li>)}
           {!events.length && <li className="muted">Todavía no se ha cargado nada en la tabla analítica.</li>}
         </ol>
         {lane.state.halted && <p className="halted"><b>{lane.state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}:</b> {lane.state.halted.reason}</p>}
@@ -206,7 +206,7 @@ const SEL_TYPES: { id: LineageSelection['type']; label: string }[] = [
 /** Máximo de registros ofrecidos en un desplegable; el resto se alcanza desde Tablas o desde una ficha. */
 const MAX_OPTIONS = 200;
 
-export function LineageLens({ view }: LensProps) {
+export function LineageLens({ view, locked }: LensProps) {
   const focus: Strategy = useEtl((s) => s.focus);
   const sel = useEtl((s) => s.lineage);
   const set = useEtl((s) => s.set);
@@ -273,7 +273,8 @@ export function LineageLens({ view }: LensProps) {
                 <li key={n.id}>
                   <button type="button" className={`lin-node k-${n.kind} ${active === n.id ? 'on' : related.has(n.id) ? 'rel' : active ? 'dim' : ''}`} aria-pressed={active === n.id}
                     onClick={() => setActive(active === n.id ? null : n.id)} data-node={n.id}>
-                    <b>{n.label}</b><small>{n.detail}</small>
+                    {/* En evaluación, el nodo de un registro apartado no dice por qué lo está. */}
+                    <b>{locked && n.id.startsWith('out:') ? 'Apartado' : n.label}</b><small>{locked && n.id.startsWith('out:') ? '' : n.detail}</small>
                     {related.has(n.id) && <span className="sr-only"> (relacionado con el nodo seleccionado)</span>}
                   </button>
                 </li>
