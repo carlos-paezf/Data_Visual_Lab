@@ -59,7 +59,7 @@ describe('límites entre capas', () => {
   });
 
   it('ningún simulador importa de otro simulador (ARQ4-02)', () => {
-    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation'];
+    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion'];
     for (const id of ids) {
       const others = ids.filter((x) => x !== id);
       for (const f of files(`src/simulations/${id}`)) {
@@ -99,7 +99,7 @@ describe('límites entre capas', () => {
   });
 
   it('cada simulador mantiene todas sus reglas bajo su clase raíz (ARQ-F3-06)', () => {
-    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq', 'integration-vs-federation': 'ivf' };
+    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq', 'integration-vs-federation': 'ivf', medallion: 'med' };
     const modules = readdirSync('src/simulations', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
     // Un simulador nuevo debe declarar aquí su clase raíz: la guarda no se salta en silencio.
     expect(modules.sort()).toEqual(Object.keys(ROOT).sort());

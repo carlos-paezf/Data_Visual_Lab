@@ -1,0 +1,218 @@
+import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate';
+import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
+import type {
+  BronzeRow, CatalogVersion, CheckResult, Correction, DataContract, DraftOperation, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
+} from './types';
+
+/**
+ * Operaciones observables Bronze → Silver: aplicar correcciones como información complementaria, deduplicar por clave de
+ * negocio, validar, estandarizar, integrar con el catálogo, validar la referencia y mandar a cuarentena. Nunca modifica una `BronzeRow`.
+ */
+
+export const UNMATCHED_CITY = 'Sin correspondencia';
+const STEWARD = 'steward-ventas';
+const SOURCE_RANK: Readonly<Record<string, number>> = { ecommerce: 0, stores: 1 };
+const SEV_RANK: Readonly<Record<Severity, number>> = { blocking: 0, error: 1, warning: 2 };
+
+export interface SilverInput {
+  readonly rows: readonly BronzeRow[];
+  readonly catalog: CatalogVersion | null;
+  readonly corrections: readonly Correction[];
+  readonly rules: RuleSet;
+  /** Contrato `bronze→silver` (condiciones de promoción). */
+  readonly contract: DataContract;
+  readonly policy: PromotionPolicy;
+}
+
+export interface SilverBuild {
+  readonly rows: readonly SilverRow[];
+  readonly quarantine: readonly QuarantineEntry[];
+  readonly checks: readonly CheckResult[];
+  readonly gate: GateDecision;
+  readonly operations: readonly DraftOperation[];
+  readonly originals: number;
+  readonly heldValid: number;
+}
+
+interface Prepared {
+  readonly row: BronzeRow;
+  readonly fields: Record<string, string | undefined>;
+  readonly correctionIds: string[];
+  readonly correctedFields: string[];
+}
+
+/** Precedencia de duplicados de negocio: ecommerce sobre stores; a igualdad, menor recordId; después, menor rowId. */
+export function compareByPrecedence(a: BronzeRow, b: BronzeRow): number {
+  const ra = SOURCE_RANK[a.sourceId] ?? 9; const rb = SOURCE_RANK[b.sourceId] ?? 9;
+  if (ra !== rb) return ra - rb;
+  if (a.recordId !== b.recordId) return a.recordId < b.recordId ? -1 : 1;
+  return a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0;
+}
+
+const op = (o: Partial<DraftOperation> & Pick<DraftOperation, 'kind' | 'result' | 'evidence' | 'state' | 'input' | 'output'>): DraftOperation => ({
+  layer: 'silver', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} }, ...o,
+});
+
+/** Información complementaria: el valor efectivo sustituye al de Bronze solo en el cálculo; la `BronzeRow` queda intacta. */
+function prepare(row: BronzeRow, corrections: readonly Correction[]): Prepared {
+  const fields: Record<string, string | undefined> = { ...row.payload };
+  const correctionIds: string[] = []; const correctedFields: string[] = [];
+  for (const c of corrections.filter((x) => x.targetRecordId === row.recordId)) {
+    fields[c.field] = c.value;
+    correctionIds.push(c.correctionId);
+    if (!correctedFields.includes(c.field)) correctedFields.push(c.field);
+  }
+  return { row, fields, correctionIds, correctedFields };
+}
+
+const worst = (cs: readonly CheckResult[]): CheckResult => [...cs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0];
+
+export function buildSilver(input: SilverInput): SilverBuild {
+  const { catalog, rules, contract, policy } = input;
+  const ops: DraftOperation[] = [];
+  const prepared = input.rows.map((r) => prepare(r, input.corrections));
+
+  // 1. Correcciones aplicadas como información complementaria vinculada.
+  for (const p of prepared) for (const id of p.correctionIds) {
+    const c = input.corrections.find((x) => x.correctionId === id)!;
+    ops.push(op({
+      kind: 'apply-correction', input: { recordId: p.row.recordId, field: c.field, bronzeValue: p.row.payload[c.field] ?? null }, output: { effectiveValue: c.value },
+      result: `Corrección ${id} vinculada`, evidence: `${c.evidence} (autoriza ${c.authorizedBy}); la fila de Bronze ${p.row.rowId} no se modifica`, state: 'applied',
+      lineage: { from: [p.row.rowId], to: [id] },
+    }));
+  }
+
+  // 2. Deduplicación por clave de negocio (si el conjunto de reglas la incluye).
+  const dedupe = rules.rules.find((r) => r.kind === 'dedupe-business-key');
+  const survivors: Prepared[] = []; const losers: { p: Prepared; winner: Prepared }[] = [];
+  const dupWinners = new Set<string>();
+  if (dedupe) {
+    const groups = new Map<string, Prepared[]>();
+    for (const p of prepared) {
+      const key = (p.fields.txn ?? '').trim();
+      if (key === '') { survivors.push(p); continue; }
+      groups.set(key, [...(groups.get(key) ?? []), p]);
+    }
+    for (const g of groups.values()) {
+      const sorted = [...g].sort((a, b) => compareByPrecedence(a.row, b.row));
+      survivors.push(sorted[0]);
+      if (sorted.length > 1) dupWinners.add(sorted[0].row.rowId);
+      for (const l of sorted.slice(1)) losers.push({ p: l, winner: sorted[0] });
+    }
+    survivors.sort((a, b) => (a.row.rowId < b.row.rowId ? -1 : 1));
+    for (const { p, winner } of losers) ops.push(op({
+      kind: 'dedupe', ruleId: dedupe.id, ruleVersion: dedupe.version, input: { recordId: p.row.recordId, txn: p.fields.txn ?? null, source: p.row.sourceId },
+      output: { keptRecordId: winner.row.recordId }, result: 'duplicate-excess',
+      evidence: `Clave de negocio ${p.fields.txn}: gana ${winner.row.recordId} (${winner.row.sourceId}); precedencia ecommerce > stores y luego menor recordId`, state: 'held',
+      lineage: { from: [p.row.rowId], to: [winner.row.rowId] }, effect: { recordIds: [p.row.recordId], location: 'quarantine', counters: { duplicates: 1 } },
+    }));
+  } else survivors.push(...prepared);
+
+  // 3. Validación por registro (cada regla produce un CheckResult).
+  const recordChecks: CheckResult[] = [];
+  const byRecord = new Map<string, CheckResult[]>();
+  for (const p of survivors) {
+    const cs = rules.rules.map((r) => evaluateRule(r, { recordId: p.row.recordId, fields: p.fields, catalog, correctedFields: p.correctedFields })).filter((c): c is CheckResult => c !== null);
+    recordChecks.push(...cs); byRecord.set(p.row.recordId, cs);
+    const bad = cs.filter(isProblem);
+    ops.push(op({
+      kind: 'validate', input: { recordId: p.row.recordId, importe: p.fields.importe ?? null, fecha: p.fields.fecha ?? null, cliente: p.fields.cliente ?? null },
+      output: { failed: bad.map((c) => c.ruleId).join(',') || null }, ruleId: bad.length ? worst(bad).ruleId : undefined, ruleVersion: bad.length ? worst(bad).ruleVersion : undefined,
+      result: bad.length ? 'fail' : 'pass', evidence: bad.length ? bad.map((c) => `${c.ruleId}: observado ${c.observed ?? '—'}, esperado ${c.expected} (${c.status})`).join('; ') : `${cs.length} reglas cumplidas`,
+      state: bad.length ? 'held' : 'applied', lineage: { from: [p.row.rowId], to: [] }, effect: { recordIds: [p.row.recordId], location: null, counters: {} },
+    }));
+  }
+
+  // 4. Gate bronze→silver: comprobaciones por registro + condiciones del contrato.
+  const catalogRows = catalog ? catalog.rows.length : null;
+  const setChecks = evaluateConditions(contract.promotionCondition, contract, { catalogRowCount: catalogRows, originals: input.rows.length, accepted: 0, rejected: 0, duplicates: 0, held: 0 });
+  const unpromotable = new Set(survivors.filter((p) => parseAmount(p.fields.importe) === null || !(p.fields.txn ?? '').trim() || !(p.fields.cliente ?? '').trim()).map((p) => p.row.recordId));
+  const gate = decideGate('bronze→silver', policy, [...recordChecks, ...setChecks], survivors.map((p) => p.row.recordId), { unpromotable });
+
+  // 5. Promoción a Silver, cuarentena y retenidos.
+  const rows: SilverRow[] = []; const quarantine: QuarantineEntry[] = []; let heldValid = 0;
+  const advances = gateAdvances(gate);
+  for (const p of survivors) {
+    const id = p.row.recordId;
+    const cs = byRecord.get(id) ?? [];
+    const bad = cs.filter(isProblem);
+    if (advances && gate.promoted.includes(id)) {
+      const cityRaw = catalog?.rows.find((r) => r.customerId === (p.fields.cliente ?? '').trim())?.cityRaw ?? null;
+      const norm = cityRaw === null ? '' : normalizeCity(cityRaw);
+      const exception = gate.exceptions.includes(id);
+      const row: SilverRow = {
+        silverRowId: `S-${p.row.rowId}`, txnId: (p.fields.txn ?? '').trim(), recordId: id, customerId: (p.fields.cliente ?? '').trim(), amountCop: parseAmount(p.fields.importe)!,
+        saleDate: p.correctedFields.includes('fecha') ? parseCorrectionDate(p.fields.fecha) : parseStrictDate(p.fields.fecha), city: norm === '' ? UNMATCHED_CITY : norm, cityRaw,
+        appliedRules: [...cs.filter((c) => c.status === 'pass').map((c) => c.ruleId), ...(dedupe && dupWinners.has(p.row.rowId) ? [dedupe.id] : [])],
+        correctionIds: p.correctionIds, sourceRowIds: [p.row.rowId], ...(exception ? { exceptionRef: `EXC-bronze→silver` } : {}),
+      };
+      rows.push(row);
+      ops.push(op({
+        kind: 'promote-silver', input: { recordId: id, cityRaw, amountText: p.fields.importe ?? null }, output: { silverRowId: row.silverRowId, amountCop: row.amountCop, saleDate: row.saleDate, city: row.city },
+        result: exception ? 'promovido por excepción' : 'aceptado', evidence: exception ? `Excepción autorizada ${row.exceptionRef}: conserva ${bad.map((c) => c.ruleId).join(', ')}` : `Estandarizado: importe ${row.amountCop}, ciudad ${row.city}, fecha ${row.saleDate}`,
+        state: 'applied', lineage: { from: [p.row.rowId], to: [row.silverRowId] }, effect: { recordIds: [id], location: 'silver', counters: { accepted: 1 } },
+      }));
+    } else if (bad.length) {
+      const c = worst(bad);
+      const reason = c.status === 'insufficient-evidence' ? `Evidencia insuficiente para ${c.ruleId}: no equivale a cumplimiento` : `${c.ruleId}: observado ${c.observed ?? '—'}, esperado ${c.expected}`;
+      quarantine.push({
+        entryId: `Q-${id}-${c.ruleId}`, recordId: id, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'rejected', ruleId: c.ruleId, ruleVersion: c.ruleVersion, field: c.field ?? '',
+        observed: c.observed, expected: c.expected, severity: c.severity, reason, status: 'open', owner: STEWARD, history: [],
+      });
+      ops.push(op({
+        kind: 'quarantine', ruleId: c.ruleId, ruleVersion: c.ruleVersion, input: { recordId: id, field: c.field ?? null, observed: c.observed }, output: { category: 'rejected' },
+        result: 'rejected', evidence: reason, state: 'held', lineage: { from: [p.row.rowId], to: [`Q-${id}-${c.ruleId}`] }, effect: { recordIds: [id], location: 'quarantine', counters: { rejected: 1 } },
+      }));
+    } else {
+      heldValid++;
+      ops.push(op({
+        kind: 'promote-silver', input: { recordId: id }, output: { promoted: false }, result: 'retenido', state: 'blocked',
+        evidence: `El gate bronze→silver (${gate.decision}) no autorizó la promoción: ${gate.reasons[0] ?? 'sin motivo'}`, lineage: { from: [p.row.rowId], to: [] },
+        effect: { recordIds: [id], location: 'held', counters: {} },
+      }));
+    }
+  }
+  for (const { p, winner } of losers) quarantine.push({
+    entryId: `Q-${p.row.recordId}-${dedupe!.id}`, recordId: p.row.recordId, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'duplicate-excess', ruleId: dedupe!.id, ruleVersion: dedupe!.version,
+    field: 'txn', observed: p.fields.txn ?? null, expected: 'una fila por clave de negocio', severity: dedupe!.severity,
+    reason: `Duplicado excedente de ${winner.row.recordId}: gana ${winner.row.sourceId} y, a igualdad, el menor recordId`, duplicateOf: winner.row.recordId, status: 'open', owner: STEWARD, history: [],
+  });
+  ops.push(op({
+    kind: 'gate-decision', input: { gate: gate.gate, policy, candidates: survivors.length }, output: { decision: gate.decision, promoted: gate.promoted.length, held: gate.held.length },
+    result: gate.decision, evidence: gate.reasons.join(' | ') || 'Sin incumplimientos', state: gateAdvances(gate) ? 'applied' : 'blocked',
+  }));
+  return { rows, quarantine, checks: gate.checks, gate, operations: ops, originals: input.rows.length, heldValid };
+}
+
+/** Conservación de la entrada de Silver: originales = aceptados + rechazados + duplicados excedentes (+ válidos retenidos por un gate). */
+export function conservation(sv: Pick<SilverVersion, 'originals' | 'rows' | 'quarantine' | 'heldValid'>): { originals: number; accepted: number; rejected: number; duplicates: number; held: number; ok: boolean } {
+  const rejected = sv.quarantine.filter((q) => q.category === 'rejected').length;
+  const duplicates = sv.quarantine.filter((q) => q.category === 'duplicate-excess').length;
+  return { originals: sv.originals, accepted: sv.rows.length, rejected, duplicates, held: sv.heldValid, ok: sv.originals === sv.rows.length + rejected + duplicates + sv.heldValid };
+}
+
+export const silverTotal = (rows: readonly SilverRow[]): number => rows.reduce((s, r) => s + r.amountCop, 0);
+
+/**
+ * Concilia el libro de cuarentena: los incumplimientos se cierran con historial, nunca se borran. `scope` limita qué
+ * registros pueden cerrarse (en modo append solo los procesados en esta escritura).
+ */
+export function reconcileQuarantine(
+  ledger: readonly QuarantineEntry[], current: readonly QuarantineEntry[], ctx: { runId: string; at: number; corrections: readonly Correction[]; catalogVersion: string | null; scope: ReadonlySet<string> },
+): QuarantineEntry[] {
+  const out = new Map(ledger.map((e) => [e.entryId, e]));
+  const h = (event: string, note: string) => ({ runId: ctx.runId, at: ctx.at, event, note });
+  for (const e of current) {
+    const prev = out.get(e.entryId);
+    if (!prev) out.set(e.entryId, { ...e, history: [h('abierto', e.reason)] });
+    else if (prev.status === 'resolved') out.set(e.entryId, { ...prev, ...e, status: 'open', history: [...prev.history, h('reabierto', e.reason)] });
+  }
+  const currentIds = new Set(current.map((e) => e.entryId));
+  for (const e of ledger) {
+    if (e.status !== 'open' || currentIds.has(e.entryId) || !ctx.scope.has(e.recordId)) continue;
+    const cors = ctx.corrections.filter((c) => c.targetRecordId === e.recordId).map((c) => c.correctionId);
+    const note = cors.length ? `Corregido por ${cors.join(', ')} (información complementaria vinculada; la fila de Bronze no cambia)` : `Ya no incumple con la nueva evidencia (catálogo ${ctx.catalogVersion ?? '—'})`;
+    out.set(e.entryId, { ...e, status: 'resolved', history: [...e.history, h('resuelto', note)] });
+  }
+  return [...out.values()];
+}

@@ -1,0 +1,490 @@
+/**
+ * Tipos del dominio de Arquitectura Medallion (contrato normativo: docs/medallion/especificacion.md §5).
+ * Todo es de solo lectura: el motor devuelve estados nuevos y nunca muta los anteriores.
+ */
+
+export type SourceId = 'ecommerce' | 'stores' | 'crm' | 'billing' | 'aux';
+export type SourceFormat = 'JSON' | 'CSV' | 'SQL' | 'API';
+export type DatasetId = 'bronze.ventas_raw' | 'bronze.clientes_raw' | 'bronze.correcciones';
+export type LayerId = 'ingest' | 'bronze' | 'silver' | 'gold' | 'publish';
+export type ProductId = 'ventas_por_ciudad' | 'ventas_detalle';
+export type PromotionPolicy = 'reject-affected' | 'block-all' | 'allow-warnings' | 'require-review' | 'authorized-exception';
+export type Severity = 'blocking' | 'error' | 'warning';
+export type SilverWriteMode = 'merge' | 'append';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Origen e ingestión
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Valor de origen: siempre texto (el formato de origen se conserva en Bronze). */
+export interface SourceRecord {
+  readonly recordId: string;
+  readonly sourceId: SourceId;
+  readonly format: SourceFormat;
+  readonly payload: Readonly<Record<string, string>>;
+}
+
+export type IngestOutcome = 'persisted' | 'duplicate-delivery' | 'transport-error' | 'parse-error' | 'technical-reject';
+
+export interface IngestionEvent {
+  readonly eventId: string;
+  readonly sourceId: SourceId;
+  readonly batchId: string;
+  readonly dataset: DatasetId;
+  /** Número de intento de recepción de este eventId (1 = primera entrega). */
+  readonly attempt: number;
+  /** Tick (minutos desde 2026-12-01T00:00). */
+  readonly receivedAt: number;
+  readonly recordIds: readonly string[];
+  readonly outcome: IngestOutcome;
+  readonly detail: string;
+}
+
+/** Registro de recepciones: todas las recepciones, incluidas las repetidas y las fallidas. */
+export type ReceiptLog = readonly IngestionEvent[];
+
+/** Entrega al sistema: lo que una fuente envía en un evento de ingestión. */
+export interface Delivery {
+  readonly eventId: string;
+  readonly sourceId: SourceId;
+  readonly batchId: string;
+  readonly dataset: DatasetId;
+  readonly receivedAt: number;
+  readonly records: readonly SourceRecord[];
+  /** Fallo de transporte o rechazo técnico simulado de toda la entrega. */
+  readonly failure?: 'transport-error' | 'technical-reject';
+}
+
+export interface BronzeRow {
+  readonly rowId: string;
+  readonly recordId: string;
+  readonly dataset: DatasetId;
+  readonly eventId: string;
+  readonly batchId: string;
+  readonly sourceId: SourceId;
+  readonly format: SourceFormat;
+  readonly payload: Readonly<Record<string, string>>;
+  readonly ingestedAt: number;
+  readonly schemaVersion: string;
+}
+
+export interface BronzeVersion {
+  readonly version: number;
+  /** Bronze es append-only: una versión es un prefijo de las filas. */
+  readonly rowCount: number;
+  readonly receiptCount: number;
+  readonly takenAt: number;
+}
+
+export interface CatalogRow { readonly customerId: string; readonly cityRaw: string }
+export interface CatalogVersion {
+  readonly version: string;
+  readonly rows: readonly CatalogRow[];
+  readonly publishedAt: number;
+}
+
+export interface Correction {
+  readonly correctionId: string;
+  readonly targetRecordId: string;
+  readonly field: 'fecha' | 'importe' | 'cliente';
+  readonly value: string;
+  readonly evidence: string;
+  readonly authorizedBy: string;
+  readonly eventId: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reglas, contratos y comprobaciones
+// ---------------------------------------------------------------------------------------------------------------
+
+export const RULE_KINDS = [
+  'required', 'parse-amount', 'non-negative', 'amount-range', 'strict-date', 'normalize-city', 'referential', 'dedupe-business-key',
+] as const;
+export type RuleKind = (typeof RULE_KINDS)[number];
+
+export interface RuleDef {
+  readonly id: string;
+  readonly version: string;
+  readonly kind: RuleKind;
+  readonly field?: string;
+  readonly severity: Severity;
+  readonly params: Readonly<Record<string, string | number | boolean>>;
+}
+
+export interface RuleSet {
+  readonly version: string;
+  readonly rules: readonly RuleDef[];
+}
+
+export type CheckStatus = 'pass' | 'fail' | 'not-applicable' | 'insufficient-evidence' | 'technical-error' | 'pending';
+
+export interface CheckResult {
+  readonly checkId: string;
+  readonly ruleId: string;
+  readonly ruleVersion: string;
+  readonly recordId?: string;
+  readonly field?: string;
+  readonly observed: string | null;
+  readonly expected: string;
+  readonly severity: Severity;
+  readonly status: CheckStatus;
+  /** Referencia a la excepción autorizada que dejó pasar el registro (nunca borra el `fail`). */
+  readonly exceptionRef?: string;
+}
+
+export type FieldType = 'string' | 'integer' | 'date' | 'boolean';
+export interface FieldSpec {
+  readonly name: string;
+  readonly type: FieldType;
+  readonly required: boolean;
+  readonly nullable?: boolean;
+  readonly pattern?: string;
+}
+
+export type ConditionType = 'technical-contract' | 'business-rule' | 'quality-expectation' | 'sla' | 'acceptance';
+export const CONDITION_CHECKS = [
+  'catalog-evidence', 'min-rows', 'conservation', 'max-reject-rate', 'reconciliation', 'schema-valid', 'min-coverage',
+] as const;
+export type ConditionCheckKind = (typeof CONDITION_CHECKS)[number];
+
+export interface Condition {
+  readonly id: string;
+  readonly type: ConditionType;
+  readonly severity: Severity;
+  readonly description: string;
+  readonly check: ConditionCheckKind;
+  /** Nombre del umbral del contrato que parametriza la comprobación (si aplica). */
+  readonly threshold?: string;
+}
+
+export type GateId = 'ingest→bronze' | 'bronze→silver' | 'silver→gold' | 'gold→consumo';
+
+export interface DataContract {
+  readonly id: string;
+  readonly version: string;
+  readonly gate: GateId;
+  readonly producer: string;
+  readonly consumer: string;
+  readonly owner: string;
+  readonly dataset: string;
+  readonly schema: readonly FieldSpec[];
+  readonly keys: readonly string[];
+  /** Referencias a reglas (id) que el contrato exige. */
+  readonly rules: readonly string[];
+  readonly thresholds: Readonly<Record<string, number>>;
+  readonly validFrom: string;
+  readonly validTo?: string;
+  readonly frequency: string;
+  readonly compatibility: 'backward' | 'forward' | 'full' | 'none';
+  readonly classification: 'public' | 'internal' | 'restricted';
+  readonly treatment: string;
+  readonly promotionCondition: readonly Condition[];
+  readonly publicationCondition: readonly Condition[];
+}
+
+export interface ConfigError {
+  readonly code: 'not-an-object' | 'missing-field' | 'invalid-type' | 'invalid-value' | 'duplicate-id' | 'unknown-kind' | 'unknown-reference';
+  readonly path: string;
+  readonly message: string;
+}
+
+export type Validated<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: readonly ConfigError[] };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gates
+// ---------------------------------------------------------------------------------------------------------------
+
+export type GateOutcome = 'authorized' | 'partial' | 'blocked' | 'review-required';
+
+export interface GateDecision {
+  readonly gate: GateId;
+  readonly policy: PromotionPolicy;
+  readonly checks: readonly CheckResult[];
+  readonly decision: GateOutcome;
+  readonly promoted: readonly string[];
+  readonly held: readonly string[];
+  /** Registros promovidos con incumplimientos por excepción autorizada (rotulados como excepción, no como válidos). */
+  readonly exceptions: readonly string[];
+  readonly reasons: readonly string[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Silver, cuarentena
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface SilverRow {
+  /** Identificador único de la fila Silver (derivado de la fila Bronze). */
+  readonly silverRowId: string;
+  readonly txnId: string;
+  readonly recordId: string;
+  readonly customerId: string;
+  readonly amountCop: number;
+  /** ISO aaaa-mm-dd; `null` solo en filas promovidas por excepción con fecha inválida. */
+  readonly saleDate: string | null;
+  readonly city: string;
+  readonly cityRaw: string | null;
+  readonly appliedRules: readonly string[];
+  readonly correctionIds: readonly string[];
+  readonly sourceRowIds: readonly string[];
+  /** Presente solo si la fila avanzó por una excepción autorizada. */
+  readonly exceptionRef?: string;
+}
+
+export type QuarantineCategory = 'rejected' | 'duplicate-excess';
+export interface QuarantineHistory { readonly runId: string; readonly at: number; readonly event: string; readonly note: string }
+export interface QuarantineEntry {
+  readonly entryId: string;
+  readonly recordId: string;
+  readonly rowId: string;
+  readonly sourceId: SourceId;
+  readonly category: QuarantineCategory;
+  readonly ruleId: string;
+  readonly ruleVersion: string;
+  readonly field: string;
+  readonly observed: string | null;
+  readonly expected: string;
+  readonly severity: Severity;
+  readonly reason: string;
+  /** recordId del registro ganador (solo en duplicados excedentes). */
+  readonly duplicateOf?: string;
+  readonly status: 'open' | 'resolved';
+  readonly owner: string;
+  readonly history: readonly QuarantineHistory[];
+}
+
+export interface SilverVersion {
+  readonly version: number;
+  readonly runId: string;
+  readonly bronzeVersion: number;
+  readonly catalogVersion: string | null;
+  readonly rulesVersion: string;
+  readonly policy: PromotionPolicy;
+  readonly writeMode: SilverWriteMode;
+  readonly rows: readonly SilverRow[];
+  readonly quarantine: readonly QuarantineEntry[];
+  readonly checks: readonly CheckResult[];
+  readonly gate: GateDecision;
+  /** Registros de Bronze (ventas) evaluados en esta versión. */
+  readonly originals: number;
+  /** Registros válidos retenidos por una decisión de gate (bloqueo, revisión). */
+  readonly heldValid: number;
+  readonly processedRowIds: readonly string[];
+  readonly purged: boolean;
+  readonly contentKey: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gold
+// ---------------------------------------------------------------------------------------------------------------
+
+export type PublicationState = 'computed' | 'candidate' | 'published' | 'blocked' | 'failed' | 'superseded';
+
+export interface GoldCityRow {
+  readonly kind: 'city';
+  readonly city: string;
+  readonly transactions: number;
+  readonly total: number;
+  readonly contributingRecordIds: readonly string[];
+  readonly contributingSilverRowIds: readonly string[];
+}
+export interface GoldDetailRow {
+  readonly kind: 'detail';
+  readonly txnId: string;
+  readonly recordId: string;
+  readonly silverRowId: string;
+  readonly customerId: string;
+  readonly city: string;
+  readonly amountCop: number;
+  readonly saleDate: string | null;
+}
+export type GoldRow = GoldCityRow | GoldDetailRow;
+
+export type IndicatorId = 'transacciones' | 'total' | 'promedio';
+export interface Indicator {
+  readonly id: IndicatorId;
+  /** `null` = no calculable o no publicado; nunca 0 ni NaN. */
+  readonly value: number | null;
+  readonly reason?: string;
+  readonly contributingRecordIds: readonly string[];
+}
+/** Resumen derivado (no es una fila de ciudad). */
+export interface GoldSummary {
+  readonly transactions: number | null;
+  readonly total: number | null;
+  readonly average: number | null;
+}
+
+export interface Manifest {
+  readonly productVersion: number;
+  readonly runId: string;
+  readonly silverVersion: number;
+  readonly bronzeVersion: number;
+  readonly catalogVersion: string | null;
+  readonly rulesVersion: string;
+  readonly contractVersions: Readonly<Record<string, string>>;
+  readonly contributingRecordIds: readonly string[];
+  readonly publishedAt: number | null;
+}
+
+export interface ProductVersion {
+  readonly productId: ProductId;
+  readonly version: number;
+  readonly rows: readonly GoldRow[];
+  readonly summary: GoldSummary | null;
+  readonly indicators: readonly Indicator[];
+  /** Aceptados / originales de la versión de Silver. `null` si no se calculó. */
+  readonly coverage: number | null;
+  readonly qualityStatus: 'ok' | 'warnings' | 'blocked' | 'failed';
+  readonly publication: PublicationState;
+  readonly manifest: Manifest;
+  readonly purged: boolean;
+  readonly contentKey: string;
+}
+
+export interface DataProduct {
+  readonly id: ProductId;
+  readonly purpose: string;
+  readonly owner: string;
+  readonly contract: string;
+  readonly consumers: readonly string[];
+  readonly limitations: readonly string[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Operaciones, ejecuciones y estado
+// ---------------------------------------------------------------------------------------------------------------
+
+export type RecordLocation = 'bronze' | 'silver' | 'quarantine' | 'held' | 'gold';
+export type CounterKey = 'received' | 'persisted' | 'accepted' | 'rejected' | 'duplicates' | 'goldRows' | 'published';
+export type Counters = Readonly<Record<CounterKey, number>>;
+export type OperationValue = Readonly<Record<string, string | number | boolean | null>>;
+
+export type OperationKind =
+  | 'ingest-event' | 'apply-correction' | 'dedupe' | 'validate' | 'promote-silver' | 'quarantine' | 'gate-decision'
+  | 'aggregate' | 'compute-indicator' | 'build-detail' | 'publish' | 'publish-failed' | 'resume-checkpoint' | 'noop';
+
+export interface OperationEffect {
+  readonly recordIds: readonly string[];
+  readonly location: RecordLocation | null;
+  readonly counters: Readonly<Partial<Record<CounterKey, number>>>;
+}
+
+export interface Operation {
+  readonly opId: string;
+  readonly layer: LayerId;
+  readonly kind: OperationKind;
+  readonly input: OperationValue;
+  readonly output: OperationValue;
+  readonly ruleId?: string;
+  readonly ruleVersion?: string;
+  readonly result: string;
+  readonly evidence: string;
+  readonly state: 'applied' | 'held' | 'blocked' | 'failed' | 'skipped';
+  readonly lineage: { readonly from: readonly string[]; readonly to: readonly string[] };
+  readonly effect: OperationEffect;
+}
+
+/** Operación aún sin identificador (lo asigna la ejecución al ordenar). */
+export type DraftOperation = Omit<Operation, 'opId'>;
+
+export interface Checkpoint {
+  readonly runId: string;
+  readonly layer: 'bronze' | 'silver' | 'gold' | 'publish';
+  /** Versión producida por la capa (bronze: nº de versión; silver/gold: nº de versión; publish: versión publicada). */
+  readonly version: number;
+  readonly at: number;
+  readonly valid: boolean;
+}
+
+export type RunKind = 'initial' | 'reprocess' | 'incremental' | 'retry';
+export type RunOutcome = 'published' | 'unchanged' | 'blocked' | 'review-required' | 'failed';
+
+export interface RunRequest {
+  readonly kind: RunKind;
+  readonly deliveries?: readonly Delivery[];
+  /** Versión de catálogo a usar; por defecto la última ingerida. */
+  readonly catalogVersion?: string;
+  readonly policy?: PromotionPolicy;
+  /** Conjunto de reglas (se valida como datos; nunca se ejecuta código). */
+  readonly rules?: unknown;
+  /** Contratos (se validan como datos). */
+  readonly contracts?: unknown;
+  /** Ingestión idempotente por eventId (por defecto true). */
+  readonly idempotentIngest?: boolean;
+  /** Modo de escritura de Silver (por defecto 'merge'). */
+  readonly silverWriteMode?: SilverWriteMode;
+  /** Aplicar las correcciones ingeridas (por defecto true). */
+  readonly applyCorrections?: boolean;
+  /** Simula un error al escribir/publicar Gold. */
+  readonly failPublish?: boolean;
+  readonly at?: number;
+}
+
+export interface RunIncident { readonly code: string; readonly layer: LayerId; readonly message: string }
+
+export interface PipelineRun {
+  readonly runId: string;
+  readonly kind: RunKind;
+  readonly request: RunRequest;
+  readonly at: number;
+  readonly operations: readonly Operation[];
+  readonly checkpoints: readonly Checkpoint[];
+  readonly outcome: RunOutcome;
+  readonly incidents: readonly RunIncident[];
+  readonly gates: readonly GateDecision[];
+  readonly bronzeVersion: number | null;
+  readonly silverVersion: number | null;
+  readonly goldVersions: Readonly<Partial<Record<ProductId, number>>>;
+  readonly publishedVersion?: number;
+  readonly configErrors?: readonly ConfigError[];
+}
+
+export interface RetentionPolicy { readonly keepLast: number | null }
+
+export interface LakeState {
+  readonly bronze: readonly BronzeRow[];
+  readonly receipts: ReceiptLog;
+  readonly catalogs: readonly CatalogVersion[];
+  readonly corrections: readonly Correction[];
+  readonly bronzeVersions: readonly BronzeVersion[];
+  readonly silverVersions: readonly SilverVersion[];
+  readonly goldVersions: readonly ProductVersion[];
+  /** Versión publicada vigente por producto (`null` = ninguna). */
+  readonly published: Readonly<Record<ProductId, number | null>>;
+  /** Libro de cuarentena con historial: los incumplimientos se cierran, no se borran. */
+  readonly quarantine: readonly QuarantineEntry[];
+  readonly runs: readonly PipelineRun[];
+  readonly checkpoints: readonly Checkpoint[];
+  readonly retention: RetentionPolicy;
+  readonly clock: number;
+}
+
+/** Vista reconstruida de una ejecución tras aplicar `position` operaciones. */
+export interface RunView {
+  readonly position: number;
+  readonly total: number;
+  readonly locations: Readonly<Record<string, RecordLocation>>;
+  readonly counters: Counters;
+  readonly lastOperation: Operation | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Linaje y métricas
+// ---------------------------------------------------------------------------------------------------------------
+
+export type LineageNodeKind =
+  | 'bronze-record' | 'silver-row' | 'gold-row' | 'indicator' | 'rule' | 'transformation' | 'run' | 'version';
+export interface LineageNode { readonly id: string; readonly kind: LineageNodeKind; readonly label: string }
+export type LineageRelation =
+  | 'derived-from' | 'aggregated-into' | 'validated-by' | 'transformed-by' | 'produced-by' | 'corrected-by' | 'duplicate-of' | 'version-of';
+export interface LineageEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly relation: LineageRelation;
+  readonly cardinality: '1:1' | '1:N' | 'N:1';
+  /** `true` si la arista está respaldada por evidencia registrada; `false` si es una reconstrucción (p. ej. versión purgada). */
+  readonly confirmed: boolean;
+}
+export interface LineageGraph { readonly nodes: readonly LineageNode[]; readonly edges: readonly LineageEdge[] }
+
+export interface Metric { readonly value: number | null; readonly reason?: string }
