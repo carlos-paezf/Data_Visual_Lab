@@ -1,6 +1,7 @@
 # Guía del docente
 
 Simulación «Batch vs. Stream Processing» de Data Visual Lab.
+La guía de «ETL vs. ELT» está en [etl-vs-elt/guia-docente.md](etl-vs-elt/guia-docente.md).
 
 ## Antes de la clase
 

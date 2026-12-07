@@ -155,7 +155,7 @@ minimización, atomicidad, completitud, validez, unicidad, consistencia.
   inspector, linaje), laboratorio (además, opciones, incidentes, generador y acciones de cuarentena) y evaluación
   (explicaciones, objetivos y respuestas ocultos).
 - Regiones del armazón: cabecera, escenario, explicación, panel lateral (código, explicación, historial o
-  inspector), métricas y panel del docente. Atajos propios: C, M, D, P, V (vista siguiente) y Esc.
+  inspector), métricas y panel del docente. Atajos propios: C, M, D, P y Esc (el atajo V, «vista siguiente», previsto al inicio, no se implementó).
 
 ## 8. Invariantes
 
@@ -205,7 +205,7 @@ que registros publicados, y la relación se expresa con el linaje (`TargetRow.ri
 | Salida a cuarentena | Registro rechazado, con su regla | Cambio de sección inmediato |
 | Trazos del JOIN | Correspondencias entre claves | Trazos estáticos |
 
-- Por encima de 24 registros el diagrama usa recuentos en lugar de fichas; las tablas se paginan de 50 en 50.
+- Por encima de 24 registros el diagrama usa recuentos en lugar de fichas; las tablas se paginan de 10 en 10 y las listas de las demás vistas muestran como máximo 50 filas.
 
 ## 12. Sincronización con código
 

@@ -99,18 +99,25 @@ Ver la tabla «Deuda conocida» de [arquitectura.md](arquitectura.md). ARQ2-01 (
 Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
 [registro-hallazgos-fase-2-2.md](registro-hallazgos-fase-2-2.md).
 
-Límites del núcleo compartido tras la Fase 2.2:
+Las limitaciones propias del segundo simulador están en [etl-vs-elt/limitaciones.md](etl-vs-elt/limitaciones.md).
 
-- Tiene dos consumidores: Batch vs. Stream y un fixture de pruebas. El contrato se validó con un reloj simulado y con
+Límites del núcleo compartido tras la Fase 3:
+
+- Tiene tres consumidores: Batch vs. Stream, ETL vs. ELT y un fixture de pruebas. El contrato se validó con un reloj simulado y con
   pasos discretos; un dominio con ramas o con varias reproducciones simultáneas puede necesitar ampliarlo.
 - No se compartieron el panel del docente, la persistencia de preferencias, los niveles de profundidad ni la
-  modalidad pedagógica: tienen un solo consumidor. Se extraerán cuando ETL vs. ELT los necesite de verdad.
+  modalidad pedagógica. ETL vs. ELT tiene su propio panel del docente, con contenido distinto; no se generalizó
+  porque las dos versiones no comparten estructura (decisiones ARQ3-02 y ARQ3-04 en
+  [nucleo-compartido.md](nucleo-compartido.md)).
+- El panel del docente se superpone al escenario en ambos simuladores (política del armazón; FE-05 de la Fase 3).
 - Un armazón por página: `SimulationShell` usa selectores e identificadores fijos (`.side-col`, `#chapter-select`).
 - El fixture tabular no está en el build; solo se sirve desde el servidor de desarrollo.
 
 ## Recomendaciones de evolución
 
-1. Construir ETL vs. ELT sobre el núcleo compartido, empezando por su especificación y su dominio puro.
+1. ETL vs. ELT está construido (Fase 3). Antes del tercer simulador: revisar qué del panel del docente y de las
+   vistas tabulares tiene ya dos usos reales, y repetir una revisión independiente de las últimas correcciones del
+   candado de Evaluación (`ba77099`).
 2. Ejecutar la suite en Firefox en otro equipo y repetir la segunda revisión sobre las correcciones posteriores a ella.
 3. Verificación manual de accesibilidad (lector de pantalla, zoom, alto contraste).
 4. Redacción específica por nivel de profundidad (PED-06) y uniformidad terminológica (PED-13).

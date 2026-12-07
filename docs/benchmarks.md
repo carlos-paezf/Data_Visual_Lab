@@ -230,3 +230,9 @@ Lectura:
 - El límite oficial sigue siendo 3 000 eventos. Con 10 000 (fuera del límite) los resultados son equivalentes a los
   de la Fase 2.1 y están en los crudos.
 - No se repitió el benchmark del motor: la fase no modificó `engine/`.
+
+## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
+
+El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se
+reutiliza el tope de 3 000 eventos de Batch vs. Stream): ver [etl-vs-elt/benchmarks.md](etl-vs-elt/benchmarks.md).
+La fase no modificó `engine/` ni el benchmark de Batch vs. Stream, que no se repitió.
