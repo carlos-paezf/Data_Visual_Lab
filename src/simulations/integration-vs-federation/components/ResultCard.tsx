@@ -28,7 +28,7 @@ const JOIN_OPTIONS: readonly { id: JoinChoice; label: string }[] = [{ id: 'left'
  */
 export function ResultCard({ view, hidden }: { view: IvfView; hidden: ReadonlySet<string> }) {
   const setJoin = useIvf((s) => s.setJoin);
-  const d = joinDifference(view.strategy, view.variant.pushdown);
+  const d = joinDifference(view.strategy, view.variant.pushdown, view.variant.shape);
   const unmatched = d.unmatchedCustomers.join(', ');
   return (
     <section className="result" aria-label="Resultado" data-testid="result" data-join={view.join}>

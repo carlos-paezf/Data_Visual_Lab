@@ -2,6 +2,7 @@ import type { QuestionContent } from '../../../shared/evaluation/contracts';
 import { totalsOf } from '../domain/summary';
 import type { Relation, RunResult } from '../domain/types';
 import { equivalenceFor, joinDifference, runFor } from '../state/scenario';
+import { EXPLORER_QUESTIONS } from './explorerQuestions';
 import { fmt, fmtMs, plural } from './format';
 
 /** Pregunta formativa del módulo: el contenido común más su encuadre pedagógico. */
@@ -38,7 +39,17 @@ export const ELEMENT_KEYS: Readonly<Record<string, string>> = {
   'text:phases': 'Conclusión · pie del diagrama sobre fases de carga y consulta',
   'text:latency': 'Conclusión · aviso sobre cómo leer las latencias estimadas',
   'text:difference': 'Conclusión · explicación de la diferencia entre LEFT e INNER',
-  'plan:decisions': 'Conclusión · decisiones del planificador (qué se delega y por qué)',
+  'plan:decisions': 'Decisiones del planificador (qué se delega y por qué): conclusión en el capítulo 4, evidencia en el 5',
+  'sources:caps': 'Evidencia · matriz de capacidades, esquemas y clasificación de las fuentes',
+  'text:delegable': 'Conclusión · resumen de qué puede delegar cada conector',
+  'text:physical': 'Conclusión · lectura del plan físico frente al lógico',
+  'transfer:table': 'Evidencia · filas, columnas y bytes por fuente y laboratorio de delegación',
+  'agg:table': 'Evidencia · funciones de agregación y si se delegan',
+  'text:predicate': 'Conclusión · lectura del efecto del filtro delegado y de la selectividad',
+  'text:aggregation': 'Conclusión · por qué algunos agregados no se delegan',
+  'joins:transfers': 'Evidencia · transferencias del join y comparación de estrategias',
+  'joins:stats': 'Evidencia · cardinalidades, claves, pares emparejados y resultado del join',
+  'text:joins': 'Conclusión · lectura del join (estrategia aplicada, motivos y multiplicación)',
   'text:step': 'Conclusión · explicación pedagógica del operador (siempre oculta con el candado)',
 };
 
@@ -77,7 +88,7 @@ const bytes = {
  * Banco de preguntas de esta vertical (capítulos 1, 3 y 4). Cada respuesta se compone con cifras de las ejecuciones del
  * motor (`runFor`), nunca escritas a mano: si el dominio cambia, la respuesta cambia (y las pruebas lo vigilan).
  */
-export const QUESTIONS: readonly IvfQuestion[] = [
+const BASE_QUESTIONS: readonly IvfQuestion[] = [
   /* ── 1. Fundamentos ──────────────────────────────────────────────────── */
   {
     id: 'q-ivf-misma-cifra', chapter: 1,
@@ -204,6 +215,9 @@ export const QUESTIONS: readonly IvfQuestion[] = [
     evidence: ['result:table'], reveals: ['text:difference'],
   },
 ];
+
+/** Todas las preguntas del módulo: capítulos 1, 3 y 4 (este archivo) y 2, 5 a 8 (exploradores). */
+export const QUESTIONS: readonly IvfQuestion[] = [...BASE_QUESTIONS, ...EXPLORER_QUESTIONS];
 
 /** Preguntas de un capítulo. */
 export const questionsOf = (chapterId: number): readonly IvfQuestion[] => QUESTIONS.filter((q) => q.chapter === chapterId);

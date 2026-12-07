@@ -169,6 +169,43 @@
   .facts dd { margin: 0; font-family: var(--mono); font-size: 1.1em; }
   .note { margin: 6px 0 0; font-size: max(0.84em, 10.5px); line-height: 1.4; }
 
+  /* ── Exploradores de los capítulos 2 y 5 a 8 ─────────────────────────── */
+  small { font-size: max(0.85em, 10.5px); }
+  .planning, .transfer, .joins { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 8px 10px; align-items: start; min-width: 0; }
+  .pl-card { border: 1px solid var(--border); border-left: 4px solid var(--ivf-source); border-radius: 8px; background: var(--panel); padding: 6px 10px 8px; display: grid; gap: 6px; min-width: 0; align-content: start; }
+  .pl-card.wide, .diff.wide, .join-controls, .join-error { grid-column: 1 / -1; }
+  .pl-card h3 { margin: 0; font-size: 0.98em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .pl-card h3 small { color: var(--text-2); font-weight: 400; font-size: max(0.84em, 10.5px); }
+  .logical, .pairs, .decision-list { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; font-size: max(0.86em, 10.5px); line-height: 1.35; }
+  .decision-list { list-style: square; }
+  .pp-node { text-align: left; padding: 1px 6px; border: 1.5px solid var(--border-strong); border-radius: 5px; background: var(--bg); color: var(--text); font-size: max(0.92em, 10.5px); min-height: 24px; }
+  .pp-node:hover { border-color: var(--ivf-source); }
+  .pp-node[aria-current='step'] { border-width: 3px; padding: 0 5px; border-color: var(--ivf-source); }
+  .physical tr[data-state='pending'] td:last-child { color: var(--text-2); }
+  .physical tr[data-pushed='true'] td:nth-child(4) { color: var(--ivf-source); font-weight: 700; }
+  .explain-lines { margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: max(0.82em, 10.5px); line-height: 1.4; counter-reset: ln; max-height: 16em; overflow: auto; }
+  .explain-lines li { counter-increment: ln; display: flex; gap: 8px; padding: 0 4px; white-space: pre; border-left: 3px solid transparent; }
+  .explain-lines li::before { content: counter(ln); min-width: 2em; text-align: right; color: var(--text-2); }
+  .explain-lines li[data-active='true'] { background: color-mix(in srgb, var(--ivf-source) 18%, transparent); border-left-color: var(--ivf-source); font-weight: 700; }
+  .explain-lines li[data-active='true']::before { content: '▶'; color: var(--ivf-source); }
+  .matrix td[data-on='true'] .glyph { color: var(--ivf-ok); }
+  .matrix td[data-on='false'] .glyph { color: var(--ivf-bad); }
+  .matrix td, .schema td, .transfer-table td.txt, .mini td.txt { font-family: inherit; }
+  .mini.counts td.txt { text-align: left; white-space: normal; }
+  .schema tr[data-class='personal'] td.cls { font-weight: 700; color: var(--ivf-source); }
+  .lab-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: max(0.9em, 10.5px); }
+  .lab-controls label, .join-controls label { display: inline-flex; align-items: center; gap: 8px; }
+  .lab-controls input[type='range'], .join-controls input[type='range'] { width: 12em; min-height: 24px; accent-color: var(--ivf-source); }
+  .join-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: max(0.9em, 10.5px); }
+  .join-controls select { min-height: 28px; max-width: 22em; }
+  .join-controls .segmented { flex-wrap: wrap; }
+  .join-error { margin: 0; padding: 6px 10px; border: 3px double var(--ivf-bad); border-radius: 8px; background: var(--panel); font-size: max(0.92em, 10.5px); }
+  .join-error .glyph { color: var(--ivf-bad); }
+  .pairs li[data-matched='false'] { color: var(--text-2); }
+  .pairs li[data-matched='true'] .glyph { color: var(--ivf-ok); }
+  .compare tr[aria-current='true'] th, .joins tr[aria-current='true'] th { border-left: 3px solid var(--ivf-source); }
+  .joins tr[data-fallback='true'] td:nth-child(2)::after { content: ' (alternativa)'; color: var(--batch); }
+
   /* ── Maquetación compacta (1280 × 720 y menores) ─────────────────────── */
   &.compact .lens-body { padding: 6px 8px; }
   &.compact .plan-view { grid-template-columns: minmax(0, 1fr) 244px; gap: 8px; }

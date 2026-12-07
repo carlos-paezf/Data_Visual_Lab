@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
-import { AVAILABLE_CHAPTERS, chapterById, isAvailableChapter, variantOf, variantsOf, STAGE_VIEWS, type JoinChoice, type StageViewId } from '../content/chapters';
+import { AVAILABLE_CHAPTERS, chapterById, isAvailableChapter, stagesOf, variantOf, variantsOf, type JoinChoice, type StageViewId } from '../content/chapters';
+import type { DistJoinStrategy } from '../domain/joins';
+import { JOIN_CASE_IDS, JOIN_STRATEGIES } from './explore';
 import { QUESTIONS } from '../content/questions';
 import { runFor, SCENARIO_SOURCES } from './scenario';
 
@@ -24,6 +26,13 @@ export interface IvfState {
   join: JoinChoice;
   stage: StageViewId;
   source: string;
+  /** Laboratorio de delegación (capítulo 6): porcentaje de filas que cumple el filtro y columnas proyectadas. */
+  labSelectivity: number;
+  labColumns: number;
+  /** Visualizador de joins (capítulo 8): caso, estrategia y particiones. El tipo de join es `join`. */
+  joinCase: string;
+  joinStrategy: DistJoinStrategy;
+  partitions: number;
   showSide: boolean;
   sideTab: SideTab;
   codeKind: CodeKind;
@@ -36,7 +45,7 @@ export interface IvfState {
   question: { id: string; revealed: boolean } | null;
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
-  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
+  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'labSelectivity' | 'labColumns' | 'joinCase' | 'joinStrategy' | 'partitions' |'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
   /** Devuelve false (sin cambiar nada) si el capítulo no existe o todavía no tiene interfaz. */
   setChapter: (id: number) => boolean;
   /** Devuelve false si la variante no existe en el capítulo actual. */
@@ -57,11 +66,12 @@ const first = AVAILABLE_CHAPTERS[0];
 export function traceOf(chapterId: number, variantId: string | null, join: JoinChoice) {
   const chapter = chapterById(chapterId);
   const v = variantOf(chapter, variantId);
-  return runFor(v.strategy, join, v.pushdown);
+  return runFor(v.strategy, join, v.pushdown, v.shape);
 }
 
 export const useIvf = create<IvfState>((set, get) => ({
   chapterId: first.id, variantId: variantsOf(first)[0].id, join: 'left', stage: first.stage ?? 'plan', source: SCENARIO_SOURCES[0],
+  labSelectivity: 10, labColumns: 5, joinCase: JOIN_CASE_IDS[0], joinStrategy: 'centralized', partitions: 4,
   showSide: true, sideTab: 'code', codeKind: 'sql', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null,
 
   set: (patch) => {
@@ -69,7 +79,14 @@ export const useIvf = create<IvfState>((set, get) => ({
     const clean: Partial<IvfState> = {};
     // Se leen solo claves propias y conocidas: `__proto__` y similares no se copian al estado.
     const own = <K extends keyof IvfState>(k: K): boolean => Object.hasOwn(patch, k);
-    if (own('stage') && STAGE_VIEWS.some((v) => v.id === patch.stage)) clean.stage = patch.stage;
+    // La pestaña debe existir en el capítulo actual (cada capítulo ofrece las suyas).
+    if (own('stage') && stagesOf(chapterById(get().chapterId)).some((v) => v === patch.stage)) clean.stage = patch.stage;
+    const int = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
+    if (own('labSelectivity')) { const v = int(patch.labSelectivity, 1, 100); if (v !== null) clean.labSelectivity = v; }
+    if (own('labColumns')) { const v = int(patch.labColumns, 1, 5); if (v !== null) clean.labColumns = v; }
+    if (own('partitions')) { const v = int(patch.partitions, 1, 8); if (v !== null) clean.partitions = v; }
+    if (own('joinCase') && JOIN_CASE_IDS.includes(patch.joinCase as string)) clean.joinCase = patch.joinCase;
+    if (own('joinStrategy') && JOIN_STRATEGIES.some((s) => s.id === patch.joinStrategy)) clean.joinStrategy = patch.joinStrategy;
     if (own('source') && (SCENARIO_SOURCES as readonly unknown[]).includes(patch.source)) clean.source = patch.source;
     if (own('showSide')) clean.showSide = Boolean(patch.showSide);
     if (own('showMetrics')) clean.showMetrics = Boolean(patch.showMetrics);
@@ -92,7 +109,7 @@ export const useIvf = create<IvfState>((set, get) => ({
     if (!isAvailableChapter(id)) return false;
     const chapter = chapterById(id);
     const variant = variantsOf(chapter)[0];
-    set({ chapterId: id, variantId: variant.id, stage: chapter.stage ?? 'plan', question: null });
+    set({ chapterId: id, variantId: variant.id, stage: chapter.stage ?? 'plan', codeKind: chapter.codeKind ?? 'sql', question: null });
     playback.setSteps(traceOf(id, variant.id, get().join).steps.length);
     playback.seek(0);
     return true;

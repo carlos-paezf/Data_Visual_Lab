@@ -1,17 +1,26 @@
 import type { Strategy } from '../domain/types';
 
 export type JoinChoice = 'left' | 'inner';
-/** Delegación del escenario: ninguna o completa (predicado, proyección y agregación, según lo que admita cada conector). */
-export type PushdownId = 'none' | 'full';
+/**
+ * Delegación del escenario: ninguna, solo el filtro, filtro y proyección, o completa (también la agregación). En todos los
+ * casos solo se delega lo que admite cada conector.
+ */
+export type PushdownId = 'none' | 'predicate' | 'projection' | 'full';
+/** Forma de la consulta del escenario (véase queryFor). */
+export type QueryShape = 'base' | 'filtered' | 'avg' | 'distinct';
 
-export interface ChapterVariant { id: string; label: string; strategy: Strategy; pushdown: PushdownId }
+export interface ChapterVariant { id: string; label: string; strategy: Strategy; pushdown: PushdownId; shape?: QueryShape }
 
-export type StageViewId = 'plan' | 'comparison' | 'sources';
+export type StageViewId = 'plan' | 'comparison' | 'sources' | 'planning' | 'transfer' | 'joins';
 export const STAGE_VIEWS: readonly { id: StageViewId; label: string; hint: string }[] = [
   { id: 'plan', label: 'Plan', hint: 'Fuentes, operadores según su ubicación y resultado' },
   { id: 'comparison', label: 'Comparador', hint: 'Integración y federación con la misma instantánea, y su equivalencia' },
-  { id: 'sources', label: 'Fuentes', hint: 'Explorador de las fuentes: motor simulado, capacidades, versión y filas' },
+  { id: 'sources', label: 'Fuentes', hint: 'Explorador de las fuentes: motor simulado, esquema, capacidades, versión y filas' },
+  { id: 'planning', label: 'Planificación', hint: 'Plan lógico frente a plan físico y decisiones del planificador' },
+  { id: 'transfer', label: 'Transferencia', hint: 'Bytes, filas y columnas que cruzan la red por fuente, con y sin delegación' },
+  { id: 'joins', label: 'Joins', hint: 'Estrategias de join distribuido, cardinalidades y claves' },
 ];
+const DEFAULT_STAGES: readonly StageViewId[] = ['plan', 'comparison', 'sources'];
 
 export interface Chapter {
   id: number;
@@ -27,13 +36,17 @@ export interface Chapter {
   variants?: readonly ChapterVariant[];
   /** Vista del escenario con la que abre el capítulo. */
   stage?: StageViewId;
+  /** Pestañas del escenario que ofrece el capítulo (por defecto: plan, comparador y fuentes). */
+  stages?: readonly StageViewId[];
+  /** Formato de código con el que abre el panel lateral (por defecto SQL). */
+  codeKind?: 'sql' | 'python' | 'explain';
   /** Guion sugerido para el docente. */
   notes?: readonly string[];
 }
 
 const pending = (id: number, title: string, objective: string): Chapter => ({ id, title, objective, status: 'pending' });
 
-/** Los 16 capítulos de la especificación. Esta vertical implementa el 1, el 3 y el 4. */
+/** Los 16 capítulos de la especificación. Esta vertical implementa el 1 al 8, salvo los pendientes (9 a 16). */
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1, title: 'Fundamentos', status: 'available', stage: 'plan',
@@ -50,8 +63,18 @@ export const CHAPTERS: readonly Chapter[] = [
       'Pregunte qué ruta «no copia datos» antes de mirar los bytes: ambas los mueven, en momentos distintos.',
     ],
   },
-  pending(2, 'Sistemas heterogéneos', 'Describir fuentes, esquemas y capacidades de cada conector.'),
   {
+    id: 2, title: 'Sistemas heterogéneos', status: 'available', stage: 'sources', stages: ['sources', 'plan'],
+    objective: 'Describir fuentes, esquemas y capacidades de cada conector, y deducir qué se puede delegar a cada uno.',
+    guide: '¿Qué sabe hacer cada fuente por sí misma y qué consecuencias tiene para lo que se puede delegar?',
+    intro: 'Las cuatro fuentes hablan lenguajes distintos: un SQL relacional, un ERP con otros nombres de columna, una API de objetos que solo filtra por igualdad y una API REST que devuelve documentos completos. Sus conectores simulados declaran qué admiten; esa declaración fija lo que el planificador puede delegar.',
+    variants: [{ id: 'delegated', label: 'Con delegación', strategy: 'federation', pushdown: 'full' }],
+    notes: [
+      'Recorra las cuatro fuentes y compare la matriz de capacidades antes de abrir el plan.',
+      'Señale los nombres de columna del ERP (valor, cliente) frente a los canónicos (amount, customer_id).',
+      'Muestre las columnas marcadas como personales: se verán de nuevo en el capítulo de seguridad.',
+    ],
+  },  {
     id: 3, title: 'Integración materializada', status: 'available', stage: 'plan',
     objective: 'Seguir extracción, carga y consulta en el almacén: la consulta ya no toca las fuentes.',
     guide: '¿Qué pasa en la carga y qué queda para la consulta cuando los datos ya están en el DWH?',
@@ -78,10 +101,64 @@ export const CHAPTERS: readonly Chapter[] = [
       'Use el conmutador LEFT/INNER para mostrar que la diferencia es un cliente sin correspondencia, no un error.',
     ],
   },
-  pending(5, 'Plan de ejecución', 'Leer un plan lógico y su plan físico.'),
-  pending(6, 'Predicate Pushdown', 'Calcular la transferencia con y sin filtro delegado.'),
-  pending(7, 'Projection y Aggregation Pushdown', 'Explicar qué agregados se pueden combinar.'),
-  pending(8, 'Joins distribuidos', 'Comparar estrategias de join y sus cardinalidades.'),
+  {
+    id: 5, title: 'Plan de ejecución', status: 'available', stage: 'planning', stages: ['planning', 'plan'], codeKind: 'explain',
+    objective: 'Leer un plan lógico y su plan físico, y explicar cada decisión del planificador.',
+    guide: '¿En qué se convierte una consulta lógica cuando el planificador conoce las capacidades de cada fuente?',
+    intro: 'La consulta es una descripción de qué se quiere. El plan físico decide dónde corre cada operador: en la fuente (delegado) o en el motor federado. Cada decisión queda registrada. El EXPLAIN es una vista ilustrativa del plan, no la salida de un motor real.',
+    variants: [
+      { id: 'delegated', label: 'Con delegación', strategy: 'federation', pushdown: 'full' },
+      { id: 'plain', label: 'Sin delegación', strategy: 'federation', pushdown: 'none' },
+    ],
+    notes: [
+      'Compare el plan físico con y sin delegación: el plan lógico es el mismo.',
+      'Lea las decisiones del planificador: cada una cita la fuente y la capacidad que falta.',
+      'Pulse un nodo del plan físico: el EXPLAIN resalta su línea.',
+    ],
+  },
+  {
+    id: 6, title: 'Predicate Pushdown', status: 'available', stage: 'transfer', stages: ['transfer', 'plan'],
+    objective: 'Calcular la transferencia con y sin filtro delegado, y ver cómo cambia con la selectividad.',
+    guide: '¿Cuántas filas cruzan la red si el filtro se aplica en la fuente en lugar de en el motor federado?',
+    intro: 'Un filtro puede aplicarse en la fuente (delegado) o después de transferir. Delegarlo reduce filas y bytes si la fuente lo admite. La cantidad ahorrada depende de la selectividad: la fracción de filas que cumple el filtro.',
+    variants: [
+      { id: 'none', label: 'Sin delegación', strategy: 'federation', pushdown: 'none', shape: 'filtered' },
+      { id: 'predicate', label: 'Filtro delegado', strategy: 'federation', pushdown: 'predicate', shape: 'filtered' },
+    ],
+    notes: [
+      'Ejecute las dos variantes: el resultado es el mismo, cambian las filas transferidas por fuente.',
+      'Mueva la selectividad del laboratorio de 10 % a 100 %: con 100 % delegar no ahorra nada.',
+      'Observe que el CRM no recibe el filtro: la consulta no lo aplica a la dimensión.',
+    ],
+  },
+  {
+    id: 7, title: 'Projection y Aggregation Pushdown', status: 'available', stage: 'transfer', stages: ['transfer', 'plan'],
+    objective: 'Explicar qué agregados se pueden combinar a partir de parciales y qué conectores pueden agregar.',
+    guide: '¿Qué agregados se pueden calcular por partes en cada fuente y combinar después, y cuáles no?',
+    intro: 'La proyección delegada deja fuera de la red las columnas que la consulta no usa. La agregación delegada calcula parciales en la fuente y el motor los combina. SUM, COUNT, MIN y MAX se combinan; AVG se descompone en SUM y COUNT; COUNT DISTINCT no se puede combinar a partir de parciales.',
+    variants: [
+      { id: 'projection', label: 'Proyección delegada', strategy: 'federation', pushdown: 'projection', shape: 'avg' },
+      { id: 'avg', label: 'Agregación delegada (con AVG)', strategy: 'federation', pushdown: 'full', shape: 'avg' },
+      { id: 'distinct', label: 'Con COUNT DISTINCT', strategy: 'federation', pushdown: 'full', shape: 'distinct' },
+    ],
+    notes: [
+      'Con AVG, la agregación se delega: la fuente devuelve SUM y COUNT y el motor calcula el promedio.',
+      'Con COUNT DISTINCT, el planificador no delega: sumar conteos distintos parciales contaría dos veces.',
+      'El ERP no agrega: su agregación parcial siempre corre en el motor federado.',
+    ],
+  },
+  {
+    id: 8, title: 'Joins distribuidos', status: 'available', stage: 'joins', stages: ['joins', 'plan'],
+    objective: 'Comparar estrategias de join distribuido y explicar el efecto de la cardinalidad y de las claves nulas o duplicadas.',
+    guide: '¿Dónde conviene que corra el join cuando las dos tablas viven en sistemas distintos, y qué pasa con las claves repetidas o nulas?',
+    intro: 'Un join entre sistemas puede traer ambas tablas al motor, mover solo la pequeña, enviar las claves a la fuente (semi-join), delegar el join a la fuente o repartir el trabajo en particiones (broadcast, shuffle). Cuántas filas salen depende de la cardinalidad de las claves: una clave nula nunca empareja.',
+    variants: [{ id: 'federation', label: 'Federación sin delegación', strategy: 'federation', pushdown: 'none' }],
+    notes: [
+      'Empiece por el escenario del informe y cambie la estrategia: las filas del resultado no cambian, los bytes sí.',
+      'Pase al caso «Muchos a muchos» y observe cómo el join multiplica las filas.',
+      'Con el CRM, que no hace joins, «delegated» no es posible y el planificador vuelve a «centralized» con su motivo.',
+    ],
+  },
   pending(9, 'Vigencia y consistencia', 'Explicar por qué dos rutas dan cifras distintas en un instante.'),
   pending(10, 'Caché y materialización', 'Predecir aciertos, expiración y riesgo de datos viejos.'),
   pending(11, 'Rendimiento y costos', 'Separar lo observado, lo estimado y lo supuesto.'),
@@ -99,6 +176,9 @@ export const AVAILABLE_CHAPTERS: readonly Chapter[] = CHAPTERS.filter((c) => c.s
 export const isAvailableChapter = (id: unknown): id is number => typeof id === 'number' && AVAILABLE_CHAPTERS.some((c) => c.id === id);
 
 export const chapterById = (id: number): Chapter => AVAILABLE_CHAPTERS.find((c) => c.id === id) ?? AVAILABLE_CHAPTERS[0];
+
+/** Pestañas del escenario de un capítulo. */
+export const stagesOf = (chapter: Chapter): readonly StageViewId[] => chapter.stages ?? DEFAULT_STAGES;
 
 /** Variantes de un capítulo disponible (siempre hay al menos una). */
 export const variantsOf = (chapter: Chapter): readonly ChapterVariant[] => chapter.variants ?? [];

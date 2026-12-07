@@ -4,8 +4,8 @@ import { DEFAULT_COST, run } from '../domain/execute';
 import { FULL_PUSHDOWN, NO_PUSHDOWN, plan } from '../domain/planner';
 import { referenceResult } from '../domain/reference';
 import { totalsOf, type Totals } from '../domain/summary';
-import type { Query, Relation, RunResult, Source, Strategy, Value } from '../domain/types';
-import type { JoinChoice, PushdownId } from '../content/chapters';
+import type { PushdownConfig, Query, Relation, RunResult, Source, Strategy, Value } from '../domain/types';
+import type { JoinChoice, PushdownId, QueryShape } from '../content/chapters';
 
 /**
  * Escenario base del módulo: catálogo en memoria, consulta tipada y ejecuciones memorizadas del dominio.
@@ -18,16 +18,37 @@ export const QUERY_AT = 0;
 /** Fuentes del escenario (el almacén es el destino de la integración, no una fuente). */
 export const SCENARIO_SOURCES = ['ecommerce', 'erp', 'crm', 'segments'] as const;
 
-export const queryFor = (join: JoinChoice): Query => salesByCity(join);
-const pushdownOf = (id: PushdownId) => (id === 'full' ? FULL_PUSHDOWN : NO_PUSHDOWN);
+/** Umbral del filtro de la forma `filtered` (importes de al menos 60.000: la tienda y el ERP lo admiten). */
+export const FILTER_THRESHOLD = 60_000;
+/**
+ * Formas de la consulta del escenario. `base`: ventas y transacciones por ciudad. `filtered`: lo mismo con `amount >= umbral`.
+ * `avg` y `distinct` añaden un promedio (descomponible en SUM y COUNT) y un conteo de clientes distintos (no descomponible).
+ * Siguen siendo consultas tipadas del dominio: no se escribe SQL a mano.
+ */
+export function queryFor(join: JoinChoice, shape: QueryShape = 'base'): Query {
+  const base = salesByCity(join);
+  switch (shape) {
+    case 'filtered': return { ...base, id: `${base.id}-filtrada`, filter: { column: 'amount', op: '>=', value: FILTER_THRESHOLD } };
+    case 'avg': return { ...base, id: `${base.id}-promedio`, aggregates: [...base.aggregates, { fn: 'avg', column: 'amount', as: 'promedio' }] };
+    case 'distinct': return { ...base, id: `${base.id}-distintos`, aggregates: [...base.aggregates, { fn: 'count_distinct', column: 'customer_id', as: 'clientes' }] };
+    default: return base;
+  }
+}
+const PUSHDOWNS: Record<PushdownId, PushdownConfig> = {
+  none: NO_PUSHDOWN,
+  predicate: { predicate: true, projection: false, aggregation: false },
+  projection: { predicate: true, projection: true, aggregation: false },
+  full: FULL_PUSHDOWN,
+};
+export const pushdownOf = (id: PushdownId): PushdownConfig => PUSHDOWNS[id];
 
 const runs = new Map<string, RunResult>();
 /** Ejecución de la consulta del escenario con una estrategia, un tipo de join y una delegación (memorizada: el motor es determinista). */
-export function runFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId): RunResult {
-  const key = `${strategy}|${join}|${pushdown}`;
+export function runFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId, shape: QueryShape = 'base'): RunResult {
+  const key = `${strategy}|${join}|${pushdown}|${shape}`;
   let r = runs.get(key);
   if (!r) {
-    const p = plan(CATALOG, queryFor(join), { strategy, pushdown: pushdownOf(pushdown) });
+    const p = plan(CATALOG, queryFor(join, shape), { strategy, pushdown: pushdownOf(pushdown) });
     r = run(p, { catalog: CATALOG, queryAt: QUERY_AT, syncAt: SYNC_AT, cost: DEFAULT_COST });
     runs.set(key, r);
   }
@@ -37,12 +58,12 @@ export function runFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownI
 export interface CodeSet { sql: CodeView; python: CodeView; explain: ReturnType<typeof explainFor> }
 const codes = new Map<string, CodeSet>();
 /** SQL, pandas y plan tipo EXPLAIN del mismo plan, generados por el dominio. */
-export function codeFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId): CodeSet {
-  const key = `${strategy}|${join}|${pushdown}`;
+export function codeFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId, shape: QueryShape = 'base'): CodeSet {
+  const key = `${strategy}|${join}|${pushdown}|${shape}`;
   let c = codes.get(key);
   if (!c) {
-    const q = queryFor(join);
-    c = { sql: sqlFor(q, strategy), python: pythonFor(q), explain: explainFor(runFor(strategy, join, pushdown).plan) };
+    const q = queryFor(join, shape);
+    c = { sql: sqlFor(q, strategy), python: pythonFor(q), explain: explainFor(runFor(strategy, join, pushdown, shape).plan) };
     codes.set(key, c);
   }
   return c;
@@ -52,8 +73,8 @@ type Row = Readonly<Record<string, Value>>;
 const groupsOf = (rel: Relation, label: string): Map<Value, Row> => new Map(rel.rows.map((r) => [r[label] ?? null, r]));
 
 /** ¿El resultado de una ejecución coincide, grupo a grupo, con la referencia independiente (`referenceResult`)? */
-export function matchesReference(r: RunResult, join: JoinChoice): boolean {
-  const q = queryFor(join);
+export function matchesReference(r: RunResult, join: JoinChoice, shape: QueryShape = 'base'): boolean {
+  const q = queryFor(join, shape);
   const ref = referenceResult(CATALOG, q, QUERY_AT);
   const got = groupsOf(r.result, q.groupBy ?? '');
   if (got.size !== ref.size) return false;
@@ -77,12 +98,12 @@ export interface Equivalence {
 }
 
 /** Comparador integración ↔ federación sobre la misma instantánea, verificado contra la referencia independiente. */
-export function equivalenceFor(join: JoinChoice, federationPushdown: PushdownId): Equivalence {
-  const integration = runFor('integration', join, 'none');
-  const federation = runFor('federation', join, federationPushdown);
+export function equivalenceFor(join: JoinChoice, federationPushdown: PushdownId, shape: QueryShape = 'base'): Equivalence {
+  const integration = runFor('integration', join, 'none', shape);
+  const federation = runFor('federation', join, federationPushdown, shape);
   const sameSnapshot = JSON.stringify(integration.snapshot.versions) === JSON.stringify(federation.snapshot.versions);
-  const integrationMatches = matchesReference(integration, join);
-  const federationMatches = matchesReference(federation, join);
+  const integrationMatches = matchesReference(integration, join, shape);
+  const federationMatches = matchesReference(federation, join, shape);
   return { integration, federation, sameSnapshot, integrationMatches, federationMatches, equal: sameSnapshot && integrationMatches && federationMatches };
 }
 
@@ -97,10 +118,10 @@ export interface JoinDifference {
 }
 
 /** Diferencia entre LEFT e INNER con la misma estrategia: sale de dos ejecuciones del motor y del catálogo. */
-export function joinDifference(strategy: Strategy, pushdown: PushdownId): JoinDifference {
-  const left = totalsOf(runFor(strategy, 'left', pushdown).result);
-  const inner = totalsOf(runFor(strategy, 'inner', pushdown).result);
-  const q = queryFor('left');
+export function joinDifference(strategy: Strategy, pushdown: PushdownId, shape: QueryShape = 'base'): JoinDifference {
+  const left = totalsOf(runFor(strategy, 'left', pushdown, shape).result);
+  const inner = totalsOf(runFor(strategy, 'inner', pushdown, shape).result);
+  const q = queryFor('left', shape);
   const dim = q.dimension!;
   const known = new Set(tableOf(sourceOf(CATALOG, dim.source), dim.table).rows.map((r) => r[dim.map[q.join!.dimKey]]));
   const unmatched = new Set<string>();

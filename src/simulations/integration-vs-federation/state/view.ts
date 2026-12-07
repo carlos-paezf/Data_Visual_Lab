@@ -138,7 +138,7 @@ export function resultOf(run: RunResult): ResultView {
 
 export function viewAt(chapter: Chapter, variantId: string | null, join: JoinChoice, position: number): IvfView {
   const variant = variantOf(chapter, variantId);
-  const run = runFor(variant.strategy, join, variant.pushdown);
+  const run = runFor(variant.strategy, join, variant.pushdown, variant.shape);
   const steps = run.steps.length;
   const at = Number.isFinite(position) ? Math.max(0, Math.min(steps, Math.round(position))) : 0;
   const branches = branchesOf(run);

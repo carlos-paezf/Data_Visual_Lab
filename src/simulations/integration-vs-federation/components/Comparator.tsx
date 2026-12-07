@@ -30,7 +30,7 @@ function Route({ title, run, id }: { title: string; run: RunResult; id: 'integra
  * (`referenceResult`): la marca de equivalencia solo se pone si las dos coinciden con ella y leyeron las mismas versiones.
  */
 export function Comparator({ view, hidden }: { view: IvfView; hidden: ReadonlySet<string> }) {
-  const eq = equivalenceFor(view.join, view.variant.pushdown);
+  const eq = equivalenceFor(view.join, view.variant.pushdown, view.variant.shape);
   const federationTitle = `Federación${view.variant.pushdown === 'full' ? ' (con delegación)' : ' (sin delegación)'}`;
   return (
     <div className="comparator" data-testid="comparator" data-join={view.join}>

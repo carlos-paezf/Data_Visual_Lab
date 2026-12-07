@@ -30,7 +30,7 @@ function withoutDecisions(v: CodeView): CodeView {
 function CodePane({ view, hidden, instant }: { view: IvfView; hidden: ReadonlySet<string>; instant: boolean }) {
   const kind = useIvf((s) => s.codeKind);
   const set = useIvf((s) => s.set);
-  const codes = codeFor(view.strategy, view.join, view.variant.pushdown);
+  const codes = codeFor(view.strategy, view.join, view.variant.pushdown, view.variant.shape);
   const meta = KINDS.find((k) => k.id === kind) ?? KINDS[0];
   const raw = kind === 'sql' ? codes.sql : kind === 'python' ? codes.python : codes.explain;
   const cv = kind === 'explain' && hidden.has('plan:decisions') ? withoutDecisions(raw) : raw;

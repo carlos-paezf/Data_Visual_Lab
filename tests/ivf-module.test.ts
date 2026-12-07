@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +11,13 @@ import { StepCard } from '../src/simulations/integration-vs-federation/component
 import { AVAILABLE_CHAPTERS, CHAPTERS, chapterById, isAvailableChapter, variantsOf } from '../src/simulations/integration-vs-federation/content/chapters';
 import { fmt } from '../src/simulations/integration-vs-federation/content/format';
 import { concealedKeys, ELEMENT_KEYS, QUESTIONS, questionsOf } from '../src/simulations/integration-vs-federation/content/questions';
-import { equivalenceFor, joinDifference, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
+import { JoinsView } from '../src/simulations/integration-vs-federation/components/JoinsView';
+import { PlanningView } from '../src/simulations/integration-vs-federation/components/PlanningView';
+import { SourcesView } from '../src/simulations/integration-vs-federation/components/SourcesView';
+import { TransferView } from '../src/simulations/integration-vs-federation/components/TransferView';
+import { aggregationNote, delegableNote, joinsNote, physicalNote, predicateNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { aggregateRows, capabilityRows, joinCompareFor, joinFor, JOIN_CASE_IDS, labFor, logicalPlan, physicalSummary, schemaRows, transferRows } from '../src/simulations/integration-vs-federation/state/explore';
+import { equivalenceFor, joinDifference, queryFor, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
 import { modes, playback, traceOf, useIvf } from '../src/simulations/integration-vs-federation/state/store';
 import { observedAt, resultOf, viewAt, type IvfView } from '../src/simulations/integration-vs-federation/state/view';
 
@@ -26,11 +33,11 @@ beforeEach(() => {
 });
 
 describe('Integración frente a federación: capítulos y vistas', () => {
-  it('declara los 16 capítulos; solo 1, 3 y 4 tienen interfaz y el resto figura como pendiente', () => {
+  it('declara los 16 capítulos; solo 1 a 8 tienen interfaz y el resto figura como pendiente', () => {
     expect(CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual([1, 3, 4]);
-    for (const c of CHAPTERS) expect(c.status === 'available').toBe([1, 3, 4].includes(c.id));
-    for (const id of [2, 5, 16]) expect(isAvailableChapter(id)).toBe(false);
+    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    for (const c of CHAPTERS) expect(c.status === 'available').toBe(c.id <= 8);
+    for (const id of [9, 12, 16]) expect(isAvailableChapter(id)).toBe(false);
   });
 
   it('cada capítulo disponible tiene variantes, 2–3 preguntas y la política evidencia/respuesta declarada', () => {
@@ -316,7 +323,7 @@ describe('Integración frente a federación: el almacén resiste valores hostile
 
   it('setChapter, setVariant y setJoin rechazan entradas inválidas y no cambian nada', () => {
     store().setChapter(3);
-    for (const bad of [2, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
+    for (const bad of [9, 16, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
       expect(store().setChapter(bad as never)).toBe(false);
       expect(store().chapterId).toBe(3);
     }
@@ -339,5 +346,259 @@ describe('Integración frente a federación: el almacén resiste valores hostile
       expect(pos).toBeGreaterThanOrEqual(0);
       expect(pos).toBeLessThanOrEqual(max);
     }
+  });
+});
+
+
+describe('Integración frente a federación: exploradores de los capítulos 2 y 5 a 8', () => {
+  it('las capacidades de los conectores son las del dominio: el ERP no agrega, el CRM y la API solo filtran por «=»', () => {
+    const by = Object.fromEntries(capabilityRows().map((c) => [c.id, c]));
+    expect(by.erp.aggregation).toBe(false);
+    expect(by.ecommerce.aggregation).toBe(true);
+    expect(by.crm.ops).toEqual(['=']);
+    expect(by.segments.projection).toBe(false);
+    expect(Object.values(by).filter((c) => c.join).map((c) => c.id)).toEqual(['ecommerce']);
+  });
+
+  it('el esquema marca los datos personales del CRM y los nombres canónicos del ERP', () => {
+    const crm = schemaRows('crm');
+    expect(crm.filter((c) => c.classification === 'personal').map((c) => c.column).sort()).toEqual(['email', 'name']);
+    expect(schemaRows('erp').find((c) => c.column === 'valor')?.canonical).toBe('amount');
+    expect(schemaRows('nope')).toEqual([]);
+  });
+
+  it('el plan lógico es el mismo con y sin delegación; el físico no', () => {
+    const q = queryFor('left');
+    expect(logicalPlan(q).map((s) => s.id)).toEqual(['read-0', 'read-1', 'union', 'join', 'aggregate', 'sort']);
+    const full = physicalSummary(runFor('federation', 'left', 'full'));
+    const none = physicalSummary(runFor('federation', 'left', 'none'));
+    expect(full.pushed).toBeGreaterThan(none.pushed);
+    expect(none.pushed).toBe(0);
+    expect(full.total).toBe(runFor('federation', 'left', 'full').plan.nodes.length);
+  });
+
+  it('predicate pushdown: filas y bytes por fuente suman las métricas observadas del motor y el CRM no cambia', () => {
+    const rows = transferRows('left', 'predicate', 'filtered');
+    const plain = runFor('federation', 'left', 'none', 'filtered');
+    const pred = runFor('federation', 'left', 'predicate', 'filtered');
+    expect(rows.reduce((a, r) => a + r.plainBytes, 0)).toBe(plain.metrics.observed.queryBytes);
+    expect(rows.reduce((a, r) => a + r.bytes, 0)).toBe(pred.metrics.observed.queryBytes);
+    expect(rows.reduce((a, r) => a + r.rows, 0)).toBe(pred.metrics.observed.rowsTransferred);
+    expect(rows.reduce((a, r) => a + r.bytes, 0)).toBeLessThan(rows.reduce((a, r) => a + r.plainBytes, 0));
+    const crm = rows.find((r) => r.source === 'crm')!;
+    expect(crm.bytes).toBe(crm.plainBytes);
+    expect(crm.pushed).toEqual([]);
+    // El resultado no cambia al delegar.
+    expect(JSON.stringify(plain.result.rows)).toBe(JSON.stringify(pred.result.rows));
+  });
+
+  it('el laboratorio: con 100 % de selectividad delegar no ahorra y con 10 % ahorra el 90 %', () => {
+    const a = labFor(100, 5);
+    expect(a.variants[1].bytes).toBe(a.variants[0].bytes);
+    const b = labFor(10, 5);
+    expect(b.variants[1].reductionPct).toBe(90);
+    expect(b.variants[1].transferred).toBe(b.expectedFinalRows);
+    // Valores hostiles se acotan con el saneado del dominio.
+    expect(labFor(NaN, 99).accepted.selectivityPct).toBe(10);
+    expect(labFor(1e9, 0).accepted.projectedColumns).toBe(1);
+  });
+
+  it('agregados: AVG se delega (se descompone en SUM/COUNT) y COUNT DISTINCT no; el ERP agrega siempre en el motor', () => {
+    const by = Object.fromEntries(aggregateRows().map((a) => [a.fn, a]));
+    expect(by.avg.delegated).toBe(true);
+    expect(by.sum.delegated && by.count.delegated && by.min.delegated && by.max.delegated).toBe(true);
+    expect(by.count_distinct.delegated).toBe(false);
+    expect(by.count_distinct.reason).toContain('COUNT_DISTINCT');
+    const avg = runFor('federation', 'left', 'full', 'avg');
+    expect(avg.plan.nodes.find((n) => n.id === 'pagg:erp')?.location).toBe('federation-engine');
+    expect(avg.plan.nodes.find((n) => n.id === 'pagg:ecommerce')?.location).toBe('source');
+    const distinct = runFor('federation', 'left', 'full', 'distinct');
+    expect(distinct.plan.nodes.some((n) => n.op === 'aggregate' && n.pushed)).toBe(false);
+    expect(distinct.plan.decisions.join(' ')).toContain('COUNT_DISTINCT');
+  });
+
+  it('todas las formas de la consulta coinciden con la referencia independiente', async () => {
+    const { matchesReference } = await import('../src/simulations/integration-vs-federation/state/scenario');
+    for (const shape of ['base', 'filtered', 'avg', 'distinct'] as const) {
+      for (const join of ['left', 'inner'] as const) {
+        for (const pd of ['none', 'predicate', 'projection', 'full'] as const) {
+          expect(matchesReference(runFor('federation', join, pd, shape), join, shape), `${shape}/${join}/${pd}`).toBe(true);
+        }
+        expect(matchesReference(runFor('integration', join, 'none', shape), join, shape)).toBe(true);
+      }
+    }
+  });
+
+  it('joins: todas las estrategias dan las mismas filas; N:M multiplica; NULL no empareja; delegated cae a centralized con el CRM', () => {
+    for (const id of JOIN_CASE_IDS) {
+      for (const type of ['left', 'inner'] as const) {
+        const all = joinCompareFor(id, type, 4);
+        if (id === 'tipos-incompatibles') { expect(all).toEqual([]); continue; }
+        expect(all).toHaveLength(6);
+        expect(new Set(all.map((o) => o.stats.resultRows)).size, `${id}/${type}`).toBe(1);
+      }
+    }
+    const nm = joinFor('N:M', 'left', 'centralized', 4).outcome!;
+    expect(nm.stats.cardinality).toBe('N:M');
+    expect(nm.stats.resultRows).toBeGreaterThan(nm.stats.leftRows);
+    const nulls = joinFor('claves-nulas', 'inner', 'centralized', 4).outcome!;
+    expect(nulls.stats.nullKeysLeft).toBe(2);
+    expect(nulls.stats.resultRows).toBe(1);
+    const crm = joinFor('escenario', 'left', 'delegated', 4).outcome!;
+    expect(crm.used).toBe('centralized');
+    expect(crm.fallback?.reason).toContain('sistemas distintos');
+    expect(joinFor('escenario-duplicado', 'left', 'centralized', 4).outcome!.stats.resultRows).toBeGreaterThan(joinFor('escenario', 'left', 'centralized', 4).outcome!.stats.resultRows);
+    const bad = joinFor('tipos-incompatibles', 'left', 'centralized', 4);
+    expect(bad.outcome).toBeNull();
+    expect(bad.error).toContain('incompatible');
+    // Entradas hostiles: un caso inexistente se informa como error de dominio, no se lanza.
+    expect(joinFor('no-existe', 'left', 'centralized', 4).error).toContain('desconocido');
+  });
+
+  it('las cifras que muestra cada explorador son las del dominio (interfaz = motor)', () => {
+    store().setChapter(6);
+    const view = viewNow();
+    const t = html(TransferView, { view, hidden: new Set<string>() });
+    for (const r of transferRows(view.join, view.variant.pushdown, view.variant.shape ?? 'base')) {
+      expect(t).toContain(`data-testid="tr-${r.source}-bytes">${fmt(r.bytes)} B`);
+      expect(t).toContain(`data-testid="tr-${r.source}-plain-bytes">${fmt(r.plainBytes)} B`);
+    }
+    const lab = labFor(store().labSelectivity, store().labColumns);
+    expect(t).toContain(`data-testid="lab-none-bytes">${fmt(lab.variants[0].bytes)} B`);
+    store().setChapter(8);
+    const j = html(JoinsView, { view: viewNow(), hidden: new Set<string>() });
+    const o = joinFor(store().joinCase, store().join, store().joinStrategy, store().partitions).outcome!;
+    expect(j).toContain(`data-testid="join-ext-bytes">${fmt(o.totals.externalBytes)} B`);
+    expect(j).toContain(`data-testid="js-result">${fmt(o.stats.resultRows)}`);
+  });
+});
+
+describe('Integración frente a federación: candado en los exploradores', () => {
+  const set = (c: number) => { store().setChapter(c); playback.seek(playback.getSnapshot().max); return viewNow(); };
+
+  it('capítulo 2: la matriz queda a la vista y el resumen de qué se delega se oculta', () => {
+    const view = set(2);
+    const open = html(SourcesView, { hidden: new Set<string>() });
+    const locked = html(SourcesView, { hidden: concealedKeys(2, true) });
+    expect(open).toContain(delegableNote().slice(0, 40));
+    expect(locked).not.toContain('data-testid="delegable-note"');
+    expect(locked).not.toContain(delegableNote().slice(0, 40));
+    expect(locked).toContain('data-testid="caps-matrix"');
+    expect(locked).toContain('data-testid="schema-table"');
+    void view;
+  });
+
+  it('capítulo 5: las decisiones son evidencia (visibles) y la lectura del plan físico se oculta', () => {
+    const view = set(5);
+    const hidden = concealedKeys(5, true);
+    expect(hidden.has('plan:decisions')).toBe(false);
+    expect(hidden.has('text:physical')).toBe(true);
+    const locked = html(PlanningView, { view, hidden });
+    expect(locked).toContain('data-testid="planning-decisions"');
+    expect(locked).toContain('data-testid="physical-plan"');
+    expect(locked).not.toContain('data-testid="physical-note"');
+    expect(locked).not.toContain(physicalNote(view.run).slice(0, 40));
+  });
+
+  it('capítulos 6 y 7: tablas visibles; notas de predicado y de agregación ocultas, y el motivo de la columna también', () => {
+    const v6 = set(6);
+    const l6 = html(TransferView, { view: v6, hidden: concealedKeys(6, true) });
+    expect(l6).toContain('data-testid="transfer-table"');
+    expect(l6).toContain('data-testid="lab-table"');
+    expect(l6).not.toContain('data-testid="predicate-note"');
+    expect(l6).not.toContain(predicateNote(transferRows(v6.join, v6.variant.pushdown, v6.variant.shape ?? 'base'), labFor(store().labSelectivity, store().labColumns)).slice(0, 40));
+    const v7 = set(7);
+    expect(store().setVariant('avg')).toBe(true);
+    const o7 = html(TransferView, { view: v7, hidden: new Set<string>() });
+    const l7 = html(TransferView, { view: v7, hidden: concealedKeys(7, true) });
+    expect(o7).toContain('data-testid="aggregation-note"');
+    expect(l7).not.toContain('data-testid="aggregation-note"');
+    expect(l7).not.toContain(aggregationNote().slice(0, 40));
+    expect(l7).toContain('data-testid="agg-table"');
+    // La decisión «no delegado» sigue legible como sí/no, pero su motivo (conclusión) no.
+    expect(l7).toMatch(/data-fn="count_distinct" data-delegated="false"/);
+    expect(l7).not.toContain('sumar conteos distintos parciales');
+    expect(o7).toContain('sumar conteos distintos parciales');
+  });
+
+  it('capítulo 8: transferencias, cardinalidades y pares visibles; la lectura del join y la descripción del caso, ocultas', () => {
+    const view = set(8);
+    store().set({ joinCase: 'claves-nulas', joinStrategy: 'semi-join' });
+    const o = joinFor('claves-nulas', view.join, 'semi-join', 4).outcome!;
+    const locked = html(JoinsView, { view, hidden: concealedKeys(8, true) });
+    const open = html(JoinsView, { view, hidden: new Set<string>() });
+    for (const id of ['join-transfers', 'join-stats', 'join-pairs', 'join-perkey', 'join-compare']) expect(locked, id).toContain(`data-testid="${id}"`);
+    expect(open).toContain('data-testid="join-note"');
+    expect(locked).not.toContain('data-testid="join-note"');
+    expect(locked).not.toContain(joinsNote(o).slice(0, 40));
+    expect(locked).not.toContain('nunca encuentra pareja');
+  });
+
+  it('cada capítulo nuevo declara al menos una clave de conclusión que se oculta y ninguna evidencia choca con ella', () => {
+    for (const c of [2, 5, 6, 7, 8]) {
+      const h = concealedKeys(c, true);
+      expect(h.size, `${c}`).toBeGreaterThan(0);
+      for (const q of questionsOf(c)) for (const k of q.evidence) expect(h.has(k), `${c}/${k}`).toBe(false);
+    }
+  });
+
+  it('las respuestas de los capítulos nuevos citan cifras que calcula el dominio', () => {
+    const a = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer;
+    const plain = physicalSummary(runFor('federation', 'left', 'none'));
+    const full = physicalSummary(runFor('federation', 'left', 'full'));
+    expect(a('q-ivf-plan-fisico')).toContain(`${full.total} operadores`);
+    expect(a('q-ivf-plan-fisico')).toContain(`${plain.total} operadores`);
+    const rows = transferRows('left', 'predicate', 'filtered');
+    expect(a('q-ivf-filtro-bytes')).toContain(fmt(rows.reduce((s, r) => s + r.bytes, 0)));
+    expect(a('q-ivf-selectividad')).toContain(fmt(labFor(10, 5).variants[1].transferred));
+    expect(a('q-ivf-avg-parciales')).toContain('COUNT_DISTINCT');
+    expect(a('q-ivf-cardinalidad-nm')).toContain(String(joinFor('N:M', 'left', 'centralized', 4).outcome!.stats.resultRows));
+    expect(a('q-ivf-claves-nulas')).toContain('NULL no es igual a NULL');
+    expect(a('q-ivf-delegar-conector')).toContain('No agregan: ERP de ventas en tienda');
+  });
+
+  it('las preguntas no tienen cifras escritas a mano: cambiar un dato del dominio cambia la respuesta', () => {
+    // Las respuestas se componen en tiempo de carga con funciones del dominio; este test fija la regla: no hay números
+    // de bytes literales en el código fuente de las preguntas de los exploradores.
+    const src = readFileSync('src/simulations/integration-vs-federation/content/explorerQuestions.ts', 'utf8');
+    const answers = src.split('\n').filter((l) => l.trim().startsWith('answer:'));
+    expect(answers.length).toBeGreaterThanOrEqual(11);
+    for (const l of answers) expect(l, l.slice(0, 60)).not.toMatch(/\d[\d.]*\s?B\b/);
+  });
+});
+
+describe('Integración frente a federación: el almacén resiste valores hostiles en los exploradores', () => {
+  it('los parámetros de laboratorio, join y particiones se acotan o se descartan', () => {
+    store().setChapter(6);
+    store().set({ labSelectivity: NaN as never }); expect(store().labSelectivity).toBe(10);
+    store().set({ labSelectivity: '50' as never }); expect(store().labSelectivity).toBe(10);
+    store().set({ labSelectivity: 1e9 }); expect(store().labSelectivity).toBe(100);
+    store().set({ labSelectivity: -5 }); expect(store().labSelectivity).toBe(1);
+    store().set({ labColumns: 2.6 }); expect(store().labColumns).toBe(3);
+    store().set({ partitions: 99 }); expect(store().partitions).toBe(8);
+    store().set({ partitions: Infinity as never }); expect(store().partitions).toBe(8);
+    store().set({ joinCase: JOIN_CASE_IDS[0] });
+    store().set({ joinCase: '__proto__' }); expect(store().joinCase).toBe(JOIN_CASE_IDS[0]);
+    store().set({ joinCase: 'N:M' }); expect(store().joinCase).toBe('N:M');
+    store().set({ joinStrategy: 'centralized' });
+    store().set({ joinStrategy: 'mágica' as never }); expect(store().joinStrategy).toBe('centralized');
+    store().set({ joinStrategy: 'repartition' }); expect(store().joinStrategy).toBe('repartition');
+    store().set({ joinCase: JOIN_CASE_IDS[0], joinStrategy: 'centralized', partitions: 4, labSelectivity: 10, labColumns: 5 });
+  });
+
+  it('la pestaña debe existir en el capítulo actual', () => {
+    store().setChapter(2);
+    store().set({ stage: 'comparison' });
+    expect(store().stage).toBe('sources');
+    store().setChapter(8);
+    expect(store().stage).toBe('joins');
+    store().set({ stage: 'transfer' });
+    expect(store().stage).toBe('joins');
+    store().set({ stage: 'plan' });
+    expect(store().stage).toBe('plan');
+    store().setChapter(5);
+    expect(store().codeKind).toBe('explain');
+    store().setChapter(1);
+    expect(store().codeKind).toBe('sql');
   });
 });

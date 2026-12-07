@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { AVAILABLE_CHAPTERS, variantsOf } from '../src/simulations/integration-vs-federation/content/chapters';
+import { AVAILABLE_CHAPTERS, stagesOf, variantsOf } from '../src/simulations/integration-vs-federation/content/chapters';
+import { aggregationNote, delegableNote, joinsNote, physicalNote, predicateNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { aggregateRows, joinCaseInfos, joinFor, JOIN_STRATEGIES, labFor, schemaRows, transferRows } from '../src/simulations/integration-vs-federation/state/explore';
+import { totalsOf } from '../src/simulations/integration-vs-federation/domain/summary';
 import { EQUIVALENCE_FAIL, EQUIVALENCE_OK, LATENCY_NOTE, PHASE_CAPTION, pedagogyOf } from '../src/simulations/integration-vs-federation/content/explain';
 import { fmt } from '../src/simulations/integration-vs-federation/content/format';
 import { concealedKeys, QUESTIONS } from '../src/simulations/integration-vs-federation/content/questions';
@@ -71,8 +74,8 @@ test.describe('Integración frente a federación', () => {
     for (const variant of variantsOf(chapter)) {
       test(`recorrido paso a paso · capítulo ${chapter.id} · ${variant.id}`, async ({ page }) => {
         const errors = watchErrors(page);
-        const r = runFor(variant.strategy, 'left', variant.pushdown);
-        await open(page, `s.setChapter(${chapter.id}); s.setVariant(${JSON.stringify(variant.id)}); s.set({ showMetrics: true })`);
+        const r = runFor(variant.strategy, 'left', variant.pushdown, variant.shape);
+        await open(page, `s.setChapter(${chapter.id}); s.setVariant(${JSON.stringify(variant.id)}); s.set({ stage: "plan", showMetrics: true })`);
         expect(await max(page)).toBe(r.steps.length);
         for (let n = 1; n <= r.steps.length; n++) {
           await page.keyboard.press('ArrowRight');
@@ -94,10 +97,18 @@ test.describe('Integración frente a federación', () => {
           await expect(page.getByTestId('plan-list').locator('li').nth(n - 1)).toContainText('Estado:');
         }
         // El resultado solo aparece al terminar, con las cifras del motor.
-        await expect(page.getByTestId('result-table-count')).toHaveText('6');
-        await expect(page.getByTestId('result-table-sales')).toHaveText('400.000');
+        const tot = totalsOf(r.result);
+        await expect(page.getByTestId('result-table-count')).toHaveText(String(tot.transacciones));
+        await expect(page.getByTestId('result-table-sales')).toHaveText(fmt(tot.ventas));
+        const label = r.result.columns[0].name;
+        const expected = r.result.rows.map((row) => `${row[label]}|${row.transacciones}|${fmt(Number(row.ventas))}`);
         const cities = await page.locator('[data-testid="result-table"] tbody tr').evaluateAll((rows) => rows.map((tr) => [...tr.children].map((c) => c.textContent).join('|')));
-        expect(cities).toEqual(expect.arrayContaining(['Bogotá|2|175.000', 'Medellín|1|50.000', 'Cali|1|40.000', 'Barranquilla|1|55.000', 'Sin correspondencia|1|80.000']));
+        expect(cities).toEqual(expected);
+        // Las cifras del enunciado, fijadas a propósito, para la consulta completa (sin filtro).
+        if (!variant.shape || variant.shape !== 'filtered') {
+          expect([tot.transacciones, fmt(tot.ventas)]).toEqual([6, '400.000']);
+          expect(cities).toEqual(expect.arrayContaining(['Bogotá|2|175.000', 'Medellín|1|50.000', 'Cali|1|40.000', 'Barranquilla|1|55.000', 'Sin correspondencia|1|80.000']));
+        }
         // Métricas observadas = las del motor; estimadas, rotuladas como tales.
         const o = r.metrics.observed;
         await expect(page.getByTestId('m-rows-read')).toHaveText(fmt(o.rowsRead));
@@ -212,11 +223,22 @@ test.describe('Integración frente a federación', () => {
 
     for (const chapter of AVAILABLE_CHAPTERS) {
       test(`con el candado, el capítulo ${chapter.id} deja la evidencia visible y no adelanta la conclusión (texto, sr-only, title, aria-label, data-*)`, async ({ page }) => {
+        // Recorre variantes, pestañas, tipos de join y posiciones: en WebKit supera el límite por defecto de 45 s.
+        test.setTimeout(240_000);
         await page.setViewportSize({ width: 1920, height: 1080 });
         await open(page);
         const hidden = concealedKeys(chapter.id, true);
         for (const variant of variantsOf(chapter)) {
-          const r = runFor(variant.strategy, 'left', variant.pushdown);
+          const r = runFor(variant.strategy, 'left', variant.pushdown, variant.shape);
+          const shape = variant.shape ?? 'base';
+          /** Conclusiones de los exploradores: dependen del tipo de join elegido. */
+          const explorerTexts = (join: 'left' | 'inner'): string[] => [
+            ...(hidden.has('text:delegable') ? [norm(delegableNote())] : []),
+            ...(hidden.has('text:physical') ? [norm(physicalNote(runFor(variant.strategy, join, variant.pushdown, shape)))] : []),
+            ...(hidden.has('text:predicate') ? [norm(predicateNote(transferRows(join, variant.pushdown, shape), labFor(10, 5)))] : []),
+            ...(hidden.has('text:aggregation') ? [norm(aggregationNote()), ...aggregateRows().flatMap((a) => (a.reason ? [norm(a.reason)] : []))] : []),
+            ...(hidden.has('text:joins') ? [norm(joinsNote(joinFor('escenario', join, 'centralized', 4).outcome!)), ...joinCaseInfos().map((c) => norm(c.description))] : []),
+          ];
           const forbidden: string[] = [
             // El texto pedagógico de cada operador es siempre conclusión.
             ...r.steps.map((s) => norm(pedagogyOf(s, variant.strategy))),
@@ -226,12 +248,14 @@ test.describe('Integración frente a federación', () => {
             ...(hidden.has('routes:equivalence') ? [norm(EQUIVALENCE_OK), norm(EQUIVALENCE_FAIL)] : []),
             ...(hidden.has('plan:decisions') ? r.plan.decisions.map(norm) : []),
           ].filter((t) => t.length > 12);
-          for (const stage of ['plan', 'comparison', 'sources']) {
-            for (const join of ['left', 'inner']) {
+          for (const stage of stagesOf(chapter)) {
+            for (const join of ['left', 'inner'] as const) {
               for (const at of [0, 4, r.steps.length]) {
                 await run(page, `m.setMode("exploration", "clave"); s.setChapter(${chapter.id}); s.setVariant(${JSON.stringify(variant.id)}); s.setJoin(${JSON.stringify(join)}); s.set({ stage: ${JSON.stringify(stage)}, showSide: true, showMetrics: true, sideTab: "code" }); p.seek(${at}); m.setMode("evaluation", "clave")`);
                 const text = await corpus(page);
-                for (const f of forbidden) expect(text, `${chapter.id}/${variant.id}/${stage}/${join}@${at}`).not.toContain(f);
+                for (const f of [...forbidden, ...explorerTexts(join)]) if (f.length > 12) expect(text, `${chapter.id}/${variant.id}/${stage}/${join}@${at}`).not.toContain(f);
+                // La pestaña pedida existe en el capítulo y se muestra.
+                await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', stage);
                 // El conmutador del resultado y la marca de equivalencia no delatan nada en atributos.
                 if (hidden.has('routes:equivalence')) expect(text).not.toMatch(/data-equal=|data-matches=/);
                 if (hidden.has('text:difference')) await expect(page.getByTestId('join-explain')).toHaveCount(0);
@@ -348,7 +372,10 @@ test.describe('Integración frente a federación', () => {
     test(`sin desbordamiento ni texto menor de 10,5 px a ${width}×${height}`, async ({ page }) => {
       const errors = watchErrors(page);
       await page.setViewportSize({ width, height });
-      const views = ['s.setChapter(1); p.seek(7)', 's.setChapter(3); p.seek(p.getSnapshot().max); s.set({ showMetrics: true })', 's.setChapter(4); p.seek(9); s.set({ showMetrics: true, showSide: true })',
+      const views = ['s.setChapter(2)', 's.setChapter(2); s.set({ source: "crm" })', 's.setChapter(5); p.seek(8); s.set({ showSide: true })', 's.setChapter(6)', 's.setChapter(6); s.setVariant("predicate")',
+        's.setChapter(7)', 's.setChapter(7); s.setVariant("distinct")', 's.setChapter(8)', 's.setChapter(8); s.set({ joinCase: "N:M", joinStrategy: "repartition" })', 's.setChapter(8); s.set({ joinCase: "tipos-incompatibles" })',
+        's.setChapter(8); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)',
+        's.setChapter(1); p.seek(7)', 's.setChapter(3); p.seek(p.getSnapshot().max); s.set({ showMetrics: true })', 's.setChapter(4); p.seek(9); s.set({ showMetrics: true, showSide: true })',
         's.setChapter(1); s.set({ stage: "comparison" })', 's.set({ stage: "sources" })', 's.setChapter(4); s.set({ stage: "plan", teacher: true }); s.setJoin("inner"); p.seek(p.getSnapshot().max)'];
       await open(page);
       for (const setup of views) {
@@ -379,6 +406,18 @@ test.describe('Integración frente a federación', () => {
       'evaluación con candado': 's.setChapter(1); p.seek(6); m.setMode("evaluation", "clave")',
       'pregunta abierta': 's.setChapter(4); s.set({ question: { id: "q-ivf-delegado", revealed: true } })',
       'panel docente': 's.setChapter(3); s.set({ teacher: true, teacherTab: "questions" })',
+      'capítulo 2, fuentes': 's.setChapter(2); s.set({ source: "erp" })',
+      'capítulo 2, evaluación': 's.setChapter(2); m.setMode("evaluation", "clave")',
+      'capítulo 5, planificación y EXPLAIN': 's.setChapter(5); p.seek(7); s.set({ showSide: true, sideTab: "code" })',
+      'capítulo 5, evaluación': 's.setChapter(5); p.seek(7); m.setMode("evaluation", "clave")',
+      'capítulo 6, transferencia y laboratorio': 's.setChapter(6); s.setVariant("predicate")',
+      'capítulo 6, pregunta abierta': 's.setChapter(6); s.set({ question: { id: "q-ivf-selectividad", revealed: true } })',
+      'capítulo 7, agregados': 's.setChapter(7); s.setVariant("distinct")',
+      'capítulo 7, evaluación': 's.setChapter(7); m.setMode("evaluation", "clave")',
+      'capítulo 8, joins': 's.setChapter(8); s.set({ joinCase: "N:M", joinStrategy: "repartition" })',
+      'capítulo 8, error de tipos': 's.setChapter(8); s.set({ joinCase: "tipos-incompatibles" })',
+      'capítulo 8, evaluación': 's.setChapter(8); m.setMode("evaluation", "clave")',
+      'capítulo 8, plan': 's.setChapter(8); s.set({ stage: "plan" }); p.seek(9)',
     };
     for (const [id, setup] of Object.entries(VIEWS)) {
       test(`axe ${width}×${height} · ${id}`, async ({ page }) => {
@@ -390,7 +429,148 @@ test.describe('Integración frente a federación', () => {
       });
     }
   }
-  test('capturas de documentación (capítulos 3 y 4 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
+  test.describe('exploradores de los capítulos 2 y 5 a 8', () => {
+    test('capítulo 2: matriz de capacidades, esquema con nombres canónicos y datos personales marcados', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(2)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'sources');
+      await expect(page.locator('[data-testid="caps-matrix"] tbody tr')).toHaveCount(4);
+      await expect(page.locator('[data-testid="caps-matrix"] tr[data-source="erp"] td').nth(2)).toContainText('no');
+      await expect(page.locator('[data-testid="caps-matrix"] tr[data-source="crm"] td').first()).toContainText('(=)');
+      await expect(page.getByTestId('delegable-note')).toContainText(delegableNote().slice(0, 30));
+      await page.getByTestId('source-erp').click();
+      for (const c of schemaRows('erp').filter((x) => x.canonical)) {
+        await expect(page.locator(`[data-testid="schema-table"] tr[data-column="${c.column}"]`)).toContainText(c.canonical!);
+      }
+      await page.getByTestId('source-crm').click();
+      await expect(page.locator('[data-testid="schema-table"] tr[data-class="personal"]')).toHaveCount(2);
+      await expect(page.locator('[data-testid="schema-table"] tr[data-column="email"] td.cls')).toContainText('◆ personal (dato personal)');
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 5: plan lógico y físico, decisiones y EXPLAIN enlazado a cada nodo', async ({ page }) => {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await open(page, 's.setChapter(5); s.set({ showSide: true })');
+      const full = runFor('federation', 'left', 'full');
+      await expect(page.locator('[data-testid="logical-plan"] li')).not.toHaveCount(0);
+      await expect(page.locator('[data-testid="physical-plan"] tbody tr')).toHaveCount(full.plan.nodes.length);
+      await expect(page.locator('[data-testid="planning-decisions"] li')).toHaveCount(full.plan.decisions.length);
+      await expect(page.locator('[data-testid="physical-plan"] tr[data-pushed="true"]')).toHaveCount(full.plan.nodes.filter((n) => n.pushed).length);
+      // Pulsar un nodo salta a él y resalta su línea del EXPLAIN.
+      await page.getByTestId('pp-project:erp').click();
+      const idx = full.steps.findIndex((s) => s.node.id === 'project:erp');
+      expect(await pos(page)).toBe(idx + 1);
+      await expect(page.locator('[data-testid="explain-lines"] li[data-active="true"]').first()).toContainText('Project');
+      await expect(page.locator('.side-body .code-line.active')).toHaveCount(1);
+      // Sin delegación el plan lógico es el mismo y el físico cambia.
+      const logical = await page.locator('[data-testid="logical-plan"] li').allTextContents();
+      await run(page, 's.setVariant("plain")');
+      expect(await page.locator('[data-testid="logical-plan"] li').allTextContents()).toEqual(logical);
+      await expect(page.locator('[data-testid="physical-plan"] tr[data-pushed="true"]')).toHaveCount(0);
+      await expect(page.getByTestId('physical-note')).toContainText(physicalNote(runFor('federation', 'left', 'none')).slice(0, 40));
+    });
+
+    test('capítulo 6: la transferencia por fuente y el laboratorio son los del dominio; la selectividad se maneja con el teclado', async ({ page }) => {
+      await open(page, 's.setChapter(6)');
+      for (const [variantId, pd] of [['none', 'none'], ['predicate', 'predicate']] as const) {
+        await run(page, `s.setVariant("${variantId}")`);
+        for (const r of transferRows('left', pd, 'filtered')) {
+          await expect(page.getByTestId(`tr-${r.source}-bytes`)).toHaveText(`${fmt(r.bytes)} B`);
+          await expect(page.getByTestId(`tr-${r.source}-rows`)).toHaveText(fmt(r.rows));
+          await expect(page.getByTestId(`tr-${r.source}-plain-bytes`)).toHaveText(`${fmt(r.plainBytes)} B`);
+        }
+      }
+      // Laboratorio: 10 % → 100 % con el teclado.
+      const slider = page.getByTestId('lab-selectivity');
+      await expect(page.getByTestId('lab-predicate-bytes')).toHaveText(`${fmt(labFor(10, 5).variants[1].bytes)} B`);
+      await slider.focus();
+      await page.keyboard.press('End');
+      await expect(page.getByTestId('lab-selectivity-value')).toHaveText('100 %');
+      await expect(page.getByTestId('lab-predicate-bytes')).toHaveText(`${fmt(labFor(100, 5).variants[1].bytes)} B`);
+      await expect(page.getByTestId('lab-predicate-bytes')).toHaveText(await page.getByTestId('lab-none-bytes').innerText());
+      await page.keyboard.press('Home');
+      await expect(page.getByTestId('lab-selectivity-value')).toHaveText('1 %');
+      await expect(page.getByTestId('predicate-note')).toContainText('En el laboratorio (1 %');
+    });
+
+    test('capítulo 7: AVG se delega y COUNT DISTINCT no; el ERP no agrega; las variantes cambian las cifras', async ({ page }) => {
+      await open(page, 's.setChapter(7)');
+      for (const a of aggregateRows()) await expect(page.locator(`[data-testid="agg-table"] tr[data-fn="${a.fn}"]`)).toHaveAttribute('data-delegated', a.delegated ? 'true' : 'false');
+      await expect(page.locator('[data-testid="agg-table"] tr[data-fn="avg"]')).toContainText('Se descompone en SUM y COUNT');
+      await expect(page.locator('[data-testid="agg-table"] tr[data-fn="count_distinct"]')).toContainText('no');
+      for (const variant of variantsOf(AVAILABLE_CHAPTERS.find((c) => c.id === 7)!)) {
+        await run(page, `s.setVariant("${variant.id}")`);
+        for (const r of transferRows('left', variant.pushdown, variant.shape ?? 'base')) await expect(page.getByTestId(`tr-${r.source}-bytes`)).toHaveText(`${fmt(r.bytes)} B`);
+      }
+      // En el plan, la agregación parcial del ERP corre en el motor federado.
+      await run(page, 's.setVariant("avg"); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)');
+      await expect(page.getByTestId('op-pagg:erp')).toHaveAttribute('data-pushed', 'false');
+      await expect(page.getByTestId('op-pagg:ecommerce')).toHaveAttribute('data-pushed', 'true');
+      await expect(page.locator('[data-testid="result-table"] tr[data-total="true"] td').first()).toHaveText('6');
+    });
+
+    test('capítulo 8: caso, tipo de join, estrategia y particiones; las cifras son las de planJoin', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(8)');
+      await expect(page.getByTestId('join-used')).toHaveText('centralized');
+      for (const s of JOIN_STRATEGIES) {
+        await page.getByTestId(`jstrat-${s.id}`).click();
+        const o = joinFor('escenario', 'left', s.id, 4).outcome!;
+        await expect(page.getByTestId('join-requested')).toHaveText(s.id);
+        await expect(page.getByTestId('join-used')).toContainText(o.used);
+        await expect(page.getByTestId('join-ext-bytes')).toHaveText(`${fmt(o.totals.externalBytes)} B`);
+        await expect(page.getByTestId('join-system')).toHaveText(o.joinSystem);
+      }
+      // Con el CRM «delegated» no es posible: se marca como alternativa.
+      await page.getByTestId('jstrat-delegated').click();
+      await expect(page.getByTestId('join-used')).toHaveAttribute('data-fallback', 'true');
+      await expect(page.getByTestId('join-note')).toContainText('sistemas distintos');
+      // Muchos a muchos con broadcast: particiones con el teclado.
+      await page.getByTestId('join-case').selectOption('N:M');
+      await page.getByTestId('jstrat-broadcast').click();
+      const nm = joinFor('N:M', 'left', 'broadcast', 4).outcome!;
+      await expect(page.getByTestId('js-result')).toHaveText(fmt(nm.stats.resultRows));
+      await expect(page.getByTestId('js-cardinality')).toContainText('N:M');
+      await expect(page.locator('[data-testid="join-partitions"] tbody tr')).toHaveCount(4);
+      await page.getByTestId('join-partitions-range').focus();
+      await page.keyboard.press('End');
+      await expect(page.locator('[data-testid="join-partitions"] tbody tr')).toHaveCount(8);
+      // Claves nulas: INNER descarta las filas con clave NULL.
+      await page.getByTestId('join-case').selectOption('claves-nulas');
+      await page.getByTestId('jv-inner').click();
+      await expect(page.getByTestId('js-result')).toHaveText('1');
+      await expect(page.locator('[data-testid="join-perkey"] tr[data-null="true"]')).toContainText('NULL (no empareja)');
+      // Tipos incompatibles: error explícito y legible, sin conversión silenciosa.
+      await page.getByTestId('join-case').selectOption('tipos-incompatibles');
+      await expect(page.getByTestId('join-error')).toContainText('incompatible');
+      await expect(page.getByTestId('join-error')).toHaveAttribute('role', 'alert');
+      expect(errors).toEqual([]);
+    });
+
+    test('cada capítulo nuevo muestra su pregunta y la respuesta sale del dominio', async ({ page }) => {
+      for (const id of [2, 5, 6, 7, 8]) {
+        await open(page, `s.setChapter(${id}); s.set({ teacher: true, teacherTab: "questions" })`);
+        const qs = QUESTIONS.filter((q) => q.chapter === id);
+        expect(qs.length).toBeGreaterThanOrEqual(2);
+        for (const q of qs) {
+          await run(page, `s.set({ question: { id: ${JSON.stringify(q.id)}, revealed: true } })`);
+          await expect(page.getByTestId('question')).toContainText(q.prompt.slice(0, 30));
+          await expect(page.getByTestId('question')).toContainText(q.answer.slice(0, 40));
+        }
+      }
+    });
+
+    test('con el candado, el capítulo 8 oculta la lectura del join y conserva las transferencias', async ({ page }) => {
+      await open(page, 's.setChapter(8); m.setMode("evaluation", "clave")');
+      await expect(page.getByTestId('join-transfers')).toBeVisible();
+      await expect(page.getByTestId('join-stats')).toBeVisible();
+      await expect(page.getByTestId('join-compare')).toBeVisible();
+      await expect(page.getByTestId('join-note')).toHaveCount(0);
+      await run(page, 'm.unlockAnswers("clave")');
+      await expect(page.getByTestId('join-note')).toBeVisible();
+    });
+  });
+  test('capturas de documentación (capítulos 3, 4, 5, 6 y 8 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Las capturas de documentación se toman solo con Chromium.');
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, 's.setChapter(3); p.seek(p.getSnapshot().max - 3); s.set({ showSide: true, showMetrics: true, sideTab: "code" })');
@@ -399,4 +579,13 @@ test.describe('Integración frente a federación', () => {
     await run(page, 's.setChapter(4); p.seek(9); s.set({ showSide: true, showMetrics: true, sideTab: "code", codeKind: "explain" })');
     await page.waitForTimeout(500);
     await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-4-federacion-delegada.png');
+    await run(page, 's.setChapter(5); p.seek(6); s.set({ showSide: true, showMetrics: false, sideTab: "code" })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-5-plan-de-ejecucion.png');
+    await run(page, 's.setChapter(6); s.setVariant("predicate"); s.set({ labSelectivity: 10, showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-6-predicate-pushdown.png');
+    await run(page, 's.setChapter(8); s.set({ joinCase: "N:M", joinStrategy: "repartition", showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-8-joins-distribuidos.png');
   });});
