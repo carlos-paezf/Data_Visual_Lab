@@ -121,7 +121,8 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
       }
       case 'filter': {
         const p = n.params.predicate as Predicate;
-        output = filter(ins[0], p);
+        // En origen, el filtro usa la semántica de comparación de la fuente (puede diferir de la del motor).
+        output = filter(ins[0], p, n.location === 'source' ? (srcOf(n.system).capabilities.collation ?? 'binary') : 'binary');
         duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs * factor(n.system) : engineCost(ins[0].rows.length);
         note = `${p.column} ${p.op} ${p.value}: pasan ${output.rows.length} de ${ins[0].rows.length} filas.`;
         break;

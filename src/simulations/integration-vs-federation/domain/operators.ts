@@ -1,4 +1,4 @@
-import { IvfError, type Aggregate, type Column, type CompareOp, type Predicate, type Relation, type Row, type Value } from './types';
+import { type Collation, IvfError, type Aggregate, type Column, type CompareOp, type Predicate, type Relation, type Row, type Value } from './types';
 
 /**
  * Operadores relacionales puros. Semántica SQL donde importa:
@@ -14,9 +14,13 @@ const colOf = (rel: Relation, name: string): Column => {
   return c;
 };
 
-export function compare(a: Value, op: CompareOp, b: Value): boolean {
+/** Texto normalizado sin mayúsculas ni tildes (semántica `ci-ai`). */
+export const foldText = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function compare(a: Value, op: CompareOp, b: Value, collation: Collation = 'binary'): boolean {
   if (a === null || b === null) return false;
   if (typeof a !== typeof b) return false;
+  if (collation === 'ci-ai' && typeof a === 'string' && typeof b === 'string') { a = foldText(a); b = foldText(b); }
   switch (op) {
     case '=': return a === b;
     case '!=': return a !== b;
@@ -35,9 +39,9 @@ export function scan(rel: Relation, columns?: readonly string[]): Relation {
   return { columns: cols, rows: rel.rows.map((r) => Object.fromEntries(columns.map((n) => [n, r[n] ?? null]))) };
 }
 
-export function filter(rel: Relation, p: Predicate): Relation {
+export function filter(rel: Relation, p: Predicate, collation: Collation = 'binary'): Relation {
   colOf(rel, p.column);
-  return { columns: rel.columns, rows: rel.rows.filter((r) => compare(r[p.column] ?? null, p.op, p.value)) };
+  return { columns: rel.columns, rows: rel.rows.filter((r) => compare(r[p.column] ?? null, p.op, p.value, collation)) };
 }
 
 /** Project: selecciona y renombra columnas (origen → destino). */

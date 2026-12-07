@@ -95,6 +95,24 @@ export function salesByCity(join: 'left' | 'inner' = 'left'): Query {
   };
 }
 
+/**
+ * Variante «diferencia semántica que impide delegar»: el CRM compara texto sin distinguir mayúsculas ni tildes
+ * (`ci-ai`) y C03 quedó capturado con la ciudad «bogota». El motor federado compara en binario: «Bogotá» ≠ «bogota».
+ */
+export function semanticCatalog(events: readonly ChangeEvent[] = []): Catalog {
+  const sources = baseSources().map((s) => s.id !== 'crm' ? s : {
+    ...s,
+    capabilities: { ...s.capabilities, collation: 'ci-ai' as const },
+    tables: s.tables.map((t) => ({ ...t, rows: t.rows.map((r) => (r.customer_id === 'C03' ? { ...r, city: 'bogota' } : r)) })),
+  });
+  return { sources, events };
+}
+
+/** Consulta de la variante: ventas de la ciudad «Bogotá» (filtro de texto sobre la dimensión del CRM). */
+export function bogotaSales(): Query {
+  return { ...salesByCity('inner'), id: 'ventas-bogota', dimFilter: { column: 'city', op: '=', value: 'Bogotá' } };
+}
+
 export const sourceOf = (catalog: Catalog, id: string): Source => {
   const s = catalog.sources.find((x) => x.id === id);
   if (!s) throw new IvfError('unknown-source', `Fuente desconocida: ${id}`);

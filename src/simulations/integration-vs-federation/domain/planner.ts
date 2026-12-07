@@ -1,6 +1,6 @@
 import { sourceOf, tableOf } from './catalog';
 import { decomposable } from './operators';
-import { IvfError, type Catalog, type Location, type OpKind, type Plan, type PlanNode, type PushdownConfig, type Query, type Strategy, type TableRef } from './types';
+import { IvfError, type Catalog, type Location, type OpKind, type Plan, type PlanNode, type Predicate, type PushdownConfig, type Query, type Source, type Strategy, type TableRef } from './types';
 
 /**
  * Planificador educativo. Construye el plan físico a partir de la consulta tipada, la estrategia y las capacidades de
@@ -17,6 +17,22 @@ export const FED = 'fed';
 export const DWH = 'dwh';
 export const FACT_TABLE = 'fact_sales';
 export const DIM_TABLE = 'dim_customer';
+
+/**
+ * ¿Se puede delegar este predicado sin cambiar el resultado? Un filtro de texto en una fuente que compara sin
+ * distinguir mayúsculas ni tildes devolvería otras filas que el motor federado: no se delega (salvo `ignoreSemantics`,
+ * que existe solo para mostrar el error). Registra la decisión en el plan.
+ */
+function semanticsOk(src: Source, p: Predicate, pd: PushdownConfig, b: Builder): boolean {
+  const coll = src.capabilities.collation ?? 'binary';
+  if (coll === 'binary' || typeof p.value !== 'string') return true;
+  if (pd.ignoreSemantics) {
+    b.decisions.push(`${src.name}: compara texto sin distinguir mayúsculas ni tildes y el motor sí; se delega «${p.column} ${p.op} ${p.value}» de todos modos (configuración insegura): el resultado puede diferir.`);
+    return true;
+  }
+  b.decisions.push(`${src.name}: compara texto sin distinguir mayúsculas ni tildes y el motor sí; delegar «${p.column} ${p.op} ${p.value}» cambiaría el resultado, así que se filtra en el motor federado.`);
+  return false;
+}
 
 class Builder {
   nodes: PlanNode[] = [];
@@ -81,11 +97,12 @@ function planFederation(catalog: Catalog, q: Query, pd: PushdownConfig): Plan {
     const sid = src.id;
     const need = neededFactColumns(q, ref);
     const pushProj = pd.projection && cap.projection;
-    const pushPred = !!q.filter && pd.predicate && cap.predicate && cap.ops.includes(q.filter.op);
+    const opOk = !!q.filter && pd.predicate && cap.predicate && cap.ops.includes(q.filter.op);
+    const pushPred = opOk && semanticsOk(src, q.filter!, pd, b);
     // Agregar en origen antes de un filtro que no se pudo delegar daría un resultado incorrecto.
     const pushAgg = partial && cap.aggregation && (!q.filter || pushPred);
     if (pd.projection && !cap.projection) b.decisions.push(`${src.name}: no admite proyección; se transfieren las ${t.columns.length} columnas.`);
-    if (q.filter && pd.predicate && !pushPred) b.decisions.push(`${src.name}: no admite el filtro «${q.filter.op}»; se filtra en el motor federado.`);
+    if (q.filter && pd.predicate && !opOk) b.decisions.push(`${src.name}: no admite el filtro «${q.filter.op}»; se filtra en el motor federado.`);
     if (partial && !cap.aggregation) b.decisions.push(`${src.name}: no agrega; su agregación parcial corre en el motor federado después de transferir.`);
     const atSource = pushProj || pushAgg;
 
@@ -111,7 +128,7 @@ function planFederation(catalog: Catalog, q: Query, pd: PushdownConfig): Plan {
     const pushProj = pd.projection && cap.projection;
     const df = q.dimFilter ?? null;
     // El filtro de la dimensión puede ser una política: se aplica siempre, en origen si se puede delegar o en el motor.
-    const pushDf = !!df && pd.predicate && cap.predicate && cap.ops.includes(df.op);
+    const pushDf = !!df && pd.predicate && cap.predicate && cap.ops.includes(df.op) && semanticsOk(src, df, pd, b);
     const cols = [...new Set([q.join.dimKey, ...(q.groupBy && q.groupBy in ref.map && !groupInFacts ? [q.groupBy] : []), ...(df ? [df.column] : [])])];
     const mapping = cols.map((c) => ({ from: ref.map[c], as: c }));
     let last = b.add(node(`scan:${src.id}`, 'scan', 'source', src.id, 'query', `Scan ${src.name}`,

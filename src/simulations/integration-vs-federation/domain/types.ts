@@ -21,7 +21,14 @@ export interface Capabilities {
   join: boolean;
   /** Operadores de comparación que admite el filtro delegado. */
   ops: readonly CompareOp[];
+  /**
+   * Semántica de comparación de texto en origen. `binary` (por omisión) coincide con el motor federado; `ci-ai` no
+   * distingue mayúsculas ni tildes, así que un filtro de texto delegado podría devolver otras filas.
+   */
+  collation?: Collation;
 }
+
+export type Collation = 'binary' | 'ci-ai';
 
 export interface Table {
   name: string;
@@ -103,7 +110,14 @@ export interface Query {
 export type Strategy = 'integration' | 'federation';
 export type Location = 'source' | 'federation-engine' | 'warehouse' | 'network' | 'cache';
 
-export interface PushdownConfig { predicate: boolean; projection: boolean; aggregation: boolean }
+export interface PushdownConfig {
+  predicate: boolean; projection: boolean; aggregation: boolean;
+  /**
+   * Solo para enseñar el error: delega el filtro aunque la semántica de la fuente difiera de la del motor.
+   * Un planificador correcto nunca lo activa; el resultado deja de coincidir con la referencia.
+   */
+  ignoreSemantics?: boolean;
+}
 
 export type JoinStrategy = 'centralized' | 'ship-small' | 'semi-join' | 'delegated';
 

@@ -47,3 +47,20 @@ Una agregación no se delega antes de un filtro que no se pudo delegar.
 
 Inicio de un nodo = máximo de los finales de sus entradas. La latencia es el camino crítico, no la suma: `sumOfWorkMs`
 se informa aparte para contrastarla.
+
+## Diferencia semántica que impide delegar
+
+Una fuente puede declarar `capabilities.collation = 'ci-ai'`: compara texto sin distinguir mayúsculas ni tildes, mientras
+el motor federado compara en binario. Delegar un filtro de texto a esa fuente devolvería otras filas, aunque el conector
+«admita» el operador. Por eso el planificador comprueba la semántica además de la capacidad (`semanticsOk`):
+
+- filtro de texto + fuente `ci-ai` → no se delega; se filtra en el motor y el plan registra la decisión;
+- filtro numérico, o fuente `binary` → se delega con normalidad;
+- `pushdown.ignoreSemantics` delega de todos modos. Existe solo para mostrar el error: el plan lo rotula como
+  «configuración insegura» y el resultado deja de coincidir con la referencia.
+
+Escenario (`semanticCatalog()` + `bogotaSales()`): el CRM es `ci-ai` y C03 quedó capturado como «bogota». La consulta
+filtra la ciudad «Bogotá». Con el planificador correcto, federación e integración dan 2 transacciones y 175.000, igual
+que la referencia independiente. Delegando de forma insegura aparece además un grupo «bogota» con T004 (40.000).
+En el ejecutor, un filtro en origen usa la semántica de la fuente; en el motor, la binaria. Pruebas:
+`tests/ivf-semantics.test.ts`.
