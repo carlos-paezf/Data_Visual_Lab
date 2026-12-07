@@ -249,6 +249,23 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'blocking-rule', es: 'Regla bloqueante', en: 'Blocking Rule', modules: DQ,
     definition: 'Regla cuyo incumplimiento impide declarar el dataset apto, sea cual sea el porcentaje de las demás reglas.',
     note: 'Un índice alto puede convivir con una regla bloqueante incumplida.' },
+  { id: 'ground-truth', es: 'Verdad de referencia', en: 'Ground Truth', modules: DQ,
+    definition: 'Registro independiente de las anomalías que se sembraron en un dataset sintético: qué registro, qué tipo y qué reglas deberían marcarlo.',
+    note: 'Se construye sin consultar el motor de reglas; si se derivara de él, la comparación sería circular.' },
+  { id: 'precision', es: 'Precisión', en: 'Precision', modules: DQ,
+    definition: 'De lo que el control marcó, proporción que realmente era anomalía: VP / (VP + FP).',
+    note: 'Se informa con la unidad de comparación (par registro–regla o registro) y no se mezcla entre unidades.' },
+  { id: 'recall', es: 'Sensibilidad (recall)', en: 'Recall', modules: DQ,
+    definition: 'De las anomalías que existían, proporción que el control marcó: VP / (VP + FN).',
+    note: 'Una anomalía que ninguna regla cubre no se detecta nunca, por buenas que sean las reglas existentes.' },
+  { id: 'f1-score', es: 'F1', en: 'F1 Score', modules: DQ,
+    definition: 'Media armónica de precisión y sensibilidad: 2·P·R / (P + R). Si ambas son cero o no calculables, no se calcula.' },
+  { id: 'masked-anomaly', es: 'Anomalía enmascarada', en: 'Masked Anomaly', modules: DQ,
+    definition: 'Anomalía sembrada que la regla esperada no marca como «falla» porque otra anomalía del mismo registro la deja en «desconocido» o «no aplica».',
+    note: 'Cuenta como falso negativo: el control no la vio aunque la regla existe.' },
+  { id: 'data-leakage', es: 'Fuga de datos', en: 'Data Leakage', modules: DQ,
+    definition: 'Uso, al entrenar o evaluar un modelo, de información que no estaría disponible en el momento de la predicción (por ejemplo, un aviso de cierre de cuenta).',
+    note: 'Produce métricas excelentes e inválidas: no es una mejora del modelo sino un error del experimento.' },
 ];
 
 export const termById = (id: string): GlossaryTerm | undefined => GLOSSARY.find((t) => t.id === id);
