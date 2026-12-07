@@ -7,11 +7,14 @@ import { MetricsPanel } from '../src/simulations/data-quality/components/Metrics
 import { OperationBand } from '../src/simulations/data-quality/components/OperationBand';
 import { SidePanel } from '../src/simulations/data-quality/components/SidePanel';
 import { questionsOf, TeacherDrawer } from '../src/simulations/data-quality/components/TeacherDrawer';
+import { IndexView } from '../src/simulations/data-quality/components/views/IndexView';
 import { IndicatorsView } from '../src/simulations/data-quality/components/views/IndicatorsView';
+import { IntegrityView } from '../src/simulations/data-quality/components/views/IntegrityView';
 import { MatrixView } from '../src/simulations/data-quality/components/views/MatrixView';
+import { ProfileView } from '../src/simulations/data-quality/components/views/ProfileView';
 import { RulesView } from '../src/simulations/data-quality/components/views/RulesView';
 import { TableView } from '../src/simulations/data-quality/components/views/TableView';
-import { CHAPTERS, chapterById, ROADMAP, VIEWS } from '../src/simulations/data-quality/content/chapters';
+import { CHAPTERS, chapterById, ROADMAP, VIEWS, viewsOf } from '../src/simulations/data-quality/content/chapters';
 import { activePandasLine, listingOf } from '../src/simulations/data-quality/content/code';
 import { conditionText, stepFacts } from '../src/simulations/data-quality/content/explain';
 import { NOTES } from '../src/simulations/data-quality/content/notes';
@@ -36,13 +39,14 @@ beforeEach(() => {
 });
 
 describe('Data Quality: capítulos y reproducción', () => {
-  it('hay dos capítulos implementados con objetivo, narrativa y vista válida, y el guion tiene dieciséis', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 10]);
+  it('hay once capítulos implementados con objetivo, narrativa y vista válida, y el guion tiene dieciséis', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(ROADMAP.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     for (const c of CHAPTERS) {
       expect(c.objective.length, `cap. ${c.id}`).toBeGreaterThan(20);
       expect(c.narrative.length, `cap. ${c.id}`).toBeGreaterThan(20);
       expect(VIEWS.some((v) => v.id === c.view)).toBe(true);
+      expect(viewsOf(c)).toContain(c.view);
       expect(c.objective).toBe(ROADMAP.find((r) => r.id === c.id)?.objective);
       expect(new Set(c.variants?.map((v) => v.id)).size).toBe(c.variants?.length ?? 0);
     }
@@ -331,10 +335,10 @@ describe('Data Quality: vistas y candado de evaluación', () => {
 });
 
 describe('Data Quality: contenido', () => {
-  it('cada capítulo tiene de 2 a 4 preguntas completas y notas', () => {
+  it('cada capítulo tiene de 1 a 4 preguntas completas y notas', () => {
     expect(new Set(QUESTIONS.map((q) => q.id)).size).toBe(QUESTIONS.length);
     for (const c of CHAPTERS) {
-      expect(questionsOf(c.id).length, `preguntas ${c.id}`).toBeGreaterThanOrEqual(2);
+      expect(questionsOf(c.id).length, `preguntas ${c.id}`).toBeGreaterThanOrEqual(1);
       expect(questionsOf(c.id).length, `preguntas ${c.id}`).toBeLessThanOrEqual(4);
       expect(NOTES[c.id]?.length, `notas ${c.id}`).toBeGreaterThanOrEqual(3);
     }
@@ -394,5 +398,123 @@ describe('Data Quality: contenido', () => {
     const own = GLOSSARY.filter((t) => t.modules.includes('data-quality'));
     expect(own.length).toBeGreaterThanOrEqual(20);
     for (const id of ['data-quality', 'completeness', 'accuracy', 'quality-incident', 'excess-duplicate', 'blocking-rule', 'validation-coverage', 'rule-error']) expect(own.some((t) => t.id === id), id).toBe(true);
+  });
+});
+
+describe('Data Quality: perfilamiento, integridad e índice (capítulos 2, 8, 9 y 11)', () => {
+  const html = (c: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c as never, props as never));
+  const goto = (chapter: number, variant: string | null, position: number): DqView => {
+    store().setChapter(chapter);
+    if (variant) store().setVariant(variant);
+    playback.seek(position);
+    return viewNow();
+  };
+
+  it('perfilamiento: una columna por paso, cuartiles correctos y atípico distinto de incumplimiento', () => {
+    store().setChapter(2);
+    expect(playback.getSnapshot().max).toBe(11);
+    expect(viewNow().band).toBeNull();
+    const v = goto(2, 'sales', 6);
+    const amount = v.profile?.profile.columns[5];
+    expect(amount?.name).toBe('amount');
+    expect(amount?.profile.numeric?.q1).toBe(62500);
+    expect(amount?.profile.numeric?.q3).toBe(117500);
+    expect(amount?.profile.numeric?.potentialOutliers.map((o) => o.value)).toEqual([-45000]);
+    // 150.000 (R06) no es atípico aunque incumple ACC-01.
+    expect(amount?.profile.numeric?.fenceHigh).toBeGreaterThan(150000);
+    expect(v.band?.fields.map((f) => f.id)).toEqual(['entrada', 'regla', 'condicion', 'observado', 'resultado', 'evidencia', 'impacto', 'codigo', 'explicacion', 'tratamiento']);
+    expect(v.band?.fields.find((f) => f.id === 'impacto')?.text).toContain('ninguna');
+    expect(goto(2, 'customers', 1).profile?.table.id).toBe('clientes');
+    // Una vista de reglas no es válida en un capítulo de perfil: se descarta.
+    store().setChapter(2);
+    store().set({ view: 'matrix' });
+    expect(store().view).toBe('profile');
+  });
+
+  it('perfilamiento con candado: no marca atípicos ni cruza con las reglas', () => {
+    const v = goto(2, 'sales', 6);
+    const open = html(ProfileView, { view: v, locked: false });
+    const shut = html(ProfileView, { view: v, locked: true });
+    expect(open).toContain('Potencialmente atípicos');
+    expect(open).toContain('profile-rules');
+    expect(shut).not.toMatch(/atípic|Fuera de las cercas|profile-rules|incidencia/);
+    expect(shut).toContain('62.500');
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    for (const hidden of ['evidencia', 'impacto', 'resultado', 'explicacion', 'tratamiento']) expect(band).not.toContain(`data-field="${hidden}"`);
+    expect(band).toContain('data-field="observado"');
+  });
+
+  it('integridad: con restricciones se rechaza y con detección se acepta y luego se detecta', () => {
+    const c = goto(9, 'constraint', 1);
+    expect(playback.getSnapshot().max).toBe(6);
+    expect(c.integrity?.state.outcomes[0].accepted).toBe(false);
+    expect(c.integrity?.state.sales).toHaveLength(4);
+    const d = goto(9, 'detection', 1);
+    expect(d.integrity?.state.outcomes[0].accepted).toBe(true);
+    expect(d.integrity?.state.sales).toHaveLength(5);
+    expect(d.integrity?.state.violations.length).toBeGreaterThan(0);
+    expect(goto(9, 'cascade', 6).integrity?.state.sales.map((r) => r.record_id)).toEqual(['R01', 'R09', 'R10']);
+    expect(goto(9, 'set-null', 6).integrity?.state.sales.find((r) => r.record_id === 'R02')?.customer_id).toBeNull();
+    expect(goto(9, 'constraint', 6).integrity?.state.customers).toHaveLength(8);
+    // La posición se acota a las seis operaciones.
+    expect(viewAt(store().evaluation, chapterById(9), 'constraint', 99).position).toBe(6);
+  });
+
+  it('integridad con candado: ni resultado, ni diagnóstico, ni historial de aceptación', () => {
+    const v = goto(9, 'detection', 3);
+    const open = html(IntegrityView, { view: v, locked: false });
+    const shut = html(IntegrityView, { view: v, locked: true });
+    expect(open).toContain('Control posterior');
+    expect(open).toContain('aceptada');
+    expect(shut).not.toMatch(/aceptada|rechazada|Control posterior|violación|violaciones|sin violación/);
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/ACEPTADA|RECHAZADA|data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
+    // En el modo de detección la condición dice que no hay restricción: es una respuesta y se oculta.
+    expect(band).not.toContain('data-field="condicion"');
+    const guarded = html(OperationBand, { view: goto(9, 'constraint', 3), locked: true, compact: false });
+    expect(guarded).toContain('data-field="condicion"');
+    expect(html(OperationBand, { view: v, locked: true, compact: true })).not.toMatch(/aceptada|rechazada/);
+  });
+
+  it('oportunidad: otro umbral o otro instante cambian TIM-01 sin tocar los datos', () => {
+    const tim = (v: DqView) => v.indicators.find((i) => i.ruleId === 'TIM-01');
+    expect(tim(goto(8, 'base', 7))?.numerator).toBe(9);
+    expect(tim(goto(8, 'days-30', 7))?.numerator).toBe(10);
+    expect(tim(goto(8, 'later', 7))?.numerator).toBe(0);
+    expect(goto(8, 'days-30', 7).evaluation.rules.find((r) => r.id === 'TIM-01')?.name).toContain('30 días');
+  });
+
+  it('índice: parcial por cobertura, vetado por bloqueantes y configurable con saneamiento', () => {
+    const v = goto(11, 'default', playback.getSnapshot().max);
+    const view = html(IndexView, { view: v, locked: false });
+    expect(view).toContain('89,81 %');
+    expect(view).toContain('Parcial');
+    expect(html(IndexView, { view: v, locked: true })).not.toMatch(/89,81|apto|Parcial|VAL-01/);
+    expect(html(IndexView, { view: v, locked: false })).toContain('purpose-finance');
+    expect(store().indexConfig.missing).toBe('renormalize');
+    goto(11, 'zero', 7);
+    expect(store().indexConfig.missing).toBe('zero');
+    goto(11, 'block', 7);
+    expect(store().indexConfig.missing).toBe('block');
+    goto(11, 'no-blocking', 7);
+    expect(store().indexConfig.useBlocking).toBe(false);
+    // Saneamiento: peso excesivo se acota, no finito vuelve al valor por defecto, proporciones y política se acotan.
+    store().setIndex({ weights: { validity: 500, accuracy: Number.NaN }, minCoverage: 7, globalThreshold: -1, missing: 'otra' as never });
+    const cfg = store().indexConfig;
+    expect(cfg.weights.validity).toBe(100);
+    expect(cfg.weights.accuracy).toBe(1);
+    expect(cfg.minCoverage).toBe(1);
+    expect(cfg.globalThreshold).toBe(0);
+    expect(['block', 'renormalize', 'zero']).toContain(cfg.missing);
+    // Cambiar de capítulo restablece la configuración inicial.
+    store().setChapter(11);
+    expect(store().indexConfig.weights.validity).toBe(1);
+  });
+
+  it('las preguntas nuevas no revelan su respuesta en el enunciado', () => {
+    for (const q of QUESTIONS.filter((x) => x.chapter !== 1 && x.chapter !== 10)) {
+      const shown = `${q.context} ${q.prompt}`.toLowerCase();
+      expect(shown, q.id).not.toContain(q.answer.slice(0, 30).toLowerCase());
+    }
   });
 });

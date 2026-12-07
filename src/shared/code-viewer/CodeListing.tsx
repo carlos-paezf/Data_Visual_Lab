@@ -56,7 +56,7 @@ export function CodeListing({ file, kind, kindTitle, status, variables = [], not
         {kind && <span className="kind" title={kindTitle}>{kind}</span>}
         {status && <span className="exec">{status}</span>}
       </header>
-      <div className="vars" aria-label="Variables">
+      <div className="vars" role="group" aria-label="Variables">
         {variables.map(([k, v]) => (<span key={k}><i>{k}</i> = <b>{v}</b></span>))}
       </div>
       {notice && <div className="external">{notice}</div>}

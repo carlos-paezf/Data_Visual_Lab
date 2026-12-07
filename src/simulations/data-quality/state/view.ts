@@ -1,8 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
-import { chapterById, programOf, type Chapter, type Granularity } from '../content/chapters';
-import { stepFacts, type StepFacts } from '../content/explain';
+import { chapterById, programOf, variantOf, type Chapter, type Granularity, type ProgramKind } from '../content/chapters';
+import { integrityBand, profileBand, type IntegrityFacts, type ProfileFacts, type ProgramBand, type ProgramHistoryEntry } from '../content/programs';
+import { shortText, stepFacts, type StepFacts } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
 import { dimensionScores, indicators, summary, type DimensionScore, type Indicator, type Summary } from '../domain/metrics';
 import type { CellResult, Evaluation, ValidationState } from '../domain/types';
@@ -33,9 +34,18 @@ export interface DqView {
   summary: Summary;
   dimensions: readonly DimensionScore[];
   step: StepFacts | null;
+  /** Programa del capítulo y unidad del reloj («Regla», «Celda», «Columna», «Operación»). */
+  program: ProgramKind;
+  unit: string;
+  /** Banda de los programas de perfilamiento e integridad (en reglas es `null`: la banda sale de `step`). */
+  band: ProgramBand | null;
+  history: readonly ProgramHistoryEntry[] | null;
+  profile: ProfileFacts | null;
+  integrity: IntegrityFacts | null;
 }
 
 export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
+  if (chapter.program !== 'rules') return programView(evaluation, chapter, variantId, position);
   const { granularity } = programOf(chapter, variantId);
   const cps = checkpoints(evaluation, granularity);
   const steps = cps.length - 1;
@@ -46,7 +56,24 @@ export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: stri
   const before = indicators(evaluation, prev);
   const sum = summary(evaluation, n);
   const step = stepFacts({ ev: evaluation, granularity, position: at, steps, n, prev, before, after: now, incidentsBefore: summary(evaluation, prev).incidents, incidentsAfter: sum.incidents });
-  return { chapter, variantId, evaluation, granularity, position: at, steps, n, prev, indicators: now, previous: before, summary: sum, dimensions: dimensionScores(evaluation, n), step };
+  return {
+    chapter, variantId, evaluation, granularity, position: at, steps, n, prev, indicators: now, previous: before, summary: sum, dimensions: dimensionScores(evaluation, n), step,
+    program: 'rules', unit: granularity === 'rule' ? 'Regla' : 'Celda', band: null, history: null, profile: null, integrity: null,
+  };
+}
+
+/** Programas sin matriz (perfilamiento, integridad): los indicadores de reglas se muestran completos solo donde se usan. */
+function programView(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
+  const variant = variantOf(chapter, variantId);
+  const all = evaluation.cells.length;
+  const base = { chapter, variantId, evaluation, granularity: 'rule' as Granularity, n: all, prev: all, indicators: indicators(evaluation, all), previous: indicators(evaluation, all), summary: summary(evaluation, all), dimensions: dimensionScores(evaluation, all), step: null };
+  if (chapter.program === 'profile') {
+    const r = profileBand(variant, position);
+    const steps = r.facts.table.columns.length;
+    return { ...base, position: Math.max(0, Math.min(steps, Math.round(position))), steps, program: 'profile', unit: 'Columna', band: r.band, history: r.history, profile: r.facts, integrity: null };
+  }
+  const r = integrityBand(variant, position);
+  return { ...base, position: r.facts.state.step, steps: r.facts.states.length - 1, program: 'integrity', unit: 'Operación', band: r.band, history: r.history, profile: null, integrity: r.facts };
 }
 
 export function useView(): DqView {
@@ -91,3 +118,6 @@ export function paginate(total: number, page: number, size = PAGE_SIZE): PageInf
   const from = p * size;
   return { page: p, pages, from, to: Math.min(total, from + size), total, truncated: total > size };
 }
+
+/** Descripción de una línea del paso actual (progreso, anuncio): sin resultados con el candado. */
+export const describe = (view: DqView, locked: boolean): string => (view.band ? (locked ? view.band.short : view.band.full) : shortText(view.step, locked));

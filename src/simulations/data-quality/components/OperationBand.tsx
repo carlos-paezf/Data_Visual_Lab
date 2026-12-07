@@ -15,6 +15,7 @@ function Field({ id, label, children, wide }: { id: string; label: string; child
  * resultado, que son lo que el estudiante necesita para razonar. En la maquetación compacta se resume en una línea.
  */
 export function OperationBand({ view, locked, compact }: { view: DqView; locked: boolean; compact: boolean }) {
+  if (view.program !== 'rules') return <ProgramBandView view={view} locked={locked} compact={compact} />;
   const f = view.step;
   const unit = view.granularity === 'rule' ? 'Regla' : 'Celda';
   if (!f) {
@@ -53,6 +54,41 @@ export function OperationBand({ view, locked, compact }: { view: DqView; locked:
         <Field id="codigo" label="Código (línea activa)">{f.code ? <code>L{f.code.n}: {f.code.text}</code> : '—'}</Field>
         {!locked && <Field id="explicacion" label="Explicación" wide>{f.explanation}</Field>}
         {!locked && <Field id="tratamiento" label="Posible tratamiento" wide>{f.treatment}</Field>}
+      </dl>
+    </section>
+  );
+}
+
+const IDLE: Record<string, string> = {
+  profile: 'Avance un paso para perfilar la primera columna.',
+  integrity: 'Avance un paso para ejecutar la primera escritura.',
+};
+
+/**
+ * Banda de los programas de perfilamiento e integridad: los mismos diez campos, redactados por `content/programs.ts`.
+ * Con el candado se omiten los campos marcados como respuesta.
+ */
+function ProgramBandView({ view, locked, compact }: { view: DqView; locked: boolean; compact: boolean }) {
+  const b = view.band;
+  if (!b) {
+    return (
+      <section className="band idle" aria-label="Operación en curso" data-testid="band">
+        <p data-testid="band-idle"><b>Sin operación.</b> {IDLE[view.program]}</p>
+      </section>
+    );
+  }
+  const tone = locked ? undefined : b.tone;
+  if (compact) {
+    return (
+      <section className="band compact-band" aria-label="Operación en curso" data-testid="band" data-tone={tone}>
+        <p data-testid="band-compact"><b>{view.unit} {view.position} de {view.steps}</b> · {locked ? b.short : b.full}</p>
+      </section>
+    );
+  }
+  return (
+    <section className="band" aria-label="Operación en curso" data-testid="band" data-tone={tone}>
+      <dl key={view.position} className="band-grid">
+        {b.fields.filter((f) => !(locked && f.secret)).map((f) => <Field key={f.id} id={f.id} label={f.label} wide={f.wide}>{f.id === 'codigo' ? <code>{f.text}</code> : f.text}</Field>)}
       </dl>
     </section>
   );

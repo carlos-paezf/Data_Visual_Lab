@@ -1,6 +1,7 @@
 import { CodeListing } from '../../../shared/code-viewer/CodeListing';
 import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
+import { integrityCode, profileActive, profileCode } from '../content/programs';
 import { listingOf, PY_KEYWORDS, SQL_KEYWORDS, type CodeKind } from '../content/code';
 import { STATE_GLYPH } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
@@ -21,8 +22,45 @@ function Listing({ kind, view, instant, locked }: { kind: CodeKind; view: DqView
   );
 }
 
+/** Listados de los programas de perfilamiento e integridad: ilustrativos, con la línea de la operación en curso. */
+function ProgramListings({ view, instant, locked }: { view: DqView; instant: boolean; locked: boolean }) {
+  const comment = { py: '#', sql: '--' } as const;
+  let sql: string[]; let pandas: string[]; let sqlActive: number; let pandasActive: number;
+  if (view.program === 'profile' && view.profile) {
+    const idx = view.profile.index;
+    const col = idx === null ? null : view.profile.profile.columns[idx];
+    const numeric = !!col?.profile.numeric;
+    ({ pandas, sql } = profileCode(view.profile.table.id, col?.name ?? 'columna', numeric));
+    pandasActive = col ? profileActive(numeric) : -1; sqlActive = col ? 0 : -1;
+  } else {
+    ({ sql, pandas, sqlActive, pandasActive } = integrityCode(view.integrity?.op ?? null));
+  }
+  const status = view.band ? `▶ ${view.unit} ${view.position}` : '○ sin ejecutar';
+  const current = view.profile?.index == null ? '—' : view.profile.profile.columns[view.profile.index].name;
+  // Variables del instante: solo datos de entrada; el número de violaciones es un resultado y se omite con el candado.
+  const variables: [string, string][] = view.program === 'profile'
+    ? [['columna', current], ['filas', String(view.profile?.table.rows.length ?? 0)]]
+    : [['operación', `${view.position}/${view.steps}`], ['ventas', String(view.integrity?.state.sales.length ?? 0)], ...(locked ? [] : [['violaciones', String(view.integrity?.state.violations.length ?? 0)] as [string, string]])];
+  const foot = 'Ilustrativo: el simulador calcula con funciones del dominio, no ejecuta este código.';
+  return (
+    <div className="editors">
+      <CodeListing file="calidad.py" kind="Python · pandas" kindTitle="Ilustrativo" status={status} variables={variables} lines={pandas.map((text) => ({ text }))} activeIndex={pandasActive} footer={foot} instant={instant} keywords={PY_KEYWORDS} comment={comment.py} />
+      <CodeListing file="calidad.sql" kind="SQL · PostgreSQL" kindTitle="Ilustrativo" status={status} variables={variables} lines={sql.map((text) => ({ text }))} activeIndex={sqlActive} footer={foot} instant={instant} keywords={SQL_KEYWORDS} comment={comment.sql} />
+    </div>
+  );
+}
+
 /** Explicación completa del paso: los mismos campos que la banda, sin recortes. */
 function Explain({ view }: { view: DqView }) {
+  if (view.program !== 'rules') {
+    return (
+      <div className="explain" data-testid="explain">
+        {!view.band ? <p className="muted">Avance un paso para ver la explicación.</p> : (
+          <section className="explain-block"><dl className="eos">{view.band.fields.map((f) => <div key={f.id} className={f.wide ? 'why' : undefined}><dt>{f.label}</dt><dd>{f.text}</dd></div>)}</dl></section>
+        )}
+      </div>
+    );
+  }
   const f = view.step;
   if (!f) return <div className="explain" data-testid="explain"><p className="muted">Avance un paso para ver qué comprueba la primera regla.</p></div>;
   return (
@@ -46,6 +84,10 @@ function Explain({ view }: { view: DqView }) {
 
 /** Historial navegable: un punto de parada por entrada; al elegirlo, la reproducción salta a él. */
 function History({ view, locked }: { view: DqView; locked: boolean }) {
+  if (view.history) {
+    const entries = view.history.map((h, i) => ({ key: i + 1, at: `Paso ${i + 1}`, source: h.source, sourceClass: !locked && h.bad ? 'failed' : '', label: h.label, note: locked ? '' : h.note, onSelect: () => playback.seek(i + 1) }));
+    return <OperationLog entries={entries} empty="Sin pasos todavía." label="Historial de pasos" />;
+  }
   const cps = checkpoints(view.evaluation, view.granularity);
   const entries = Array.from({ length: view.position }, (_, i) => {
     const k = i + 1;
@@ -83,10 +125,12 @@ export function SidePanel({ view, locked, tabOverride }: { view: DqView; locked:
       <Tabs items={items} value={current} onChange={(id) => set({ sideTab: id })} label="Contenido del panel lateral" panelId="dq-side-panel" />
       <div id="dq-side-panel" role="tabpanel" className="side-body">
         {current === 'code' && (
-          <div className="editors">
-            <Listing kind="pandas" view={view} instant={reducedMotion} locked={locked} />
-            <Listing kind="sql" view={view} instant={reducedMotion} locked={locked} />
-          </div>
+          view.program === 'rules' ? (
+            <div className="editors">
+              <Listing kind="pandas" view={view} instant={reducedMotion} locked={locked} />
+              <Listing kind="sql" view={view} instant={reducedMotion} locked={locked} />
+            </div>
+          ) : <ProgramListings view={view} instant={reducedMotion} locked={locked} />
         )}
         {current === 'explain' && <Explain view={view} />}
         {current === 'history' && <History view={view} locked={locked} />}

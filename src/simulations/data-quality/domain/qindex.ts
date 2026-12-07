@@ -124,7 +124,7 @@ export function qualityIndex(evaluation: Evaluation, input: Partial<IndexConfig>
   if (value !== null && value < config.globalThreshold) reasons.push(`Índice ${pct(value)} por debajo del mínimo ${pct(config.globalThreshold)}.`);
   const verdict = value === null ? 'no calculable' : blockedBy.length || terms.some((t) => t.meetsThreshold === false) || value < config.globalThreshold ? 'no apto' : 'apto';
   const formula = status === 'not-calculable' ? 'No calculable: falta evidencia y la política no permite estimar.'
-    : `I = Σ wᵢ·sᵢ / Σ wᵢ = ${terms.filter((t) => t.used !== null).map((t) => `${t.weight}·${(t.used ?? 0).toFixed(4)}`).join(' + ')} / ${denominator}`;
+    : `I = (Σ wᵢ·sᵢ) / Σ wᵢ = (${terms.filter((t) => t.used !== null).map((t) => `${t.weight}·${(t.used ?? 0).toFixed(4).replace('.', ',')}`).join(' + ')}) / ${denominator}`;
   return { status, value, terms, weightWithEvidence: totalWeight ? evidenceWeight / totalWeight : null, blockedBy, verdict, reasons, formula };
 }
 

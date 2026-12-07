@@ -392,7 +392,130 @@ test('la biblioteca abre el simulador y la ruta carga con el término del módul
   await page.locator('.app[data-module="data-quality"][data-ready="true"]').waitFor();
   await expect(page.getByRole('heading', { level: 1, name: /Data Quality & Integrity/ })).toBeAttached();
   await expect(page.locator('#chapter-select')).toHaveValue('1');
-  await expect(page.locator('#chapter-select option')).toHaveCount(2);
+  await expect(page.locator('#chapter-select option')).toHaveCount(11);
+});
+
+test('capítulo 2: el perfil de la columna amount marca −45.000 como atípico y 150.000 no', async ({ page }) => {
+  await open(page, 's.setChapter(2); p.seek(0)');
+  await expect(page.getByTestId('band-idle')).toBeVisible();
+  await expect(page.locator('[data-testid^="view-"]')).toHaveCount(2);
+  const next = page.getByRole('button', { name: 'Siguiente columna' });
+  for (let i = 0; i < 6; i++) await next.click();
+  await expect(page.getByTestId('sim-time')).toHaveText('Columna 6 de 11');
+  await expect(page.getByTestId('profile-title')).toContainText('amount');
+  await expect(page.getByTestId('profile-q1')).toHaveText('62.500');
+  await expect(page.getByTestId('profile-q3')).toHaveText('117.500');
+  await expect(page.getByTestId('profile-iqr')).toHaveText('55.000');
+  await expect(page.getByTestId('profile-outliers')).toContainText('45.000');
+  await expect(page.getByTestId('profile-outliers')).not.toContainText('150.000');
+  await expect(page.getByTestId('profile-rules')).toContainText('VAL-01');
+  await expect(page.getByTestId('profile-rules')).toContainText('ACC-01');
+  await expect(page.locator('[data-field]')).toHaveCount(10);
+  // Una columna con nulos: el perfil los cuenta; la regla decide si es incidencia.
+  await page.getByTestId('profile-col-phone').click();
+  await expect(page.getByTestId('profile-nulls')).toHaveText('1');
+  await expect(page.getByTestId('profile-rules')).toContainText('Ninguna de las siete reglas');
+  await page.getByTestId('view-table').click();
+  await expect(page.getByTestId('grid')).toBeVisible();
+  // La variante de clientes perfila otra tabla.
+  await page.locator('#variant-select').selectOption('customers');
+  await expect(page.getByTestId('sim-time')).toHaveText(/Columna \d+ de \d+/);
+});
+
+test('capítulos 3 a 8 abren en el punto de su regla y el 8 cambia con el umbral y el instante', async ({ page }) => {
+  await open(page, 's.setChapter(3)');
+  expect(await position(page)).toBe(1);
+  await expect(page.getByTestId('sim-time')).toHaveText('Regla 1 de 7');
+  await run(page, 's.setChapter(6)');
+  await expect(page.locator('[data-field="regla"]')).toContainText('UNQ-01');
+  await run(page, 's.setChapter(7)');
+  await expect(page.locator('[data-field="regla"]')).toContainText('CON-01');
+  await run(page, 's.setChapter(8)');
+  await expect(page.locator('[data-field="regla"]')).toContainText('TIM-01');
+  await expect(cell(page, 'R07', 'TIM-01')).toHaveAttribute('data-state', 'FAIL');
+  await page.locator('#variant-select').selectOption('days-30');
+  await expect(cell(page, 'R07', 'TIM-01')).toHaveAttribute('data-state', 'PASS');
+  await page.locator('#variant-select').selectOption('later');
+  await expect(page.locator('[data-testid="matrix"] button.cell-btn[data-rule="TIM-01"][data-state="FAIL"]')).toHaveCount(10);
+  await run(page, 's.setChapter(5)');
+  await expect(page.getByTestId('ind-ratio-ACC-01')).toHaveText('4 / 5');
+  await expect(page.getByTestId('ind-coverage-ACC-01')).toHaveText('50 %');
+});
+
+test('capítulo 9: la restricción rechaza, la detección acepta y avisa después', async ({ page }) => {
+  await open(page, 's.setChapter(9)');
+  await expect(page.getByTestId('integrity-mode')).toContainText('Con restricciones');
+  await expect(page.getByTestId('integrity-sales').locator('tbody tr')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Siguiente operación' }).click();
+  await expect(page.getByTestId('sim-time')).toHaveText('Operación 1 de 6');
+  await expect(page.locator('[data-field="resultado"]')).toContainText('RECHAZADA por pk_ventas');
+  await expect(page.getByTestId('integrity-sales').locator('tbody tr')).toHaveCount(4);
+  await expect(page.locator('[data-field="codigo"]')).toContainText('INSERT INTO ventas');
+  await page.locator('#variant-select').selectOption('detection');
+  await page.getByRole('button', { name: 'Siguiente operación' }).click();
+  await expect(page.locator('[data-field="resultado"]')).toContainText('ACEPTADA');
+  await expect(page.getByTestId('integrity-sales').locator('tbody tr')).toHaveCount(5);
+  await expect(page.getByTestId('integrity-violations')).toContainText('1 violación detectada');
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Siguiente operación' }).click();
+  await expect(page.getByTestId('integrity-violations')).toContainText('6 violaciones detectadas');
+  await expect(page.getByTestId('status')).toContainText('FIN');
+  await page.locator('#variant-select').selectOption('cascade');
+  await run(page, 'p.seek(6)');
+  await expect(page.getByTestId('integrity-sales').locator('tbody tr')).toHaveCount(3);
+});
+
+test('capítulo 11: índice parcial alto con bloqueantes, propósitos y laboratorio con campos de confirmación diferida', async ({ page }) => {
+  await open(page, 's.setChapter(11)');
+  await expect(page.getByTestId('index-value')).toHaveText('89,81 %');
+  await expect(page.getByTestId('index-status')).toContainText('Parcial');
+  await expect(page.getByTestId('index-verdict')).toContainText('no apto');
+  await expect(page.getByTestId('index-blocked')).toContainText('ACC-01');
+  await expect(page.getByTestId('index-term-accuracy')).toContainText('cobertura insuficiente');
+  await expect(page.getByTestId('purpose-finance')).toContainText('no apto');
+  await expect(page.getByTestId('purpose-segmentation')).toContainText('apto');
+  await expect(page.getByTestId('purpose-segmentation')).not.toContainText('no apto');
+  await expect(page.getByTestId('index-lab')).toHaveCount(0);
+  // Laboratorio: pesos acotados, borrador sin confirmar y política.
+  await run(page, 'm.setMode("lab")');
+  await expect(page.getByTestId('index-lab')).toBeVisible();
+  const weight = page.getByTestId('lab-weight-validity');
+  await weight.fill('500');
+  await expect(page.getByTestId('index-value')).toHaveText('89,81 %');
+  await weight.press('Enter');
+  await expect(weight).toHaveValue('100');
+  await expect(page.getByTestId('index-value')).not.toHaveText('89,81 %');
+  await weight.fill('');
+  await weight.blur();
+  await expect(weight).toHaveValue('100');
+  await page.getByTestId('lab-missing').selectOption('block');
+  await expect(page.getByTestId('index-value')).toHaveText('no calculable');
+  await page.getByTestId('lab-missing').selectOption('zero');
+  await page.getByTestId('lab-blocking').uncheck();
+  await expect(page.getByTestId('index-blocked')).toHaveCount(0);
+  // Una variante restablece la configuración.
+  await page.locator('#variant-select').selectOption('zero');
+  await expect(page.getByTestId('lab-weight-validity')).toHaveValue('1');
+});
+
+test('evaluación en los capítulos de perfil, integridad e índice: sin respuestas visibles', async ({ page }) => {
+  await open(page, 's.setChapter(9); s.setVariant("detection"); p.seek(3); m.setMode("evaluation")');
+  await expect(page.getByTestId('integrity-violations')).toHaveCount(0);
+  await expect(page.getByTestId('ops')).toHaveCount(0);
+  await expect(page.locator('[data-field="resultado"], [data-field="evidencia"], [data-field="explicacion"]')).toHaveCount(0);
+  await expect(page.locator('[data-field="condicion"]')).toHaveCount(0);
+  await expect(page.getByTestId('integrity-sales')).not.toContainText('Control posterior');
+  await run(page, 's.setChapter(2); p.seek(6)');
+  await expect(page.getByTestId('profile-outliers')).toHaveCount(0);
+  await expect(page.getByTestId('profile-rules')).toHaveCount(0);
+  await expect(page.getByTestId('profile-q1')).toHaveText('62.500');
+  await run(page, 's.setChapter(11)');
+  await expect(page.getByTestId('index-locked')).toBeVisible();
+  await expect(page.getByTestId('index-value')).toHaveCount(0);
+  await expect(page.getByTestId('purpose-finance')).toHaveCount(0);
+  const text = await page.locator('.dq-stage').innerText();
+  expect(text).not.toMatch(/89,81|no apto|Parcial/);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[title], [aria-label]')].map((el) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`).join(' | '));
+  expect(labels).not.toMatch(/atípic|rechazad|aceptad|bloqueante|\bapto\b/i);
 });
 
 const AXE_STATES: { id: string; setup: string }[] = [
@@ -413,6 +536,17 @@ const AXE_STATES: { id: string; setup: string }[] = [
   { id: 'pregunta abierta', setup: 's.setChapter(10); s.set({ question: { id: "q-dq-fail-error", revealed: true } })' },
   { id: 'presentación', setup: 'm.setMode("presentation"); s.setChapter(1); p.seek(4)' },
   { id: 'evaluación', setup: 's.setChapter(1); p.seek(7); m.setMode("evaluation")' },
+  { id: 'perfil: importe', setup: 's.setChapter(2); p.seek(6)' },
+  { id: 'perfil: texto', setup: 's.setChapter(2); p.seek(5)' },
+  { id: 'perfil: tabla', setup: 's.setChapter(2); p.seek(6); s.set({ view: "table" })' },
+  { id: 'integridad: restricciones', setup: 's.setChapter(9); p.seek(3)' },
+  { id: 'integridad: detección', setup: 's.setChapter(9); s.setVariant("detection"); p.seek(6)' },
+  { id: 'integridad: código', setup: 's.setChapter(9); p.seek(4); s.set({ showSide: true, sideTab: "code" })' },
+  { id: 'integridad: evaluación', setup: 's.setChapter(9); p.seek(4); m.setMode("evaluation")' },
+  { id: 'índice', setup: 's.setChapter(11)' },
+  { id: 'índice: laboratorio', setup: 'm.setMode("lab"); s.setChapter(11)' },
+  { id: 'índice: evaluación', setup: 's.setChapter(11); m.setMode("evaluation")' },
+  { id: 'oportunidad', setup: 's.setChapter(8); s.setVariant("later")' },
   { id: 'evaluación: indicadores', setup: 's.setChapter(1); p.seek(7); s.set({ view: "indicators" }); m.setMode("evaluation")' },
 ];
 
@@ -440,5 +574,11 @@ for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
     await saveShot(page, `docs/capturas/data-quality/cap10-referencia-caida-${width}x${height}.png`);
     await run(page, 's.setChapter(1); p.seek(7); s.set({ view: "indicators" })');
     await saveShot(page, `docs/capturas/data-quality/cap1-indicadores-${width}x${height}.png`);
+    await run(page, 's.setChapter(2); p.seek(6)');
+    await saveShot(page, `docs/capturas/data-quality/cap2-perfil-importe-${width}x${height}.png`);
+    await run(page, 's.setChapter(9); s.setVariant("detection"); p.seek(6)');
+    await saveShot(page, `docs/capturas/data-quality/cap9-integridad-deteccion-${width}x${height}.png`);
+    await run(page, 'm.setMode("lab"); s.setChapter(11)');
+    await saveShot(page, `docs/capturas/data-quality/cap11-indice-laboratorio-${width}x${height}.png`);
   });
 }

@@ -14,6 +14,15 @@ export function MetricsPanel({ view, locked }: { view: DqView; locked: boolean }
       </section>
     );
   }
+  if (view.program !== 'rules') {
+    return (
+      <section className="metrics dq-metrics" aria-label="Métricas del paso" tabIndex={-1} data-testid="metrics">
+        <div className="metric-table-wrap" tabIndex={0} role="region" aria-label="Resumen del paso">
+          {view.band ? <dl className="facts">{view.band.metrics.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : <p className="muted">Avance un paso para ver las cifras.</p>}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="metrics dq-metrics" aria-label="Métricas del dataset" tabIndex={-1} data-testid="metrics">
       <div className="metric-table-wrap" tabIndex={0} role="region" aria-label="Resumen de métricas">

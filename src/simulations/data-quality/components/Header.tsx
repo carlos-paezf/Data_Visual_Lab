@@ -24,13 +24,12 @@ export function Header({ libraryHref, term, locked, view }: { libraryHref: strin
   const setVariant = useDq((s) => s.setVariant);
   const snapshot = usePlaybackSnapshot(playback);
   const chapter = chapterById(chapterId);
-  const unit = view.granularity === 'rule' ? 'Regla' : 'Celda';
   return (
     <ShellHeader libraryHref={libraryHref} term={term} logo={LOGO}
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => setChapter(Number(id))}
       variants={chapter.variants} variantId={variantId} onVariant={setVariant}
       objective={chapter.objective} locked={locked} glossaryModuleId={MODULE_ID}
-      playback={snapshot} clock={{ label: 'Posición de la reproducción', value: `${unit} ${view.position} de ${view.steps}` }}
+      playback={snapshot} clock={{ label: 'Posición de la reproducción', value: `${view.unit} ${view.position} de ${view.steps}` }}
       statusLabels={{ idle: 'SIN EVALUAR', ended: 'FIN DE LA EVALUACIÓN' }} />
   );
 }

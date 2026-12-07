@@ -12,10 +12,9 @@ import { OperationBand } from '../components/OperationBand';
 import { SidePanel } from '../components/SidePanel';
 import { questionsOf, TeacherDrawer } from '../components/TeacherDrawer';
 import { ViewArea } from '../components/ViewArea';
-import { shortText } from '../content/explain';
 import { QUESTIONS } from '../content/questions';
 import { modes, MODULE_ID, playback, useDq } from '../state/store';
-import { useMode, useView } from '../state/view';
+import { describe, useMode, useView } from '../state/view';
 import '../styles/dq.css';
 
 const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
@@ -68,7 +67,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       mode={mode.mode} display={{ fontScale, reducedMotion }} playback={playback} shortcuts={SHORTCUTS}
       panels={{ side: showSide, metrics: showMetrics, drawer: teacher }} onPanels={setPanels}
       // Se anuncia el paso al detenerse, no en cada paso de la reproducción automática.
-      announcer={<div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{snapshot.status === 'playing' ? '' : `${snapshot.positionLabel}. ${shortText(view.step, mode.locked)}`}</div>}
+      announcer={<div className="sr-only" role="status" aria-live="polite" data-testid="announcer">{snapshot.status === 'playing' ? '' : `${snapshot.positionLabel}. ${describe(view, mode.locked)}`}</div>}
       drawer={teacher && (mode.mode === 'exploration' || mode.mode === 'lab') ? <TeacherDrawer view={view} /> : null}
       header={<Header libraryHref={libraryHref} term={meta.term} locked={mode.locked} view={view} />}
       stageView={view.chapter.view}

@@ -144,3 +144,13 @@ describe('modos docentes compartidos', () => {
     expect(calls).toBe(2);
   });
 });
+
+describe('CodeListing (núcleo compartido)', () => {
+  it('el bloque de variables vacío tiene rol de grupo: aria-label no queda en un div sin rol (axe aria-prohibited-attr)', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { CodeListing } = await import('../src/shared/code-viewer/CodeListing');
+    const html = renderToStaticMarkup(createElement(CodeListing, { file: 'a.py', lines: [{ text: 'x = 1' }], activeIndex: 0 } as never));
+    expect(html).toContain('class="vars" role="group" aria-label="Variables"');
+  });
+});

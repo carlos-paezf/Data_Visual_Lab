@@ -2,9 +2,8 @@ import type { ToggleSpec } from '../../../shared/controls/Toggle';
 import type { ModeState } from '../../../shared/modes/modes';
 import { ShellControls } from '../../../shared/simulation-shell/ShellControls';
 import { CHAPTERS } from '../content/chapters';
-import { shortText } from '../content/explain';
 import { modes, playback, useDq } from '../state/store';
-import type { DqView } from '../state/view';
+import { describe, type DqView } from '../state/view';
 
 /** Región F: transporte por reglas o celdas, línea de progreso, modos y conmutadores de paneles. */
 export function Controls({ view, mode, questions }: { view: DqView; mode: ModeState; questions: readonly { id: string; prompt: string }[] }) {
@@ -17,7 +16,7 @@ export function Controls({ view, mode, questions }: { view: DqView; mode: ModeSt
   const setChapter = useDq((s) => s.setChapter);
   const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
   const locked = mode.mode === 'evaluation' && !mode.answersUnlocked;
-  const unit = view.granularity === 'rule' ? 'regla' : 'celda';
+  const unit = view.unit.toLowerCase();
   const toggles: ToggleSpec[] = [
     { id: 'code', on: showSide, onToggle: () => set({ showSide: !showSide }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' },
     { id: 'metrics', on: showMetrics, onToggle: () => set({ showMetrics: !showMetrics }), icon: 'chart', label: 'Métricas', keyHint: 'M', testId: 'toggle-metrics', panel: 'metrics' },
@@ -31,8 +30,8 @@ export function Controls({ view, mode, questions }: { view: DqView; mode: ModeSt
         onPrev: () => setChapter(CHAPTERS[Math.max(0, index - 1)].id),
         onNext: () => setChapter(CHAPTERS[Math.min(CHAPTERS.length - 1, index + 1)].id),
       }}
-      transportLabels={{ stepBack: `${unit === 'regla' ? 'Regla' : 'Celda'} anterior`, stepForward: `Siguiente ${unit}`, restart: 'Volver al inicio de la evaluación' }}
-      timeline={{ ariaLabel: `Progreso de la evaluación por ${unit}`, detail: shortText(view.step, locked) }}
+      transportLabels={{ stepBack: `${view.unit} anterior`, stepForward: `Siguiente ${unit}`, restart: 'Volver al inicio de la evaluación' }}
+      timeline={{ ariaLabel: `Progreso de la evaluación por ${unit}`, detail: describe(view, locked) }}
       modes={{
         available: modes.modes, state: mode, unlockAnswers: modes.unlockAnswers,
         // Al cambiar de modo se retira la pregunta proyectada: una respuesta revelada no sobrevive al cambio.

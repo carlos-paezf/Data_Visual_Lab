@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { Tabs } from '../../../shared/ui/Tabs';
-import { VIEWS, type ViewId } from '../content/chapters';
+import { VIEWS, viewsOf, type ViewId } from '../content/chapters';
 import { useDq } from '../state/store';
 import type { DqView } from '../state/view';
+import { IndexView } from './views/IndexView';
 import { IndicatorsView } from './views/IndicatorsView';
+import { IntegrityView } from './views/IntegrityView';
 import { MatrixView } from './views/MatrixView';
+import { ProfileView } from './views/ProfileView';
 import { RulesView } from './views/RulesView';
 import { TableView } from './views/TableView';
 
@@ -13,13 +16,16 @@ export interface ViewProps { view: DqView; locked: boolean }
 /** Vistas implementadas. El orden de las pestañas es el de `VIEWS`. */
 const RENDER: Record<ViewId, (p: ViewProps) => ReactNode> = {
   matrix: (p) => <MatrixView {...p} />, table: (p) => <TableView {...p} />, indicators: (p) => <IndicatorsView {...p} />, rules: (p) => <RulesView {...p} />,
+  profile: (p) => <ProfileView {...p} />, integrity: (p) => <IntegrityView {...p} />, index: (p) => <IndexView {...p} />,
 };
 
 /** Área de vistas bajo la banda de operación: cada capítulo abre la suya; en exploración se puede cambiar. */
 export function ViewArea({ view, locked }: ViewProps) {
-  const current = useDq((s) => s.view);
+  const stored = useDq((s) => s.view);
   const set = useDq((s) => s.set);
-  const items = VIEWS.map((v) => ({ id: v.id, label: v.label, title: v.hint, testId: `view-${v.id}` }));
+  const allowed = viewsOf(view.chapter);
+  const current = allowed.includes(stored) ? stored : view.chapter.view;
+  const items = VIEWS.filter((v) => allowed.includes(v.id)).map((v) => ({ id: v.id, label: v.label, title: v.hint, testId: `view-${v.id}` }));
   return (
     <section className="lens" aria-label="Vistas de detalle">
       <Tabs items={items} value={current} onChange={(id) => set({ view: id })} label="Vista de detalle" panelId="dq-view" className="tabs lens-tabs" />

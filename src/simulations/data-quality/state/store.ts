@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
-import { chapterById, hasChapter, programOf, variantOf, VIEWS, type DatasetId, type StartAt, type ViewId } from '../content/chapters';
+import { chapterById, hasChapter, programOf, variantOf, viewsOf, type Chapter, type StartAt, type ViewId } from '../content/chapters';
+import { INTEGRITY_STEPS, profileSteps } from '../content/programs';
+import { INDEX_DEFAULTS, sanitizeIndexConfig, type IndexConfig } from '../domain/qindex';
 import { baseDataset } from '../domain/dataset';
 import { checkpoints, evaluate } from '../domain/evaluate';
-import { BASE_RULE_IDS, rulesById } from '../domain/rules';
+import { BASE_RULE_IDS, ruleById, rulesById } from '../domain/rules';
 import type { Dataset, Evaluation, ValidationState } from '../domain/types';
 
 export const MODULE_ID = 'data-quality';
@@ -24,6 +26,8 @@ export interface DqState {
   variantId: string | null;
   /** Evaluación del dataset del capítulo. Se calcula una vez; la reproducción solo decide cuánto se muestra. */
   evaluation: Evaluation;
+  /** Configuración del índice de calidad (capítulo 11). Siempre saneada. */
+  indexConfig: IndexConfig;
 
   view: ViewId;
   selected: Selection | null;
@@ -45,6 +49,8 @@ export interface DqState {
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
   set: (patch: Partial<Pick<DqState, 'view' | 'filter' | 'group' | 'multi' | 'page' | 'table' | 'tablePage' | 'showSide' | 'sideTab' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'reducedMotion' | 'question'>>) => void;
+  /** Cambia la configuración del índice; se sanea (pesos 0–100, proporciones 0–1, política conocida). */
+  setIndex: (patch: Partial<IndexConfig>) => void;
   /** Selecciona un registro, una regla o una celda. Devuelve false (y no cambia nada) si el identificador no existe. */
   select: (selection: Selection | null) => boolean;
   /** Devuelve false si el capítulo no existe. */
@@ -57,50 +63,71 @@ export interface DqState {
 export const playback = createStepPlayback({ steps: 7, intervalMs: 1500, capabilities: { speeds: SPEEDS }, unit: { singular: 'paso', plural: 'pasos' } });
 export const modes = createModeSession(MODULE_ID);
 
+/** Parámetros que distinguen una evaluación: conjunto de datos, antigüedad máxima de TIM-01 e instante de evaluación. */
+export interface EvalSpec { dataset: 'base' | 'no-billing'; timDays?: number; evaluatedAt?: string }
+
 /** Conjuntos de datos de los capítulos. El de referencia caída no trae la tabla de facturación. */
-export function datasetOf(id: DatasetId): Dataset {
+export function datasetOf(id: EvalSpec['dataset'], evaluatedAt?: string): Dataset {
   const base = baseDataset();
-  if (id === 'base') return base;
+  const dated = evaluatedAt ? { ...base, evaluatedAt } : base;
+  if (id === 'base') return dated;
   const { ventas, clientes } = base.tables;
-  return { ...base, id: 'no-billing', label: 'Referencia caída · sin facturación', tables: { ventas, clientes } };
+  return { ...dated, id: 'no-billing', label: 'Referencia caída · sin facturación', tables: { ventas, clientes } };
 }
 
-const cache = new Map<DatasetId, Evaluation>();
+/** Reglas del programa; en «Oportunidad» TIM-01 admite otro umbral de antigüedad. */
+function rulesOf(timDays?: number) {
+  const rules = rulesById(BASE_RULE_IDS);
+  if (timDays === undefined || !Number.isInteger(timDays) || timDays < 0) return rules;
+  const tim = ruleById('TIM-01');
+  if (!tim || tim.check.op !== 'maxAge') return rules;
+  return rules.map((r) => (r.id === 'TIM-01' ? { ...tim, name: `Actualizado hace ${timDays} días o menos`, description: `La última actualización no supera ${timDays} días en el instante de evaluación.`, check: { ...tim.check, days: timDays } } : r));
+}
+
+const cache = new Map<string, Evaluation>();
 /** Evaluación del dataset (memorizada: la entrada es determinista). */
-export function evaluationOf(id: DatasetId): Evaluation {
-  let ev = cache.get(id);
-  if (!ev) { ev = evaluate(datasetOf(id), rulesById(BASE_RULE_IDS)); cache.set(id, ev); }
+export function evaluationOf(spec: EvalSpec | EvalSpec['dataset']): Evaluation {
+  const s: EvalSpec = typeof spec === 'string' ? { dataset: spec } : spec;
+  const key = `${s.dataset}|${s.timDays ?? ''}|${s.evaluatedAt ?? ''}`;
+  let ev = cache.get(key);
+  if (!ev) { ev = evaluate(datasetOf(s.dataset, s.evaluatedAt), rulesOf(s.timDays)); cache.set(key, ev); }
   return ev;
 }
 
-const stepsOf = (ev: Evaluation, granularity: 'rule' | 'cell'): number => checkpoints(ev, granularity).length - 1;
+/** Número de pasos del programa de un capítulo: reglas o celdas, columnas perfiladas u operaciones DML. */
+export function stepsFor(chapter: Chapter, variantId: string | null, evaluation: Evaluation): number {
+  const variant = variantOf(chapter, variantId);
+  if (chapter.program === 'profile') return profileSteps(variant);
+  if (chapter.program === 'integrity') return INTEGRITY_STEPS;
+  return checkpoints(evaluation, programOf(chapter, variantId).granularity).length - 1;
+}
 const startOf = (start: StartAt, steps: number): number => (start === 'begin' ? 0 : start === 'end' ? steps : Math.max(0, Math.min(steps, Math.round(start))));
-const isView = (v: unknown): v is ViewId => VIEWS.some((x) => x.id === v);
 const natural = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
 
 const first = chapterById(1);
-const firstEval = evaluationOf(programOf(first, null).dataset);
+const specOf = (chapter: Chapter, variantId: string | null): EvalSpec => { const p = programOf(chapter, variantId); return { dataset: p.dataset, timDays: p.timDays, evaluatedAt: p.evaluatedAt }; };
+const firstEval = evaluationOf(specOf(first, null));
 
 export const useDq = create<DqState>((set, get) => {
   /** Carga el programa de un capítulo y variante: evaluación, número de pasos y posición inicial. */
   const load = (chapterId: number, variantId: string | null): void => {
     const chapter = chapterById(chapterId);
     const program = programOf(chapter, variantId);
-    const evaluation = evaluationOf(program.dataset);
-    set({ chapterId: chapter.id, variantId, evaluation, selected: null, question: null, page: 0 });
-    const steps = stepsOf(evaluation, program.granularity);
+    const evaluation = evaluationOf(specOf(chapter, variantId));
+    set({ chapterId: chapter.id, variantId, evaluation, selected: null, question: null, page: 0, indexConfig: sanitizeIndexConfig({ ...INDEX_DEFAULTS, ...variantOf(chapter, variantId)?.index }) });
+    const steps = stepsFor(chapter, variantId, evaluation);
     playback.setSteps(steps);
     playback.seek(startOf(program.start, steps));
   };
 
   return {
-    chapterId: first.id, variantId: null, evaluation: firstEval,
+    chapterId: first.id, variantId: null, evaluation: firstEval, indexConfig: INDEX_DEFAULTS,
     view: first.view, selected: null, filter: 'all', group: false, multi: false, page: 0, table: 'ventas', tablePage: 0,
     showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, reducedMotion: false, question: null,
 
     set: (patch) => {
       const clean: Partial<DqState> = {};
-      if ('view' in patch && isView(patch.view)) clean.view = patch.view;
+      if ('view' in patch && patch.view !== undefined && viewsOf(chapterById(get().chapterId)).includes(patch.view)) clean.view = patch.view;
       if ('filter' in patch && MATRIX_FILTERS.includes(patch.filter as MatrixFilter)) clean.filter = patch.filter;
       if ('group' in patch) clean.group = Boolean(patch.group);
       if ('multi' in patch) clean.multi = Boolean(patch.multi);
@@ -118,6 +145,7 @@ export const useDq = create<DqState>((set, get) => {
       if ('question' in patch) clean.question = patch.question ?? null;
       set(clean);
     },
+    setIndex: (patch) => set((s) => ({ indexConfig: sanitizeIndexConfig({ ...s.indexConfig, ...patch, weights: { ...s.indexConfig.weights, ...patch.weights }, thresholds: { ...s.indexConfig.thresholds, ...patch.thresholds } }) })),
     select: (selection) => {
       if (selection === null) { set({ selected: null }); return true; }
       const ev = get().evaluation;
@@ -145,7 +173,7 @@ export const useDq = create<DqState>((set, get) => {
   };
 });
 
-playback.setSteps(stepsOf(firstEval, programOf(first, null).granularity));
+playback.setSteps(stepsFor(first, null, firstEval));
 
 // Acceso para las pruebas E2E, solo en desarrollo: la compilación de producción no lo incluye.
 if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_DVL_BENCH === '1')) {
