@@ -51,15 +51,15 @@ Estados posibles: **Corregido**, **Corregido (verificado)** (cuando lo confirmó
 | Id | Sev. | Hallazgo | Estado |
 |---|---|---|---|
 | FE-01..06 | Alto | Fugas del candado: historial, banda, código, temporizador, `sr-only` | Corregido (verificado V6) |
-| FE-07 | Medio | Evidencia visible bajo candado (catálogo, 81/0, cap. 9) | Corregido el encabezado del cap. 9; el resto, Aceptado como evidencia de entrada |
+| FE-07 | Medio | Evidencia visible bajo candado (catálogo, 81/0, cap. 9) | Corregido el encabezado del cap. 9; el resto, Aceptado como evidencia según la política de evidencia (gate F5) |
 | FE-08 | — | Persistencia del candado | Sin incidencias |
 | FE-09 | Medio | El objetivo del cap. 1 prometía propósitos | Corregido: objetivo reformulado |
 | FE-10 | Medio | Cap. 16 mostraba la matriz en el paso 0 | Corregido |
 | FE-11 | Medio | Banda recortada | Corregido |
-| FE-12 | Medio | Tipografía densa en Presentación | **Pendiente** |
+| FE-12 | Medio | Tipografía densa en Presentación | Corregido en el gate F5 (`557ce35`): menos información simultánea sin reducir el texto; medido a 1280×720 y 1920×1080. No se probó con proyector físico |
 | FE-13 | Medio | Tablas con scroll horizontal | Corregido (sin revisión visual a 1280/1920) |
 | FE-14 | Medio | ML a 20.000 bloqueaba unos 2 s | Corregido: máximo 10.000 e indicador «Calculando…» |
-| FE-15 | Bajo | `prefers-reduced-motion` del sistema | Aceptado: núcleo compartido, propuesta |
+| FE-15 | Bajo | `prefers-reduced-motion` del sistema | Corregido en el gate F5 (`f8a4a70`): auto / sin / con animación en el núcleo, 3 simuladores |
 | FE-16 | Bajo | Tabulación larga en la matriz | Aceptado: las cabeceras son botones interactivos |
 | FE-17 | Bajo | Tabla de confusión demasiado ancha | Corregido |
 
@@ -117,3 +117,26 @@ Condiciones antes del uso en clase:
 3. Repetir la verificación independiente de las correcciones posteriores a V5 y V6 si se quiere la misma garantía que el resto.
 
 WCAG 2.2 AA sigue siendo un objetivo: axe no basta para declarar conformidad, y no se probaron lectores de pantalla ni Firefox.
+
+## Gate de la Fase 5 (cierre de condiciones)
+
+- **Política de evidencia frente a respuesta** (decisión del director): contrato `evidence`/`reveals` por pregunta.
+  Se resuelven así los tres dudosos de V6:
+  - tabla del síntoma del cap. 12: visible como evidencia;
+  - «Variante experimental» del cap. 14: rótulo neutro «Cuarta tubería» bajo candado;
+  - responsables del cap. 13: visibles como contexto; el aprobador queda oculto.
+  Documentada en `docs/simulation-development-standard.md` §16.
+- **FE-12**: Presentación reducida (banda de 5 campos, un listado, sin tablas repetidas). A 1920×1080 se ven entre un
+  15 % y un 51 % menos palabras según el capítulo, y la banda pasa de 183–316 px a 108–148 px. Capturas
+  `docs/capturas/data-quality/presentacion-*`. Residuos:
+  - cap. 13 a 1280×720: la bitácora se desplaza dentro de la vista;
+  - cap. 15: la leyenda de roles ronda los 10,5 px.
+- **Movimiento reducido** (FE-15): resuelto en el núcleo.
+- **Omitidas**: las 2 omitidas de ambas ejecuciones son las mismas, `e2e/dq.spec.ts` «capturas del capítulo 10»
+  (1280×720 y 1920×1080).
+  - Se omiten en WebKit por diseño: las capturas de documentación solo se escriben desde Chromium.
+  - Se ejecutan con `--project=chromium`.
+  - Los estados que capturan se ejercitan en WebKit en otras pruebas, así que solo se pierde la captura.
+- **Verificación**: E2E de Data Quality, movimiento, accesibilidad y ETL en Chromium y WebKit: 638 pasan, 2 omitidas
+  y 0 fallan. Vitest `dq-module` + movimiento: 62/62.
+- **Verificación independiente del gate (2.1/2.6)**: ver la sección siguiente cuando se complete.

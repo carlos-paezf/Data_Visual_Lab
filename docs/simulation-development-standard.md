@@ -124,6 +124,13 @@ justificándolo en la especificación.
 
 - Toda animación **debe** explicar un cambio de estado (origen, destino, causa). No se admiten animaciones decorativas.
 - **Debe** respetar `prefers-reduced-motion`: sin movimiento, el estado final debe seguir siendo comprensible.
+  El núcleo ofrece la preferencia `MotionPref` (`src/shared/ui/motion.ts`):
+  - `auto` (por defecto) sigue al sistema;
+  - `reduced` y `full` son decisiones explícitas del docente, en ambos sentidos.
+
+  El módulo guarda `motion` y calcula el valor efectivo con `useReducedMotion(motion)`. Pasa al shell
+  `display={{ fontScale, reducedMotion, motion }}`. Cambiar el movimiento nunca altera el estado lógico
+  (`tests/motion.test.ts`, `e2e/motion.spec.ts`).
 - Por encima de un umbral de elementos (en el módulo de referencia, 150) se pasa a una representación agregada.
 - La duración se subordina al control temporal de la plataforma (modalidad temporal y modalidad pedagógica); no se
   presenta como exacta una velocidad que incluye pausas.
@@ -166,6 +173,20 @@ justificándolo en la especificación.
 - En modo evaluación las respuestas permanecen ocultas hasta que el docente las autoriza. El simulador **debe**
   revisar que ninguna otra vista (explicaciones, historial, notas, lectura del resultado) las revele.
 - El candado es un control de aula, no una medida de seguridad, y así debe documentarse.
+- **Política de evidencia frente a respuesta**: la evidencia necesaria para resolver una pregunta **debe** permanecer
+  visible bajo candado; las conclusiones que el estudiante debe construir **deben** permanecer ocultas. No se oculta de
+  forma global ni indiscriminada.
+- Cada pregunta **conviene** que declare un contrato ligero: `evidence` (claves de elementos que deben verse para
+  responderla) y `reveals` (claves de elementos que delatan la respuesta). Con candado se ocultan los `reveals` del
+  capítulo salvo los que otra pregunta declare como `evidence`. Si una clave figura en los dos, gana la evidencia y el
+  conflicto se documenta. Implementación de referencia: `concealedKeys` en
+  `src/simulations/data-quality/content/questions.ts`.
+- Casos de referencia:
+  - Data Quality, cap. 12: la tabla del síntoma queda visible como evidencia.
+  - Data Quality, cap. 14: un rótulo que nombra la respuesta («Variante experimental») pasa a un rótulo neutro
+    («Cuarta tubería»).
+  - Data Quality, cap. 13: los responsables quedan visibles porque son contexto; el aprobador se oculta porque una
+    pregunta lo evalúa.
 
 ## 17. Accesibilidad
 
