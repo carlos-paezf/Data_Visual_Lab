@@ -1,0 +1,56 @@
+{
+  "fecha": "2026-12-07",
+  "entorno": "win32 node v22.15.0",
+  "resultados": [
+    {
+      "registros": 100,
+      "federacionSinDelegarMs": 0.58,
+      "federacionDelegandoMs": 0.75,
+      "integracionMs": 0.92,
+      "linajeMs": 0.57,
+      "referenciaMs": 0.56,
+      "pasos": 13,
+      "bytesConsulta": 15000
+    },
+    {
+      "registros": 500,
+      "federacionSinDelegarMs": 1.25,
+      "federacionDelegandoMs": 1.95,
+      "integracionMs": 1.34,
+      "linajeMs": 0.32,
+      "referenciaMs": 3.66,
+      "pasos": 13,
+      "bytesConsulta": 75000
+    },
+    {
+      "registros": 2000,
+      "federacionSinDelegarMs": 4.77,
+      "federacionDelegandoMs": 8.35,
+      "integracionMs": 3.26,
+      "linajeMs": 1.98,
+      "referenciaMs": 41.32,
+      "pasos": 13,
+      "bytesConsulta": 300000
+    },
+    {
+      "registros": 5000,
+      "federacionSinDelegarMs": 8.46,
+      "federacionDelegandoMs": 18.48,
+      "integracionMs": 10.11,
+      "linajeMs": 3.16,
+      "referenciaMs": 57.62,
+      "pasos": 13,
+      "bytesConsulta": 750000
+    },
+    {
+      "registros": 10000,
+      "federacionSinDelegarMs": 16.55,
+      "federacionDelegandoMs": 24.28,
+      "integracionMs": 12.81,
+      "linajeMs": 3.34,
+      "referenciaMs": 204.94,
+      "pasos": 13,
+      "bytesConsulta": 1500000
+    }
+  ]
+}

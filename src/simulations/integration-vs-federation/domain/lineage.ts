@@ -28,7 +28,11 @@ export interface Lineage {
 
 export function lineageOf(catalog: Catalog, q: Query, r: RunResult, group: Value): Lineage {
   const readTime = (key: string) => r.snapshot.readAt[key];
-  const tableAt = (source: string, table: string, t: number) => stateAt(catalog, t).find((s) => s.id === source)!.tables.find((x) => x.name === table)!;
+  const states = new Map<number, ReturnType<typeof stateAt>>();
+  const tableAt = (source: string, table: string, t: number) => {
+    if (!states.has(t)) states.set(t, stateAt(catalog, t));
+    return states.get(t)!.find((s) => s.id === source)!.tables.find((x) => x.name === table)!;
+  };
   const dimRef = q.dimension;
   const dimKey = dimRef ? `${dimRef.source}.${dimRef.table}` : null;
   const dimTable = dimRef && dimKey && readTime(dimKey) !== undefined ? tableAt(dimRef.source, dimRef.table, readTime(dimKey)) : null;
@@ -37,6 +41,13 @@ export function lineageOf(catalog: Catalog, q: Query, r: RunResult, group: Value
     ? dimTable.rows.filter((d) => !df || compare(d[dimRef.map[df.column]] ?? null, df.op, df.value))
     : [];
 
+  // Índice de la dimensión por clave (con duplicados): el linaje es lineal en el número de hechos.
+  const dimIndex = new Map<Value, typeof dimRows>();
+  if (dimRef && q.join) for (const d of dimRows) {
+    const k = d[dimRef.map[q.join.dimKey]] ?? null;
+    if (k === null) continue;
+    dimIndex.set(k, [...(dimIndex.get(k) ?? []), d]);
+  }
   const provenance: FactContribution[] = [];
   for (const ref of q.facts) {
     const key = `${ref.source}.${ref.table}`;
@@ -46,7 +57,7 @@ export function lineageOf(catalog: Catalog, q: Query, r: RunResult, group: Value
       if (q.filter && !compare(row[ref.map[q.filter.column]] ?? null, q.filter.op, q.filter.value)) continue;
       const cust = row[ref.map[q.join?.factKey ?? 'customer_id']] ?? null;
       const base = { source: ref.source, table: ref.table, key: String(row[t.key]), version: t.version, customer: cust, amount: row[ref.map.amount] ?? null };
-      const matches = dimRef && q.join ? dimRows.filter((d) => cust !== null && d[dimRef.map[q.join!.dimKey]] === cust) : [];
+      const matches = dimRef && q.join && cust !== null ? dimIndex.get(cust) ?? [] : [];
       const groupOf = (d: (typeof dimRows)[number] | null): Value => {
         if (!q.groupBy) return 'total';
         if (!d) return q.unmatchedLabel;
