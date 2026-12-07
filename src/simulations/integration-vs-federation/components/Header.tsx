@@ -29,7 +29,7 @@ export function Header({ libraryHref, term, locked }: { libraryHref: string; ter
     <ShellHeader libraryHref={libraryHref} term={term} logo={LOGO}
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => setChapter(Number(id))}
       variants={variants.length > 1 ? variants.map((v) => ({ id: v.id, label: v.label })) : undefined} variantId={variantId} onVariant={setVariant}
-      objective={chapter.objective} locked={locked}
+      objective={chapter.objective} locked={locked} glossaryModuleId="integration-vs-federation"
       playback={snapshot} statusLabels={{ idle: 'SIN EJECUTAR', ended: 'FIN DEL PLAN' }} />
   );
 }

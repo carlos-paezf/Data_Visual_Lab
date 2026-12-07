@@ -3,6 +3,7 @@ import { totalsOf } from '../domain/summary';
 import type { Relation, RunResult } from '../domain/types';
 import { equivalenceFor, joinDifference, runFor } from '../state/scenario';
 import { EXPLORER_QUESTIONS } from './explorerQuestions';
+import { GOVERN_QUESTIONS } from './governQuestions';
 import { OPERATE_QUESTIONS } from './operateQuestions';
 import { fmt, fmtMs, plural } from './format';
 
@@ -68,6 +69,22 @@ export const ELEMENT_KEYS: Readonly<Record<string, string>> = {
   'avail:result': 'Evidencia · estado y resultado de la consulta con la caída elegida',
   'avail:incident': 'Evidencia · indicador, completitud, reintentos y latencia del incidente',
   'text:availability': 'Conclusión · lectura de la caída y explicación del incidente',
+  'sec:decision': 'Evidencia · rol, política aplicada y consulta efectiva',
+  'sec:result': 'Evidencia · resultado entregado tras la política (agregado o detalle enmascarado)',
+  'sec:exposure': 'Evidencia · columnas personales presentes en el motor fuera de la fuente',
+  'sec:optimization': 'Evidencia · la misma solicitud con cada optimización',
+  'sec:cache': 'Evidencia · caché con contexto de autorización: aciertos, fallos y denegaciones',
+  'text:security': 'Conclusión · lectura de la política y motivos de una denegación',
+  'lineage:value': 'Evidencia · cifra elegida y marca de reconstrucción',
+  'lineage:provenance': 'Evidencia · registros de origen que contribuyen a la cifra',
+  'lineage:execution': 'Evidencia · operadores que transformaron los registros y dónde corrieron',
+  'lineage:versions': 'Evidencia · versión, lectura y modificación de cada tabla leída',
+  'text:lineage': 'Conclusión · lectura del linaje de la cifra',
+  'hybrid:table': 'Evidencia · cifras de cada combinación (bytes, datos viejos, latencia, costo, disponibilidad)',
+  'text:hybrid': 'Conclusión · cuál es la mejor opción según el criterio elegido',
+  'lab:params': 'Evidencia · parámetros solicitados y aceptados, y la predicción registrada',
+  'lab:result': 'Evidencia · resultado del motor con los parámetros aceptados',
+  'text:lab': 'Conclusión · comparación de la predicción con el resultado',
   'text:step': 'Conclusión · explicación pedagógica del operador (siempre oculta con el candado)',
 };
 
@@ -235,7 +252,7 @@ const BASE_QUESTIONS: readonly IvfQuestion[] = [
 ];
 
 /** Todas las preguntas del módulo: capítulos 1, 3 y 4 (este archivo) y 2, 5 a 8 (exploradores). */
-export const QUESTIONS: readonly IvfQuestion[] = [...BASE_QUESTIONS, ...EXPLORER_QUESTIONS, ...OPERATE_QUESTIONS];
+export const QUESTIONS: readonly IvfQuestion[] = [...BASE_QUESTIONS, ...EXPLORER_QUESTIONS, ...OPERATE_QUESTIONS, ...GOVERN_QUESTIONS];
 
 /** Preguntas de un capítulo. */
 export const questionsOf = (chapterId: number): readonly IvfQuestion[] => QUESTIONS.filter((q) => q.chapter === chapterId);

@@ -5,8 +5,15 @@ import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { AVAILABLE_CHAPTERS, chapterById, isAvailableChapter, stagesOf, variantOf, variantsOf, type JoinChoice, type StageViewId } from '../content/chapters';
 import type { DistJoinStrategy } from '../domain/joins';
 import type { CachePolicy, MaterializationMode } from '../domain/cache';
-import type { UnavailablePolicy } from '../domain/types';
+import type { PushdownId } from '../content/chapters';
+import type { LabVariantId } from '../domain/pushdownLab';
+import type { Role } from '../domain/security';
+import type { Strategy, UnavailablePolicy } from '../domain/types';
 import { JOIN_CASE_IDS, JOIN_STRATEGIES } from './explore';
+import {
+  DEFAULT_LAB_REQUEST, HYBRID_CRITERION_IDS, LAB_CACHES, LAB_PUSHDOWNS, LAB_SOURCES, LAB_STRATEGIES, LAB_VARIANT_LABEL, LINEAGE_COLUMNS, LINEAGE_GROUPS, LINEAGE_SCENARIOS, SEC_REQUEST_IDS, SEC_ROLES,
+  type HybridCriterion, type LabRequestValues, type LineageColumn, type LineageScenario,
+} from './govern';
 import { AVAIL_FACTOR, AVAIL_INCIDENTS, AVAIL_SOURCES, AVAIL_TIMEOUT, CACHE_POLICIES, COST_FIELDS, DEFAULT_COST_REQUEST, FRESHNESS_IDS, MATERIALIZATIONS, TTL_RANGE, availIncidents, type CostRequest } from './operate';
 import { QUESTIONS } from '../content/questions';
 import { runFor, SCENARIO_SOURCES } from './scenario';
@@ -51,6 +58,23 @@ export interface IvfState {
   availTimeout: number;
   incidentId: number;
   incidentPolicy: string;
+  /** Capítulo 13: rol y solicitud. Capítulo 14: cifra elegida (grupo y columna) y estado de las fuentes. Capítulo 15: criterio. */
+  secRole: Role;
+  secRequest: string;
+  lineageGroup: string;
+  lineageColumn: LineageColumn;
+  lineageScenario: LineageScenario;
+  hybridCriterion: HybridCriterion;
+  /** Capítulo 16: parámetros PEDIDOS, escenario, predicción registrada y si ya se ejecutó. Cambiar un parámetro invalida el registro. */
+  labReq: LabRequestValues;
+  labStrategy: Strategy;
+  labPushdown: PushdownId;
+  labDown: string[];
+  labCache: CachePolicy;
+  labPredRows: number | null;
+  labPredBest: LabVariantId | null;
+  labRegistered: boolean;
+  labRan: boolean;
   showSide: boolean;
   sideTab: SideTab;
   codeKind: CodeKind;
@@ -63,7 +87,7 @@ export interface IvfState {
   question: { id: string; revealed: boolean } | null;
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
-  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'labSelectivity' | 'labColumns' | 'joinCase' | 'joinStrategy' | 'partitions' | 'freshnessId' | 'cachePolicy' | 'cacheTtl' | 'materialization' | 'costRequest' | 'availDown' | 'availPolicy' | 'availSlow' | 'availFactor' | 'availTimeout' | 'incidentId' | 'incidentPolicy' |'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
+  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'labSelectivity' | 'labColumns' | 'joinCase' | 'joinStrategy' | 'partitions' | 'freshnessId' | 'cachePolicy' | 'cacheTtl' | 'materialization' | 'costRequest' | 'availDown' | 'availPolicy' | 'availSlow' | 'availFactor' | 'availTimeout' | 'incidentId' | 'incidentPolicy' | 'secRole' | 'secRequest' | 'lineageGroup' | 'lineageColumn' | 'lineageScenario' | 'hybridCriterion' | 'labReq' | 'labStrategy' | 'labPushdown' | 'labDown' | 'labCache' | 'labPredRows' | 'labPredBest' | 'labRegistered' | 'labRan' | 'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
   /** Devuelve false (sin cambiar nada) si el capítulo no existe o todavía no tiene interfaz. */
   setChapter: (id: number) => boolean;
   /** Devuelve false si la variante no existe en el capítulo actual. */
@@ -92,6 +116,8 @@ export const useIvf = create<IvfState>((set, get) => ({
   labSelectivity: 10, labColumns: 5, joinCase: JOIN_CASE_IDS[0], joinStrategy: 'centralized', partitions: 4,
   freshnessId: FRESHNESS_IDS[0], cachePolicy: 'ttl', cacheTtl: TTL_RANGE.default, materialization: 'completa', costRequest: { ...DEFAULT_COST_REQUEST },
   availDown: [], availPolicy: 'fail', availSlow: '', availFactor: AVAIL_FACTOR.min, availTimeout: 0, incidentId: AVAIL_INCIDENTS[0], incidentPolicy: '',
+  secRole: 'analista', secRequest: 'ventas', lineageGroup: 'Bogotá', lineageColumn: 'ventas', lineageScenario: 'base', hybridCriterion: 'bytes',
+  labReq: { ...DEFAULT_LAB_REQUEST }, labStrategy: 'federation', labPushdown: 'none', labDown: [], labCache: 'ttl', labPredRows: null, labPredBest: null, labRegistered: false, labRan: false,
   showSide: true, sideTab: 'code', codeKind: 'sql', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null,
 
   set: (patch) => {
@@ -130,6 +156,48 @@ export const useIvf = create<IvfState>((set, get) => ({
     if (own('incidentPolicy') && typeof patch.incidentPolicy === 'string') {
       const def = availIncidents().find((i) => i.id === (clean.incidentId ?? get().incidentId));
       if (patch.incidentPolicy === '' || def?.policies.some((p) => p === patch.incidentPolicy)) clean.incidentPolicy = patch.incidentPolicy;
+    }
+    if (own('secRole') && SEC_ROLES.includes(patch.secRole as Role)) clean.secRole = patch.secRole;
+    if (own('secRequest') && SEC_REQUEST_IDS.includes(patch.secRequest as string)) clean.secRequest = patch.secRequest;
+    if (own('lineageGroup') && LINEAGE_GROUPS.includes(patch.lineageGroup as string)) clean.lineageGroup = patch.lineageGroup;
+    if (own('lineageColumn') && LINEAGE_COLUMNS.some((c) => c.id === patch.lineageColumn)) clean.lineageColumn = patch.lineageColumn;
+    if (own('lineageScenario') && LINEAGE_SCENARIOS.some((c) => c.id === patch.lineageScenario)) clean.lineageScenario = patch.lineageScenario;
+    if (own('hybridCriterion') && HYBRID_CRITERION_IDS.includes(patch.hybridCriterion as string)) clean.hybridCriterion = patch.hybridCriterion;
+    // Capítulo 16: los parámetros se guardan como se PIDEN (números finitos acotados); el dominio los sanea al ejecutar.
+    let labChanged = false;
+    if (own('labReq') && patch.labReq && typeof patch.labReq === 'object') {
+      const next: LabRequestValues = { ...get().labReq };
+      for (const k of Object.keys(next) as (keyof LabRequestValues)[]) {
+        if (!Object.hasOwn(patch.labReq, k)) continue;
+        const v = (patch.labReq as Record<string, unknown>)[k];
+        if (typeof v === 'number' && Number.isFinite(v)) next[k] = Math.min(1e12, Math.max(-1e12, v));
+      }
+      clean.labReq = next;
+      labChanged = JSON.stringify(next) !== JSON.stringify(get().labReq);
+    }
+    if (own('labStrategy') && LAB_STRATEGIES.some((s) => s.id === patch.labStrategy)) { clean.labStrategy = patch.labStrategy; labChanged ||= patch.labStrategy !== get().labStrategy; }
+    if (own('labPushdown') && LAB_PUSHDOWNS.some((s) => s.id === patch.labPushdown)) { clean.labPushdown = patch.labPushdown; labChanged ||= patch.labPushdown !== get().labPushdown; }
+    if (own('labCache') && LAB_CACHES.some((s) => s.id === patch.labCache)) { clean.labCache = patch.labCache; labChanged ||= patch.labCache !== get().labCache; }
+    if (own('labDown') && Array.isArray(patch.labDown)) {
+      clean.labDown = LAB_SOURCES.filter((s) => (patch.labDown as unknown[]).includes(s));
+      labChanged ||= JSON.stringify(clean.labDown) !== JSON.stringify(get().labDown);
+    }
+    if (own('labPredRows')) {
+      const v = patch.labPredRows;
+      clean.labPredRows = typeof v === 'number' && Number.isFinite(v) ? Math.min(1e9, Math.max(0, Math.round(v))) : null;
+    }
+    if (own('labPredBest')) clean.labPredBest = Object.hasOwn(LAB_VARIANT_LABEL, patch.labPredBest as string) ? (patch.labPredBest as LabVariantId) : null;
+    if (own('labRegistered')) clean.labRegistered = patch.labRegistered === true;
+    if (own('labRan')) clean.labRan = patch.labRan === true;
+    if (labChanged && !(own('labRegistered') && patch.labRegistered === true)) { clean.labRegistered = false; clean.labRan = false; }
+    if (own('labRegistered') || own('labRan') || own('labPredRows') || own('labPredBest') || labChanged) {
+      const rows = clean.labPredRows !== undefined ? clean.labPredRows : get().labPredRows;
+      const best = clean.labPredBest !== undefined ? clean.labPredBest : get().labPredBest;
+      if (rows === null || best === null) { clean.labRegistered = false; clean.labRan = false; }
+      const reg = clean.labRegistered ?? get().labRegistered;
+      if ((clean.labRan ?? get().labRan) && !reg) clean.labRan = false;
+      // Una predicción ya registrada no se edita: hay que reiniciar (labRegistered: false) antes de cambiarla.
+      if (get().labRegistered && reg && (own('labPredRows') || own('labPredBest')) && !(own('labRegistered') && patch.labRegistered === false)) { delete clean.labPredRows; delete clean.labPredBest; }
     }
     if (own('source') && (SCENARIO_SOURCES as readonly unknown[]).includes(patch.source)) clean.source = patch.source;
     if (own('showSide')) clean.showSide = Boolean(patch.showSide);

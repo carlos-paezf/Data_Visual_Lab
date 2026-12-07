@@ -226,6 +226,18 @@
   .timeline li[data-outcome='acierto desactualizado'] .glyph, .timeline li[data-outcome='fallo'] .glyph, .timeline li[data-outcome='denegada'] .glyph { color: var(--ivf-bad); }
   .timeline li[data-outcome='acierto'] .glyph { color: var(--ivf-ok); }
   .timeline-table tr[data-stale='true'] th { border-left: 3px solid var(--ivf-bad); }
+  /* ── Capítulos 13 a 16 ────────────────────────────────────────────────── */
+  .pl-card fieldset.checks, .params fieldset.checks { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: max(0.9em, 10.5px); }
+  .pl-card fieldset.checks legend { float: left; padding: 0 8px 0 0; color: var(--text-2); }
+  .pl-card fieldset.checks label, .params fieldset.checks label { display: inline-flex; align-items: center; gap: 4px; }
+  .params select, .lab-pred input[type='number'] { min-height: 24px; font: inherit; background: var(--bg); color: var(--text); border: 1.5px solid var(--border-strong); border-radius: 5px; padding: 0 4px; max-width: 16em; }
+  .lab-pred input[type='number'] { width: 8em; font-family: var(--mono); text-align: right; }
+  .lab-pred { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: max(0.9em, 10.5px); }
+  .opt-desc { display: block; font-weight: 400; color: var(--text-2); font-size: max(0.88em, 10.5px); max-width: 38em; }
+  .hybrid tr[data-best='true'] th, .security tr[data-route] th { border-left: 3px solid var(--ivf-source); }
+  .hybrid tr[data-best='true'] td.txt:last-child { font-weight: 700; }
+  .lab .btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+  .security .segmented { flex-wrap: wrap; }
   .semantic-card tr[data-state='difiere'] td, .semantic-card tr[data-state='sobra'] td { font-weight: 700; }
 
   /* ── Maquetación compacta (1280 × 720 y menores) ─────────────────────── */

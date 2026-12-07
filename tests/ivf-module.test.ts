@@ -31,6 +31,15 @@ import { equivalenceFor, joinDifference, matchesReference, queryFor, runFor } fr
 import { modes, playback, traceOf, useIvf } from '../src/simulations/integration-vs-federation/state/store';
 import { observedAt, resultOf, viewAt, type IvfView } from '../src/simulations/integration-vs-federation/state/view';
 
+import { HybridView } from '../src/simulations/integration-vs-federation/components/HybridView';
+import { LabView } from '../src/simulations/integration-vs-federation/components/LabView';
+import { LineageView } from '../src/simulations/integration-vs-federation/components/LineageView';
+import { SecurityView } from '../src/simulations/integration-vs-federation/components/SecurityView';
+import { TEACHER_GUIDE } from '../src/simulations/integration-vs-federation/content/teacherGuide';
+import { hybridNote, labNote, lineageNote, securityNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import {
+  bestFor, cacheKeyRows, DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO, HYBRID_CRITERIA, hybridOptions, labAccept, labExecute, lineageFor, optimizationRows, securityCache, securityFor,
+} from '../src/simulations/integration-vs-federation/state/govern';
 const store = () => useIvf.getState();
 const html = (c: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c as never, props as never));
 const viewNow = (): IvfView => viewAt(chapterById(store().chapterId), store().variantId, store().join, playback.getSnapshot().position);
@@ -43,11 +52,11 @@ beforeEach(() => {
 });
 
 describe('Integración frente a federación: capítulos y vistas', () => {
-  it('declara los 16 capítulos; solo 1 a 12 tienen interfaz y el resto figura como pendiente', () => {
+  it('declara los 16 capítulos; los 16 tienen interfaz', () => {
     expect(CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    for (const c of CHAPTERS) expect(c.status === 'available').toBe(c.id <= 12);
-    for (const id of [13, 14, 16]) expect(isAvailableChapter(id)).toBe(false);
+    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    for (const c of CHAPTERS) expect(c.status).toBe('available');
+    for (const id of [0, 17, 99]) expect(isAvailableChapter(id)).toBe(false);
   });
 
   it('cada capítulo disponible tiene variantes, 2–4 preguntas y la política evidencia/respuesta declarada', () => {
@@ -333,7 +342,7 @@ describe('Integración frente a federación: el almacén resiste valores hostile
 
   it('setChapter, setVariant y setJoin rechazan entradas inválidas y no cambian nada', () => {
     store().setChapter(3);
-    for (const bad of [13, 16, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
+    for (const bad of [17, 0, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
       expect(store().setChapter(bad as never)).toBe(false);
       expect(store().chapterId).toBe(3);
     }
@@ -884,5 +893,193 @@ describe('Integración frente a federación: capítulos 9 a 12', () => {
     store().set({ incidentId: 17 }); expect(store().incidentId).toBe(17);
     store().set({ incidentPolicy: 'excluir' }); expect(store().incidentPolicy).toBe('');
     store().set({ incidentPolicy: 'fallar' }); expect(store().incidentPolicy).toBe('fallar');
+  });
+});
+
+describe('Integración frente a federación: capítulos 13 a 16', () => {
+  const set = (c: number) => { store().setChapter(c); playback.seek(playback.getSnapshot().max); return viewNow(); };
+  const reset = () => store().set({
+    secRole: 'analista', secRequest: 'ventas', lineageGroup: 'Bogotá', lineageColumn: 'ventas', lineageScenario: 'base', hybridCriterion: 'bytes',
+    labReq: { ...DEFAULT_LAB_REQUEST }, labStrategy: 'federation', labPushdown: 'none', labDown: [], labCache: 'ttl', labPredRows: null, labPredBest: null, labRegistered: false, labRan: false,
+  });
+  beforeEach(reset);
+
+  it('las pestañas de cada capítulo existen y cada uno abre con la suya', () => {
+    for (const [c, stage] of [[13, 'security'], [14, 'lineage'], [15, 'hybrid'], [16, 'lab']] as const) {
+      store().setChapter(c);
+      expect(store().stage).toBe(stage);
+      expect(playback.getSnapshot().max).toBeGreaterThan(0);
+      store().set({ stage: 'plan' }); expect(store().stage).toBe('plan');
+      store().set({ stage: 'joins' }); expect(store().stage).toBe('plan');
+      store().set({ stage }); expect(store().stage).toBe(stage);
+    }
+  });
+
+  it('seguridad: la política del gestor añade filtro e INNER; ninguna optimización cambia lo que recibe; el detalle personal se deniega o se enmascara', () => {
+    const g = securityFor('gestor-bogota', 'ventas', 'federation', 'none');
+    expect(g.effectiveFilter).toBe('city = Bogotá');
+    expect(g.effectiveJoin).toBe('INNER');
+    expect(g.matchesReference).toBe(true);
+    expect(g.total).toEqual({ transacciones: 2, ventas: 175_000 });
+    const routes = optimizationRows('gestor-bogota', 'ventas');
+    expect(routes).toHaveLength(4);
+    for (const r of routes) { expect(r.result.total).toEqual(g.total); expect(r.result.matchesReference).toBe(true); }
+    expect(securityFor('analista', 'ventas', 'federation', 'none').total!.transacciones).toBe(6);
+    expect(securityFor('analista', 'clientes', 'federation', 'none').outcome.decision.allowed).toBe(false);
+    const aud = securityFor('auditoria', 'clientes', 'federation', 'none');
+    expect(aud.outcome.decision.masked).toEqual(['name', 'email']);
+    expect(String(aud.outcome.detail!.rows[0].email)).toMatch(/^a\*\*\*@/);
+    expect(securityFor('administrador', 'clientes', 'federation', 'none').outcome.decision.masked).toEqual([]);
+    // Minimización: con la proyección delegada ninguna columna personal llega al motor.
+    expect(securityFor('analista', 'ventas', 'federation', 'none').exposure.length).toBeGreaterThan(0);
+    expect(securityFor('analista', 'ventas', 'federation', 'full').exposure).toEqual([]);
+  });
+
+  it('seguridad: la clave de caché incluye el contexto de autorización y el acceso revocado se deniega', () => {
+    const [ana, ges] = cacheKeyRows();
+    expect(ana.authContext).not.toBe(ges.authContext);
+    expect(ana.key).not.toBe(ges.key);
+    expect(ges.effectiveQuery).toContain('@bogota');
+    const c = securityCache();
+    expect(c.events.find((e) => e.principal === 'u-gestor')!.outcome).toBe('fallo');
+    expect(c.events.at(-1)!.outcome).toBe('denegada');
+  });
+
+  it('seguridad: la interfaz muestra la decisión y el resultado; con candado oculta el motivo y la lectura, no la evidencia', () => {
+    const view = set(13);
+    const open = html(SecurityView, { view, hidden: new Set() });
+    const locked = html(SecurityView, { view, hidden: concealedKeys(13, true) });
+    for (const k of ['sec-decision', 'sec-result', 'sec-optimization', 'sec-cache', 'sec-exposure']) { expect(open, k).toContain(`data-testid="${k}"`); expect(locked, k).toContain(`data-testid="${k}"`); }
+    expect(open).toContain('data-testid="security-note"');
+    expect(locked).not.toContain('data-testid="security-note"');
+    const note = securityNote('Analista comercial', securityFor('analista', 'ventas', 'federation', 'none'), optimizationRows('analista', 'ventas'));
+    expect(open).toContain(note.slice(0, 40));
+    expect(locked).not.toContain(note.slice(0, 40));
+  });
+
+  it('linaje: Bogotá se reconstruye desde T001 y T003; el cambio del CRM separa las versiones leídas por cada ruta', () => {
+    const b = lineageFor('federation', 'left', 'base', 'Bogotá');
+    expect(b.lineage.provenance.map((c) => c.key).sort()).toEqual(['T001', 'T003']);
+    expect(b.lineage.reconstructs).toBe(true);
+    expect(b.sum).toBe(175_000);
+    expect(lineageFor('federation', 'left', 'base', 'Sin correspondencia').lineage.provenance[0]).toMatchObject({ key: 'T005', dimKey: null });
+    const fed = lineageFor('federation', 'left', 'cambio', 'Bogotá');
+    const int = lineageFor('integration', 'left', 'cambio', 'Bogotá');
+    expect(fed.lineage.versions.find((v) => v.table === 'crm.customers')!.version).toBe(2);
+    expect(int.lineage.versions.find((v) => v.table === 'crm.customers')!.version).toBe(1);
+    expect(fed.lineage.provenance.length).toBeGreaterThan(int.lineage.provenance.length);
+    expect(fed.lineage.reconstructs && int.lineage.reconstructs).toBe(true);
+  });
+
+  it('linaje: la interfaz muestra procedencia, ejecución y versiones; con candado oculta la lectura', () => {
+    const view = set(14);
+    const open = html(LineageView, { view, hidden: new Set() });
+    const locked = html(LineageView, { view, hidden: concealedKeys(14, true) });
+    for (const k of ['lin-value', 'lin-provenance', 'lin-execution', 'lin-versions']) { expect(open, k).toContain(`data-testid="${k}"`); expect(locked, k).toContain(`data-testid="${k}"`); }
+    expect(open).toContain('data-testid="lineage-note"');
+    expect(locked).not.toContain('data-testid="lineage-note"');
+    expect(open).toContain(lineageNote(lineageFor('federation', 'left', 'base', 'Bogotá'), 'ventas', 'base').slice(0, 40));
+    expect(open).toContain('data-record="T001"');
+  });
+
+  it('híbridas: cada criterio marca opciones distintas, las cifras sin evaluar son «—» y no hay un ganador universal', () => {
+    const options = hybridOptions();
+    expect(options.map((o) => o.id)).toEqual(['integration', 'federation', 'federation-full', 'cache-ttl', 'cache-invalidate', 'mat-partial', 'mat-full']);
+    expect(bestFor('availability', options)).toEqual(['integration']);
+    expect(bestFor('bytes', options)).toContain('mat-full');
+    expect(bestFor('stale', options)).toContain('federation');
+    const winners = HYBRID_CRITERIA.map((c) => bestFor(c.id, options).join('|'));
+    expect(new Set(winners).size).toBeGreaterThan(2);
+    const view = set(15);
+    const open = html(HybridView, { hidden: new Set() });
+    expect(open).toContain('data-testid="hybrid-table"');
+    expect(open).toContain('—');
+    expect(open).toContain(hybridNote('bytes', options).slice(0, 40));
+    const locked = html(HybridView, { hidden: concealedKeys(15, true) });
+    expect(locked).toContain('data-testid="hybrid-table"');
+    expect(locked).not.toContain('data-testid="hybrid-note"');
+    expect(view.chapter.id).toBe(15);
+  });
+
+  it('laboratorio: lo solicitado se sanea, el resultado es determinista y la semilla solo cambia lo generado', () => {
+    const odd = labAccept({ ...DEFAULT_LAB_REQUEST, records: 50, selectivityPct: 250, seed: NaN });
+    expect(odd.params.records).toBe(100);
+    expect(odd.params.selectivityPct).toBe(100);
+    expect(odd.rows.find((r) => r.key === 'records')!.adjusted).toBe(true);
+    expect(odd.lab.adjustments.length).toBeGreaterThan(0);
+    const a = labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO);
+    const b = labExecute({ ...DEFAULT_LAB_REQUEST }, { ...DEFAULT_LAB_SCENARIO });
+    expect(JSON.stringify(a.lab.variants.map((v) => [v.id, v.transferred, v.bytes]))).toBe(JSON.stringify(b.lab.variants.map((v) => [v.id, v.transferred, v.bytes])));
+    expect(a.generated).toEqual(b.generated);
+    const c = labExecute({ ...DEFAULT_LAB_REQUEST, seed: 7 }, DEFAULT_LAB_SCENARIO);
+    expect(c.generated.passing).toBe(a.generated.passing);
+    expect(c.generated.sample).not.toEqual(a.generated.sample);
+    expect(a.predicateTransferred).toBe(a.generated.passing);
+    // Fuente caída con «fallar»: el escenario no entrega cifra.
+    expect(labExecute(DEFAULT_LAB_REQUEST, { ...DEFAULT_LAB_SCENARIO, down: ['erp'] }).scenario.status).toBe('failed');
+  });
+
+  it('laboratorio: la predicción se registra antes de ejecutar; cambiar un parámetro invalida el registro', () => {
+    store().set({ labRan: true }); expect(store().labRan).toBe(false);
+    store().set({ labRegistered: true }); expect(store().labRegistered).toBe(false);
+    store().set({ labPredRows: 1000, labPredBest: 'predicate' });
+    store().set({ labRegistered: true }); expect(store().labRegistered).toBe(true);
+    store().set({ labPredRows: 5 }); expect(store().labPredRows).toBe(1000);
+    store().set({ labRan: true }); expect(store().labRan).toBe(true);
+    store().set({ labReq: { ...store().labReq, seed: 99 } });
+    expect(store().labRegistered).toBe(false);
+    expect(store().labRan).toBe(false);
+    store().set({ labRegistered: true, labPredRows: 10, labPredBest: 'none' });
+    store().set({ labPushdown: 'full' }); expect(store().labRegistered).toBe(false);
+    // El valor pedido se guarda tal cual (acotado a ±1e12); lo hostil se descarta.
+    store().set({ labReq: { ...DEFAULT_LAB_REQUEST, records: 1e20 } }); expect(store().labReq.records).toBe(1e12);
+    store().set({ labReq: { ...DEFAULT_LAB_REQUEST, records: Infinity, seed: 'x' as never } });
+    expect(store().labReq.records).toBe(1e12);
+    expect(store().labReq.seed).toBe(DEFAULT_LAB_REQUEST.seed);
+    store().set({ labReq: JSON.parse('{"__proto__":{"polluted":1},"records":7}') as never });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    store().set({ labStrategy: 'x' as never }); expect(store().labStrategy).toBe('federation');
+    store().set({ labDown: ['erp', '<img>', 'crm', 'erp'] }); expect(store().labDown).toEqual(['erp', 'crm']);
+    store().set({ labCache: 'mágica' as never }); expect(store().labCache).toBe('ttl');
+    store().set({ labPredBest: '__proto__' as never }); expect(store().labPredBest).toBeNull();
+    store().set({ secRole: 'root' as never }); expect(store().secRole).toBe('analista');
+    store().set({ secRequest: 'x' }); expect(store().secRequest).toBe('ventas');
+    store().set({ lineageGroup: '<b>' }); expect(store().lineageGroup).toBe('Bogotá');
+    store().set({ hybridCriterion: 'x' as never }); expect(store().hybridCriterion).toBe('bytes');
+  });
+
+  it('laboratorio: la interfaz muestra solicitado, aceptado y «se genera al ejecutar»; el resultado solo aparece tras ejecutar', () => {
+    const open = html(LabView, { hidden: new Set() });
+    for (const k of ['lab-params', 'lab-prediction', 'lab-acc-records', 'lab-adj-records']) expect(open, k).toContain(`data-testid="${k}"`);
+    expect(open).toContain('se genera al ejecutar');
+    expect(open).not.toContain('data-testid="lab-result"');
+    expect(open).toContain('aria-label="Solicitado: Registros de la fuente de laboratorio"');
+    const note = labNote(labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO), 1000, 'predicate');
+    expect(note).toContain('Acertó las filas');
+  });
+
+  it('las respuestas de los capítulos 13 a 16 citan cifras del dominio y cada capítulo tiene notas extensas', () => {
+    const a = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer;
+    expect(a('q-ivf-politica-gestor')).toContain('city = Bogotá');
+    expect(a('q-ivf-politica-gestor')).toContain(fmt(175_000));
+    expect(a('q-ivf-optimizacion-permisos')).toContain('u-gestor');
+    expect(a('q-ivf-linaje-bogota')).toContain('T001, T003');
+    expect(a('q-ivf-linaje-sin-correspondencia')).toContain('T005');
+    expect(a('q-ivf-hibrido-criterio')).toContain('Responde con una fuente caída: Integración');
+    const lab = labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO);
+    expect(a('q-ivf-lab-prediccion')).toContain(fmt(lab.predicateTransferred));
+    expect(a('q-ivf-lab-saneado')).toContain('aceptado 100');
+    for (const q of QUESTIONS.filter((x) => x.chapter >= 13)) {
+      expect(q.evidence.length).toBeGreaterThan(0);
+      for (const k of [...q.evidence, ...q.reveals]) expect(ELEMENT_KEYS[k], k).toBeTruthy();
+    }
+    for (const id of Array.from({ length: 16 }, (_, i) => i + 1)) {
+      const g = TEACHER_GUIDE[id];
+      expect(g, `capítulo ${id}`).toBeTruthy();
+      expect(g.minutes).toBeGreaterThan(0);
+      for (const list of [g.prepare, g.steps, g.discuss, g.pitfalls, g.assess]) expect(list.length).toBeGreaterThan(0);
+    }
+    const src = readFileSync('src/simulations/integration-vs-federation/content/governQuestions.ts', 'utf8');
+    for (const l of src.split('\n').filter((x) => x.trim().startsWith('answer:'))) expect(l, l.slice(0, 60)).not.toMatch(/\d[\d.]*\s?B\b/);
   });
 });

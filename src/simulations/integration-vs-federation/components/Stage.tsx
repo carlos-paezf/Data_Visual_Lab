@@ -7,7 +7,11 @@ import { CacheView } from './CacheView';
 import { Comparator } from './Comparator';
 import { CostsView } from './CostsView';
 import { FreshnessView } from './FreshnessView';
+import { HybridView } from './HybridView';
 import { JoinsView } from './JoinsView';
+import { LabView } from './LabView';
+import { LineageView } from './LineageView';
+import { SecurityView } from './SecurityView';
 import { PlanDiagram } from './PlanDiagram';
 import { PlanningView } from './PlanningView';
 import { ResultCard } from './ResultCard';
@@ -44,6 +48,10 @@ export function Stage({ view, locked, hidden }: { view: IvfView; locked: boolean
         {current === 'cache' && <CacheView hidden={hidden} />}
         {current === 'costs' && <CostsView view={view} hidden={hidden} />}
         {current === 'availability' && <AvailabilityView view={view} hidden={hidden} />}
+        {current === 'security' && <SecurityView view={view} hidden={hidden} />}
+        {current === 'lineage' && <LineageView view={view} hidden={hidden} />}
+        {current === 'hybrid' && <HybridView hidden={hidden} />}
+        {current === 'lab' && <LabView hidden={hidden} />}
       </div>
     </section>
   );

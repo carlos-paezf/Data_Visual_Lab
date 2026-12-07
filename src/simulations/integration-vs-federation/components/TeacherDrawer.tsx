@@ -1,5 +1,6 @@
 import { QuestionList, TeacherPanel, type TeacherSection } from '../../../shared/teacher/TeacherPanel';
 import { questionsOf } from '../content/questions';
+import { TEACHER_GUIDE } from '../content/teacherGuide';
 import { useIvf, type TeacherTab } from '../state/store';
 import type { IvfView } from '../state/view';
 
@@ -12,6 +13,7 @@ const SECTIONS: readonly TeacherSection<TeacherTab>[] = [
 export function TeacherDrawer({ view }: { view: IvfView }) {
   const tab = useIvf((s) => s.teacherTab);
   const set = useIvf((s) => s.set);
+  const guide = TEACHER_GUIDE[view.chapter.id];
   return (
     <TeacherPanel sections={SECTIONS} value={tab} onChange={(id) => set({ teacherTab: id })} onClose={() => set({ teacher: false })} canEdit={false}>
       {(current) => (
@@ -21,9 +23,20 @@ export function TeacherDrawer({ view }: { view: IvfView }) {
               onAsk={(id) => set({ question: { id, revealed: false } })} />
           )}
           {current === 'notes' && (
-            <div className="drawer-body">
+            <div className="drawer-body" tabIndex={0} role="region" aria-label="Notas para el docente">
               <h4>Guion sugerido</h4>
               <ul className="notes">{(view.chapter.notes ?? []).map((n) => <li key={n}>{n}</li>)}</ul>
+              {guide && (
+                <div data-testid="teacher-guide">
+                  <h4>Notas extensas <small>({guide.minutes} min sugeridos)</small></h4>
+                  {([['Preparación', guide.prepare], ['Secuencia en el simulador', guide.steps], ['Para discutir', guide.discuss], ['Errores frecuentes', guide.pitfalls], ['Cómo evaluar', guide.assess]] as const).map(([title, items]) => (
+                    <div key={title}>
+                      <h5>{title}</h5>
+                      <ul className="notes">{items.map((n) => <li key={n}>{n}</li>)}</ul>
+                    </div>
+                  ))}
+                </div>
+              )}
               <h4>Atajos</h4>
               <dl className="kv shortcuts">
                 <div><dt>Espacio</dt><dd>Reproducir o pausar</dd></div>

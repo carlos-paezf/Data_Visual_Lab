@@ -11,7 +11,7 @@ export type QueryShape = 'base' | 'filtered' | 'avg' | 'distinct' | 'bogota';
 
 export interface ChapterVariant { id: string; label: string; strategy: Strategy; pushdown: PushdownId; shape?: QueryShape }
 
-export type StageViewId = 'plan' | 'comparison' | 'sources' | 'planning' | 'transfer' | 'joins' | 'freshness' | 'cache' | 'costs' | 'availability';
+export type StageViewId = 'plan' | 'comparison' | 'sources' | 'planning' | 'transfer' | 'joins' | 'freshness' | 'cache' | 'costs' | 'availability' | 'security' | 'lineage' | 'hybrid' | 'lab';
 export const STAGE_VIEWS: readonly { id: StageViewId; label: string; hint: string }[] = [
   { id: 'plan', label: 'Plan', hint: 'Fuentes, operadores según su ubicación y resultado' },
   { id: 'comparison', label: 'Comparador', hint: 'Integración y federación con la misma instantánea, y su equivalencia' },
@@ -23,6 +23,10 @@ export const STAGE_VIEWS: readonly { id: StageViewId; label: string; hint: strin
   { id: 'cache', label: 'Caché', hint: 'Línea de tiempo de aciertos, expiraciones y datos viejos servidos; materialización' },
   { id: 'costs', label: 'Costos', hint: 'Lo observado, lo estimado por el modelo y lo supuesto en el costo' },
   { id: 'availability', label: 'Disponibilidad', hint: 'Fuente caída, lenta o con timeout: fallo frente a resultado parcial' },
+  { id: 'security', label: 'Seguridad', hint: 'Rol, política aplicada, enmascaramiento, exposición en el motor y caché con contexto de autorización' },
+  { id: 'lineage', label: 'Linaje', hint: 'De una cifra del resultado a sus registros, operadores y versiones' },
+  { id: 'hybrid', label: 'Híbridas', hint: 'Combinaciones de integración, federación, caché y materialización, con las cifras del dominio' },
+  { id: 'lab', label: 'Laboratorio', hint: 'Parámetros solicitados, aceptados y generados, y una predicción frente al resultado del motor' },
 ];
 const DEFAULT_STAGES: readonly StageViewId[] = ['plan', 'comparison', 'sources'];
 
@@ -48,9 +52,7 @@ export interface Chapter {
   notes?: readonly string[];
 }
 
-const pending = (id: number, title: string, objective: string): Chapter => ({ id, title, objective, status: 'pending' });
-
-/** Los 16 capítulos de la especificación. Esta vertical implementa el 1 al 12; los pendientes son el 13 al 16. */
+/** Los 16 capítulos de la especificación, todos con interfaz. */
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1, title: 'Fundamentos', status: 'available', stage: 'plan',
@@ -220,10 +222,67 @@ export const CHAPTERS: readonly Chapter[] = [
       'Use el incidente «Reintento»: el segundo intento responde y la latencia incluye la espera.',
     ],
   },
-  pending(13, 'Seguridad y privacidad', 'Mostrar que una optimización no salta permisos.'),
-  pending(14, 'Gobernanza y linaje', 'Rastrear una cifra hasta sus registros y versiones.'),
-  pending(15, 'Arquitecturas híbridas', 'Justificar una combinación.'),
-  pending(16, 'Laboratorio', 'Explorar parámetros y defender una predicción.'),
+  {
+    id: 13, title: 'Seguridad y privacidad', status: 'available', stage: 'security', stages: ['security', 'plan'],
+    objective: 'Mostrar que una optimización no salta permisos.',
+    guide: '¿Qué ve cada rol cuando la consulta se delega, se copia o se guarda en caché, y dónde se aplica cada control?',
+    intro: 'Las políticas se evalúan antes de planificar y se inyectan en el plan: la del gestor regional añade el filtro por ciudad y un INNER JOIN; los datos personales se enmascaran antes de salir de la frontera. Ni la delegación ni la caché saltan los permisos: la clave de caché incluye el contexto de autorización. Es un modelo educativo y local, no una implementación de seguridad empresarial.',
+    variants: [
+      { id: 'federation', label: 'Federación sin delegación', strategy: 'federation', pushdown: 'none' },
+      { id: 'delegated', label: 'Federación con delegación', strategy: 'federation', pushdown: 'full' },
+      { id: 'integration', label: 'Integración: se consulta la copia', strategy: 'integration', pushdown: 'none' },
+    ],
+    notes: [
+      'Cambie de rol con la misma solicitud de ventas: el gestor ve solo Bogotá y la política queda registrada.',
+      'Pida el detalle de clientes con el rol de auditoría y con el de administrador: el enmascaramiento ocurre antes de salir de la frontera.',
+      'Cambie la variante (delegación, copia): el resultado del gestor no cambia; la política se aplicó antes de planificar.',
+    ],
+  },
+  {
+    id: 14, title: 'Gobernanza y linaje', status: 'available', stage: 'lineage', stages: ['lineage', 'plan'],
+    objective: 'Rastrear una cifra hasta sus registros y versiones.',
+    guide: '¿De qué registros, fuentes, operadores y versiones sale una cifra concreta del informe?',
+    intro: 'El linaje distingue tres cosas: la procedencia (qué registros de origen contribuyen), la ejecución (qué operadores los transformaron y dónde corrieron) y la versión (qué versión de cada tabla se leyó y cuándo). Se reconstruye desde las versiones registradas en la ejecución, no desde el estado actual de las fuentes, y la suma de las contribuciones debe reconstruir la celda.',
+    variants: [
+      { id: 'federation', label: 'Federación: se consulta en origen', strategy: 'federation', pushdown: 'none' },
+      { id: 'integration', label: 'Integración: se consulta la copia', strategy: 'integration', pushdown: 'none' },
+    ],
+    notes: [
+      'Elija «Bogotá» y «Ventas»: la tabla de procedencia suma la cifra y la marca de reconstrucción lo confirma.',
+      'Elija «Sin correspondencia»: la procedencia muestra un cliente sin fila en el CRM.',
+      'Active el cambio del CRM: la federación ve la versión 2 y la integración, que se sincronizó antes, la versión 1.',
+    ],
+  },
+  {
+    id: 15, title: 'Arquitecturas híbridas', status: 'available', stage: 'hybrid', stages: ['hybrid', 'plan'],
+    objective: 'Justificar una combinación.',
+    guide: '¿Qué combinación de integración, federación, caché y materialización conviene, según qué criterio?',
+    intro: 'Las arquitecturas reales combinan: integrar lo que cambia poco, federar lo volátil, poner una caché sobre la federación o materializar solo una parte. Cada combinación cambia los bytes, la vigencia, la latencia, el costo y la disponibilidad. No hay una recomendación universal: la mejor opción depende del criterio que se priorice, y varias cifras no se evalúan para todas las opciones.',
+    variants: [
+      { id: 'federation', label: 'Federación: se consulta en origen', strategy: 'federation', pushdown: 'none' },
+      { id: 'integration', label: 'Integración: se consulta la copia', strategy: 'integration', pushdown: 'none' },
+    ],
+    notes: [
+      'Cambie el criterio y observe que la opción marcada cambia: no hay una ganadora para todo.',
+      'Mire la materialización parcial: ¿qué pasa si lo que cambia son los hechos y no la dimensión?',
+      'Pida a cada grupo que defienda una combinación con dos cifras de la tabla y una cifra que la tabla no tiene.',
+    ],
+  },
+  {
+    id: 16, title: 'Laboratorio', status: 'available', stage: 'lab', stages: ['lab', 'plan'],
+    objective: 'Explorar parámetros y defender una predicción.',
+    guide: '¿Qué predice usted antes de ejecutar, y cuánto se parece el resultado del motor a esa predicción?',
+    intro: 'El laboratorio combina estrategia, delegación, selectividad, fuentes caídas, caché y horizonte de costos. Cada parámetro muestra el valor solicitado, el aceptado (saneado: el motor nunca recibe un valor fuera de rango) y lo que el motor generó. Primero se registra una predicción y después se ejecuta; la semilla es determinista, así que los mismos parámetros dan el mismo resultado.',
+    variants: [
+      { id: 'federation', label: 'Federación sin delegación', strategy: 'federation', pushdown: 'none' },
+      { id: 'delegated', label: 'Federación con delegación', strategy: 'federation', pushdown: 'full' },
+    ],
+    notes: [
+      'Pida una predicción por escrito antes de ejecutar y regístrela: después no se puede cambiar sin volver a empezar.',
+      'Pida un valor fuera de rango y lea el valor aceptado: la diferencia queda visible.',
+      'Repita la ejecución con los mismos parámetros: el resultado es idéntico (semilla determinista).',
+    ],
+  },
 ];
 
 /** Capítulos con interfaz. Solo estos se ofrecen en el selector y en la navegación. */

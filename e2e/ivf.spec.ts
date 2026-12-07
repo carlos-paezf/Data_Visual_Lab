@@ -11,6 +11,8 @@ import { totalsOf } from '../src/simulations/integration-vs-federation/domain/su
 import { EQUIVALENCE_FAIL, EQUIVALENCE_OK, LATENCY_NOTE, PHASE_CAPTION, pedagogyOf } from '../src/simulations/integration-vs-federation/content/explain';
 import { fmt, fmtMoney } from '../src/simulations/integration-vs-federation/content/format';
 import { concealedKeys, QUESTIONS } from '../src/simulations/integration-vs-federation/content/questions';
+import { hybridNote, labNote, lineageNote, securityNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { bestFor, cacheKeyRows, DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO, hybridOptions, labAccept, labExecute, lineageFor, optimizationRows, securityFor } from '../src/simulations/integration-vs-federation/state/govern';
 import { saveShot } from './helpers';
 import { joinDifference, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
 
@@ -247,6 +249,9 @@ test.describe('Integración frente a federación', () => {
             ...(hidden.has('text:cache') ? [norm(cacheNote(cacheFor('ttl', 100), 'ttl', 100, materializationFor('completa'), 'completa'))] : []),
             ...(hidden.has('text:costs') ? [norm(costsNote(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, costsFor(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, variant.pushdown), costSweep(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, variant.pushdown)))] : []),
             ...(hidden.has('text:availability') ? [norm(availabilityNote(availabilityRun(DEFAULT_AVAIL, join), DEFAULT_AVAIL)), norm(incidentFor(1, '').explanation)] : []),
+            ...(hidden.has('text:security') ? [norm(securityNote('Analista comercial', securityFor('analista', 'ventas', variant.strategy, variant.pushdown), optimizationRows('analista', 'ventas')))] : []),
+            ...(hidden.has('text:lineage') ? [norm(lineageNote(lineageFor(variant.strategy, join, 'base', 'Bogotá'), 'ventas', 'base'))] : []),
+            ...(hidden.has('text:hybrid') ? [norm(hybridNote('bytes', hybridOptions()))] : []),
           ];
           const forbidden: string[] = [
             // El texto pedagógico de cada operador es siempre conclusión.
@@ -388,6 +393,8 @@ test.describe('Integración frente a federación', () => {
         's.setChapter(9)', 's.setChapter(9); s.set({ freshnessId: "sin-coordinacion" })', 's.setChapter(10)', 's.setChapter(10); s.set({ cachePolicy: "ttl-invalidate", materialization: "parcial" })',
         's.setChapter(11)', 's.setChapter(11); s.setVariant("delegated"); s.set({ showMetrics: true })', 's.setChapter(12)', 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial", incidentId: 17 })',
         's.setChapter(12); s.set({ availDown: ["crm"], availPolicy: "partial" })', 's.setChapter(12); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)',
+        's.setChapter(13)', 's.setChapter(13); s.set({ secRole: "auditoria", secRequest: "clientes" })', 's.setChapter(13); s.set({ secRole: "gestor-bogota" }); s.setVariant("delegated")', 's.setChapter(14)', 's.setChapter(14); s.set({ lineageScenario: "cambio", lineageGroup: "Sin correspondencia" })',
+        's.setChapter(15)', 's.setChapter(15); s.set({ hybridCriterion: "availability" })', 's.setChapter(16)', 's.setChapter(16); s.set({ labReq: { ...s.labReq, records: 50, selectivityPct: 250 }, labPredRows: 100, labPredBest: "predicate", labRegistered: true, labRan: true, labDown: ["erp"] })',
         's.setChapter(1); p.seek(7)', 's.setChapter(3); p.seek(p.getSnapshot().max); s.set({ showMetrics: true })', 's.setChapter(4); p.seek(9); s.set({ showMetrics: true, showSide: true })',
         's.setChapter(1); s.set({ stage: "comparison" })', 's.set({ stage: "sources" })', 's.setChapter(4); s.set({ stage: "plan", teacher: true }); s.setJoin("inner"); p.seek(p.getSnapshot().max)'];
       await open(page);
@@ -443,6 +450,19 @@ test.describe('Integración frente a federación', () => {
       'capítulo 12, fallo': 's.setChapter(12); s.set({ availDown: ["crm"], availPolicy: "fail", incidentId: 2 })',
       'capítulo 12, evaluación': 's.setChapter(12); m.setMode("evaluation", "clave")',
       'capítulo 12, pregunta abierta': 's.setChapter(12); s.set({ question: { id: "q-ivf-erp-caido", revealed: true } })',
+      'capítulo 13, gestor': 's.setChapter(13); s.set({ secRole: "gestor-bogota" })',
+      'capítulo 13, detalle enmascarado': 's.setChapter(13); s.set({ secRole: "auditoria", secRequest: "clientes" })',
+      'capítulo 13, denegado': 's.setChapter(13); s.set({ secRequest: "clientes" })',
+      'capítulo 13, evaluación': 's.setChapter(13); m.setMode("evaluation", "clave")',
+      'capítulo 14, linaje': 's.setChapter(14); s.set({ lineageScenario: "cambio" })',
+      'capítulo 14, evaluación': 's.setChapter(14); m.setMode("evaluation", "clave")',
+      'capítulo 15, híbridas': 's.setChapter(15); s.set({ hybridCriterion: "stale" })',
+      'capítulo 15, evaluación': 's.setChapter(15); m.setMode("evaluation", "clave")',
+      'capítulo 16, laboratorio': 's.setChapter(16)',
+      'capítulo 16, ejecutado': 's.setChapter(16); s.set({ labReq: { ...s.labReq, records: 50 }, labPredRows: 100, labPredBest: "predicate", labRegistered: true, labRan: true })',
+      'capítulo 16, evaluación': 's.setChapter(16); m.setMode("evaluation", "clave")',
+      'capítulo 16, pregunta abierta': 's.setChapter(16); s.set({ question: { id: "q-ivf-lab-prediccion", revealed: true } })',
+      'panel docente con notas extensas': 's.setChapter(13); s.set({ teacher: true, teacherTab: "notes" })',
     };
     for (const [id, setup] of Object.entries(VIEWS)) {
       test(`axe ${width}×${height} · ${id}`, async ({ page }) => {
@@ -573,7 +593,7 @@ test.describe('Integración frente a federación', () => {
     });
 
     test('cada capítulo nuevo muestra su pregunta y la respuesta sale del dominio', async ({ page }) => {
-      for (const id of [2, 5, 6, 7, 8, 9, 10, 11, 12]) {
+      for (const id of [2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
         await open(page, `s.setChapter(${id}); s.set({ teacher: true, teacherTab: "questions" })`);
         const qs = QUESTIONS.filter((q) => q.chapter === id);
         expect(qs.length).toBeGreaterThanOrEqual(2);
@@ -776,7 +796,216 @@ test.describe('Integración frente a federación', () => {
       await expect(page.getByTestId('availability-note')).toBeVisible();
     });
   });
-  test('capturas de documentación (capítulos 3, 4, 5, 6, 8, 9, 10, 11 y 12 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
+  test.describe('capítulos 13 a 16 y glosario', () => {
+    test('capítulo 13: la política del gestor añade filtro e INNER; la optimización no cambia lo que recibe; el detalle personal se deniega o se enmascara', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(13)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'security');
+      await expect(page.getByTestId('sec-status')).toContainText('Autorizada');
+      await expect(page.getByTestId('sec-table-count')).toHaveText('6');
+      await page.getByTestId('sec-role-gestor-bogota').click();
+      await expect(page.getByTestId('sec-filter')).toHaveText('city = Bogotá');
+      await expect(page.getByTestId('sec-join')).toHaveText('INNER');
+      const g = securityFor('gestor-bogota', 'ventas', 'federation', 'none');
+      await expect(page.getByTestId('sec-table-count')).toHaveText(String(g.total!.transacciones));
+      await expect(page.getByTestId('sec-table-sales')).toHaveText(fmt(g.total!.ventas));
+      await expect(page.getByTestId('sec-reference')).toHaveAttribute('data-match', 'true');
+      // Con cualquier optimización (variante delegada, copia) el gestor recibe lo mismo.
+      for (const v of ['delegated', 'integration', 'federation']) {
+        await run(page, `s.setVariant("${v}")`);
+        await expect(page.getByTestId('sec-table-sales')).toHaveText(fmt(g.total!.ventas));
+      }
+      const rows = page.locator('[data-testid="sec-opt-table"] tbody tr');
+      await expect(rows).toHaveCount(4);
+      for (const r of optimizationRows('gestor-bogota', 'ventas')) await expect(page.locator(`[data-testid="sec-opt-table"] tr[data-route="${r.id}"] td`).nth(2)).toHaveText(fmt(r.result.total!.ventas));
+      // Detalle de clientes: el analista es denegado (sin tabla vacía), auditoría ve enmascarado, administración ve completo.
+      await page.getByTestId('sec-request').selectOption('clientes');
+      await page.getByTestId('sec-role-analista').click();
+      await expect(page.getByTestId('sec-status')).toContainText('Denegada');
+      await expect(page.getByTestId('sec-denied')).toContainText('No es «cero filas»');
+      await expect(page.getByTestId('sec-detail')).toHaveCount(0);
+      await page.getByTestId('sec-role-auditoria').click();
+      await expect(page.getByTestId('sec-masked')).toHaveText('name, email');
+      await expect(page.locator('[data-testid="sec-detail"] tbody tr').first()).toContainText('a***@');
+      await page.getByTestId('sec-role-administrador').click();
+      await expect(page.locator('[data-testid="sec-detail"] tbody tr').first()).toContainText('ana@ejemplo.test');
+      // Exposición en el motor: sin delegación hay columnas personales; con delegación completa, ninguna.
+      await page.getByTestId('sec-request').selectOption('ventas');
+      await run(page, 's.setVariant("federation")');
+      await expect(page.getByTestId('sec-exposure-table')).toBeVisible();
+      await run(page, 's.setVariant("delegated")');
+      await expect(page.getByTestId('sec-exposure-none')).toBeVisible();
+      // Caché: claves distintas por contexto de autorización y la última solicitud, denegada (glifo y texto).
+      const keys = cacheKeyRows();
+      await expect(page.locator('[data-testid="sec-keys"] tbody tr')).toHaveCount(keys.length);
+      await expect(page.locator('[data-testid="sec-cache-table"] tbody tr').last()).toContainText('⊗ denegada');
+      // Teclado: Enter sobre el botón del rol.
+      await page.getByTestId('sec-role-analista').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('security-view')).toHaveAttribute('data-role', 'analista');
+      await expect(page.getByTestId('security-note')).toContainText('ninguna optimización salta el permiso');
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 14: una cifra se rastrea hasta registros, operadores y versiones; el cambio del CRM separa las rutas', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(14)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'lineage');
+      const b = lineageFor('federation', 'left', 'base', 'Bogotá');
+      await expect(page.getByTestId('lin-cell')).toHaveText(fmt(Number(b.lineage.value!.ventas)));
+      await expect(page.locator('[data-testid="lin-provenance-table"] tbody tr')).toHaveCount(b.lineage.provenance.length);
+      await expect(page.locator('[data-testid="lin-provenance-table"] tr[data-record="T001"]')).toHaveCount(1);
+      await expect(page.getByTestId('lin-sum')).toHaveText(fmt(b.sum));
+      await expect(page.getByTestId('lin-reconstructs')).toHaveAttribute('data-ok', 'true');
+      await expect(page.getByTestId('lin-reconstructs')).toContainText('Se reconstruye');
+      await page.getByTestId('lin-col-transacciones').click();
+      await expect(page.getByTestId('lin-cell')).toHaveText(fmt(Number(b.lineage.value!.transacciones)));
+      await expect(page.locator('[data-testid="lin-execution-table"] tbody tr')).toHaveCount(b.lineage.execution.length);
+      await page.getByTestId('lin-group').selectOption('Sin correspondencia');
+      await expect(page.locator('[data-testid="lin-provenance-table"] tr[data-record="T005"]')).toContainText('ninguna');
+      // Cambio del CRM: la federación lee la versión 2 y la integración, la 1.
+      await page.getByTestId('lin-group').selectOption('Bogotá');
+      await page.getByTestId('lin-scenario').selectOption('cambio');
+      await expect(page.locator('[data-testid="lin-versions-table"] tr[data-table="crm.customers"] td').first()).toHaveText('v2');
+      await run(page, 's.setVariant("integration")');
+      await expect(page.locator('[data-testid="lin-versions-table"] tr[data-table="crm.customers"] td').first()).toHaveText('v1');
+      const int = lineageFor('integration', 'left', 'cambio', 'Bogotá');
+      await expect(page.locator('[data-testid="lin-provenance-table"] tbody tr')).toHaveCount(int.lineage.provenance.length);
+      await expect(page.getByTestId('lineage-note')).toContainText('reconstruyen la celda exacta');
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 15: cada criterio marca la opción del dominio; no hay un ganador universal y «—» no es cero', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(15)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'hybrid');
+      const options = hybridOptions();
+      await expect(page.locator('[data-testid="hybrid-table"] tbody tr')).toHaveCount(options.length);
+      const winners = new Set<string>();
+      for (const c of ['bytes', 'stale', 'latency', 'cost', 'availability'] as const) {
+        await page.getByTestId(`hyb-crit-${c}`).click();
+        const best = bestFor(c, options);
+        winners.add(best.join('|'));
+        expect(await page.locator('[data-testid="hybrid-table"] tr[data-best="true"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-option')))).toEqual(options.filter((o) => best.includes(o.id)).map((o) => o.id));
+        await expect(page.locator('[data-testid="hybrid-table"] tr[data-best="true"]').first()).toContainText('◆ mejor cifra');
+        await expect(page.getByTestId('hybrid-note')).toContainText('no hay una combinación mejor en general');
+      }
+      expect(winners.size).toBeGreaterThan(2);
+      await expect(page.getByTestId('hyb-cache-ttl-cost')).toHaveText('—');
+      await expect(page.getByTestId('hyb-integration-bytes')).toHaveText(`${fmt(options[0].bytesPerQuery!)} B`);
+      await expect(page.getByTestId('hyb-mat-partial-stale')).toHaveText(`${options.find((o) => o.id === 'mat-partial')!.staleQueries} de ${options.find((o) => o.id === 'mat-partial')!.queries}`);
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 16: solicitado, aceptado y generado; la predicción se registra antes de ejecutar; los mismos parámetros dan el mismo resultado', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(16)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'lab');
+      await expect(page.getByTestId('lab-register')).toBeDisabled();
+      await expect(page.getByTestId('lab-run')).toBeDisabled();
+      await expect(page.getByTestId('lab-gen-records')).toHaveText('se genera al ejecutar');
+      await page.getByTestId('lab-pred-rows').fill('1000');
+      await expect(page.getByTestId('lab-register')).toBeDisabled();
+      await page.getByTestId('lab-pred-predicate').check();
+      await expect(page.getByTestId('lab-register')).toBeEnabled();
+      await page.getByTestId('lab-register').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('lab-status')).toContainText('Predicción registrada');
+      await expect(page.getByTestId('lab-pred-rows')).toBeDisabled();
+      await expect(page.getByTestId('lab-run')).toBeEnabled();
+      await expect(page.getByTestId('lab-result')).toHaveCount(0);
+      await page.getByTestId('lab-run').click();
+      const e = labExecute(DEFAULT_LAB_REQUEST, DEFAULT_LAB_SCENARIO);
+      await expect(page.getByTestId('lab-result')).toBeVisible();
+      await expect(page.getByTestId('lab-v-predicate-rows')).toHaveText(fmt(e.predicateTransferred));
+      await expect(page.getByTestId('lab-gen-records')).toContainText(`${fmt(e.generated.rows)} filas generadas`);
+      await expect(page.getByTestId('lab-note')).toContainText(labNote(e, 1000, 'predicate').slice(0, 40));
+      const first = await page.getByTestId('lab-gen-seed').textContent();
+      expect(first).toContain(e.generated.sample.map(fmt).join(', '));
+      // Cambiar un parámetro invalida el registro y el resultado.
+      await page.getByTestId('lab-in-seed').fill('7');
+      await expect(page.getByTestId('lab-view')).toHaveAttribute('data-registered', 'false');
+      await expect(page.getByTestId('lab-result')).toHaveCount(0);
+      // Mismo parámetro de nuevo, mismo resultado (la semilla es determinista).
+      await page.getByTestId('lab-in-seed').fill('42');
+      await run(page, 's.set({ labRegistered: true })');
+      await run(page, 's.set({ labRan: true })');
+      await expect(page.getByTestId('lab-gen-seed')).toHaveText(first!);
+      // Valor fuera de rango: se muestran el solicitado y el aceptado.
+      await page.getByTestId('lab-in-records').fill('50');
+      await expect(page.getByTestId('lab-acc-records')).toHaveText('100');
+      await expect(page.getByTestId('lab-adj-records')).toContainText('ajustado');
+      await expect(page.locator('[data-testid="lab-params"] tr[data-key="records"]')).toHaveAttribute('data-adjusted', 'true');
+      await expect(page.getByTestId('lab-adjustments')).toContainText('mínimo');
+      expect(labAccept({ ...DEFAULT_LAB_REQUEST, records: 50 }).params.records).toBe(100);
+      // Fuente caída: el escenario no entrega cifra.
+      await page.getByTestId('lab-down-erp').check();
+      await run(page, 's.set({ labPredRows: 5, labPredBest: "none" }); s.set({ labRegistered: true }); s.set({ labRan: true })');
+      await expect(page.getByTestId('lab-scenario')).toContainText('FALLIDO');
+      await page.getByTestId('lab-reset').click();
+      await expect(page.getByTestId('lab-status')).toContainText('Sin registrar');
+      expect(errors).toEqual([]);
+    });
+
+    test('glosario: el botón del módulo se ofrece, con candado solo muestra definiciones y no hay violaciones de accesibilidad', async ({ page }) => {
+      for (const [width, height] of SIZES) {
+        await page.setViewportSize({ width, height });
+        await open(page);
+        await expect(page.getByTestId('glossary-open')).toBeVisible();
+        await page.getByTestId('glossary-open').click();
+        await page.getByTestId('glossary').waitFor();
+        await expect(page.locator('.glossary-list')).toContainText('Federación');
+        const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+        expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('glossary')).toHaveCount(0);
+      }
+      await open(page, 'm.setMode("evaluation", "clave")');
+      await page.getByTestId('glossary-open').click();
+      await expect(page.getByTestId('glossary')).toContainText('solo definiciones');
+      await expect(page.locator('[data-testid="glossary"] dd small')).toHaveCount(0);
+    });
+
+    test('el panel docente muestra notas extensas en los 16 capítulos', async ({ page }) => {
+      await open(page);
+      for (const id of Array.from({ length: 16 }, (_, i) => i + 1)) {
+        await run(page, `s.setChapter(${id}); s.set({ teacher: true, teacherTab: "notes" })`);
+        await expect(page.getByTestId('teacher-guide'), `capítulo ${id}`).toContainText('Errores frecuentes');
+        await expect(page.getByTestId('teacher-guide')).toContainText('Cómo evaluar');
+      }
+    });
+
+    test('con el candado y un estado no predeterminado, los capítulos 13 a 16 no filtran su lectura', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await open(page);
+      const labReq = { ...DEFAULT_LAB_REQUEST, records: 50 };
+      const lab = labExecute(labReq, { ...DEFAULT_LAB_SCENARIO, down: ['erp'] });
+      const denied = securityFor('analista', 'clientes', 'federation', 'none');
+      const cases: { setup: string; texts: string[]; visible: string[]; absent?: string[] }[] = [
+        { setup: 's.setChapter(13); s.set({ secRequest: "clientes" })', texts: [securityNote('Analista comercial', denied, []), ...denied.outcome.decision.reasons], visible: ['sec-decision', 'sec-result', 'sec-optimization', 'sec-cache'] },
+        { setup: 's.setChapter(13); s.set({ secRole: "gestor-bogota", secRequest: "ventas" })', texts: [securityNote('Gestor regional (Bogotá)', securityFor('gestor-bogota', 'ventas', 'federation', 'none'), optimizationRows('gestor-bogota', 'ventas'))], visible: ['sec-decision', 'sec-table'] },
+        { setup: 's.setChapter(14); s.set({ lineageScenario: "cambio", lineageGroup: "Sin correspondencia" })', texts: [lineageNote(lineageFor('federation', 'left', 'cambio', 'Sin correspondencia'), 'ventas', 'cambio')], visible: ['lin-value', 'lin-provenance', 'lin-versions', 'lin-execution'] },
+        { setup: 's.setChapter(15); s.set({ hybridCriterion: "availability" })', texts: [hybridNote('availability', hybridOptions())], visible: ['hybrid-table'] },
+        {
+          setup: 's.setChapter(16); s.set({ labReq: { ...s.labReq, records: 50 }, labDown: ["erp"], labPredRows: 100, labPredBest: "predicate" }); s.set({ labRegistered: true }); s.set({ labRan: true })',
+          texts: [labNote(lab, 100, 'predicate'), lab.lab.insight], visible: ['lab-params', 'lab-prediction'], absent: ['lab-result', 'lab-note'],
+        },
+      ];
+      for (const c of cases) {
+        await run(page, `m.setMode("exploration", "clave"); ${c.setup}; m.setMode("evaluation", "clave")`);
+        const text = await corpus(page);
+        for (const t of c.texts) if (t.length > 12) expect(text, c.setup).not.toContain(norm(t));
+        for (const id of c.visible) await expect(page.getByTestId(id).first(), `${c.setup}/${id}`).toBeVisible();
+        for (const id of c.absent ?? []) await expect(page.getByTestId(id), `${c.setup}/${id}`).toHaveCount(0);
+      }
+      // En el laboratorio con candado, lo generado no se muestra (solo el solicitado y el aceptado).
+      await expect(page.getByTestId('lab-gen-records')).toHaveText('—');
+      await run(page, 'm.unlockAnswers("clave")');
+      await expect(page.getByTestId('lab-result')).toBeVisible();
+      await expect(page.getByTestId('lab-note')).toBeVisible();
+    });
+  });  test('capturas de documentación (capítulos 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 y 16 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Las capturas de documentación se toman solo con Chromium.');
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, 's.setChapter(3); p.seek(p.getSnapshot().max - 3); s.set({ showSide: true, showMetrics: true, sideTab: "code" })');
@@ -809,5 +1038,17 @@ test.describe('Integración frente a federación', () => {
     await run(page, 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial", incidentId: 17, showSide: true, showMetrics: false })');
     await page.waitForTimeout(500);
     await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-12-disponibilidad.png');
+    await run(page, 's.setChapter(13); s.set({ secRole: "gestor-bogota", showSide: true, showMetrics: false }); s.setVariant("delegated")');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-13-seguridad-y-privacidad.png');
+    await run(page, 's.setChapter(14); s.set({ lineageScenario: "cambio", showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-14-gobernanza-y-linaje.png');
+    await run(page, 's.setChapter(15); s.set({ hybridCriterion: "stale", showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-15-arquitecturas-hibridas.png');
+    await run(page, 's.setChapter(16); s.set({ labReq: { ...s.labReq, records: 50 }, labPredRows: 1000, labPredBest: "predicate", showSide: true, showMetrics: false }); s.set({ labRegistered: true }); s.set({ labRan: true })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-16-laboratorio.png');
   });
 });
