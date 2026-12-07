@@ -114,7 +114,7 @@ export function runIntegrity(enforcement: Enforcement, onDelete: OnDelete): Inte
       nextCustomers = customers.filter((c) => String(c.customer_id) !== id);
       const dependents = sales.filter((r) => r.customer_id === id);
       if (enforcement === 'constraint' && onDelete === 'cascade') { nextSales = sales.filter((r) => r.customer_id !== id); cascadeNote = ` En cascada se eliminan ${dependents.map(rid).join(', ')}: se pierden ventas reales.`; }
-      if (enforcement === 'constraint' && onDelete === 'set-null') { nextSales = sales.map((r) => (r.customer_id === id ? { ...r, customer_id: null } : r)); cascadeNote = ` ${dependents.map(rid).join(', ')} ${dependents.length === 1 ? 'queda' : 'quedan'} con cliente nulo.`; }
+      if (enforcement === 'constraint' && onDelete === 'set-null') { nextSales = sales.map((r) => (r.customer_id === id ? { ...r, customer_id: null } : r)); cascadeNote = ` ${dependents.map(rid).join(', ')} ${dependents.length === 1 ? 'queda' : 'quedan'} con cliente nulo. SET NULL exige que la clave foránea admita nulos: la integridad referencial se conserva, pero se pierde completitud (la venta ya no tiene cliente).`; }
       affected = dependents.map(rid);
     }
     // Con restricciones, se rechaza si el estado resultante viola alguna (salvo la FK cuando la política de borrado la resuelve).

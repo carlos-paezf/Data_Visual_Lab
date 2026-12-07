@@ -1,6 +1,6 @@
 import { CITY_DOMAIN, MAX_AGE_DAYS } from './dataset';
-import { column } from './table';
-import type { Check, Dataset, PatternId, RuleDef } from './types';
+import { column, type ColumnKind } from './table';
+import type { Check, CheckOp, Dataset, PatternId, Role, RuleDef, Severity } from './types';
 import { DIMENSIONS } from './types';
 
 /**
@@ -100,17 +100,40 @@ const checkColumns = (c: Check): string[] => {
  * Defectos de configuración de una regla frente a un dataset. Una regla con defectos no se ejecuta: el laboratorio la
  * rechaza y el motor marca sus celdas como ERROR (fallo de la regla, no de los datos).
  */
+const OPS: readonly CheckOp[] = ['notNull', 'type', 'pattern', 'range', 'inSet', 'unique', 'exists', 'matchesReference', 'consistentWith', 'maxAge', 'compare'];
+const CMPS = ['<=', '>=', '=', '<', '>'];
+const SEVERITIES: readonly Severity[] = ['baja', 'media', 'alta', 'critica'];
+const ROLE_IDS: readonly Role[] = ['owner', 'steward', 'custodian', 'engineer', 'analyst', 'scientist', 'auditor', 'business'];
+/** Tipos de columna que admite cada operador sobre su columna principal (DQ-07). */
+const KINDS: Partial<Record<CheckOp, readonly ColumnKind[]>> = {
+  pattern: ['string'], range: ['integer', 'decimal'], maxAge: ['date'], matchesReference: ['string', 'integer', 'decimal', 'date'],
+};
+
 export function validateRule(rule: RuleDef, dataset: Dataset): string[] {
   const errors: string[] = [];
-  if (!/^[A-Z]{3}-\d{2}$/.test(rule.id)) errors.push(`Identificador «${rule.id}» con formato incorrecto (AAA-00).`);
+  if (typeof rule.id !== 'string' || !/^[A-Z]{3}-\d{2}$/.test(rule.id)) errors.push(`Identificador «${String(rule.id)}» con formato incorrecto (AAA-00).`);
   if (!DIMENSIONS.includes(rule.dimension)) errors.push(`Dimensión desconocida: ${String(rule.dimension)}.`);
   if (!Number.isInteger(rule.version) || rule.version < 1) errors.push('La versión debe ser un entero positivo.');
   if (!Number.isFinite(rule.threshold) || rule.threshold < 0 || rule.threshold > 1) errors.push('El umbral debe estar entre 0 y 1.');
+  // DQ-08: metadatos de gobierno.
+  if (!SEVERITIES.includes(rule.severity)) errors.push(`Severidad desconocida: ${String(rule.severity)}.`);
+  if (typeof rule.blocking !== 'boolean') errors.push('«Bloqueante» debe ser sí o no.');
+  if (!ROLE_IDS.includes(rule.owner)) errors.push(`Propietario desconocido: ${String(rule.owner)}.`);
+  if (!ROLE_IDS.includes(rule.steward)) errors.push(`Steward desconocido: ${String(rule.steward)}.`);
+  // QA-04: la comprobación debe ser un objeto con un operador conocido antes de leer sus campos.
+  const c = rule.check;
+  if (!c || typeof c !== 'object' || !OPS.includes(c.op)) return [...errors, `Operador desconocido: ${String((c as { op?: unknown } | undefined)?.op)}.`];
   const table = dataset.tables[rule.table];
   if (!table) return [...errors, `La tabla «${rule.table}» no existe.`];
-  for (const name of checkColumns(rule.check)) if (!column(table, name)) errors.push(`La columna «${name}» no existe en ${rule.table}.`);
+  for (const name of checkColumns(c)) if (typeof name !== 'string' || !column(table, name)) errors.push(`La columna «${String(name)}» no existe en ${rule.table}.`);
   if (rule.when && !column(table, rule.when.column)) errors.push(`La condición usa la columna inexistente «${rule.when.column}».`);
-  const c = rule.check;
+  const kinds = KINDS[c.op];
+  const mainCol = 'column' in c ? column(table, c.column) : undefined;
+  if (kinds && mainCol && !kinds.includes(mainCol.kind)) errors.push(`El operador ${c.op} no admite la columna «${mainCol.name}» de tipo ${mainCol.kind}.`);
+  if (c.op === 'compare' && !CMPS.includes(c.cmp)) errors.push(`Comparador desconocido: ${String(c.cmp)}.`);
+  if (c.op === 'unique' && c.precedence !== 'first-ingested' && c.precedence !== 'last-updated') errors.push(`Precedencia desconocida: ${String(c.precedence)}.`);
+  if (c.op === 'inSet' && (!Array.isArray(c.values) || c.values.some((v) => typeof v !== 'string'))) return [...errors, 'El dominio permitido debe ser una lista de textos.'];
+  if (c.op === 'unique' && !Array.isArray(c.columns)) return [...errors, 'La unicidad necesita una lista de columnas.'];
   if (c.op === 'range') {
     if (c.min === undefined && c.max === undefined) errors.push('El rango necesita un mínimo o un máximo.');
     if ((c.min !== undefined && !Number.isFinite(c.min)) || (c.max !== undefined && !Number.isFinite(c.max))) errors.push('Los límites del rango deben ser números finitos.');

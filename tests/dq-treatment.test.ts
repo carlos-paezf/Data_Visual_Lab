@@ -20,7 +20,9 @@ describe('Data Quality · índice ponderado', () => {
   });
 
   it('bloquear: sin evidencia no se calcula; contar como 0: penaliza; con cobertura mínima 50 %: completo', () => {
-    expect(qualityIndex(base(), { missing: 'block' })).toMatchObject({ status: 'not-calculable', value: null, verdict: 'no calculable' });
+    // Un FAIL bloqueante decide aunque el índice no se calcule; sin bloqueantes, «no calculable».
+    expect(qualityIndex(base(), { missing: 'block' })).toMatchObject({ status: 'not-calculable', value: null, verdict: 'no apto' });
+    expect(qualityIndex(base(), { missing: 'block', useBlocking: false })).toMatchObject({ status: 'not-calculable', verdict: 'no calculable' });
     expect(qualityIndex(base(), { missing: 'zero' }).value).toBeCloseTo((0.9 * 5 + 8 / 9) / 7, 12);
     const full = qualityIndex(base(), { minCoverage: 0.5 });
     expect(full.status).toBe('complete');
@@ -60,6 +62,50 @@ describe('Data Quality · índice ponderado', () => {
     const got = Object.fromEntries(PURPOSES.map((p) => [p.id, fitness(base(), p).verdict]));
     expect(got).toEqual({ finance: 'no apto', sales: 'apto con reservas', segmentation: 'apto', churn: 'no apto', anomaly: 'apto' });
     expect(fitness(base(), PURPOSES[0]).reasons.join(' ')).toMatch(/ACC-01: cobertura 50 %/);
+  });
+
+  // Subconjunto limpio (R01, R02, R09, R10): sin incumplimientos en ninguna regla base.
+  const clean = () => {
+    const ds = baseDataset();
+    const main = ds.tables[ds.main]!;
+    return { ...ds, tables: { ...ds.tables, [ds.main]: { ...main, rows: main.rows.filter((r) => ['R01', 'R02', 'R09', 'R10'].includes(String(r.record_id))) } } };
+  };
+
+  it('DQ-01: una regla bloqueante en ERROR no permite «apto» (índice ni propósito)', () => {
+    const broken = rules.map((r) => (r.id === 'VAL-01' ? { ...r, columns: ['nope'], check: { ...r.check, column: 'nope' } as typeof r.check } : r));
+    const ev = evaluate(clean(), broken);
+    expect(ev.cells.filter((c) => c.ruleId === 'VAL-01').every((c) => c.state === 'ERROR')).toBe(true);
+    const idx = qualityIndex(ev, { minCoverage: 0 });
+    expect(idx.verdict).not.toBe('apto');
+    expect(idx.inconclusive.map((x) => x.ruleId)).toContain('VAL-01');
+    const fin = fitness(ev, PURPOSES.find((p) => p.id === 'finance')!);
+    expect(fin.verdict).toBe('no concluyente');
+    expect(fin.reasons.join(' ')).toMatch(/VAL-01 \(bloqueante\): \d+ celdas en ERROR/);
+  });
+
+  it('DQ-02: una regla del propósito que no se evaluó se declara; una bloqueante ausente impide «apto»', () => {
+    const ev = evaluate(clean(), rulesById(['CMP-01', 'INT-01']));
+    const fin = fitness(ev, PURPOSES.find((p) => p.id === 'finance')!);
+    expect(fin.verdict).toBe('no concluyente');
+    for (const id of ['VAL-01', 'ACC-01', 'UNQ-01']) expect(fin.reasons.join(' ')).toContain(`${id} (bloqueante): no está en la evaluación`);
+    const sales = fitness(ev, PURPOSES.find((p) => p.id === 'sales')!);
+    expect(sales.verdict).toBe('apto con reservas');
+    expect(sales.reasons.join(' ')).toMatch(/UNQ-01: no está en la evaluación/);
+  });
+
+  it('DQ-03 y DQ-13: un índice parcial no es «apto» y una dimensión con peso 0 se declara', () => {
+    const r = qualityIndex(base(), { useBlocking: false });
+    expect(r.status).toBe('partial-renormalized');
+    expect(r.verdict).toBe('apto con reservas');
+    const z = qualityIndex(base(), { weights: { timeliness: 0 } });
+    expect(z.zeroWeight).toEqual(['timeliness']);
+    expect(z.reasons.join(' ')).toMatch(/Oportunidad: peso 0/);
+    const none = qualityIndex(base(), { weights: { completeness: 0, validity: 0, accuracy: 0, uniqueness: 0, consistency: 0, timeliness: 0, integrity: 0 } });
+    expect(none.formula).toBe('No calculable: todos los pesos son 0.');
+  });
+
+  it('QA-05: configuración nula se sanea', () => {
+    expect(() => qualityIndex(base(), null as never)).not.toThrow();
   });
 });
 
@@ -118,14 +164,41 @@ describe('Data Quality · remediación trazable', () => {
 
   it('una corrección sin evidencia o sobre un registro ya retirado se rechaza sin cambiar nada', () => {
     const s0 = initialSnapshot(baseDataset(), rules);
-    const noRef = apply(s0, { strategy: 'evidence-correction', recordId: 'R03', ruleId: 'ACC-01', reason: 'x', actor: 'analyst' }, rules);
-    expect(noRef.log[0].rejected).toMatch(/suponer/);
+    const noRef = apply(s0, { strategy: 'evidence-correction', recordId: 'R03', ruleId: 'ACC-01', reason: 'x', actor: 'steward' }, rules);
+    expect(noRef.log[0].rejected).toMatch(/no tiene incidencia/);
     const s1 = apply(s0, { strategy: 'exclude', recordId: 'R08', ruleId: 'CON-01', reason: 'x', actor: 'engineer' }, rules);
+    // DQ-10: excluir cierra la incidencia sin remediarla.
+    expect(s1.treatments['R08|CON-01']).toBe('CLOSED');
     const again = apply(s1, { strategy: 'exclude', recordId: 'R08', ruleId: 'CON-01', reason: 'x', actor: 'engineer' }, rules);
-    expect(again.log[1].rejected).toMatch(/ya no está/);
+    expect(again.log[1].rejected).toMatch(/ya está CLOSED/);
     expect(again.dataset).toBe(s1.dataset);
     const notDup = apply(s0, { strategy: 'deduplicate', recordId: 'R02', ruleId: 'UNQ-01', reason: 'x', actor: 'engineer' }, rules);
-    expect(notDup.log[0].rejected).toMatch(/no es un duplicado excedente/);
+    expect(notDup.log[0].rejected).toMatch(/no tiene incidencia/);
+  });
+
+  it('DQ-09, QA-06/07/08: actor, motivo, estrategia, objetivo y valores se validan antes de actuar', () => {
+    const s0 = initialSnapshot(baseDataset(), rules);
+    const rej = (a: Partial<Parameters<typeof apply>[1]>) =>
+      apply(s0, { strategy: 'quarantine', recordId: 'R03', ruleId: 'VAL-01', reason: 'motivo', actor: 'steward', ...a } as Parameters<typeof apply>[1], rules).log[0].rejected;
+    expect(rej({ actor: 'auditor' })).toMatch(/auditor no puede/);
+    expect(rej({ actor: 'hacker' as never })).toMatch(/Rol desconocido/);
+    expect(rej({ reason: '  ' })).toMatch(/motivo/);
+    expect(rej({ strategy: 'zzz' as never })).toMatch(/Estrategia desconocida/);
+    expect(rej({ recordId: 'R01', ruleId: 'CMP-01' })).toMatch(/no tiene incidencia/);
+    expect(rej({ strategy: 'exception', recordId: 'R01', ruleId: 'TIM-01', approver: 'business' })).toMatch(/no tiene incidencia/);
+    expect(rej({ strategy: 'impute', method: 'constant', column: 'zzz', value: 1 })).toMatch(/no existe/);
+    expect(rej({ strategy: 'impute', method: 'constant', column: 'record_id', value: 'R01' })).toMatch(/identificador/);
+    expect(rej({ strategy: 'source-fix', column: 'amount', value: Infinity })).toMatch(/no es un número/);
+    expect(rej({ strategy: 'impute', method: 'constant', column: 'amount', value: 'mucho' })).toMatch(/no es un número/);
+    expect(rej({})).toBeNull();
+  });
+
+  it('DQ-11: en una inconsistencia no hay evidencia para corregir; «confirmado» exige revalidación', () => {
+    const s0 = initialSnapshot(baseDataset(), rules);
+    expect(apply(s0, { strategy: 'evidence-correction', recordId: 'R08', ruleId: 'CON-01', reason: 'x', actor: 'steward' }, rules).log[0].rejected).toMatch(/qué fuente es correcta/);
+    const fixed = apply(s0, { strategy: 'evidence-correction', recordId: 'R06', ruleId: 'ACC-01', reason: 'F-505', actor: 'steward' }, rules);
+    expect(fixed.log[0]).toMatchObject({ provenance: 'confirmado', after: 'PASS' });
+    expect(apply(fixed, { strategy: 'evidence-correction', recordId: 'R06', ruleId: 'ACC-01', reason: 'otra vez', actor: 'steward' }, rules).log[1].rejected).toMatch(/ya está REMEDIATED/);
   });
 
   it('determinismo de los planes', () => {

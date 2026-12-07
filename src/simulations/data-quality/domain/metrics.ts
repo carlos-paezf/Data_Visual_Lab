@@ -25,6 +25,8 @@ export interface Indicator {
   value: number | null;
   /** Registros del alcance (todos los de la tabla principal). */
   total: number;
+  /** Registros del alcance a los que la regla aplica (total − NOT_APPLICABLE): base de la cobertura. */
+  applicable: number;
   counts: Counts;
   coverage: number | null;
   threshold: number;
@@ -59,9 +61,11 @@ export function indicators(evaluation: Evaluation, n = evaluation.cells.length):
     const numerator = counts.PASS;
     const denominator = counts.PASS + counts.FAIL;
     const value = denominator ? numerator / denominator : null;
+    // DQ-05: la cobertura se mide sobre los registros a los que la regla aplica; NOT_APPLICABLE se informa aparte.
+    const applicable = total - counts.NOT_APPLICABLE;
     return {
       ruleId: rule.id, label: rule.name, dimension: rule.dimension, definition: DEFINITION[rule.dimension],
-      numerator, denominator, value, total, counts, coverage: total ? denominator / total : null,
+      numerator, denominator, value, total, applicable, counts, coverage: applicable ? denominator / applicable : null,
       threshold: rule.threshold, meetsThreshold: value === null ? null : value >= rule.threshold,
       ...(rule.check.op === 'unique' ? { duplicates: { groups: groups.size, inGroups, excess: counts.FAIL } } : {}),
     };
@@ -121,7 +125,7 @@ export interface DimensionScore {
   numerator: number;
   denominator: number;
   value: number | null;
-  /** Evaluables / (registros × reglas de la dimensión). */
+  /** Evaluables / registros a los que aplican las reglas de la dimensión (sin NOT_APPLICABLE). */
   coverage: number | null;
 }
 
@@ -131,7 +135,7 @@ export function dimensionScores(evaluation: Evaluation, n = evaluation.cells.len
     const mine = list.filter((x) => x.dimension === dimension);
     const numerator = mine.reduce((s, x) => s + x.numerator, 0);
     const denominator = mine.reduce((s, x) => s + x.denominator, 0);
-    const scope = mine.reduce((s, x) => s + x.total, 0);
+    const scope = mine.reduce((s, x) => s + x.applicable, 0);
     return { dimension, rules: mine.map((x) => x.ruleId), numerator, denominator, value: denominator ? numerator / denominator : null, coverage: scope ? denominator / scope : null };
   }).filter((d) => d.rules.length > 0);
 }

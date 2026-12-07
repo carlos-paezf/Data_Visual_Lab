@@ -93,14 +93,17 @@ const CMP: Record<Extract<Check, { op: 'compare' }>['cmp'], (a: number, b: numbe
   '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '=': (a, b) => a === b, '<': (a, b) => a < b, '>': (a, b) => a > b,
 };
 
-function evaluateCell(rule: RuleDef, row: Row, prepared: Prepared, rid: string, today: number): Outcome {
+function evaluateCell(rule: RuleDef, row: Row, prepared: Prepared, rid: string, today: number, uncovered: ReadonlySet<string>): Outcome {
   const c = rule.check;
   const main = 'column' in c ? c.column : c.op === 'compare' ? c.left : c.columns.join(', ');
   const observed: Value = 'column' in c ? row[c.column] ?? null : c.op === 'compare' ? row[c.left] ?? null : c.columns.map((k) => show(row[k])).join(' · ');
   const out = (state: Outcome['state'], expected: string, evidence: string, group?: string): Outcome => ({ state, observed, expected, evidence, ...(group ? { group } : {}) });
   if (!applies(rule.when, row)) return out('NOT_APPLICABLE', 'no aplica', `La regla solo aplica cuando ${rule.when?.column} ${rule.when?.is === 'notNull' ? 'tiene valor' : rule.when?.is === 'null' ? 'no tiene valor' : `= ${rule.when?.value}`}.`);
   // Un valor ausente no lo juzgan las reglas de formato, rango, tipo o dominio: es asunto de la completitud.
-  const absentNA = () => out('NOT_APPLICABLE', 'valor presente', `${main} = null: la ausencia la evalúa la regla de completitud, no esta.`);
+  // DQ-06: si el campo es obligatorio y ninguna regla de completitud lo vigila, la ausencia no puede quedar invisible.
+  const absentNA = () => uncovered.has(main)
+    ? out('UNKNOWN', 'valor presente', `${main} = null en un campo obligatorio que ninguna regla de completitud evalúa: no se puede juzgar.`)
+    : out('NOT_APPLICABLE', 'valor presente', `${main} = null: la ausencia la evalúa la regla de completitud, no esta.`);
 
   switch (c.op) {
     case 'notNull': {
@@ -211,18 +214,27 @@ export function evaluate(dataset: Dataset, rules: readonly RuleDef[]): Evaluatio
   const cells: CellResult[] = [];
   const ruleErrors: Record<string, string> = {};
   const groups: Record<string, readonly DuplicateGroup[]> = {};
+  // DQ-06: columnas obligatorias sin regla notNull en este conjunto de reglas.
+  const guarded = new Set(rules.filter((r) => r.check?.op === 'notNull').map((r) => (r.check as { column: string }).column));
+  const uncovered = new Set((table?.columns ?? []).filter((c) => c.required && !guarded.has(c.name)).map((c) => c.name));
+  // QA-13: identificadores de registro nulos o repetidos impiden atribuir resultados.
+  const idProblem = records.some((r) => r === '') ? `Hay registros sin ${idColumn}.`
+    : new Set(records).size !== records.length ? `Hay ${idColumn} repetidos en ${dataset.main}.` : null;
 
   for (const rule of rules) {
     const problems = rule.table !== dataset.main ? [`La regla evalúa ${rule.table}, no la tabla principal ${dataset.main}.`] : validateRule(rule, dataset);
-    if (rule.check.op === 'maxAge' && today === null) problems.push('El instante de evaluación no es una fecha válida.');
+    if (rule.check?.op === 'maxAge' && today === null) problems.push('El instante de evaluación no es una fecha válida.');
+    // DQ-08: un identificador de regla repetido haría ambiguas las celdas y las incidencias.
+    if (rules.filter((r) => r.id === rule.id).length > 1) problems.push(`El identificador ${rule.id} está repetido en el conjunto de reglas.`);
+    if (idProblem) problems.push(idProblem);
     if (problems.length) ruleErrors[rule.id] = problems.join(' ');
     const prepared = problems.length || !table ? null : prepare(rule, dataset, table, idOf);
     if (prepared?.kind === 'groups') groups[rule.id] = prepared.groups;
     rows.forEach((row, i) => {
       const at = cells.length;
-      const base = { at, recordId: records[i], ruleId: rule.id };
+      const base = { at, recordId: records[i], ruleId: rule.id, ruleVersion: rule.version };
       if (!prepared) cells.push({ ...base, state: 'ERROR', observed: null, expected: '—', evidence: `La regla no se pudo ejecutar: ${problems.join(' ')}` });
-      else cells.push({ ...base, ...evaluateCell(rule, row, prepared, records[i], today ?? 0) });
+      else cells.push({ ...base, ...evaluateCell(rule, row, prepared, records[i], today ?? 0, uncovered) });
     });
   }
 
@@ -232,7 +244,7 @@ export function evaluate(dataset: Dataset, rules: readonly RuleDef[]): Evaluatio
   const incidents: Incident[] = failed.map((c, i) => {
     const rule = byId.get(c.ruleId) as RuleDef;
     return {
-      id: `INC-${String(i + 1).padStart(width, '0')}`, recordId: c.recordId, ruleId: c.ruleId, dimension: rule.dimension, severity: rule.severity,
+      id: `INC-${String(i + 1).padStart(width, '0')}`, recordId: c.recordId, ruleId: c.ruleId, ruleVersion: rule.version, dimension: rule.dimension, severity: rule.severity,
       blocking: rule.blocking, observed: c.observed, expected: c.expected, evidence: c.evidence, at: c.at,
     };
   });

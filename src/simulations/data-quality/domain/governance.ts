@@ -47,7 +47,8 @@ export function lifecycle(snap: Snapshot, recordId: string, ruleId: string): Lif
   const revalidated = entries.some((e) => e.after !== '');
   const closed = treatment === 'CLOSED' || treatment === 'REMEDIATED' || treatment === 'ACCEPTED_EXCEPTION';
   const stages: StageStatus[] = [
-    { stage: STAGES[0], done: true, actor: rule?.steward ?? 'steward', detail: rule ? `${rule.id} v${rule.version}: ${rule.description}` : ruleId },
+    // DQ-12: la regla la define el custodio funcional; la etapa de cierre la ejecuta quien responde y la verifica auditoría.
+    { stage: STAGES[0], done: true, actor: 'steward', detail: rule ? `${rule.id} v${rule.version}: ${rule.description}` : ruleId },
     { stage: STAGES[1], done: true, actor: 'engineer', detail: 'Evaluada en la corrida programada.' },
     { stage: STAGES[2], done: true, actor: 'engineer', detail: 'La celda dio FAIL.' },
     { stage: STAGES[3], done: true, actor: 'steward', detail: `Severidad ${rule?.severity ?? '—'}${rule?.blocking ? ', bloqueante' : ''}.` },
@@ -56,7 +57,7 @@ export function lifecycle(snap: Snapshot, recordId: string, ruleId: string): Lif
     { stage: STAGES[6], done: treated, actor: treated ? 'steward' : null, detail: treated ? last.reason : 'Pendiente.' },
     { stage: STAGES[7], done: treated, actor: last?.actor ?? null, detail: treated ? `${last.strategy}${last.approver ? `, aprobada por ${roleInfo(last.approver).label}` : ''}` : 'Pendiente.' },
     { stage: STAGES[8], done: revalidated, actor: revalidated ? 'engineer' : null, detail: revalidated ? `Antes ${last.before}, después ${last.after}.` : 'Pendiente.' },
-    { stage: STAGES[9], done: closed, actor: closed ? 'auditor' : null, detail: closed ? `Tratamiento ${treatment}; el control sigue activo.` : `Tratamiento ${treatment}: no se cierra.` },
+    { stage: STAGES[9], done: closed, actor: closed ? (rule?.owner ?? 'owner') : null, detail: closed ? `Tratamiento ${treatment}; cierra ${roleInfo(rule?.owner ?? 'owner').label}, verifica Auditoría; el control sigue activo.` : `Tratamiento ${treatment}: no se cierra.` },
   ];
   const firstPending = stages.findIndex((s) => !s.done);
   return { recordId, ruleId, treatment, stages, current: firstPending === -1 ? stages.length - 1 : firstPending };

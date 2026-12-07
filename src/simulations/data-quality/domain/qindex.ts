@@ -34,7 +34,8 @@ export const INDEX_DEFAULTS: IndexConfig = {
 const clamp01 = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
 
 /** Sanea una configuración que llega de la interfaz: pesos finitos y no negativos (máx. 100), proporciones en 0–1. */
-export function sanitizeIndexConfig(input: Partial<IndexConfig>): IndexConfig {
+export function sanitizeIndexConfig(raw: Partial<IndexConfig> | null | undefined): IndexConfig {
+  const input: Partial<IndexConfig> = raw && typeof raw === 'object' ? raw : {};
   const weights: Partial<Record<Dimension, number>> = {};
   const thresholds: Partial<Record<Dimension, number>> = {};
   for (const d of DIMENSIONS) {
@@ -67,6 +68,23 @@ export interface IndexTerm extends DimensionScore {
 
 export type IndexStatus = 'complete' | 'partial-renormalized' | 'partial-zero' | 'not-calculable';
 
+/**
+ * Veredicto del índice. `no concluyente`: una regla bloqueante no tiene evidencia suficiente (ERROR, sin
+ * denominador o cobertura bajo el mínimo) y no puede descartarse que falle. `apto con reservas`: índice parcial.
+ */
+export type IndexVerdict = 'apto' | 'apto con reservas' | 'no apto' | 'no concluyente' | 'no calculable';
+
+type Ind = ReturnType<typeof indicators>[number];
+
+/** Por qué una regla no aporta evidencia suficiente, o `null` si la aporta. */
+function evidenceGap(x: Ind | undefined, minCoverage: number): string | null {
+  if (!x) return 'no está en la evaluación';
+  if (x.counts.ERROR > 0) return `${x.counts.ERROR} ${x.counts.ERROR === 1 ? 'celda' : 'celdas'} en ERROR`;
+  if (x.denominator === 0) return 'sin registros evaluables';
+  if (x.coverage !== null && x.coverage < minCoverage) return `cobertura ${pct(x.coverage)} < ${pct(minCoverage)}`;
+  return null;
+}
+
 export interface IndexResult {
   status: IndexStatus;
   value: number | null;
@@ -75,7 +93,11 @@ export interface IndexResult {
   weightWithEvidence: number | null;
   /** Reglas bloqueantes con incumplimientos. */
   blockedBy: readonly { ruleId: string; failures: number }[];
-  verdict: 'apto' | 'no apto' | 'no calculable';
+  /** Reglas bloqueantes sin incumplimientos visibles pero sin evidencia suficiente para descartarlos (DQ-01). */
+  inconclusive: readonly { ruleId: string; reason: string }[];
+  /** Dimensiones con reglas y peso 0: no entran en el índice y se declaran (DQ-13). */
+  zeroWeight: readonly Dimension[];
+  verdict: IndexVerdict;
   reasons: readonly string[];
   formula: string;
 }
@@ -112,20 +134,39 @@ export function qualityIndex(evaluation: Evaluation, input: Partial<IndexConfig>
   const value = status === 'not-calculable' ? null : terms.reduce((s, t) => s + (t.used ?? 0) * t.effectiveWeight, 0);
 
   const ind = indicators(evaluation, n);
-  const blockedBy = config.useBlocking
-    ? evaluation.rules.filter((r) => r.blocking).map((r) => ({ ruleId: r.id, failures: ind.find((x) => x.ruleId === r.id)?.counts.FAIL ?? 0 })).filter((b) => b.failures > 0)
-    : [];
+  const blockingRules = config.useBlocking ? evaluation.rules.filter((r) => r.blocking) : [];
+  const blockedBy = blockingRules.map((r) => ({ ruleId: r.id, failures: ind.find((x) => x.ruleId === r.id)?.counts.FAIL ?? 0 })).filter((b) => b.failures > 0);
+  // DQ-01: una bloqueante sin FAIL visible pero sin evidencia (ERROR, sin denominador, cobertura baja) no permite «apto».
+  const inconclusive = blockingRules
+    .filter((r) => !blockedBy.some((b) => b.ruleId === r.id))
+    .map((r) => ({ ruleId: r.id, reason: evidenceGap(ind.find((x) => x.ruleId === r.id), config.minCoverage) }))
+    .filter((x): x is { ruleId: string; reason: string } => x.reason !== null);
+  // DQ-13: dimensiones con reglas evaluadas y peso 0.
+  const zeroWeight = dimensionScores(evaluation, n).map((d) => d.dimension).filter((d) => (config.weights[d] ?? 0) === 0);
   const reasons: string[] = [];
+  for (const d of zeroWeight) reasons.push(`${DIMENSION_LABEL[d]}: peso 0; no entra en el índice aunque tiene reglas.`);
   for (const t of terms) {
     if (t.evidence !== 'suficiente') reasons.push(`${t.label}: ${t.evidence}${t.coverage !== null ? ` (cobertura ${pct(t.coverage)}, mínimo ${pct(config.minCoverage)})` : ''}; ${status === 'partial-renormalized' ? 'se excluye y se reparten los pesos' : status === 'partial-zero' ? 'cuenta como 0' : 'impide calcular el índice'}.`);
     if (t.meetsThreshold === false) reasons.push(`${t.label} ${pct(t.value)} por debajo de su umbral ${pct(t.threshold)}.`);
   }
   for (const b of blockedBy) reasons.push(`Regla bloqueante ${b.ruleId} con ${b.failures} ${b.failures === 1 ? 'incumplimiento' : 'incumplimientos'}.`);
+  for (const x of inconclusive) reasons.push(`Regla bloqueante ${x.ruleId} sin evidencia suficiente (${x.reason}): no puede descartarse que falle.`);
   if (value !== null && value < config.globalThreshold) reasons.push(`Índice ${pct(value)} por debajo del mínimo ${pct(config.globalThreshold)}.`);
-  const verdict = value === null ? 'no calculable' : blockedBy.length || terms.some((t) => t.meetsThreshold === false) || value < config.globalThreshold ? 'no apto' : 'apto';
-  const formula = status === 'not-calculable' ? 'No calculable: falta evidencia y la política no permite estimar.'
-    : `I = (Σ wᵢ·sᵢ) / Σ wᵢ = (${terms.filter((t) => t.used !== null).map((t) => `${t.weight}·${(t.used ?? 0).toFixed(4).replace('.', ',')}`).join(' + ')}) / ${denominator}`;
-  return { status, value, terms, weightWithEvidence: totalWeight ? evidenceWeight / totalWeight : null, blockedBy, verdict, reasons, formula };
+  const partial = status === 'partial-renormalized' || status === 'partial-zero';
+  if (partial && value !== null) reasons.push('Índice parcial: como mucho, apto con reservas.');
+  // DQ-03: un índice parcial no puede ser «apto» sin más. Un FAIL bloqueante decide aunque el índice no se calcule.
+  const verdict: IndexVerdict = blockedBy.length ? 'no apto'
+    : value === null ? 'no calculable'
+    : terms.some((t) => t.meetsThreshold === false) || value < config.globalThreshold ? 'no apto'
+    : inconclusive.length ? 'no concluyente'
+    : partial ? 'apto con reservas' : 'apto';
+  // QA-02: distinguir «todos los pesos en 0» (configuración) de «falta evidencia».
+  const allZero = totalWeight === 0;
+  if (allZero) reasons.unshift('Todos los pesos son 0: ninguna dimensión entra en el índice.');
+  const formula = status === 'not-calculable'
+    ? allZero ? 'No calculable: todos los pesos son 0.' : 'No calculable: falta evidencia y la política no permite estimar.'
+    : `I = (Σ wᵢ·sᵢ) / Σ wᵢ = (${terms.filter((t) => t.used !== null).map((t) => `${String(t.weight).replace('.', ',')}·${(t.used ?? 0).toFixed(4).replace('.', ',')}`).join(' + ')}) / ${denominator}`;
+  return { status, value, terms, weightWithEvidence: totalWeight ? evidenceWeight / totalWeight : null, blockedBy, inconclusive, zeroWeight, verdict, reasons, formula };
 }
 
 /* ── Adecuación al propósito ─────────────────────────────────────────── */
@@ -152,8 +193,8 @@ export const PURPOSES: readonly Purpose[] = [
   },
   {
     id: 'sales', label: 'Seguimiento comercial', description: 'Tendencia diaria de ventas por ciudad.',
-    blocking: [], minCompliance: { 'UNQ-01': 1, 'CON-01': 0.85, 'TIM-01': 0.9 }, minCoverage: {},
-    rationale: 'Admite pequeñas desviaciones si se conocen; los duplicados deben depurarse antes de sumar.',
+    blocking: [], minCompliance: { 'UNQ-01': 1, 'VAL-01': 1, 'CON-01': 0.85, 'TIM-01': 0.9 }, minCoverage: {},
+    rationale: 'Admite pequeñas desviaciones si se conocen; los duplicados y los importes imposibles deben depurarse o señalarse antes de sumar, porque desplazan la tendencia.',
   },
   {
     id: 'segmentation', label: 'Segmentación de clientes', description: 'Campañas por ciudad y segmento.',
@@ -174,7 +215,7 @@ export const PURPOSES: readonly Purpose[] = [
 
 export interface FitnessResult {
   purpose: Purpose;
-  verdict: 'apto' | 'apto con reservas' | 'no apto';
+  verdict: 'apto' | 'apto con reservas' | 'no apto' | 'no concluyente';
   reasons: readonly string[];
 }
 
@@ -183,25 +224,28 @@ export function fitness(evaluation: Evaluation, purpose: Purpose, n = evaluation
   const ind = new Map(indicators(evaluation, n).map((x) => [x.ruleId, x]));
   const reasons: string[] = [];
   let blocked = false;
+  let inconclusive = false;
   let reserved = false;
   for (const id of purpose.blocking) {
     const x = ind.get(id);
-    if (!x) continue;
-    if (x.counts.FAIL > 0) { blocked = true; reasons.push(`${id} (bloqueante): ${x.counts.FAIL} ${x.counts.FAIL === 1 ? 'incumplimiento' : 'incumplimientos'}.`); }
+    // DQ-01/02: una bloqueante ausente, en ERROR o sin evaluables no permite declarar el uso.
+    const gap = evidenceGap(x, purpose.minCoverage[id] ?? 0);
+    if (x && x.counts.FAIL > 0) {
+      blocked = true;
+      reasons.push(`${id} (bloqueante): ${x.counts.FAIL} ${x.counts.FAIL === 1 ? 'incumplimiento' : 'incumplimientos'}.`);
+      if (gap) reasons.push(`${id}: ${gap}; además, no hay evidencia suficiente en el resto.`);
+    } else if (gap) { inconclusive = true; reasons.push(`${id} (bloqueante): ${gap}; no puede descartarse que falle.`); }
   }
   for (const [id, min] of Object.entries(purpose.minCoverage)) {
+    if (purpose.blocking.includes(id)) continue; // ya tratada arriba
     const x = ind.get(id);
-    if (!x) continue;
-    if (x.coverage === null || x.coverage < min) {
-      const note = `${id}: cobertura ${pct(x.coverage)} < ${pct(min)}; no hay evidencia suficiente.`;
-      reasons.push(note);
-      if (purpose.blocking.includes(id)) blocked = true; else reserved = true;
-    }
+    if (!x) { reserved = true; reasons.push(`${id}: no está en la evaluación; no hay evidencia.`); continue; }
+    if (x.coverage === null || x.coverage < min) { reserved = true; reasons.push(`${id}: cobertura ${pct(x.coverage)} < ${pct(min)}; no hay evidencia suficiente.`); }
   }
   for (const [id, min] of Object.entries(purpose.minCompliance)) {
     const x = ind.get(id);
-    if (!x) continue;
+    if (!x) { reserved = true; reasons.push(`${id}: no está en la evaluación.`); continue; }
     if (x.value === null) { reserved = true; reasons.push(`${id}: no calculable.`); } else if (x.value < min) { reserved = true; reasons.push(`${id}: ${pct(x.value)} < ${pct(min)}.`); }
   }
-  return { purpose, verdict: blocked ? 'no apto' : reserved ? 'apto con reservas' : 'apto', reasons };
+  return { purpose, verdict: blocked ? 'no apto' : inconclusive ? 'no concluyente' : reserved ? 'apto con reservas' : 'apto', reasons };
 }

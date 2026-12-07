@@ -95,6 +95,8 @@ export interface CellResult {
   at: number;
   recordId: string;
   ruleId: string;
+  /** Versión de la regla que produjo el resultado (DQ-08). */
+  ruleVersion: number;
   state: Exclude<ValidationState, 'NOT_EVALUATED'>;
   observed: Value;
   /** Lo que la regla esperaba, en texto. */
@@ -109,6 +111,7 @@ export interface Incident {
   id: string;
   recordId: string;
   ruleId: string;
+  ruleVersion: number;
   dimension: Dimension;
   severity: Severity;
   blocking: boolean;
