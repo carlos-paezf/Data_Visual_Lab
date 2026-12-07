@@ -433,6 +433,17 @@ test('evidencia frente a respuesta · cap. 14: el rótulo de la variante es neut
   await expect(page.getByTestId('band')).toContainText('Variante experimental');
 });
 
+for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
+  test(`D-5 · la bitácora del cap. 13 no parte identificadores ni fechas tras el guion (${w}×${h})`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await open(page, 's.setChapter(13); s.setVariant("responsible"); p.seek(99)');
+    const cells = page.locator('[data-testid="rem-log"] .nobr');
+    expect(await cells.count()).toBeGreaterThan(0);
+    const lines = await cells.evaluateAll((els) => els.map((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }));
+    expect(lines.every((n) => n === 1), JSON.stringify(lines)).toBe(true);
+  });
+}
+
 test('candado · el `value` de las opciones de variante no expone los ids y la selección sigue funcionando', async ({ page }) => {
   await open(page, 's.setChapter(14); m.setMode("evaluation")');
   const values = await page.locator('#variant-select option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));

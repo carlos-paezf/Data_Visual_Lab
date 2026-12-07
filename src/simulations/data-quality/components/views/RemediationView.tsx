@@ -47,7 +47,7 @@ export function RemediationView({ view, locked }: ViewProps) {
             <tbody>
               {f.state.log.map((e) => (
                 <tr key={e.n} data-testid={`rem-row-${e.n}`} className={e.rejected && !locked ? 'rejected' : undefined}>
-                  <th scope="row">{e.n}</th><td>{e.recordId} · {e.ruleId}</td><td>{STRATEGY_LABEL[e.strategy]}</td><td>{roleInfo(e.actor).label}</td><td>{show(e.original)}</td>
+                  <th scope="row">{e.n}</th><td><span className="nobr">{e.recordId} · {e.ruleId}</span></td><td>{STRATEGY_LABEL[e.strategy]}</td><td>{roleInfo(e.actor).label}</td><td>{show(e.original).length <= 12 ? <span className="nobr">{show(e.original)}</span> : show(e.original)}</td>
                   {!locked && <>
                     <td>{e.rejected ? <b>✕ {resultText(e)}</b> : resultText(e)}</td>
                     <td>{e.provenance}</td><td>{stateText(e.before)} → {stateText(e.after)} · <b>{treatmentText(e.treatment)}</b></td>
