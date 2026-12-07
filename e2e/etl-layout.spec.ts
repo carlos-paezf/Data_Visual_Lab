@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { saveShot } from './helpers';
 
 /** ETL vs. ELT en las cinco resoluciones obligatorias: sin desbordes, sin controles fuera de la ventana y con el diagrama legible. */
-const SIZES: [number, number][] = [[1280, 720], [1366, 768], [1920, 1080], [2560, 1440], [3840, 2160]];
+const SIZES: [number, number][] = [[1280, 720], [1366, 768], [1536, 864], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
 
 const STATES: { id: string; setup: string }[] = [
   { id: 'base', setup: 's.setChapter(2); s.set({ lens: "flow", showSide: false }); p.seek(8)' },
