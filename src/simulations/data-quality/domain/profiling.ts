@@ -22,7 +22,7 @@ export const PROFILING_METHODS = {
   numericAsText: 'Una cadena como «1250» o «1.250,5» se cuenta como texto y como número guardado como texto; no entra en los estadísticos numéricos.',
 } as const;
 
-export type DetectedType = 'integer' | 'decimal' | 'text' | 'date' | 'boolean' | 'null';
+export type DetectedType = 'integer' | 'decimal' | 'nonFinite' | 'text' | 'date' | 'boolean' | 'null';
 
 export interface ProfileOptions {
   /** Cuántos valores/patrones frecuentes devolver. Por defecto 5. */
@@ -170,6 +170,8 @@ function histogramOf(sorted: readonly number[], bins: number): HistogramBin[] {
   const max = sorted[n - 1];
   if (min === max) return [{ from: min, to: max, count: n }];
   const width = (max - min) / bins;
+  // Rango que desborda (p. ej. ±1,7e308): un solo intervalo en lugar de índices no finitos (DS-06).
+  if (!Number.isFinite(width) || width <= 0) return [{ from: min, to: max, count: n }];
   const out: HistogramBin[] = [];
   for (let i = 0; i < bins; i++) out.push({ from: min + i * width, to: i === bins - 1 ? max : min + (i + 1) * width, count: 0 });
   for (const v of sorted) out[Math.min(bins - 1, Math.floor((v - min) / width))].count++;
@@ -183,7 +185,7 @@ const NUMERIC_TEXT = [/^\s*[+-]?(\d+([.,]\d+)?|[.,]\d+)\s*$/, /^\s*[+-]?\d{1,3}(
 function detectType(v: Value): DetectedType {
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean') return 'boolean';
-  if (typeof v === 'number') return Number.isInteger(v) ? 'integer' : 'decimal';
+  if (typeof v === 'number') return !Number.isFinite(v) ? 'nonFinite' : Number.isInteger(v) ? 'integer' : 'decimal';
   return dayNumber(v) !== null ? 'date' : 'text';
 }
 
@@ -211,7 +213,7 @@ export function profileColumn(values: readonly Value[], kind: ColumnKind, option
   const bins = Math.max(1, Math.min(100, Math.floor(Number.isFinite(options.bins) ? (options.bins as number) : 10)));
   const collapse = options.collapsePatterns === true;
 
-  const types: Record<DetectedType, number> = { integer: 0, decimal: 0, text: 0, date: 0, boolean: 0, null: 0 };
+  const types: Record<DetectedType, number> = { integer: 0, decimal: 0, nonFinite: 0, text: 0, date: 0, boolean: 0, null: 0 };
   const freq = new Map<string, { item: Value; count: number }>();
   const numericPoints: OutlierPoint[] = [];
   const strings: string[] = [];

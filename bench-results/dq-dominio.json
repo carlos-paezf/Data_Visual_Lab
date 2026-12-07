@@ -1,74 +1,87 @@
-[
-  {
-    "registros": 10,
-    "filas": 11,
-    "celdas": 77,
-    "generar_ms": 0.28,
-    "evaluar_ms": 0.28,
-    "paso_ms": 0.193,
-    "checkpoints_ms": 0.013,
-    "perfil_ms": 0.76,
-    "verdad_ms": 0.22,
-    "ml_ms": null
+{
+  "entorno": {
+    "node": "v22.15.0",
+    "plataforma": "win32-x64",
+    "fecha": "2026-12-07"
   },
-  {
-    "registros": 100,
-    "filas": 107,
-    "celdas": 749,
-    "generar_ms": 0.71,
-    "evaluar_ms": 1.05,
-    "paso_ms": 0.244,
-    "checkpoints_ms": 0.002,
-    "perfil_ms": 2.53,
-    "verdad_ms": 1.16,
-    "ml_ms": 24.83
-  },
-  {
-    "registros": 500,
-    "filas": 535,
-    "celdas": 3745,
-    "generar_ms": 4.95,
-    "evaluar_ms": 5.26,
-    "paso_ms": 0.354,
-    "checkpoints_ms": 0.002,
-    "perfil_ms": 7.34,
-    "verdad_ms": 1.97,
-    "ml_ms": 33.31
-  },
-  {
-    "registros": 2000,
-    "filas": 2140,
-    "celdas": 14980,
-    "generar_ms": 9.45,
-    "evaluar_ms": 15.61,
-    "paso_ms": 0.776,
-    "checkpoints_ms": 0.002,
-    "perfil_ms": 20,
-    "verdad_ms": 5.21,
-    "ml_ms": 102.7
-  },
-  {
-    "registros": 5000,
-    "filas": 5350,
-    "celdas": 37450,
-    "generar_ms": 26.15,
-    "evaluar_ms": 38.49,
-    "paso_ms": 2.052,
-    "checkpoints_ms": 0.002,
-    "perfil_ms": 53.77,
-    "verdad_ms": 13.48,
-    "ml_ms": 271.41
-  },
-  {
-    "registros": 10000,
-    "filas": 10700,
-    "celdas": 74900,
-    "generar_ms": 54.72,
-    "evaluar_ms": 79.33,
-    "paso_ms": 4.235,
-    "checkpoints_ms": 0.002,
-    "perfil_ms": 93.83,
-    "verdad_ms": 27.04,
-    "ml_ms": 600.9
-  }
-]
+  "filas": [
+    {
+      "registros": 10,
+      "filas": 11,
+      "celdas": 77,
+      "generar_ms": 0.13,
+      "evaluar_ms": 0.09,
+      "paso_ms": 0.21,
+      "checkpoints_ms": 0.014,
+      "perfil_ms": 1.06,
+      "verdad_ms": 0.39,
+      "ml_n": 200,
+      "ml_ms": 14.76
+    },
+    {
+      "registros": 100,
+      "filas": 107,
+      "celdas": 749,
+      "generar_ms": 1.12,
+      "evaluar_ms": 1.16,
+      "paso_ms": 0.264,
+      "checkpoints_ms": 0.003,
+      "perfil_ms": 3.31,
+      "verdad_ms": 0.84,
+      "ml_n": 200,
+      "ml_ms": 13.94
+    },
+    {
+      "registros": 500,
+      "filas": 535,
+      "celdas": 3745,
+      "generar_ms": 4.37,
+      "evaluar_ms": 6.33,
+      "paso_ms": 1.053,
+      "checkpoints_ms": 0.002,
+      "perfil_ms": 14.98,
+      "verdad_ms": 5.33,
+      "ml_n": 500,
+      "ml_ms": 38.82
+    },
+    {
+      "registros": 2000,
+      "filas": 2140,
+      "celdas": 14980,
+      "generar_ms": 12.33,
+      "evaluar_ms": 22.13,
+      "paso_ms": 0.92,
+      "checkpoints_ms": 0.003,
+      "perfil_ms": 32.41,
+      "verdad_ms": 7.18,
+      "ml_n": 2000,
+      "ml_ms": 121.62
+    },
+    {
+      "registros": 5000,
+      "filas": 5350,
+      "celdas": 37450,
+      "generar_ms": 31.98,
+      "evaluar_ms": 42.22,
+      "paso_ms": 3.282,
+      "checkpoints_ms": 0.002,
+      "perfil_ms": 69.12,
+      "verdad_ms": 23.41,
+      "ml_n": 5000,
+      "ml_ms": 289.55
+    },
+    {
+      "registros": 10000,
+      "filas": 10700,
+      "celdas": 74900,
+      "generar_ms": 72.02,
+      "evaluar_ms": 116.58,
+      "paso_ms": 7.633,
+      "checkpoints_ms": 0.003,
+      "perfil_ms": 144.77,
+      "verdad_ms": 45.44,
+      "ml_n": 10000,
+      "ml_ms": 662.72
+    }
+  ]
+}

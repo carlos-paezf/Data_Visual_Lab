@@ -5,7 +5,9 @@
  * - `pair` (par registro–regla): universo = registros × reglas evaluadas, sin las celdas ERROR (se informan aparte).
  *   Positivo real = el manifiesto espera esa regla en ese registro. Positivo detectado = la celda dio FAIL.
  * - `record`: universo = registros. Positivo real = el registro tiene alguna anomalía en el manifiesto (cualquiera,
- *   también las que ninguna regla cubre). Positivo detectado = alguna celda no ERROR dio FAIL.
+ *   también las que ninguna regla cubre). Positivo detectado = alguna celda no ERROR dio FAIL. Se excluyen (y se
+ *   informan en `excludedError.records`) los registros cuyas anomalías solo podían detectarlas reglas en ERROR.
+ * Las entradas `benign` del manifiesto (recompras legítimas) no son anomalías: si una regla las marca, son FP.
  *
  * Correspondencia inequívoca: un par esperado se empareja con la celda del mismo registro y la misma regla.
  */
@@ -40,7 +42,7 @@ export interface DetectionComparison {
   /** Detección por anomalía del manifiesto (sin cambio de esquema): una anomalía cuenta como detectada si algún par esperado dio FAIL. */
   coverage: { entries: number; detected: number; rate: number | null; withRule: number; withoutRule: number };
   /** Celdas ERROR (regla que no se pudo ejecutar): excluidas del universo y de las métricas. */
-  excludedError: { cells: number; rules: string[]; expectedPairs: number };
+  excludedError: { cells: number; rules: string[]; expectedPairs: number; records: number };
   /** Pares esperados cuya regla no forma parte del conjunto evaluado (solo en `pair`; fuera del universo). */
   expectedOutsideRuleSet: number;
   /** Cambio de esquema del manifiesto, si lo hay: reglas que debían dar ERROR y las que lo dieron. */
@@ -57,7 +59,7 @@ function scores(tp: number, fp: number, fn: number): Pick<DetectionComparison, '
 }
 
 export function compareDetections(evaluation: Evaluation, manifest: Manifest, unit: ComparisonUnit = 'pair'): DetectionComparison {
-  const recordEntries: ManifestEntry[] = manifest.entries.filter((e) => e.recordId !== null);
+  const recordEntries: ManifestEntry[] = manifest.entries.filter((e) => e.recordId !== null && !e.benign);
   const schema = manifest.entries.find((e) => e.type === 'schema-change') ?? null;
 
   const expectedPairs = new Set<string>();
@@ -76,6 +78,8 @@ export function compareDetections(evaluation: Evaluation, manifest: Manifest, un
   const fnEx: PairRef[] = [];
   const failedPairs = new Set<string>();
   let tp = 0, fp = 0, tn = 0, fn = 0, expectedSeen = 0;
+  const expInError = new Set<string>();
+  const expEvaluated = new Set<string>();
 
   for (const c of evaluation.cells) {
     const key = cellKey(c.recordId, c.ruleId);
@@ -83,10 +87,10 @@ export function compareDetections(evaluation: Evaluation, manifest: Manifest, un
     if (c.state === 'ERROR') {
       errorCells++;
       errorRules.add(c.ruleId);
-      if (expected) expectedInError++;
+      if (expected) { expectedInError++; expInError.add(c.recordId); }
       continue;
     }
-    if (expected) expectedSeen++;
+    if (expected) { expectedSeen++; expEvaluated.add(c.recordId); }
     const fail = c.state === 'FAIL';
     if (fail) { failByRecord.add(c.recordId); failedPairs.add(key); }
     if (expected && (c.state === 'UNKNOWN' || c.state === 'NOT_APPLICABLE')) {
@@ -103,6 +107,7 @@ export function compareDetections(evaluation: Evaluation, manifest: Manifest, un
   }
 
   let universe: number;
+  let excludedRecords = 0;
   let masked: number;
   let maskedExamples: MaskedPair[];
   if (unit === 'pair') {
@@ -110,8 +115,12 @@ export function compareDetections(evaluation: Evaluation, manifest: Manifest, un
     masked = maskedPairs.length;
     maskedExamples = maskedPairs.slice(0, EXAMPLE_LIMIT);
   } else {
-    universe = evaluation.records.length;
+    const unruledOnly = new Set(recordEntries.filter((e) => e.expectedRules.length === 0).map((e) => e.recordId as string));
+    universe = 0;
     for (const id of evaluation.records) {
+      // Sus anomalías solo podían verlas reglas que no se ejecutaron: fuera del universo, como en `pair`.
+      if (expInError.has(id) && !expEvaluated.has(id) && !unruledOnly.has(id) && !failByRecord.has(id)) { excludedRecords++; continue; }
+      universe++;
       const truth = anomalousRecords.has(id);
       const flagged = failByRecord.has(id);
       if (truth && flagged) tp++;
@@ -139,7 +148,7 @@ export function compareDetections(evaluation: Evaluation, manifest: Manifest, un
     unit, universe, tp, fp, tn, fn, ...scores(tp, fp, fn), masked, maskedExamples,
     unruled: { entries: unruledEntries, records: unruledRecords },
     coverage: { entries: recordEntries.length, detected, rate: ratio(detected, recordEntries.length), withRule, withoutRule: unruledEntries },
-    excludedError: { cells: errorCells, rules: observedErrorRules, expectedPairs: expectedInError },
+    excludedError: { cells: errorCells, rules: observedErrorRules, expectedPairs: expectedInError, records: excludedRecords },
     expectedOutsideRuleSet: unit === 'pair' ? expectedTotal - expectedSeen - expectedInError : 0,
     schemaChange: schema
       ? { column: schema.column, expectedErrorRules: [...schema.expectedRules], observedErrorRules, detected: schema.expectedRules.length > 0 && schema.expectedRules.every((r) => errorRules.has(r)) }

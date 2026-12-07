@@ -21,6 +21,9 @@ const base = RULES.filter((x) => BASE_RULE_IDS.includes(x.id));
 
 it('benchmark del dominio de Data Quality', () => {
   const rows: Record<string, number>[] = [];
+  // Calentamiento (JIT) antes de medir.
+  for (let i = 0; i < 3; i++) evaluate(generateDataset({ seed: 7, n: 500 }).dataset, base);
+  runExperiment({ n: 200 });
   for (const n of SIZES) {
     let g = generateDataset({ seed: 42, n });
     const tGen = ms(() => { g = generateDataset({ seed: 42, n }); }, 3);
@@ -33,13 +36,16 @@ it('benchmark del dominio de Data Quality', () => {
     const main = g.dataset.tables[g.dataset.main];
     const tProfile = ms(() => { profileTable(main!); }, 3);
     const tTruth = ms(() => { compareDetections(ev, g.manifest, 'pair'); compareDetections(ev, g.manifest, 'record'); }, 3);
-    const tMl = n >= 100 ? ms(() => { runExperiment({ n }); }, 1) : NaN;
+    // El experimento de ML admite n ≥ 200 (LIMITS.n.min): se mide con el tamaño realmente aceptado, 3 repeticiones.
+    const mlN = Math.max(200, n);
+    const tMl = ms(() => { runExperiment({ n: mlN }); }, 3);
     rows.push({
       registros: n, filas: main!.rows.length, celdas: cells,
       generar_ms: r(tGen), evaluar_ms: r(tEval), paso_ms: r(tStep, 3), checkpoints_ms: r(tCheck, 3),
-      perfil_ms: r(tProfile), verdad_ms: r(tTruth), ml_ms: r(tMl),
+      perfil_ms: r(tProfile), verdad_ms: r(tTruth), ml_n: mlN, ml_ms: r(tMl),
     });
   }
-  writeFileSync(`bench-results/${process.env.BENCH_LABEL ?? 'dq-dominio'}.json`, JSON.stringify(rows, null, 2));
+  const env = { node: process.version, plataforma: `${process.platform}-${process.arch}`, fecha: new Date().toISOString().slice(0, 10) };
+  writeFileSync(`bench-results/${process.env.BENCH_LABEL ?? 'dq-dominio'}.json`, JSON.stringify({ entorno: env, filas: rows }, null, 2));
   console.table(rows);
 });

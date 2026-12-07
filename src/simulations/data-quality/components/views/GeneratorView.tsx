@@ -19,7 +19,7 @@ const FIELDS: readonly Field[] = [
   rate('invoiceCoverage', 'Pedidos con factura'), rate('inexactRate', 'Importe inexacto'), rate('overlap', 'Solapamiento de anomalías'),
 ];
 const LABEL: Record<string, string> = { ...Object.fromEntries(FIELDS.map((f) => [f.key, f.label])), schemaChange: 'Cambio de esquema', schemaColumn: 'Columna renombrada', total: 'Total de registros' };
-const SOURCE_LABEL: Record<ParamAdjustment['source'], string> = { input: 'Entrada saneada', capacity: 'Capacidad del dataset' };
+const SOURCE_LABEL: Record<ParamAdjustment['source'], string> = { input: 'Entrada saneada', capacity: 'Capacidad del dataset', rounding: 'Redondeo del recuento' };
 
 const raw = (v: unknown): string => (typeof v === 'number' ? String(+v.toFixed(4)).replace('.', ',') : typeof v === 'boolean' ? (v ? 'sí' : 'no') : v === undefined || v === null ? '—' : String(v));
 const edit = (f: Field, v: number): number => (f.percent ? +(v * 100).toFixed(2) : v);

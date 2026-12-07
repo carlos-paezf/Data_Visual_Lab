@@ -17,14 +17,16 @@ import { createRng, deriveSeed, type Rng } from './rng';
 import { dayNumber, type Row, type Value } from './table';
 import type { Dataset } from './types';
 
-export const GENERATOR_VERSION = 'dq-gen-1';
+export const GENERATOR_VERSION = 'dq-gen-2';
 export const MIN_BASE = 10;
 export const MAX_BASE = 10_000;
 export { EVALUATED_AT };
 
 export type AnomalyType =
   | 'missing' | 'invalid' | 'duplicate' | 'contradictory-duplicate' | 'inconsistent' | 'referential'
-  | 'stale' | 'outlier' | 'inexact' | 'schema-change';
+  | 'stale' | 'outlier' | 'inexact' | 'schema-change'
+  /** No es una anomalía: recompra legítima que comparte la clave de negocio de UNQ-01 (fuente de falsos positivos). */
+  | 'lookalike';
 
 export type SchemaColumn = 'email' | 'amount' | 'city' | 'customer_id' | 'updated_at' | 'order_date' | 'channel' | 'order_id';
 export const SCHEMA_COLUMNS: readonly SchemaColumn[] = ['email', 'amount', 'city', 'customer_id', 'updated_at', 'order_date', 'channel', 'order_id'];
@@ -64,25 +66,30 @@ export interface GeneratorParams {
   inexactRate: number;
   /** Probabilidad de que un registro anómalo reciba una segunda anomalía. */
   overlap: number;
+  /** Recompras legítimas con la misma clave de negocio (no son anomalías; se añaden encima de la base). */
+  lookalikeRate: number;
 }
 
 export const DEFAULT_PARAMS: GeneratorParams = {
   seed: 1, n: 200, missingRate: 0.05, invalidRate: 0.03, duplicateRate: 0.05, contradictoryRate: 0.02, inconsistentRate: 0.05,
   referentialRate: 0.03, staleRate: 0.05, outlierRate: 0.02, schemaChange: false, schemaColumn: 'email', invoiceCoverage: 0.6,
-  inexactRate: 0.03, overlap: 0,
+  inexactRate: 0.03, overlap: 0, lookalikeRate: 0,
 };
 
 export const NO_ANOMALIES: GeneratorParams = {
   ...DEFAULT_PARAMS, missingRate: 0, invalidRate: 0, duplicateRate: 0, contradictoryRate: 0, inconsistentRate: 0, referentialRate: 0,
-  staleRate: 0, outlierRate: 0, schemaChange: false, inexactRate: 0, overlap: 0,
+  staleRate: 0, outlierRate: 0, schemaChange: false, inexactRate: 0, overlap: 0, lookalikeRate: 0,
 };
 
 export interface ParamAdjustment {
   field: keyof GeneratorParams | 'total';
   requested: unknown;
   applied: number | boolean | string;
-  /** `input`: se saneó la entrada; `capacity`: el conjunto de datos no admite el recuento pedido. */
-  source: 'input' | 'capacity';
+  /**
+   * `input`: se saneó la entrada; `capacity`: el conjunto de datos no admite el recuento pedido;
+   * `rounding`: la tasa × N no es entera y se aplica el recuento redondeado. `requested` y `applied` son tasas.
+   */
+  source: 'input' | 'capacity' | 'rounding';
   reason: string;
 }
 
@@ -100,6 +107,8 @@ export interface ManifestEntry {
   note?: string;
   /** Registro del que procede una copia. */
   related?: string;
+  /** Entrada que NO es una anomalía (recompra legítima): sirve para contar falsos positivos. */
+  benign?: boolean;
   seed: number;
   generatorVersion: string;
 }
@@ -117,6 +126,7 @@ export interface EffectiveCounts {
   baseRecords: number;
   duplicateCopies: number;
   contradictoryCopies: number;
+  lookalikeCopies: number;
   /** base + copias (filas de ventas). */
   totalRecords: number;
   maxTotalRecords: number;
@@ -142,7 +152,7 @@ const LIMITS: Record<NumKey, { min: number; max: number; integer: boolean }> = {
   missingRate: { min: 0, max: 1, integer: false }, invalidRate: { min: 0, max: 1, integer: false }, duplicateRate: { min: 0, max: 1, integer: false },
   contradictoryRate: { min: 0, max: 1, integer: false }, inconsistentRate: { min: 0, max: 1, integer: false }, referentialRate: { min: 0, max: 1, integer: false },
   staleRate: { min: 0, max: 1, integer: false }, outlierRate: { min: 0, max: 1, integer: false }, invoiceCoverage: { min: 0, max: 1, integer: false },
-  inexactRate: { min: 0, max: 1, integer: false }, overlap: { min: 0, max: 1, integer: false },
+  inexactRate: { min: 0, max: 1, integer: false }, overlap: { min: 0, max: 1, integer: false }, lookalikeRate: { min: 0, max: 1, integer: false },
 };
 
 export function sanitizeParams(input: Partial<GeneratorParams> | null | undefined): { accepted: GeneratorParams; adjustments: ParamAdjustment[] } {
@@ -178,6 +188,16 @@ export function sanitizeParams(input: Partial<GeneratorParams> | null | undefine
 
 /* ── utilidades ── */
 
+/** Recuento pedido para una tasa; si tasa × N no es entero, deja constancia del redondeo (DS-04). */
+function countFor(field: NumKey, rate: number, N: number, adjustments: ParamAdjustment[]): number {
+  const exact = rate * N;
+  const want = Math.round(exact);
+  if (rate > 0 && Math.abs(exact - want) > 1e-9) {
+    adjustments.push({ field, requested: rate, applied: want / N, source: 'rounding', reason: `${rate} × ${N} = ${Number(exact.toFixed(2))} registros: se aplican ${want}${want === 0 ? ' (ninguno)' : ''}.` });
+  }
+  return want;
+}
+
 const EVAL_DAY = dayNumber(EVALUATED_AT) as number;
 const dateOf = (day: number): string => new Date(day * 86_400_000).toISOString().slice(0, 10);
 const pad = (n: number, w: number): string => String(n).padStart(w, '0');
@@ -204,7 +224,7 @@ const RATE_OF: Record<RecordType, NumKey> = {
 const AMOUNT_TYPES: ReadonlySet<AnomalyType> = new Set(['inexact', 'invalid', 'outlier']);
 
 const emptyApplied = (): Record<AnomalyType, number> => ({
-  missing: 0, invalid: 0, duplicate: 0, 'contradictory-duplicate': 0, inconsistent: 0, referential: 0, stale: 0, outlier: 0, inexact: 0, 'schema-change': 0,
+  missing: 0, invalid: 0, duplicate: 0, 'contradictory-duplicate': 0, inconsistent: 0, referential: 0, stale: 0, outlier: 0, inexact: 0, 'schema-change': 0, lookalike: 0,
 });
 
 /* ── generación ── */
@@ -251,7 +271,7 @@ export function generateDataset(input: Partial<GeneratorParams> | null | undefin
   const taken = new Set<number>();
   const byType: Record<RecordType, number[]> = { inexact: [], invalid: [], outlier: [], missing: [], inconsistent: [], referential: [], stale: [] };
   for (const type of PRIMARY_ORDER) {
-    const want = Math.round(p[RATE_OF[type]] * N);
+    const want = countFor(RATE_OF[type], p[RATE_OF[type]], N, adjustments);
     const out: number[] = [];
     for (const i of pool) {
       if (out.length >= want) break;
@@ -260,8 +280,8 @@ export function generateDataset(input: Partial<GeneratorParams> | null | undefin
     }
     if (out.length < want) {
       adjustments.push({
-        field: RATE_OF[type], requested: want, applied: out.length, source: 'capacity',
-        reason: type === 'inexact' ? `Solo hay ${out.length} pedidos con factura disponibles (cobertura ${Math.round(p.invoiceCoverage * 100)} %): los inexactos se limitan a ellos.` : `Solo quedan ${out.length} registros base sin otra anomalía.`,
+        field: RATE_OF[type], requested: want / N, applied: out.length / N, source: 'capacity',
+        reason: type === 'inexact' ? `Se pedían ${want} y solo hay ${out.length} pedidos con factura disponibles (cobertura ${Math.round(p.invoiceCoverage * 100)} %): los inexactos se limitan a ellos.` : `Se pedían ${want} y solo quedan ${out.length} registros base sin otra anomalía.`,
       });
     }
     byType[type] = out;
@@ -383,15 +403,20 @@ export function generateDataset(input: Partial<GeneratorParams> | null | undefin
   const copies: MutRow[] = [];
   const dupRng = stream(120);
   const eligible = dupRng.shuffle(drafts.filter((d) => d.types.every((t) => t === 'missing' || t === 'inconsistent')).map((d) => d.n - 1));
-  const dupWant = Math.round(p.duplicateRate * N);
+  const dupWant = countFor('duplicateRate', p.duplicateRate, N, adjustments);
   const dupSources = eligible.slice(0, dupWant);
   if (dupSources.length < dupWant) {
-    adjustments.push({ field: 'duplicateRate', requested: dupWant, applied: dupSources.length, source: 'capacity', reason: `Solo ${dupSources.length} registros base tienen una clave de negocio libre de otras anomalías para copiar.` });
+    adjustments.push({ field: 'duplicateRate', requested: dupWant / N, applied: dupSources.length / N, source: 'capacity', reason: `Se pedían ${dupWant} copias y solo ${dupSources.length} registros base tienen una clave de negocio libre de otras anomalías para copiar.` });
   }
-  const conWant = Math.round(p.contradictoryRate * N);
+  const conWant = countFor('contradictoryRate', p.contradictoryRate, N, adjustments);
   const conSources = eligible.slice(dupSources.length, dupSources.length + conWant);
   if (conSources.length < conWant) {
-    adjustments.push({ field: 'contradictoryRate', requested: conWant, applied: conSources.length, source: 'capacity', reason: `Tras reservar fuentes para duplicados, solo quedan ${conSources.length} registros base elegibles.` });
+    adjustments.push({ field: 'contradictoryRate', requested: conWant / N, applied: conSources.length / N, source: 'capacity', reason: `Se pedían ${conWant} copias y, tras reservar fuentes para duplicados, solo quedan ${conSources.length} registros base elegibles.` });
+  }
+  const lookWant = countFor('lookalikeRate', p.lookalikeRate, N, adjustments);
+  const lookSources = eligible.slice(dupSources.length + conSources.length, dupSources.length + conSources.length + lookWant);
+  if (lookSources.length < lookWant) {
+    adjustments.push({ field: 'lookalikeRate', requested: lookWant / N, applied: lookSources.length / N, source: 'capacity', reason: `Se pedían ${lookWant} recompras y, tras reservar duplicados y contradictorios, solo quedan ${lookSources.length} registros base elegibles.` });
   }
   const conRng = stream(121);
   let seq = N;
@@ -422,6 +447,20 @@ export function generateDataset(input: Partial<GeneratorParams> | null | undefin
       id: '', recordId: copy.record_id as string, column: 'amount', type: 'contradictory-duplicate', original: d.cleanAmount, contaminated: copy.amount as number,
       expectedRules: d.invoiced ? ['ACC-01'] : [], related: d.row.record_id as string, seed: p.seed, generatorVersion: GENERATOR_VERSION,
       note: d.invoiced ? 'Mismo order_id con otro importe: UNQ-01 no lo ve (su clave incluye el importe); solo ACC-01 lo detecta por la factura.' : 'Mismo order_id con otro importe y sin factura: UNQ-01 no lo ve (su clave incluye el importe) y ACC-01 no tiene referencia.',
+    });
+  }
+
+  // Recompras legítimas: misma clave de negocio, otro pedido real. NO son anomalías, pero UNQ-01 las marcará.
+  for (const i of lookSources) {
+    const d = drafts[i];
+    seq++;
+    const copy: MutRow = { ...fromClean(d), record_id: `R${pad(seq, 5)}`, order_id: `O-${1000 + seq}`, ingest_seq: seq };
+    copies.push(copy);
+    applied.lookalike++;
+    entries.push({
+      id: '', recordId: copy.record_id as string, column: 'order_id', type: 'lookalike', original: d.row.order_id as string, contaminated: copy.order_id as string,
+      expectedRules: [], benign: true, related: d.row.record_id as string, seed: p.seed, generatorVersion: GENERATOR_VERSION,
+      note: 'Recompra legítima del mismo cliente, el mismo día, por el mismo importe y canal: no es un error, pero UNQ-01 no puede distinguirla de un reintento (falso positivo).',
     });
   }
 
@@ -460,7 +499,7 @@ export function generateDataset(input: Partial<GeneratorParams> | null | undefin
     params: {
       requested, accepted: p, adjustments,
       effective: {
-        baseRecords: N, duplicateCopies: applied.duplicate, contradictoryCopies: applied['contradictory-duplicate'], totalRecords: sales.length, maxTotalRecords: maxTotal,
+        baseRecords: N, duplicateCopies: applied.duplicate, contradictoryCopies: applied['contradictory-duplicate'], lookalikeCopies: applied.lookalike, totalRecords: sales.length, maxTotalRecords: maxTotal,
         customers: customerCount, invoices: invoices.length, applied, overlappedRecords: drafts.filter((d) => d.types.length >= 2).length,
       },
     },

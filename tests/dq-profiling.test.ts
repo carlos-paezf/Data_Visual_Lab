@@ -105,7 +105,7 @@ describe('profileColumn: conteos, tipos y frecuencias', () => {
     expect(p.types.text).toBe(9);
     expect(p.types.null).toBe(1);
     const mixed = profileColumn([1, 2.5, '2024-02-30', '2024-02-29', true, null, '1.250,5'], 'string');
-    expect(mixed.types).toEqual({ integer: 1, decimal: 1, text: 2, date: 1, boolean: 1, null: 1 });
+    expect(mixed.types).toEqual({ integer: 1, decimal: 1, nonFinite: 0, text: 2, date: 1, boolean: 1, null: 1 });
     expect(mixed.numericAsText).toBe(1);
   });
   it('1 y «1» son valores distintos', () => {
@@ -225,5 +225,17 @@ describe('tratamientos puros y compareProfiles', () => {
     const v: Value[] = [3, 1, 2, null];
     profileColumn(v, 'integer');
     expect(v).toEqual([3, 1, 2, null]);
+  });
+});
+
+describe('revisión DS (Fase 4): bordes numéricos', () => {
+  it('DS-06: un rango que desborda no lanza y da un solo intervalo; DS-07: no finitos tienen su propio tipo', async () => {
+    const { profileColumn } = await import('../src/simulations/data-quality/domain/profiling');
+    const p = profileColumn([-1.7e308, 1.7e308, 0], 'decimal');
+    expect(p.numeric?.histogram).toHaveLength(1);
+    expect(p.numeric?.histogram[0].count).toBe(3);
+    const t = profileColumn([1, Number.NaN, Number.POSITIVE_INFINITY], 'decimal');
+    expect(t.types.nonFinite).toBe(2);
+    expect(t.types.decimal).toBe(0);
   });
 });

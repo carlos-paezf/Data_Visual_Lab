@@ -79,8 +79,10 @@ describe('solicitado / aceptado / efectivo', () => {
     expect(g.params.effective.invoices).toBe(20);
     expect(g.params.effective.applied.inexact).toBe(20);
     const adj = g.params.adjustments.find((a) => a.field === 'inexactRate');
-    expect(adj).toMatchObject({ requested: 100, applied: 20, source: 'capacity' });
+    // DS-08: requested/applied son tasas (como el campo); la razón da los recuentos.
+    expect(adj).toMatchObject({ requested: 0.5, applied: 0.1, source: 'capacity' });
     expect(adj?.reason).toMatch(/factura/);
+    expect(adj?.reason).toMatch(/100.*20/);
     expect(gen({ n: 100, invoiceCoverage: 0, inexactRate: 0.3 }).params.effective.applied.inexact).toBe(0);
   });
   it('los recuentos efectivos coinciden con el manifiesto', () => {
@@ -219,4 +221,58 @@ describe('sin NaN y rendimiento', () => {
     expect(c.universe).toBe(g.params.effective.totalRecords * 7);
     expect(t3 - t0).toBeLessThan(120_000); // cota holgada: solo detecta un cuelgue
   }, 150_000);
+});
+
+describe('revisión DS (Fase 4): falsos positivos, redondeo y unidad registro', () => {
+  it('DS-01: las recompras legítimas no son anomalías y UNQ-01 las marca: hay falsos positivos reales', async () => {
+    const { evaluate } = await import('../src/simulations/data-quality/domain/evaluate');
+    const { compareDetections } = await import('../src/simulations/data-quality/domain/detection');
+    const { RULES, BASE_RULE_IDS } = await import('../src/simulations/data-quality/domain/rules');
+    const base = RULES.filter((r) => (BASE_RULE_IDS as readonly string[]).includes(r.id));
+    const g = generateDataset({ ...NO_ANOMALIES, n: 200, lookalikeRate: 0.05 });
+    expect(g.params.effective.lookalikeCopies).toBe(10);
+    expect(g.manifest.entries.every((e) => e.type === 'lookalike' && e.benign && e.expectedRules.length === 0)).toBe(true);
+    const ev = evaluate(g.dataset, base);
+    for (const unit of ['pair', 'record'] as const) {
+      const c = compareDetections(ev, g.manifest, unit);
+      expect(c.fp, unit).toBe(10);
+      expect(c.tp, unit).toBe(0);
+      expect(c.precision, unit).toBe(0);
+      expect(c.coverage.entries, 'las benignas no cuentan como anomalías').toBe(0);
+    }
+    // Con anomalías y recompras, la precisión baja de 100 %.
+    const mix = generateDataset({ n: 200, lookalikeRate: 0.05 });
+    const c = compareDetections(evaluate(mix.dataset, base), mix.manifest, 'pair');
+    expect(c.precision).toBeGreaterThan(0);
+    expect(c.precision).toBeLessThan(1);
+    // Por defecto no hay recompras: las cifras anteriores no cambian.
+    expect(generateDataset({}).params.effective.lookalikeCopies).toBe(0);
+  });
+
+  it('DS-04: un recuento redondeado queda declarado como ajuste', () => {
+    const g = generateDataset({ n: 10, missingRate: 0.04, invalidRate: 0.25 });
+    const miss = g.params.adjustments.find((a) => a.field === 'missingRate' && a.source === 'rounding');
+    expect(miss).toMatchObject({ requested: 0.04, applied: 0 });
+    expect(miss?.reason).toMatch(/ninguno/);
+    expect(g.params.adjustments.find((a) => a.field === 'invalidRate' && a.source === 'rounding')).toMatchObject({ requested: 0.25, applied: 0.3 });
+    expect(generateDataset({ n: 200 }).params.adjustments.filter((a) => a.source === 'rounding')).toEqual([]);
+  });
+
+  it('DS-05: en la unidad registro, lo que solo podía detectar una regla en ERROR queda fuera del universo', async () => {
+    const { evaluate } = await import('../src/simulations/data-quality/domain/evaluate');
+    const { compareDetections } = await import('../src/simulations/data-quality/domain/detection');
+    const { RULES, BASE_RULE_IDS } = await import('../src/simulations/data-quality/domain/rules');
+    const base = RULES.filter((r) => (BASE_RULE_IDS as readonly string[]).includes(r.id));
+    const g = generateDataset({ seed: 2, schemaChange: true, schemaColumn: 'amount' });
+    const ev = evaluate(g.dataset, base);
+    const pair = compareDetections(ev, g.manifest, 'pair');
+    const rec = compareDetections(ev, g.manifest, 'record');
+    expect(pair.recall).toBe(1);
+    expect(rec.excludedError.records).toBeGreaterThan(0);
+    expect(rec.universe + rec.excludedError.records).toBe(ev.records.length);
+    expect(rec.tp + rec.fp + rec.fn + rec.tn).toBe(rec.universe);
+    // Sin ERROR no se excluye nada.
+    const clean = generateDataset({ seed: 2 });
+    expect(compareDetections(evaluate(clean.dataset, base), clean.manifest, 'record').excludedError.records).toBe(0);
+  });
 });
