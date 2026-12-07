@@ -1,22 +1,21 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
 import { dataQuality } from '../simulations/data-quality';
 import { etlVsElt } from '../simulations/etl-vs-elt';
+import { integrationVsFederation } from '../simulations/integration-vs-federation';
 import type { CatalogEntry, SimulationMeta, SimulationModule } from './contracts';
 
 const planned = (id: string, title: string, term: string, summary: string, topics: string[]): CatalogEntry =>
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt` y `data-quality` están implementados.
+ * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation` están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: batchVsStreaming },
   { status: 'available', module: etlVsElt },
   { status: 'available', module: dataQuality },
-  planned('integration-vs-federation', 'Integración frente a federación', 'Data Integration vs. Data Federation',
-    'Copiar los datos a un destino común o consultarlos en su origen: latencia, consistencia y carga.',
-    ['Consolidación', 'Virtualización', 'Consistencia']),
+  { status: 'available', module: integrationVsFederation },
   planned('medallion', 'Arquitectura Medallion', 'Medallion Architecture',
     'Refinamiento por capas (bronce, plata, oro) y qué garantiza cada una.',
     ['Capas', 'Refinamiento', 'Contratos de datos']),

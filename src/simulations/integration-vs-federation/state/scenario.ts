@@ -1,0 +1,120 @@
+import { baseCatalog, salesByCity, sourceOf, tableOf } from '../domain/catalog';
+import { explainFor, pythonFor, sqlFor, type CodeView } from '../domain/code';
+import { DEFAULT_COST, run } from '../domain/execute';
+import { FULL_PUSHDOWN, NO_PUSHDOWN, plan } from '../domain/planner';
+import { referenceResult } from '../domain/reference';
+import { totalsOf, type Totals } from '../domain/summary';
+import type { Query, Relation, RunResult, Source, Strategy, Value } from '../domain/types';
+import type { JoinChoice, PushdownId } from '../content/chapters';
+
+/**
+ * Escenario base del módulo: catálogo en memoria, consulta tipada y ejecuciones memorizadas del dominio.
+ * La interfaz no recalcula nada: pide la traza al motor y la recorre. Sin cambios en las fuentes, la sincronización y la
+ * consulta ocurren en el mismo instante simulado y las dos rutas leen exactamente la misma instantánea.
+ */
+export const CATALOG = baseCatalog();
+export const SYNC_AT = 0;
+export const QUERY_AT = 0;
+/** Fuentes del escenario (el almacén es el destino de la integración, no una fuente). */
+export const SCENARIO_SOURCES = ['ecommerce', 'erp', 'crm', 'segments'] as const;
+
+export const queryFor = (join: JoinChoice): Query => salesByCity(join);
+const pushdownOf = (id: PushdownId) => (id === 'full' ? FULL_PUSHDOWN : NO_PUSHDOWN);
+
+const runs = new Map<string, RunResult>();
+/** Ejecución de la consulta del escenario con una estrategia, un tipo de join y una delegación (memorizada: el motor es determinista). */
+export function runFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId): RunResult {
+  const key = `${strategy}|${join}|${pushdown}`;
+  let r = runs.get(key);
+  if (!r) {
+    const p = plan(CATALOG, queryFor(join), { strategy, pushdown: pushdownOf(pushdown) });
+    r = run(p, { catalog: CATALOG, queryAt: QUERY_AT, syncAt: SYNC_AT, cost: DEFAULT_COST });
+    runs.set(key, r);
+  }
+  return r;
+}
+
+export interface CodeSet { sql: CodeView; python: CodeView; explain: ReturnType<typeof explainFor> }
+const codes = new Map<string, CodeSet>();
+/** SQL, pandas y plan tipo EXPLAIN del mismo plan, generados por el dominio. */
+export function codeFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownId): CodeSet {
+  const key = `${strategy}|${join}|${pushdown}`;
+  let c = codes.get(key);
+  if (!c) {
+    const q = queryFor(join);
+    c = { sql: sqlFor(q, strategy), python: pythonFor(q), explain: explainFor(runFor(strategy, join, pushdown).plan) };
+    codes.set(key, c);
+  }
+  return c;
+}
+
+type Row = Readonly<Record<string, Value>>;
+const groupsOf = (rel: Relation, label: string): Map<Value, Row> => new Map(rel.rows.map((r) => [r[label] ?? null, r]));
+
+/** ¿El resultado de una ejecución coincide, grupo a grupo, con la referencia independiente (`referenceResult`)? */
+export function matchesReference(r: RunResult, join: JoinChoice): boolean {
+  const q = queryFor(join);
+  const ref = referenceResult(CATALOG, q, QUERY_AT);
+  const got = groupsOf(r.result, q.groupBy ?? '');
+  if (got.size !== ref.size) return false;
+  for (const [k, rec] of ref) {
+    const row = got.get(k);
+    if (!row) return false;
+    for (const a of q.aggregates) if (row[a.as] !== rec[a.as]) return false;
+  }
+  return true;
+}
+
+export interface Equivalence {
+  integration: RunResult;
+  federation: RunResult;
+  /** Mismas versiones leídas por las dos rutas. */
+  sameSnapshot: boolean;
+  integrationMatches: boolean;
+  federationMatches: boolean;
+  /** Misma instantánea, resultado de cada ruta igual a la referencia (y, por tanto, entre sí). */
+  equal: boolean;
+}
+
+/** Comparador integración ↔ federación sobre la misma instantánea, verificado contra la referencia independiente. */
+export function equivalenceFor(join: JoinChoice, federationPushdown: PushdownId): Equivalence {
+  const integration = runFor('integration', join, 'none');
+  const federation = runFor('federation', join, federationPushdown);
+  const sameSnapshot = JSON.stringify(integration.snapshot.versions) === JSON.stringify(federation.snapshot.versions);
+  const integrationMatches = matchesReference(integration, join);
+  const federationMatches = matchesReference(federation, join);
+  return { integration, federation, sameSnapshot, integrationMatches, federationMatches, equal: sameSnapshot && integrationMatches && federationMatches };
+}
+
+export interface JoinDifference {
+  left: Totals;
+  inner: Totals;
+  /** Lo que INNER descarta respecto de LEFT. */
+  dropped: Totals;
+  /** Clientes de las transacciones que no tienen fila en la dimensión (p. ej. C99). */
+  unmatchedCustomers: string[];
+  unmatchedLabel: string;
+}
+
+/** Diferencia entre LEFT e INNER con la misma estrategia: sale de dos ejecuciones del motor y del catálogo. */
+export function joinDifference(strategy: Strategy, pushdown: PushdownId): JoinDifference {
+  const left = totalsOf(runFor(strategy, 'left', pushdown).result);
+  const inner = totalsOf(runFor(strategy, 'inner', pushdown).result);
+  const q = queryFor('left');
+  const dim = q.dimension!;
+  const known = new Set(tableOf(sourceOf(CATALOG, dim.source), dim.table).rows.map((r) => r[dim.map[q.join!.dimKey]]));
+  const unmatched = new Set<string>();
+  for (const f of q.facts) {
+    for (const r of tableOf(sourceOf(CATALOG, f.source), f.table).rows) {
+      const c = r[f.map[q.join!.factKey]];
+      if (typeof c === 'string' && !known.has(c)) unmatched.add(c);
+    }
+  }
+  return {
+    left, inner, dropped: { transacciones: left.transacciones - inner.transacciones, ventas: left.ventas - inner.ventas },
+    unmatchedCustomers: [...unmatched].sort(), unmatchedLabel: q.unmatchedLabel,
+  };
+}
+
+/** Fuentes del escenario con su motor simulado, capacidades y tablas (estado inicial del catálogo). */
+export const scenarioSources = (): Source[] => SCENARIO_SOURCES.map((id) => sourceOf(CATALOG, id));

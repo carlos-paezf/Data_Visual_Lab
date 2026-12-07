@@ -27,6 +27,7 @@ describe('extensibilidad: un segundo módulo solo necesita el contrato de la pla
     expect(findModule(catalog, 'batch-vs-streaming')?.meta.id).toBe('batch-vs-streaming');
     expect(findModule(catalog, 'etl-vs-elt')?.meta.id).toBe('etl-vs-elt');
     expect(findModule(catalog, 'data-quality')?.meta.id).toBe('data-quality');
+    expect(findModule(catalog, 'integration-vs-federation')?.meta.id).toBe('integration-vs-federation');
     expect(findModule(catalog, 'medallion')).toBeUndefined();
     expect(parseRoute(simulationHref('fixture-cola'))).toEqual({ name: 'simulation', id: 'fixture-cola' });
   });
@@ -58,7 +59,7 @@ describe('límites entre capas', () => {
   });
 
   it('ningún simulador importa de otro simulador (ARQ4-02)', () => {
-    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality'];
+    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation'];
     for (const id of ids) {
       const others = ids.filter((x) => x !== id);
       for (const f of files(`src/simulations/${id}`)) {
@@ -98,7 +99,7 @@ describe('límites entre capas', () => {
   });
 
   it('cada simulador mantiene todas sus reglas bajo su clase raíz (ARQ-F3-06)', () => {
-    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq' };
+    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq', 'integration-vs-federation': 'ivf' };
     const modules = readdirSync('src/simulations', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
     // Un simulador nuevo debe declarar aquí su clase raíz: la guarda no se salta en silencio.
     expect(modules.sort()).toEqual(Object.keys(ROOT).sort());
