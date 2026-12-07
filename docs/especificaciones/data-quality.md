@@ -47,7 +47,7 @@ Dieciséis capítulos; cada uno introduce como máximo dos conceptos y tiene un 
 
 | N.º | Capítulo | Programa | Objetivo observable |
 |---|---|---|---|
-| 1 | Fundamentos | Reglas | Explicar por qué el mismo dataset es apto para un propósito y no para otro, a partir de las reglas bloqueantes de cada propósito |
+| 1 | Fundamentos | Reglas | Leer el resultado de cada regla sobre cada registro, distinguir incidencias de registros afectados e identificar qué reglas son bloqueantes (la adecuación por propósito se completa en el cap. 11) |
 | 2 | Data Profiling | Perfil | Distinguir un hallazgo estadístico (nulos, atípicos IQR, patrones) de un incumplimiento de regla |
 | 3 | Completitud | Reglas | Diferenciar nulo obligatorio, nulo opcional (NOT_APPLICABLE) y cadena vacía |
 | 4 | Validez | Reglas | Mostrar un valor válido e inexacto (R06) y uno inválido (R03) |

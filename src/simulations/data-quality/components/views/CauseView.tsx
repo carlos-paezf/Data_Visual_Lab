@@ -1,4 +1,5 @@
 import { num } from '../../content/programs';
+import { nodeDetail } from '../../content/programs2';
 import { roleInfo } from '../../domain/governance';
 import type { Layer } from '../../domain/propagation';
 import type { ViewProps } from '../ViewArea';
@@ -58,7 +59,7 @@ export function CauseView({ view, locked }: ViewProps) {
                 {nodes.length === 0 ? <p className="muted">—</p> : nodes.map((n) => (
                   <article key={n.id} className={`cause-node ${locked ? '' : `r-${n.role.replace(/\s/g, '-')} ${n.evidence}`}`} data-testid={`cause-node-${n.id}`} aria-current={f.current?.id === n.id ? 'step' : undefined}>
                     <b>{n.label}</b>
-                    <span>{n.detail}</span>
+                    <span>{nodeDetail(n, locked)}</span>
                     {!locked && <span className="chips"><i className="chip">{n.role}</i><i className="chip">{n.evidence}</i></span>}
                   </article>
                 ))}

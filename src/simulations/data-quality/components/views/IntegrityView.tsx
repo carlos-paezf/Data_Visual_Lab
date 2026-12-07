@@ -14,19 +14,21 @@ export function IntegrityView({ view, locked }: ViewProps) {
   for (const v of state.violations) bad.set(v.recordId, [...(bad.get(v.recordId) ?? []), v.constraint]);
   return (
     <div className="integrity-view" data-testid="integrity-view">
-      <p className="lens-meta" data-testid="integrity-mode">
-        <b>{enforcement === 'constraint' ? 'Con restricciones declaradas' : 'Sin restricciones: solo detección posterior'}</b>
-        {enforcement === 'constraint' && <> · borrado de un cliente con ventas: <b>{f.onDelete === 'restrict' ? 'rechazar' : f.onDelete === 'cascade' ? 'en cascada' : 'dejar el cliente nulo'}</b></>}
-      </p>
+      {!locked && (
+        <p className="lens-meta" data-testid="integrity-mode">
+          <b>{enforcement === 'constraint' ? 'Con restricciones declaradas' : 'Sin restricciones: solo detección posterior'}</b>
+          {enforcement === 'constraint' && <> · borrado de un cliente con ventas: <b>{f.onDelete === 'restrict' ? 'rechazar' : f.onDelete === 'cascade' ? 'en cascada' : 'dejar el cliente nulo'}</b></>}
+        </p>
+      )}
       <div className="integrity-grid">
         <section aria-label="Restricciones">
           <h3>Restricciones</h3>
           <ul className="constraints" data-testid="constraints">
             {CONSTRAINTS.map((c) => (
-              <li key={c.id} data-testid={`constraint-${c.id}`} className={enforcement === 'constraint' ? 'on' : 'off'}>
+              <li key={c.id} data-testid={`constraint-${c.id}`} className={locked ? 'on' : enforcement === 'constraint' ? 'on' : 'off'}>
                 <b>{INTEGRITY_LABEL[c.integrity]}</b>
                 <code>{c.sql}</code>
-                <span className="muted">{enforcement === 'constraint' ? 'Declarada' : 'No declarada'}</span>
+                {!locked && <span className="muted">{enforcement === 'constraint' ? 'Declarada' : 'No declarada'}</span>}
               </li>
             ))}
           </ul>

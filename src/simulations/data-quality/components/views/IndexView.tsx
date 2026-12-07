@@ -23,17 +23,17 @@ function IndexLab() {
       <div className="lab-weights">
         {DIMENSIONS.map((d) => (
           <label key={d}>{DIMENSION_LABEL[d]}
-            <NumberField label={`Peso de ${DIMENSION_LABEL[d]}`} value={cfg.weights[d] ?? 0} min={0} max={100} step={1} testId={`lab-weight-${d}`}
+            <NumberField label={`Peso de ${DIMENSION_LABEL[d]}`} value={cfg.weights[d] ?? 0} min={0} max={100} step={1} testId={`lab-weight-${d}`} integer
               onCommit={(v) => setIndex({ weights: { [d]: v } })} />
           </label>
         ))}
       </div>
       <div className="lab-rest">
         <label>Cobertura mínima (%)
-          <NumberField label="Cobertura mínima en porcentaje" value={Math.round(cfg.minCoverage * 100)} min={0} max={100} step={5} testId="lab-mincoverage" onCommit={(v) => setIndex({ minCoverage: v / 100 })} />
+          <NumberField label="Cobertura mínima en porcentaje" value={Math.round(cfg.minCoverage * 100)} min={0} max={100} step={5} testId="lab-mincoverage" integer onCommit={(v) => setIndex({ minCoverage: v / 100 })} />
         </label>
         <label>Índice mínimo (%)
-          <NumberField label="Índice mínimo en porcentaje" value={Math.round(cfg.globalThreshold * 100)} min={0} max={100} step={5} testId="lab-global" onCommit={(v) => setIndex({ globalThreshold: v / 100 })} />
+          <NumberField label="Índice mínimo en porcentaje" value={Math.round(cfg.globalThreshold * 100)} min={0} max={100} step={5} testId="lab-global" integer onCommit={(v) => setIndex({ globalThreshold: v / 100 })} />
         </label>
         <label>Sin evidencia
           <select value={cfg.missing} onChange={(e) => setIndex({ missing: e.target.value as MissingPolicy })} data-testid="lab-missing">
@@ -50,6 +50,9 @@ function IndexLab() {
  * Índice de calidad ponderado y adecuación por propósito. Todo sale de `qualityIndex` y `fitness`; con el candado de
  * evaluación se ocultan el valor, el veredicto y los motivos (son la respuesta) y queda la configuración.
  */
+const verdictClass = (v: string): string => (v === 'apto' ? 'ok' : v === 'no apto' ? 'bad' : 'warn');
+const verdictGlyph = (v: string): string => (v === 'apto' ? '✓' : v === 'no apto' ? '✕' : '!');
+
 export function IndexView({ view, locked }: ViewProps) {
   const cfg = useDq((s) => s.indexConfig);
   const mode = useMode().mode;
@@ -69,9 +72,10 @@ export function IndexView({ view, locked }: ViewProps) {
         : <p className="lens-meta" data-testid="index-config">Política sin evidencia: <b>{POLICY_LABEL[cfg.missing]}</b> · cobertura mínima {pct(cfg.minCoverage)} · índice mínimo {pct(cfg.globalThreshold)} · reglas bloqueantes {cfg.useBlocking ? 'activas' : 'desactivadas'}. Cambie la configuración en el modo Laboratorio.</p>}
       <div className="index-head">
         <p className="index-value"><span className="muted">Índice</span> <b data-testid="index-value">{result.value === null ? 'no calculable' : pct(result.value)}</b></p>
-        <p className="index-status" data-testid="index-status">{STATUS_LABEL[result.status]} · peso con evidencia {pct(result.weightWithEvidence)}</p>
-        <p className={`index-verdict ${result.verdict === 'apto' ? 'ok' : 'bad'}`} data-testid="index-verdict"><i className="glyph" aria-hidden="true">{result.verdict === 'apto' ? '✓' : '✕'}</i> Veredicto del índice: <b>{result.verdict}</b></p>
+        <p className="index-status" data-testid="index-status">{STATUS_LABEL[result.status]} · peso con evidencia {result.weightWithEvidence === null ? '—' : pct(result.weightWithEvidence)}</p>
+        <p className={`index-verdict ${verdictClass(result.verdict)}`} data-testid="index-verdict"><i className="glyph" aria-hidden="true">{verdictGlyph(result.verdict)}</i> Veredicto del índice (sin propósito): <b>{result.verdict}</b></p>
       </div>
+      <p className="lens-meta" data-testid="index-purpose-note">La adecuación depende del uso: el mismo índice puede servir para un propósito y no para otro (véase la tabla de propósitos).</p>
       <p className="formula" data-testid="index-formula"><code>{result.formula}</code></p>
       <table className="mini" data-testid="index-terms">
         <caption>Dimensiones del índice en este paso</caption>
@@ -87,6 +91,9 @@ export function IndexView({ view, locked }: ViewProps) {
       </table>
       {result.blockedBy.length > 0 && (
         <p className="verdict bad" data-testid="index-blocked">Reglas bloqueantes con incumplimientos: {result.blockedBy.map((b) => `${b.ruleId} (${b.failures})`).join(', ')}. Un índice alto no las compensa.</p>
+      )}
+      {result.inconclusive.length > 0 && (
+        <p className="verdict warn" data-testid="index-inconclusive">Reglas bloqueantes sin evidencia suficiente: {result.inconclusive.map((x) => `${x.ruleId} (${x.reason})`).join(', ')}. No puede descartarse que fallen.</p>
       )}
       {result.reasons.length > 0 && <ul className="reasons" data-testid="index-reasons">{result.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <h3>Adecuación por propósito</h3>

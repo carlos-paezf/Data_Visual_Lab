@@ -153,13 +153,14 @@ export const useDq = create<DqState>((set, get) => {
     showSide: true, sideTab: 'code', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, reducedMotion: false, question: null,
 
     set: (patch) => {
+      if (patch === null || typeof patch !== 'object') return;
       const clean: Partial<DqState> = {};
       if ('view' in patch && patch.view !== undefined && viewsOf(chapterById(get().chapterId)).includes(patch.view)) clean.view = patch.view;
       if ('filter' in patch && MATRIX_FILTERS.includes(patch.filter as MatrixFilter)) clean.filter = patch.filter;
       if ('group' in patch) clean.group = Boolean(patch.group);
       if ('multi' in patch) clean.multi = Boolean(patch.multi);
       if ('page' in patch) clean.page = natural(patch.page);
-      if ('table' in patch && typeof patch.table === 'string' && patch.table in get().evaluation.dataset.tables) { clean.table = patch.table; clean.tablePage = 0; }
+      if ('table' in patch && typeof patch.table === 'string' && Object.hasOwn(get().evaluation.dataset.tables, patch.table)) { clean.table = patch.table; clean.tablePage = 0; }
       if ('tablePage' in patch) clean.tablePage = natural(patch.tablePage);
       if ('showSide' in patch) clean.showSide = Boolean(patch.showSide);
       if ('showMetrics' in patch) clean.showMetrics = Boolean(patch.showMetrics);
@@ -172,7 +173,10 @@ export const useDq = create<DqState>((set, get) => {
       if ('question' in patch) clean.question = patch.question ?? null;
       set(clean);
     },
-    setIndex: (patch) => set((s) => ({ indexConfig: sanitizeIndexConfig({ ...s.indexConfig, ...patch, weights: { ...s.indexConfig.weights, ...patch.weights }, thresholds: { ...s.indexConfig.thresholds, ...patch.thresholds } }) })),
+    setIndex: (patch) => set((s) => {
+      if (patch === null || typeof patch !== 'object') return s;
+      return { indexConfig: sanitizeIndexConfig({ ...s.indexConfig, ...patch, weights: { ...s.indexConfig.weights, ...patch.weights }, thresholds: { ...s.indexConfig.thresholds, ...patch.thresholds } }) };
+    }),
     setMl: (patch) => {
       const mlRequested = { ...get().mlRequested, ...known<ExperimentConfig>(patch, ML_KEYS) };
       set({ mlRequested });

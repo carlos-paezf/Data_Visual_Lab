@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { neutralLine } from '../content/code';
 import { STATE_LABEL, shortText } from '../content/explain';
 import type { DqView } from '../state/view';
 import { STATE_CLASS } from './format';
@@ -51,13 +52,16 @@ export function OperationBand({ view, locked, compact }: { view: DqView; locked:
           : <span className={`result ${STATE_CLASS[state]}`}><span className="sr-only">{STATE_LABEL[state]}: </span>{f.resultText}</span>}</Field>
         {!locked && <Field id="evidencia" label="Evidencia">{f.evidence}</Field>}
         {!locked && <Field id="impacto" label="Impacto en métricas">{f.rule.id}: {f.impact.before} → <b>{f.impact.after}</b> · incidencias: {f.impact.incidentsBefore} → {f.impact.incidentsAfter}</Field>}
-        <Field id="codigo" label="Código (línea activa)">{f.code ? <code>L{f.code.n}: {f.code.text}</code> : '—'}</Field>
+        <Field id="codigo" label="Código (línea activa)">{f.code ? <code>L{f.code.n}: {codeText(f.code.text, locked)}</code> : '—'}</Field>
         {!locked && <Field id="explicacion" label="Explicación" wide>{f.explanation}</Field>}
         {!locked && <Field id="tratamiento" label="Posible tratamiento" wide>{f.treatment}</Field>}
       </dl>
     </section>
   );
 }
+
+/** Con el candado, la línea de código se muestra sin comentarios. */
+const codeText = (text: string, locked: boolean): string => (locked ? neutralLine(neutralLine(text, '#'), '--') || text : text);
 
 const IDLE: Record<string, string> = {
   profile: 'Avance un paso para perfilar la primera columna.',
@@ -93,7 +97,10 @@ function ProgramBandView({ view, locked, compact }: { view: DqView; locked: bool
   return (
     <section className="band" aria-label="Operación en curso" data-testid="band" data-tone={tone}>
       <dl key={view.position} className="band-grid">
-        {b.fields.filter((f) => !(locked && f.secret)).map((f) => <Field key={f.id} id={f.id} label={f.label} wide={f.wide}>{f.id === 'codigo' ? <code>{f.text}</code> : f.text}</Field>)}
+        {b.fields.filter((f) => !(locked && f.secret)).map((f) => {
+          const text = locked && f.lockedText !== undefined ? f.lockedText : f.text;
+          return <Field key={f.id} id={f.id} label={f.label} wide={f.wide}>{f.id === 'codigo' ? <code>{codeText(text, locked)}</code> : text}</Field>;
+        })}
       </dl>
     </section>
   );

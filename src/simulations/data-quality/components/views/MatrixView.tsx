@@ -65,6 +65,15 @@ export function MatrixView({ view, locked, ui }: { view: DqView; locked: boolean
   const cr = Math.min(cursor.r, Math.max(0, shown.length - 1));
   const cc = Math.min(cursor.c, Math.max(0, columns.length - 1));
 
+  // En el laboratorio del generador no hay nada que mostrar hasta la etapa que evalúa las reglas (la segunda).
+  if (view.program === 'generator' && view.position < 2) {
+    return (
+      <div className="matrix-view" data-testid="matrix-view">
+        <p className="verdict" role="status" data-testid="matrix-empty">Aún no se han evaluado reglas: avance hasta la etapa «Evaluar con las siete reglas».</p>
+      </div>
+    );
+  }
+
   return (
     <div className="matrix-view" data-testid="matrix-view">
       <div className="lens-bar">

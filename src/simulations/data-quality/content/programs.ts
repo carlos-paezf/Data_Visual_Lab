@@ -11,7 +11,11 @@ import type { Table } from '../domain/table';
  * respuesta a lo que el estudiante debe razonar y desaparecen con el candado de evaluación.
  */
 
-export interface BandField { id: string; label: string; text: string; secret?: boolean; wide?: boolean }
+export interface BandField {
+  id: string; label: string; text: string; secret?: boolean; wide?: boolean;
+  /** Texto que sustituye a `text` con el candado de evaluación (el original adelanta la respuesta pero el campo debe verse). */
+  lockedText?: string;
+}
 
 export interface ProgramBand {
   /** Unidad del reloj y del transporte («Columna», «Operación»). */
@@ -25,7 +29,11 @@ export interface ProgramBand {
   metrics: readonly (readonly [string, string])[];
 }
 
-export interface ProgramHistoryEntry { label: string; note: string; source: string; bad: boolean }
+export interface ProgramHistoryEntry {
+  label: string; note: string; source: string; bad: boolean;
+  /** Rótulo del historial con el candado de evaluación, si el original adelanta la respuesta. */
+  lockedLabel?: string;
+}
 
 export interface ProfileFacts {
   table: Table;
@@ -162,8 +170,8 @@ export function integrityBand(variant: Variant | undefined, position: number): {
   const was = before.violations.length;
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `${op.table} · ${op.kind} · ${op.label}` },
-    { id: 'regla', label: 'Integridad', text: `${INTEGRITY_LABEL[op.integrity]} · ${detection ? 'control posterior' : 'restricciones activas'}` },
-    { id: 'condicion', label: 'Condición', secret: detection, text: detection ? 'Sin restricción declarada: la comprobación ocurre después de escribir.' : constraint ? `${constraint.sql}: ${constraint.description}` : '—' },
+    { id: 'regla', label: 'Integridad', text: `${INTEGRITY_LABEL[op.integrity]} · ${detection ? 'control posterior' : 'restricciones activas'}`, lockedText: INTEGRITY_LABEL[op.integrity] },
+    { id: 'condicion', label: 'Condición', secret: true, text: detection ? 'Sin restricción declarada: la comprobación ocurre después de escribir.' : constraint ? `${constraint.sql}: ${constraint.description}` : '—' },
     { id: 'observado', label: 'Valor observado', text: observedOp(op, before) },
     { id: 'resultado', label: 'Resultado', secret: true, text: outcome.accepted ? 'ACEPTADA' : `RECHAZADA por ${outcome.rejectedBy?.id ?? '—'}` },
     { id: 'evidencia', label: 'Evidencia', secret: true, text: outcome.message },
@@ -172,7 +180,7 @@ export function integrityBand(variant: Variant | undefined, position: number): {
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: outcome.accepted ? (detection ? 'La escritura ya ocurrió. Un control posterior avisa de lo que quedó mal, pero no lo impide.' : 'La operación no viola ninguna restricción: se aplica sin más.') : 'La restricción impide que el dato inválido llegue a la tabla: el error aparece al escribir, no al analizar.' },
     { id: 'tratamiento', label: 'Posible tratamiento', secret: true, wide: true, text: now > was ? 'Poner en cuarentena o corregir el registro y declarar la restricción para que no se repita.' : 'Ninguno: no se introdujo ninguna violación nueva.' },
   ];
-  const short = `${op.kind} ${op.table}: ${op.label}`;
+  const short = `${op.kind} ${op.table}`;
   return {
     band: {
       unit: 'Operación', fields, short, tone: outcome.accepted ? 'ok' : 'bad',

@@ -36,7 +36,7 @@ export const PIPELINE_LABEL: Record<PipelineName, string> = {
 };
 
 const experiments = memo<ExperimentResult>(4);
-/** Experimento completo para una configuración (memorizado: es determinista y la partida de 20.000 filas tarda segundos). */
+/** Experimento completo para una configuración (memorizado: es determinista y la partida de 10.000 filas (el máximo) tarda segundos). */
 export const experimentOf = (requested: Partial<ExperimentConfig>): ExperimentResult => experiments(keyOf(requested), () => runExperiment(requested));
 
 /** Pasos del programa de ML: tres tuberías válidas y, si se pidió, la variante experimental con fuga. */
@@ -71,7 +71,7 @@ export function mlComparison(r: ExperimentResult): string[] {
     const dt = tre - con;
     if (Math.abs(dt) <= EPS) out.push(`El tratamiento no cambia el F1 de forma apreciable (${dt < 0 ? '−' : '+'}${pts(dt)} puntos respecto al contaminado).`);
     else if (dt > 0) out.push(`El tratamiento mejora el F1 en ${pts(dt)} puntos respecto al contaminado${tre >= ref - EPS ? ' y alcanza la referencia' : ' pero no alcanza la referencia'}.`);
-    else out.push(`El tratamiento no mejora el F1: lo reduce ${pts(dt)} puntos respecto al contaminado.`);
+    else out.push(`Con esta semilla el tratamiento no mejora el F1: lo reduce ${pts(dt)} puntos respecto al contaminado. Con otras semillas suele mejorarlo: cambie la semilla antes de generalizar.`);
   } else {
     out.push('Alguna métrica no es calculable con esta configuración: no se compara.');
   }
@@ -120,7 +120,7 @@ export function mlBand(variant: Variant | undefined, result: ExperimentResult, p
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: p.invalid ? `${p.note} Una métrica alta aquí no es un buen resultado: la variable ${LEAK_FEATURE} no existe en el momento de predecir.` : p.note },
     { id: 'tratamiento', label: 'Lectura', secret: true, wide: true, text: p.name === 'treated' ? comparison.slice(1, 3).join(' ') : p.name === 'contaminated' ? comparison[1] ?? '—' : p.invalid ? 'Se muestra por separado y no cuenta como mejor resultado.' : 'Punto de comparación de las demás tuberías.' },
   ];
-  const short = `${PIPELINE_LABEL[p.name]} · ${num(p.trainSize)} / ${num(p.testSize)} filas`;
+  const short = PIPELINE_LABEL[p.name];
   return {
     band: {
       unit: 'Tubería', fields, short, full: `${short} · F1 ${metric(p.metrics.f1)}${p.invalid ? ' · inválida' : ''}`, tone: p.invalid ? 'bad' : 'info',
@@ -223,9 +223,10 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
   const f = (id: string, label: string, text: string, extra: Partial<BandField> = {}): BandField => ({ id, label, text, ...extra });
   let fields: BandField[];
   let short: string;
+  let fullText = '';
   let tone: ProgramBand['tone'] = 'info';
   if (stage === 1) {
-    short = `${eff.totalRecords} registros generados`;
+    short = STAGES[0];
     fields = [
       f('entrada', 'Entrada', `Semilla ${facts.params.seed} · ${facts.params.n} registros base`),
       f('regla', 'Etapa', '1. Generar el dataset'),
@@ -240,7 +241,7 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
     ];
   } else if (stage === 2) {
     const incidents = run.evaluation.incidents.length;
-    short = `${cells} celdas evaluadas`;
+    short = STAGES[1];
     fields = [
       f('entrada', 'Entrada', `${run.evaluation.records.length} registros × ${run.evaluation.rules.length} reglas = ${cells} celdas`),
       f('regla', 'Etapa', '2. Evaluar con las siete reglas'),
@@ -254,7 +255,7 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
       f('tratamiento', 'Lectura', 'Un estado desconocido o «no aplica» no es una incidencia: una anomalía sembrada puede quedar sin marcar.', { secret: true, wide: true }),
     ];
   } else if (stage === 3) {
-    short = `${entries.length} anomalías en el manifiesto`;
+    short = STAGES[2];
     fields = [
       f('entrada', 'Entrada', 'Manifiesto de verdad de referencia del generador'),
       f('regla', 'Etapa', '3. Leer la verdad de referencia'),
@@ -268,7 +269,8 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
       f('tratamiento', 'Lectura', 'Una anomalía sin regla no es un fallo del motor: falta una regla que la describa.', { secret: true, wide: true }),
     ];
   } else if (stage === 4) {
-    short = `${UNIT_LABEL[facts.unit]}: VP ${c.tp} · FP ${c.fp} · FN ${c.fn}`;
+    short = STAGES[3];
+    fullText = `${UNIT_LABEL[facts.unit]}: VP ${c.tp} · FP ${c.fp} · FN ${c.fn}`;
     tone = c.fp + c.fn > 0 ? 'bad' : 'ok';
     fields = [
       f('entrada', 'Entrada', `Unidad de comparación: ${UNIT_LABEL[facts.unit]}`),
@@ -284,7 +286,8 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
     ];
   } else {
     const sch = c.schemaChange;
-    short = `Enmascaradas ${c.masked} · sin regla ${c.unruled.entries}`;
+    short = STAGES[4];
+    fullText = `Enmascaradas ${c.masked} · sin regla ${c.unruled.entries}`;
     tone = c.masked > 0 || c.unruled.entries > 0 ? 'bad' : 'ok';
     fields = [
       f('entrada', 'Entrada', 'Casos difíciles de la comparación'),
@@ -301,7 +304,7 @@ export function generatorBand(variant: Variant | undefined, requested: Partial<G
   }
   return {
     band: {
-      unit: 'Etapa', fields, short, full: `${short}`, tone,
+      unit: 'Etapa', fields, short, full: fullText || short, tone,
       metrics: [['Registros', num(eff.totalRecords)], ['Celdas evaluadas', num(cells)], ['Anomalías sembradas', String(entries.length)], ['Ajustes', `${adj.length} (${capacity.length} por capacidad)`]],
     },
     facts, history,

@@ -162,7 +162,7 @@ export function GeneratorView({ view, locked }: ViewProps) {
           <dl className="facts">
             <div><dt>Enmascaradas</dt><dd data-testid="gen-masked">{c.masked}</dd></div>
             <div><dt>Sin regla</dt><dd data-testid="gen-unruled">{c.unruled.entries} <small>({c.unruled.records} registros)</small></dd></div>
-            <div><dt>Celdas sin ejecutar (excluidas)</dt><dd data-testid="gen-excluded">{c.excludedError.cells}</dd></div>
+            <div><dt>Celdas sin ejecutar (excluidas)</dt><dd data-testid="gen-excluded">{c.excludedError.cells} <small>({c.excludedError.records} registros)</small></dd></div>
             <div><dt>Cambio de esquema</dt><dd data-testid="gen-schema">{c.schemaChange ? `${c.schemaChange.column}: ${c.schemaChange.detected ? 'detectado como error' : 'no detectado'}` : 'no hay'}</dd></div>
           </dl>
           {c.schemaChange && <p className="verdict" data-testid="gen-schema-note">Reglas que debían dar error: {c.schemaChange.expectedErrorRules.join(', ') || 'ninguna'}; dieron error: {c.schemaChange.observedErrorRules.join(', ') || 'ninguna'}. Un error no es una incidencia: la regla no pudo ejecutarse.</p>}

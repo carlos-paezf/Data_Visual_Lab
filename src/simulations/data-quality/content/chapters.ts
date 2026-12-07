@@ -90,9 +90,9 @@ export const viewsOf = (chapter: Chapter): readonly ViewId[] => chapter.views ??
 
 /** Guion completo de la especificación (§3). Solo los capítulos de `CHAPTERS` están implementados. */
 export const ROADMAP: readonly { id: number; title: string; program: string; objective: string }[] = [
-  { id: 1, title: 'Fundamentos', program: 'Reglas', objective: 'Explicar por qué el mismo dataset es apto para un propósito y no para otro, a partir de las reglas bloqueantes de cada propósito.' },
+  { id: 1, title: 'Fundamentos', program: 'Reglas', objective: 'Leer el resultado de cada regla sobre cada registro, distinguir incidencias de registros afectados e identificar qué reglas son bloqueantes (la adecuación por propósito se completa en el cap. 11).' },
   { id: 2, title: 'Data Profiling', program: 'Perfil', objective: 'Distinguir un hallazgo estadístico (nulos, atípicos IQR, patrones) de un incumplimiento de regla.' },
-  { id: 3, title: 'Completitud', program: 'Reglas', objective: 'Diferenciar nulo obligatorio, nulo opcional (NOT_APPLICABLE) y cadena vacía.' },
+  { id: 3, title: 'Completitud', program: 'Reglas', objective: 'Diferenciar nulo obligatorio y nulo opcional (NOT_APPLICABLE); la cadena vacía cuenta como ausente.' },
   { id: 4, title: 'Validez', program: 'Reglas', objective: 'Mostrar un valor válido e inexacto (R06) y uno inválido (R03).' },
   { id: 5, title: 'Exactitud', program: 'Reglas', objective: 'Calcular exactitud y cobertura por separado (80 % sobre el 50 %).' },
   { id: 6, title: 'Unicidad', program: 'Reglas', objective: 'Distinguir duplicados excedentes (1) de registros en grupos duplicados (2) y justificar la precedencia.' },
@@ -112,7 +112,7 @@ export const ROADMAP: readonly { id: number; title: string; program: string; obj
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1, title: 'Fundamentos', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base',
-    objective: 'Explicar por qué el mismo dataset es apto para un propósito y no para otro, a partir de las reglas bloqueantes de cada propósito.',
+    objective: 'Leer el resultado de cada regla sobre cada registro, distinguir incidencias de registros afectados e identificar qué reglas son bloqueantes (la adecuación por propósito se completa en el cap. 11).',
     narrative: 'Siete reglas recorren diez ventas, una regla por paso. Cada columna de la matriz se completa con un resultado por registro; los indicadores se recalculan en cada paso.',
   },
   {
@@ -126,8 +126,8 @@ export const CHAPTERS: readonly Chapter[] = [
   },
   {
     id: 3, title: 'Completitud', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 'end', extraRules: ['FMT-02'],
-    objective: 'Diferenciar nulo obligatorio, nulo opcional (NOT_APPLICABLE) y cadena vacía.',
-    narrative: 'CMP-01 exige el correo. R03 no lo tiene (FAIL). R09 no tiene teléfono, pero el teléfono es opcional: FMT-02 solo valida el formato si hay teléfono y para R09 no aplica (NOT_APPLICABLE). La cadena vacía y el nulo se tratan como ausentes.',
+    objective: 'Diferenciar nulo obligatorio y nulo opcional (NOT_APPLICABLE); la cadena vacía cuenta como ausente.',
+    narrative: 'CMP-01 exige el correo. R03 no lo tiene (FAIL). R09 no tiene teléfono, pero el teléfono es opcional: FMT-02 solo valida el formato si hay teléfono y para R09 no aplica (NOT_APPLICABLE). El dataset base no trae cadenas vacías, pero el motor las trata como ausentes igual que un nulo.',
   },
   {
     id: 4, title: 'Validez', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 2,
@@ -142,7 +142,7 @@ export const CHAPTERS: readonly Chapter[] = [
   {
     id: 6, title: 'Unicidad', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 3,
     objective: 'Distinguir duplicados excedentes (1) de registros en grupos duplicados (2) y justificar la precedencia.',
-    narrative: 'R02 y R04 comparten cliente, fecha, importe y canal con pedidos distintos (un reintento). Hay un grupo, dos registros en grupos duplicados y un duplicado excedente: el que llegó después.',
+    narrative: 'R02 y R04 comparten cliente, fecha, importe y canal con pedidos distintos (duplicado probable: misma clave de negocio). Hay un grupo, dos registros en grupos duplicados y un duplicado excedente: el que llegó después.',
   },
   {
     id: 7, title: 'Consistencia', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 7,
@@ -241,6 +241,7 @@ export const CHAPTERS: readonly Chapter[] = [
       { id: 'record', label: 'Por registro', granularity: 'rule', dataset: 'base', unit: 'record' },
       { id: 'masked', label: 'Anomalías solapadas', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { overlap: 0.9, referentialRate: 0.2, inconsistentRate: 0.1, seed: 3 } },
       { id: 'schema', label: 'Cambio de esquema', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { schemaChange: true, schemaColumn: 'email' } },
+      { id: 'lookalike', label: 'Recompras legítimas', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { lookalikeRate: 0.05 } },
       { id: 'capacity', label: 'Tasas altas en pocos registros', granularity: 'rule', dataset: 'base', unit: 'pair', generator: { n: 30, missingRate: 0.5, invalidRate: 0.4, duplicateRate: 0.5, contradictoryRate: 0.5 } },
     ],
   },

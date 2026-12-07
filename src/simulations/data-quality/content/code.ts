@@ -17,6 +17,15 @@ export interface Listing {
   comment: '#' | '--';
 }
 
+/**
+ * Línea de código sin comentarios, para el candado de evaluación: los comentarios explican el resultado
+ * («UNKNOWN», «excedentes», «el FAIL se mantiene»…) y el estudiante debe razonarlo. Se conserva el número de línea.
+ */
+export function neutralLine(text: string, comment: '#' | '--'): string {
+  if (text.trimStart().startsWith(comment)) return '';
+  return text.replace(comment === '#' ? /\s+#.*$/ : /\s+--.*$/, '');
+}
+
 interface Block { id: string; lines: readonly string[]; active: number }
 
 const PY_PRE: readonly string[] = [
@@ -76,6 +85,53 @@ const PY: readonly Block[] = [
     'aplica = ventas["phone"].notna()      # sin teléfono → NOT_APPLICABLE (es opcional)',
     'valido = ventas["phone"].astype(str).str.match(r"^3\\d{9}$")',
     'falla = aplica & ~valido',
+  ] },
+];
+
+
+const PA_PRE: readonly string[] = [
+  '# Ilustrativo: no se ejecuta aquí (Pandera 0.20 sobre Pandas 2.x).',
+  'import pandera as pa',
+  'from pandera import Check, Column, DataFrameSchema',
+  'EVALUADO = pd.Timestamp("2026-11-30")   # instante fijo, no el reloj',
+];
+
+/** Reglas expresadas como esquema declarativo; las referencias cruzadas (INT, ACC, CON) usan comprobaciones de tabla con `ventas` ya unida. */
+const PA: readonly Block[] = [
+  { id: 'CMP-01', active: 1, lines: [
+    '# CMP-01 · Correo obligatorio (nulo o vacío = ausente)',
+    'cmp01 = Column(str, Check(lambda s: s.str.strip() != "", name="CMP-01"), nullable=False)',
+  ] },
+  { id: 'VAL-01', active: 1, lines: [
+    '# VAL-01 · Importe no negativo (sin importe: no aplica)',
+    'val01 = Column(float, Check.ge(0, name="VAL-01"), nullable=True)',
+  ] },
+  { id: 'UNQ-01', active: 2, lines: [
+    '# UNQ-01 · Venta única: sobrevive la primera en llegar',
+    'clave = ["customer_id", "order_date", "amount", "channel"]',
+    'unq01 = Check(lambda df: ~df.sort_values(["ingest_seq", "record_id"]).duplicated(subset=clave, keep="first"), name="UNQ-01")',
+  ] },
+  { id: 'INT-01', active: 1, lines: [
+    '# INT-01 · Cliente existente en el CRM (sin cliente: no aplica)',
+    'int01 = Column(str, Check.isin(clientes["customer_id"]), nullable=True)',
+  ] },
+  { id: 'ACC-01', active: 2, lines: [
+    '# ACC-01 · Importe igual al facturado (sin factura: UNKNOWN, no es fallo)',
+    'm = ventas.merge(facturacion.drop_duplicates("order_id", keep=False), on="order_id", how="left")',
+    'acc01 = Check(lambda df: df["amount"].eq(df["amount_billed"]) | df["amount_billed"].isna(), name="ACC-01")',
+  ] },
+  { id: 'TIM-01', active: 1, lines: [
+    '# TIM-01 · Actualizado hace 7 días o menos',
+    'tim01 = Column("datetime64[ns]", Check(lambda s: (EVALUADO - s).dt.days <= 7, name="TIM-01"), nullable=True)',
+  ] },
+  { id: 'CON-01', active: 2, lines: [
+    '# CON-01 · Ciudad coherente con el CRM (sin mayúsculas ni tildes)',
+    'm = ventas.merge(clientes, on="customer_id", how="left", suffixes=("", "_crm"))',
+    'con01 = Check(lambda df: quitar(df["city"]) == quitar(df["city_crm"]), ignore_na=True, name="CON-01")',
+  ] },
+  { id: 'FMT-02', active: 1, lines: [
+    '# FMT-02 · Teléfono opcional: si existe, móvil de 10 dígitos que empieza por 3',
+    'fmt02 = Column(str, Check.str_matches(r"^3\\d{9}$", name="FMT-02"), nullable=True)',
   ] },
 ];
 
@@ -161,10 +217,17 @@ function assemble(pre: readonly string[], blocks: readonly Block[]): { lines: { 
 
 const PANDAS = assemble(PY_PRE, PY);
 const POSTGRES = assemble(SQL_PRE, SQL);
+const PANDERA_LISTING = assemble(PA_PRE, PA);
 
-export type CodeKind = 'pandas' | 'sql';
+export type CodeKind = 'pandas' | 'sql' | 'pandera';
 
-export const listingOf = (kind: CodeKind): Listing => kind === 'pandas'
+export const listingOf = (kind: CodeKind): Listing => kind === 'pandera'
+  ? {
+    file: 'esquema.py', kind: 'Python · Pandera', kindTitle: 'Listado ilustrativo con Pandera: esquema declarativo equivalente a las reglas. No se ejecuta en el simulador.',
+    ...PANDERA_LISTING, comment: '#',
+    footer: 'Ilustrativo. Un esquema declarativo expresa las mismas reglas; cada comprobación corresponde a la regla del mismo identificador.',
+  }
+  : kind === 'pandas'
   ? {
     file: 'calidad.py', kind: 'Python · pandas', kindTitle: 'Listado ilustrativo en Pandas; las llamadas a leer(...) son seudocódigo. No se ejecuta en el simulador.',
     ...PANDAS, comment: '#',

@@ -80,7 +80,7 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
   14: [
     'Pida primero una predicción: ¿mejorará el modelo tratado al contaminado? Y si mejora, ¿alcanzará a la referencia?',
     'Avance una tubería por paso y lea la banda: filas, duplicados de prueba presentes en el entrenamiento y filas desplazadas.',
-    'Deje la comparación honesta: en la configuración por defecto el tratado no mejora al contaminado.',
+    'Deje la comparación honesta: con la semilla por defecto el tratado no mejora al contaminado, pero con otras semillas (49 de 60 probadas) sí lo mejora: una sola ejecución no basta. Diferencias menores de 0,5 puntos se consideran ruido.',
     'Muestre «Variante experimental» al final y pregunte por qué un F1 de 96 % no es un buen resultado.',
     'En modo Laboratorio, aumente el desfase o la subrepresentación y observe que el tratamiento no los corrige.',
   ],

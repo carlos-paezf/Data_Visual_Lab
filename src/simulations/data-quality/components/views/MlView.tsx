@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { LEAK_FEATURE, type ConfigAdjustment, type ExperimentConfig, type PipelineResult } from '../../domain/ml';
 import { PIPELINE_LABEL, mlComparison } from '../../content/programs3';
 import { num } from '../../content/programs';
@@ -11,7 +12,7 @@ type NumericKey = Exclude<keyof ExperimentConfig, 'leakage'>;
 interface Field { key: NumericKey; label: string; /** Escala de la interfaz: las proporciones se editan en porcentaje. */ percent: boolean; step: number; range: string }
 
 const FIELDS: readonly Field[] = [
-  { key: 'n', label: 'Filas', percent: false, step: 100, range: '200–20.000' },
+  { key: 'n', label: 'Filas', percent: false, step: 100, range: '200–10.000' },
   { key: 'seed', label: 'Semilla', percent: false, step: 1, range: 'entero ≥ 0' },
   { key: 'missingRate', label: 'Celdas nulas', percent: true, step: 1, range: '0–60 %' },
   { key: 'noiseSd', label: 'Ruido (desv. típicas)', percent: false, step: 0.1, range: '0–3' },
@@ -30,10 +31,21 @@ const edit = (f: Field, v: number): number => (f.percent ? +(v * 100).toFixed(2)
 
 /** Controles del Laboratorio de ML: cada campo confirma al salir o con Intro; el dominio acota y deja constancia del ajuste. */
 function MlLab({ requested, accepted }: { requested: Partial<ExperimentConfig>; accepted: ExperimentConfig }) {
-  const setMl = useDq((s) => s.setMl);
+  const store = useDq((s) => s.setMl);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  /** El experimento se calcula en el hilo principal (hasta ~4 s con 10.000 filas): se avisa antes de bloquear y se cede un fotograma. */
+  const setMl = (patch: Partial<ExperimentConfig>) => {
+    setBusy(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { store(patch); setBusy(false); setLeakNow(null); }, 40);
+  };
+  /** Valor mostrado de la casilla mientras el cálculo está pendiente (la casilla responde al instante). */
+  const [leakNow, setLeakNow] = useState<boolean | null>(null);
   return (
-    <fieldset className="index-lab" data-testid="ml-lab">
+    <fieldset className="index-lab" data-testid="ml-lab" aria-busy={busy}>
       <legend>Laboratorio del experimento</legend>
+      <p className="muted" role="status" aria-live="polite" data-testid="ml-computing">{busy ? 'Calculando…' : ''}</p>
       <div className="lab-weights">
         {FIELDS.map((f) => {
           const v = requested[f.key] ?? accepted[f.key];
@@ -44,7 +56,7 @@ function MlLab({ requested, accepted }: { requested: Partial<ExperimentConfig>; 
             </label>
           );
         })}
-        <label className="check"><input type="checkbox" checked={requested.leakage ?? accepted.leakage} onChange={(e) => setMl({ leakage: e.target.checked })} data-testid="lab-ml-leakage" /> Añadir la variante experimental con variable derivada de la etiqueta</label>
+        <label className="check"><input type="checkbox" checked={leakNow ?? requested.leakage ?? accepted.leakage} onChange={(e) => { setLeakNow(e.target.checked); setMl({ leakage: e.target.checked }); }} data-testid="lab-ml-leakage" /> Añadir la variante experimental con variable derivada de la etiqueta</label>
       </div>
     </fieldset>
   );

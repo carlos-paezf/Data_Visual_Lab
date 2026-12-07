@@ -32,6 +32,19 @@ export interface CauseFacts {
 let prop: Propagation | null = null;
 const propagation = (): Propagation => (prop ??= propagate());
 
+/** Detalle de un eslabón; con el candado se sustituye la lectura interpretativa por el dato observable. */
+export function nodeDetail(node: CauseNode, locked: boolean): string {
+  if (!locked) return node.detail;
+  const p = propagation();
+  const locks: Record<string, string> = {
+    decision: 'Decisión de presupuesto por ciudad',
+    table: `${p.joined.length} filas para ${p.sales.length} ventas`,
+    join: 'JOIN ventas–clientes por customer_id',
+    migration: 'Carga del 15 de noviembre registrada',
+  };
+  return locks[node.id] ?? node.detail;
+}
+
 export const causeSteps = (variant: Variant | undefined, ev: Evaluation): number => (variant?.trace === 'incidents' ? ev.incidents.length : propagation().steps.length);
 
 const CAUSE_SQL: Record<string, string> = {
@@ -79,8 +92,8 @@ export function causeBand(variant: Variant | undefined, ev: Evaluation, position
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `${node.layer} · ${node.label}` },
     { id: 'regla', label: 'Pregunta', text: at === 1 ? '¿El indicador coincide con las ventas?' : '¿Qué produce el eslabón anterior?' },
-    { id: 'condicion', label: 'Criterio', text: 'Un eslabón es confirmado solo si los datos o los metadatos lo demuestran; si no, es una hipótesis.' },
-    { id: 'observado', label: 'Valor observado', text: node.detail },
+    { id: 'condicion', label: 'Criterio', text: 'Un eslabón es confirmado solo si los datos o los metadatos lo demuestran; si no, es una hipótesis.', lockedText: 'Cada eslabón se investiga con los datos disponibles.' },
+    { id: 'observado', label: 'Valor observado', text: node.detail, lockedText: nodeDetail(node, true) },
     { id: 'resultado', label: 'Resultado', secret: true, text: `${node.role} · evidencia ${node.evidence}` },
     { id: 'evidencia', label: 'Evidencia', secret: true, text: node.evidenceText },
     { id: 'impacto', label: 'Impacto en métricas', text: `${p.city.name}: ${num(p.city.reported)} reportadas frente a ${num(p.city.expected)} · total ${num(p.total.reported)} frente a ${num(p.total.expected)}` },
@@ -88,7 +101,7 @@ export function causeBand(variant: Variant | undefined, ev: Evaluation, position
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: node.role === 'hipótesis' ? 'Es una posibilidad razonable pero nada en los datos la demuestra: hay que comprobarla antes de actuar.' : `Eslabón ${node.role}: ${node.evidenceText}` },
     { id: 'tratamiento', label: 'Posible tratamiento', secret: true, wide: true, text: `${node.mitigation} Responsable: ${roleInfo(node.owner).label}.` },
   ];
-  const short = `${node.layer}: ${node.label}`;
+  const short = node.label;
   return { band: { unit: 'Eslabón', fields, short, full: `${short} · ${node.role}`, tone: node.evidence === 'hipótesis' ? 'info' : 'ok', metrics: [['Eslabones', `${at} de ${steps}`], [`Ventas de ${p.city.name}`, `${num(p.city.reported)} / ${num(p.city.expected)}`], ['Total', `${num(p.total.reported)} / ${num(p.total.expected)}`], ['Filas tras el JOIN', `${p.joined.length} de ${p.sales.length} ventas`]] }, facts, history };
 }
 
@@ -145,7 +158,7 @@ export function remediationBand(variant: Variant | undefined, position: number):
   const entry = at === 0 ? null : state.log[at - 1];
   const actions = PLANS[plan].actions;
   const facts: RemediationFacts = { label: PLANS[plan].label, actions, states, state, before, entry };
-  const history = state.log.map((e) => ({ label: `${e.recordId} · ${STRATEGY_LABEL[e.strategy]}`, note: e.rejected ? '✕ rechazada' : `✓ ${treatmentText(e.treatment)}`, source: e.ruleId, bad: !!e.rejected }));
+  const history = state.log.map((e) => ({ label: `${e.recordId} · ${STRATEGY_LABEL[e.strategy]}`, note: e.rejected ? '✕ rechazada' : `✓ ${treatmentText(e.treatment)}`, source: e.ruleId, bad: !!e.rejected, lockedLabel: `${e.recordId} · ${e.ruleId}` }));
   if (!entry) return { band: null, facts, history };
   const a = actions[at - 1];
   const rejected = entry.rejected !== null;
@@ -157,16 +170,16 @@ export function remediationBand(variant: Variant | undefined, position: number):
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `${a.recordId} · ${a.ruleId} · ${entry.column ?? '—'}` },
     { id: 'regla', label: 'Estrategia', text: STRATEGY_LABEL[a.strategy] },
-    { id: 'condicion', label: 'Motivo', text: a.reason },
-    { id: 'observado', label: 'Valor observado', text: `Original: ${show(entry.original)} · actúa ${roleInfo(a.actor).label}${a.approver ? ` · aprueba ${roleInfo(a.approver).label}` : ''}` },
+    { id: 'condicion', label: 'Motivo', secret: true, text: a.reason },
+    { id: 'observado', label: 'Valor observado', text: `Original: ${show(entry.original)}` },
     { id: 'resultado', label: 'Resultado', secret: true, text: rejected ? `RECHAZADA: ${entry.rejected}` : `APLICADA: ${resultText(entry)} (procedencia: ${entry.provenance})` },
-    { id: 'evidencia', label: 'Evidencia', secret: true, text: esText(entry.evidence) },
+    { id: 'evidencia', label: 'Evidencia', secret: true, text: `${esText(entry.evidence)} Actúa ${roleInfo(a.actor).label}${a.approver ? `; aprueba ${roleInfo(a.approver).label}` : ''}.` },
     { id: 'impacto', label: 'Impacto en métricas', secret: true, text: `Resultado técnico ${stateText(entry.before)} → ${stateText(entry.after)} · publicadas: ${pubText(before)} → ${pubText(state)}` },
     { id: 'codigo', label: 'Código (línea activa)', text: REM_CODE[a.strategy] },
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: explanation },
     { id: 'tratamiento', label: 'Tratamiento', secret: true, wide: true, text: `Tratamiento de la incidencia: ${treatmentText(entry.treatment)}.` },
   ];
-  const short = `${a.recordId} · ${STRATEGY_LABEL[a.strategy]}`;
+  const short = `${a.recordId} · ${a.ruleId}`;
   const open = Object.values(state.treatments).filter((t) => t === 'OPEN').length;
   return {
     band: {
@@ -209,8 +222,8 @@ export function governanceBand(variant: Variant | undefined, position: number): 
   const fields: BandField[] = [
     { id: 'entrada', label: 'Entrada', text: `Incidencia ${recordId} · ${ruleId}` },
     { id: 'regla', label: 'Etapa', text: `${at}. ${st.stage}` },
-    { id: 'condicion', label: 'Estado de la incidencia', text: `Tratamiento: ${treatmentText(life.treatment)}` },
-    { id: 'observado', label: 'Valor observado', text: st.done ? 'Etapa completada.' : 'Etapa pendiente: nadie ha actuado todavía.' },
+    { id: 'condicion', label: 'Estado de la incidencia', secret: true, text: `Tratamiento: ${treatmentText(life.treatment)}` },
+    { id: 'observado', label: 'Valor observado', secret: true, text: st.done ? 'Etapa completada.' : 'Etapa pendiente: nadie ha actuado todavía.' },
     { id: 'resultado', label: 'Resultado', secret: true, text: actor ? `Actúa: ${actor.label}` : 'Sin responsable: la etapa no ocurrió.' },
     { id: 'evidencia', label: 'Evidencia', secret: true, text: esText(st.detail, STRATEGY_LABEL) },
     { id: 'impacto', label: 'Impacto en métricas', secret: true, text: actor ? `Puede: ${actor.can.map((c) => CAPABILITY_LABEL[c].toLowerCase()).join(', ')}.` : '—' },

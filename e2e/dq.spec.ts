@@ -74,11 +74,13 @@ test('recorrido de las siete reglas paso a paso, con las cifras finales del esce
 test('el código sigue a la regla en curso (Pandas y SQL) y el historial es navegable', async ({ page }) => {
   await open(page, 's.setChapter(1); s.set({ showSide: true, sideTab: "code" }); p.seek(3)');
   const active = page.locator('.code-line.active');
-  await expect(active).toHaveCount(2);
+  await expect(active).toHaveCount(3);
   await expect(active.nth(0)).toContainText('duplicated');
   await expect(active.nth(1)).toContainText('row_number');
+  await expect(active.nth(2)).toContainText('unq01');
   await expect(page.locator('.editor .kind').nth(0)).toHaveText('Python · pandas');
   await expect(page.locator('.editor .kind').nth(1)).toHaveText('SQL · PostgreSQL');
+  await expect(page.locator('.editor .kind').nth(2)).toHaveText('Python · Pandera');
   await expect(page.locator('.editor-foot').first()).toContainText('Ilustrativo');
   await page.getByTestId('side-explain').click();
   await expect(page.getByTestId('explain')).toContainText('UNQ-01');
@@ -351,6 +353,41 @@ test('evaluación: explicación, tratamiento, indicadores y resumen ocultos hast
   await expect(page.getByTestId('objective-hidden')).toBeVisible();
   expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual(['dvl:data-quality:eval']);
 });
+
+/** Cadenas que adelantan una respuesta: no deben estar en el DOM (texto, `sr-only`, `title`, `aria-label`) con el candado. */
+const LOCK_LEAKS = [
+  /Tratamiento:/, /Etapa pendiente/, /aprueba Negocio/, /\bMotivo\b/, /el FAIL técnico se mantiene/i,
+  /hipótesis/i, /¿se multiplicaron/, /¿igual a count/, /Posible origen/, /cuadra por compensación/,
+  /VP \d+ · FP/, /Enmascaradas \d/, /manifiesto de anomal/i, /(#|--)[^\n|]*(NOT_APPLICABLE|UNKNOWN)/, /da UNKNOWN/, /se omiten por brevedad/i, /(#|--) *(excedentes|superviviente)/i,
+  /fuente: Migración/i, /R03 · Cuarentena/, /Tratado · [\d.]+ \/ [\d.]+/, /Anomalías solapadas/,
+];
+
+for (const chapter of Array.from({ length: 16 }, (_, i) => i + 1)) {
+  test(`candado: el capítulo ${chapter} no adelanta respuestas en ningún paso (texto, sr-only, title y aria-label)`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, `s.setChapter(${chapter}); m.setMode("evaluation", "abc")`);
+    const snap = await page.evaluate(() => (window as unknown as { __dvl_dq: { playback: { getSnapshot(): { steps?: number; total?: number } } } }).__dvl_dq.playback.getSnapshot());
+    const total = Number(snap.steps ?? snap.total ?? 7);
+    const seen: string[] = [];
+    for (let at = 0; at <= total; at += Math.max(1, Math.floor(total / 12))) {
+      await run(page, `p.seek(${at})`);
+      seen.push(`[at=${at}] ` + await page.evaluate(() => {
+        const out: string[] = [document.body.innerText];
+        for (const el of document.body.querySelectorAll('*')) {
+          if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
+          if (el.classList.contains('sr-only')) out.push(el.textContent ?? '');
+          out.push(el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '', el.getAttribute('data-state') ?? '');
+        }
+        return out.join(' | ');
+      }));
+    }
+    const hits = seen.flatMap((text) => LOCK_LEAKS.map((re) => {
+      const m = re.exec(text);
+      return m ? `${text.slice(0, 7)} ${re}: …${text.slice(Math.max(0, m.index - 50), m.index + 60).replace(/\s+/g, ' ')}…` : '';
+    }).filter(Boolean));
+    expect(hits, `capítulo ${chapter}`).toEqual([]);
+  });
+}
 
 test('docente: las preguntas se proyectan sin respuesta y se revelan con el botón', async ({ page }) => {
   await open(page, 's.setChapter(1); p.seek(7); s.set({ teacher: true, showSide: false, teacherTab: "questions" })');
@@ -674,7 +711,7 @@ test('capítulo 16: unidad par y registro, enmascaradas, cambio de esquema y aju
   await expect(page.getByTestId('gen-masked-examples')).toContainText('R00001 · CON-01');
   await run(page, 's.setVariant("schema"); p.seek(5)');
   await expect(page.getByTestId('gen-schema')).toContainText('detectado como error');
-  await expect(page.getByTestId('gen-excluded')).toHaveText('214');
+  await expect(page.getByTestId('gen-excluded')).toContainText('214');
   await run(page, 's.setVariant("capacity"); p.seek(5)');
   await expect(page.locator('[data-testid="gen-adjustments"] tr[data-source="capacity"]').first()).toBeVisible();
   await expect(page.getByTestId('gen-adjustments')).toContainText('Capacidad del dataset');

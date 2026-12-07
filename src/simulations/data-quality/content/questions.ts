@@ -29,7 +29,7 @@ export const QUESTIONS: readonly DqQuestion[] = [
     context: 'CMP-01, VAL-01, UNQ-01, INT-01 y TIM-01 dan 9 de 10. ACC-01 da 4 de 5 y CON-01 da 8 de 9.',
     prompt: '¿Por qué los denominadores de ACC-01 y de CON-01 son menores que 10? ¿Qué cobertura tiene cada una y qué significa el 80 % de ACC-01?',
     answer: 'El denominador cuenta solo los registros evaluables (cumple o falla). ACC-01 solo puede comparar los 5 pedidos que tienen factura: su cobertura es 50 % y el 80 % describe esos 5, no las 10 ventas. En CON-01, R05 (cliente C99) no tiene fila en el CRM: es UNKNOWN, el denominador es 9, el resultado 8/9 = 88,89 % y la cobertura 90 %.',
-    why: 'UNKNOWN, NOT_APPLICABLE, ERROR y sin evaluar quedan fuera del denominador: no cuentan como cumplimiento ni como incumplimiento. Por eso se publica la cobertura junto al resultado; un 80 % sobre el 50 % es una afirmación mucho más débil que un 80 % sobre el 100 %.',
+    why: 'UNKNOWN, NOT_APPLICABLE, ERROR y sin evaluar quedan fuera del denominador: no cuentan como cumplimiento ni como incumplimiento. La cobertura es evaluables entre aplicables: los registros que no aplican a la regla (NOT_APPLICABLE) no cuentan ni en el numerador ni en el denominador. Por eso se publica la cobertura junto al resultado; un 80 % sobre el 50 % es una afirmación mucho más débil que un 80 % sobre el 100 %.',
     misconceptions: [
       'Contar los UNKNOWN como cumplimientos: el indicador sería 9/10 y ocultaría que no se pudo comparar.',
       'Contar los UNKNOWN como fallos: se inflarían las incidencias con casos que no se pudieron decidir.',
@@ -227,6 +227,19 @@ export const QUESTIONS: readonly DqQuestion[] = [
     demo: 'Capítulo 9, paso 6 en las variantes de borrado.',
   },
   {
+    id: 'q-dq-integridad-set-null', chapter: 9,
+    objective: 'Reconocer que SET NULL exige una clave foránea anulable y cuesta completitud.',
+    context: 'Se elimina el cliente C02 con la política «dejar el cliente nulo» y la venta R02 queda con cliente nulo.',
+    prompt: '¿Qué debe cumplir la columna customer_id para que SET NULL sea posible y qué se pierde en la venta R02?',
+    answer: 'La clave foránea debe admitir nulos. La integridad referencial se conserva (no hay huérfanos), pero R02 se queda sin cliente: baja la completitud de customer_id.',
+    why: 'Si la columna fuese obligatoria (NOT NULL) la política no se podría aplicar. Es un compromiso: se evita el huérfano a cambio de un dato ausente que alguna regla de completitud detectará.',
+    misconceptions: [
+      'Creer que SET NULL funciona con una clave foránea obligatoria.',
+      'Suponer que conservar la venta no tiene coste para la calidad del dato.',
+    ],
+    demo: 'Capítulo 9, variante «Borrado con cliente nulo», paso 6.',
+  },
+  {
     id: 'q-dq-indice-alto-bloqueante', chapter: 11,
     objective: 'Explicar por qué un índice alto no basta para declarar apto un dataset.',
     context: 'Con las siete reglas evaluadas, el índice del escenario base es alto y exactitud solo tiene un 50 % de cobertura.',
@@ -325,11 +338,11 @@ export const QUESTIONS: readonly DqQuestion[] = [
     objective: 'Separar quién responde por el dato de quién ejecuta la corrección.',
     context: 'La incidencia de R06 (importe distinto de la factura) se corrigió con la factura.',
     prompt: '¿Quién asume la responsabilidad del dato en la etapa «Asignar responsable» y quién ejecutó la corrección en «Tratar»? ¿Quién cierra la incidencia?',
-    answer: 'Responde el propietario de datos; la corrección la ejecutó el analista, y la cierra auditoría. Ejecutar y responder son papeles distintos.',
-    why: 'La ejecución técnica puede delegarse, la responsabilidad del dato no. Auditoría verifica que cada cambio sea trazable y no modifica datos.',
+    answer: 'Responde el propietario de datos; la corrección la ejecutó el responsable de datos (steward), y la cierra el propietario, con Auditoría verificando. Ejecutar y responder son papeles distintos.',
+    why: 'La ejecución puede delegarse, la responsabilidad del dato no. Auditoría verifica que cada cambio sea trazable, no cierra ni modifica datos.',
     misconceptions: [
       'Suponer que quien corrige es también quien responde.',
-      'Pensar que auditoría ejecuta el tratamiento.',
+      'Pensar que Auditoría ejecuta el tratamiento o cierra la incidencia.',
     ],
     demo: 'Capítulo 15, variante «R06»: avance hasta la etapa 10 y lea quién actúa en cada una.',
   },
@@ -366,7 +379,7 @@ export const QUESTIONS: readonly DqQuestion[] = [
     objective: 'Comprobar con las cifras si un tratamiento mejora al modelo, sin darlo por supuesto.',
     context: 'Se entrena el mismo modelo con datos limpios, con datos contaminados y con los contaminados tras deduplicar, winsorizar, imputar y estandarizar (configuración por defecto).',
     prompt: '¿Qué F1 obtiene cada tubería? ¿Mejora el tratamiento al contaminado y qué problemas del dataset no corrige?',
-    answer: 'Referencia 56,25 %, contaminado 49,31 % y tratado 47,55 %: el tratamiento no mejora el F1, lo reduce 1,8 puntos. Elimina 200 duplicados y limita los extremos, pero no corrige el desfase de medición de la prueba (594 filas), la subrepresentación de la región Pacífica (137 filas menos en el entrenamiento) ni las 98 etiquetas invertidas. Además las pruebas no son idénticas (660 y 600 filas), así que la comparación es orientativa.',
+    answer: 'Referencia 56,25 %, contaminado 49,31 % y tratado 47,55 %: con esta semilla el tratamiento no mejora el F1, lo reduce 1,8 puntos (con otras semillas suele mejorarlo: una sola ejecución no basta). Elimina 200 duplicados y limita los extremos, pero no corrige el desfase de medición de la prueba (594 filas), la subrepresentación de la región Pacífica (137 filas menos en el entrenamiento) ni las 98 etiquetas invertidas. Además las pruebas no son idénticas (660 y 600 filas), así que la comparación es orientativa.',
     why: 'Un tratamiento arregla los defectos que ataca y nada más. Con un desfase en la prueba y etiquetas erróneas, el tope de la métrica lo pone el dato que no se corrigió; medir el efecto es la única forma honesta de saber si ayudó.',
     misconceptions: [
       'Suponer que limpiar siempre mejora la métrica.',
@@ -441,5 +454,18 @@ export const QUESTIONS: readonly DqQuestion[] = [
       'No revisar que el esquema de origen cambió antes de culpar a los datos.',
     ],
     demo: 'Capítulo 16, variante «Cambio de esquema», etapas 4 y 5.',
+  },
+  {
+    id: 'q-dq-lab-recompras', chapter: 16,
+    objective: 'Interpretar los falsos positivos de una regla de duplicados frente a recompras legítimas.',
+    context: 'En la variante «Recompras legítimas» el 5 % de los registros se parece a otro (mismo cliente, importe y canal) pero es una compra real.',
+    prompt: '¿Qué ocurre con la precisión de la regla de unicidad y qué indica un falso positivo en la matriz de confusión?',
+    answer: 'La regla marca esas recompras como duplicados: aparecen 10 falsos positivos por pares y la precisión baja de 100 % a 86,30 %, porque lo detectado supera a lo esperado en el manifiesto. El recall se mantiene en 100 %.',
+    why: 'Una regla que no distingue una repetición legítima de un duplicado mide parecido, no error. Los falsos positivos cuestan revisión humana y confianza; la clave de negocio debe incluir lo que distingue una compra de otra.',
+    misconceptions: [
+      'Pensar que todo lo que la regla marca es un error real.',
+      'Evaluar la regla solo por el recall e ignorar la precisión.',
+    ],
+    demo: 'Capítulo 16, variante «Recompras legítimas», etapa 4: recuento de falsos positivos.',
   },
 ];

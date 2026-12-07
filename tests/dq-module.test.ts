@@ -37,6 +37,35 @@ const store = () => useDq.getState();
 /** Vista del instante actual, calculada por la misma función pura que usa la interfaz. */
 const viewNow = (): DqView => viewAt(store().evaluation, chapterById(store().chapterId), store().variantId, playback.getSnapshot().position);
 
+describe('Bloque 4: candado, entradas hostiles y listados', () => {
+  it('neutralLine quita los comentarios y conserva el número de líneas', async () => {
+    const { neutralLine } = await import('../src/simulations/data-quality/content/code');
+    expect(neutralLine('falla = x   # excedentes', '#')).toBe('falla = x');
+    expect(neutralLine('# CMP-01 · explicación', '#')).toBe('');
+    expect(neutralLine("WHEN a THEN 'UNKNOWN'   -- sin referencia", '--')).toBe("WHEN a THEN 'UNKNOWN'");
+    for (const kind of ['pandas', 'sql', 'pandera'] as const) {
+      const l = listingOf(kind);
+      expect(l.lines.map((x) => neutralLine(x.text, l.comment)).length).toBe(l.lines.length);
+    }
+  });
+  it('hay listado Pandera con una línea activa por regla', () => {
+    const l = listingOf('pandera');
+    for (const id of ['CMP-01', 'VAL-01', 'UNQ-01', 'INT-01', 'ACC-01', 'TIM-01', 'CON-01', 'FMT-02']) expect(l.lineOf[id], id).toBeGreaterThan(0);
+  });
+  it('set y setIndex con null o con un nombre heredado no fallan ni cambian el estado', () => {
+    const before = store().table;
+    expect(() => store().set(null as never)).not.toThrow();
+    expect(() => store().setIndex(null as never)).not.toThrow();
+    store().set({ table: 'constructor' });
+    store().set({ table: '__proto__' });
+    expect(store().table).toBe(before);
+  });
+  it('la variante «Recompras legítimas» existe con tasa de parecidos del 5 %', () => {
+    const v = chapterById(16).variants?.find((x) => x.id === 'lookalike');
+    expect(v?.generator?.lookalikeRate).toBe(0.05);
+  });
+});
+
 beforeEach(() => {
   store().setChapter(1);
   playback.pause();
@@ -479,7 +508,7 @@ describe('Data Quality: perfilamiento, integridad e índice (capítulos 2, 8, 9 
     // En el modo de detección la condición dice que no hay restricción: es una respuesta y se oculta.
     expect(band).not.toContain('data-field="condicion"');
     const guarded = html(OperationBand, { view: goto(9, 'constraint', 3), locked: true, compact: false });
-    expect(guarded).toContain('data-field="condicion"');
+    expect(guarded).not.toContain('data-field="condicion"');
     expect(html(OperationBand, { view: v, locked: true, compact: true })).not.toMatch(/aceptada|rechazada/);
   });
 
@@ -614,7 +643,7 @@ describe('Data Quality: causa raíz, remediación, gobernanza y Completitud con 
     expect(v.steps).toBe(10);
     const life = v.governance?.lifecycle;
     expect(life?.treatment).toBe('REMEDIATED');
-    expect(life?.stages.map((s) => s.actor)).toEqual(['analyst', 'engineer', 'engineer', 'steward', 'steward', 'owner', 'steward', 'analyst', 'engineer', 'auditor']);
+    expect(life?.stages.map((s) => s.actor)).toEqual(['steward', 'engineer', 'engineer', 'steward', 'steward', 'owner', 'steward', 'steward', 'engineer', 'owner']);
     expect(goto(15, 'R07|TIM-01', 10).governance?.lifecycle?.stages[5].actor).toBe('business');
     const open = goto(15, 'R08|CON-01', 10).governance?.lifecycle;
     expect(open?.stages[9].done).toBe(false);

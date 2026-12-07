@@ -64,7 +64,7 @@ export const POLICY_LABEL: Record<TreatmentPolicy, string> = {
 export const SCOPE_LABEL: Record<RuleDef['scope'], string> = { celda: 'celda', registro: 'registro', grupo: 'grupo de registros', 'entre tablas': 'entre tablas' };
 export const SEVERITY_LABEL: Record<RuleDef['severity'], string> = { baja: 'baja', media: 'media', alta: 'alta', critica: 'crítica' };
 export const ROLE_LABEL: Record<RuleDef['owner'], string> = {
-  owner: 'Data Owner', steward: 'Data Steward', custodian: 'Data Custodian', engineer: 'Ingeniería de datos', analyst: 'Analista', scientist: 'Ciencia de datos', auditor: 'Auditoría', business: 'Negocio',
+  owner: 'Propietario de datos', steward: 'Custodio funcional (data steward)', custodian: 'Custodio técnico', engineer: 'Ingeniería de datos', analyst: 'Analista', scientist: 'Ciencia de datos', auditor: 'Auditoría', business: 'Negocio',
 };
 
 /* ── Hechos de un paso de la reproducción ── */

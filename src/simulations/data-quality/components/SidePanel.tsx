@@ -4,11 +4,13 @@ import { Tabs } from '../../../shared/ui/Tabs';
 import { integrityCode, profileActive, profileCode } from '../content/programs';
 import { causeCode, governanceCodeOf, remediationCodeOf, type ProgramCode } from '../content/programs2';
 import { generatorCode, mlCode } from '../content/programs3';
-import { listingOf, PY_KEYWORDS, SQL_KEYWORDS, type CodeKind } from '../content/code';
+import { listingOf, neutralLine, PY_KEYWORDS, SQL_KEYWORDS, type CodeKind } from '../content/code';
 import { STATE_GLYPH, STATE_LABEL } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
 import { playback, useDq, type SideTab } from '../state/store';
 import type { DqView } from '../state/view';
+
+const NEUTRAL_FOOT = 'Ilustrativo: el simulador calcula con funciones del dominio, no ejecuta este código.';
 
 function Listing({ kind, view, instant, locked }: { kind: CodeKind; view: DqView; instant: boolean; locked: boolean }) {
   const listing = listingOf(kind);
@@ -18,9 +20,9 @@ function Listing({ kind, view, instant, locked }: { kind: CodeKind; view: DqView
     <CodeListing file={listing.file} kind={listing.kind} kindTitle={listing.kindTitle}
       status={f ? `▶ ${f.rule.id}` : '○ sin evaluar'}
       variables={[['regla', f ? f.rule.id : '—'], ['evaluadas', `${view.n}/${view.evaluation.cells.length}`], ...(locked ? [] : [['incidencias', String(view.summary.incidents)] as [string, string]])]}
-      lines={listing.lines} activeIndex={active}
-      annotation={f?.cell ? `${f.cell.recordId} → ${STATE_GLYPH[f.cell.state]}` : undefined}
-      footer={listing.footer} instant={instant} keywords={kind === 'pandas' ? PY_KEYWORDS : SQL_KEYWORDS} comment={listing.comment} />
+      lines={locked ? listing.lines.map((l) => ({ text: neutralLine(l.text, listing.comment) })) : listing.lines} activeIndex={active}
+      annotation={f?.cell && !locked ? `${f.cell.recordId} → ${STATE_GLYPH[f.cell.state]}` : undefined}
+      footer={locked ? NEUTRAL_FOOT : listing.footer} instant={instant} keywords={kind === 'sql' ? SQL_KEYWORDS : PY_KEYWORDS} comment={listing.comment} />
   );
 }
 
@@ -54,8 +56,8 @@ function ProgramListings({ view, instant, locked }: { view: DqView; instant: boo
   const foot = 'Ilustrativo: el simulador calcula con funciones del dominio, no ejecuta este código.';
   return (
     <div className="editors">
-      <CodeListing file="calidad.py" kind="Python · pandas" kindTitle="Ilustrativo" status={status} variables={variables} lines={pandas.map((text) => ({ text }))} activeIndex={pandasActive} footer={foot} instant={instant} keywords={PY_KEYWORDS} comment={comment.py} />
-      <CodeListing file="calidad.sql" kind="SQL · PostgreSQL" kindTitle="Ilustrativo" status={status} variables={variables} lines={sql.map((text) => ({ text }))} activeIndex={sqlActive} footer={foot} instant={instant} keywords={SQL_KEYWORDS} comment={comment.sql} />
+      <CodeListing file="calidad.py" kind="Python · pandas" kindTitle="Ilustrativo" status={status} variables={variables} lines={pandas.map((text) => ({ text: locked ? neutralLine(text, '#') : text }))} activeIndex={pandasActive} footer={foot} instant={instant} keywords={PY_KEYWORDS} comment={comment.py} />
+      <CodeListing file="calidad.sql" kind="SQL · PostgreSQL" kindTitle="Ilustrativo" status={status} variables={variables} lines={sql.map((text) => ({ text: locked ? neutralLine(text, '--') : text }))} activeIndex={sqlActive} footer={foot} instant={instant} keywords={SQL_KEYWORDS} comment={comment.sql} />
     </div>
   );
 }
@@ -95,7 +97,7 @@ function Explain({ view }: { view: DqView }) {
 /** Historial navegable: un punto de parada por entrada; al elegirlo, la reproducción salta a él. */
 function History({ view, locked }: { view: DqView; locked: boolean }) {
   if (view.history) {
-    const entries = view.history.map((h, i) => ({ key: i + 1, at: `Paso ${i + 1}`, source: h.source, sourceClass: !locked && h.bad ? 'failed' : '', label: h.label, note: locked ? '' : h.note, onSelect: () => playback.seek(i + 1) }));
+    const entries = view.history.map((h, i) => ({ key: i + 1, at: `Paso ${i + 1}`, source: locked ? '' : h.source, sourceClass: !locked && h.bad ? 'failed' : '', label: locked ? h.lockedLabel ?? h.label : h.label, note: locked ? '' : h.note, onSelect: () => playback.seek(i + 1) }));
     return <OperationLog entries={entries} empty="Sin pasos todavía." label="Historial de pasos" />;
   }
   const cps = checkpoints(view.evaluation, view.granularity);
@@ -139,6 +141,7 @@ export function SidePanel({ view, locked, tabOverride }: { view: DqView; locked:
             <div className="editors">
               <Listing kind="pandas" view={view} instant={reducedMotion} locked={locked} />
               <Listing kind="sql" view={view} instant={reducedMotion} locked={locked} />
+              <Listing kind="pandera" view={view} instant={reducedMotion} locked={locked} />
             </div>
           ) : <ProgramListings view={view} instant={reducedMotion} locked={locked} />
         )}

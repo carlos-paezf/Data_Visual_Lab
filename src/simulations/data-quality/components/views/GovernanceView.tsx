@@ -27,8 +27,8 @@ export function GovernanceView({ view, locked }: ViewProps) {
               const st = life?.stages[i];
               const seen = i < view.position;
               return (
-                <li key={name} data-testid={`gov-stage-${i + 1}`} className={`${seen ? 'seen' : ''} ${seen && st?.done ? 'done' : ''}`} aria-current={i === view.position - 1 ? 'step' : undefined}>
-                  <i className="glyph" aria-hidden="true">{seen ? (st?.done ? '✓' : '○') : '·'}</i>
+                <li key={name} data-testid={`gov-stage-${i + 1}`} className={`${seen ? 'seen' : ''} ${seen && st?.done && !locked ? 'done' : ''}`} aria-current={i === view.position - 1 ? 'step' : undefined}>
+                  <i className="glyph" aria-hidden="true">{seen ? (locked ? '•' : st?.done ? '✓' : '○') : '·'}</i>
                   <span><b>{i + 1}. {name}</b>{seen && !locked && st ? <small>{st.actor ? roleInfo(st.actor).label : 'Sin responsable'} · {detailText(st.detail)}</small> : null}</span>
                 </li>
               );
