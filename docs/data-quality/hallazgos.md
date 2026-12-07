@@ -162,9 +162,17 @@ WebKit a 1280×720 y 1920×1080, y Vitest `dq-treatment`, `dq-module` y `motion`
 | D-2 | Baja | Los `value` de las opciones de variante exponían ids (`leakage`) con candado | Corregido en el núcleo (`ShellHeader.tsx`): con candado el `value` es el índice. Prueba E2E nueva en `e2e/dq.spec.ts` |
 | D-3 | Media | A 1280×720 en Presentación, los caps. 11 y 15 necesitan desplazamiento interno (además del 13 ya declarado) | Aceptado como residuo: el contenido no se pierde, se desplaza dentro de la vista; no hay desbordamiento del documento. Se recomienda 1920×1080 para proyectar |
 | D-4 | Media-baja | Texto de 10,66–10,92 px a 1280×720 en los caps. 11, 13 y 15 | Aceptado: cumple el mínimo del estándar (10,5 px); la legibilidad a distancia queda sin probar con proyector |
-| D-5 | Baja | Quiebre de palabras en la bitácora del cap. 13 («confirmad/o», «ACC-/01») | Corregido: `overflow-wrap: break-word` en las tablas (`styles/dq.css`) |
+| D-5 | Baja | Quiebre de palabras en la bitácora del cap. 13 («confirmad/o», «ACC-/01») | Corregido en dos pasos: `overflow-wrap: break-word` (`b8ea782`) y, tras la verificación focalizada que encontró «ACC-/01» y «2026-/11-/12» todavía partidos, identificadores y fechas sin quiebre (`b49d6ff`) con prueba E2E |
 | D-6 | Baja | `validateRule`, `indicators` y `qualityIndex` lanzaban con reglas nulas, sin `check` o con tablas heredadas (`toString`) | Corregido (`domain/rules.ts`, `domain/metrics.ts`); prueba `tests/dq-robustness.test.ts` |
 | Obs. | Baja | La preferencia de movimiento persiste en Batch y no en ETL ni DQ | Diseño previo: ETL y DQ no persisten ninguna preferencia de presentación (tampoco la tipografía); Batch persiste todas. Se registra para las pruebas de plataforma |
 
 Observación de diseño: las claves `evidence` de los caps. 12 y 13 son declarativas (esos elementos nunca se ocultan); el
 contrato se aplica a través de `concealedKeys` sobre `reveals`.
+
+### Verificación focalizada de las correcciones
+
+Segundo agente independiente sobre `b8ea782`: D-1, D-2 (incluidos ETL y Batch con y sin candado) y D-6 (26 casos hostiles
+propios) **verificados**; D-5 **parcial** (quedaban quiebres tras el guion), corregido en `b49d6ff`. Suites ejecutadas por el
+verificador: Vitest `dq-`/`motion` 175/175; E2E dq+etl+phase2 Chromium+WebKit 644 pasan, 2 omitidas, 0 fallan. La corrección
+final de D-5 solo está cubierta por la prueba automática nueva (getClientRects) y por la E2E dq (487 pasan, 2 omitidas,
+1 inestable: axe 3840×2160 en WebKit, pasa al repetir); no tiene una segunda verificación independiente.
