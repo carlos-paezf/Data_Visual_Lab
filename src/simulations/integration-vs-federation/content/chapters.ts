@@ -5,13 +5,13 @@ export type JoinChoice = 'left' | 'inner';
  * Delegación del escenario: ninguna, solo el filtro, filtro y proyección, o completa (también la agregación). En todos los
  * casos solo se delega lo que admite cada conector.
  */
-export type PushdownId = 'none' | 'predicate' | 'projection' | 'full';
-/** Forma de la consulta del escenario (véase queryFor). */
-export type QueryShape = 'base' | 'filtered' | 'avg' | 'distinct';
+export type PushdownId = 'none' | 'predicate' | 'projection' | 'full' | 'unsafe';
+/** Forma de la consulta del escenario (véase queryFor). `bogota`: variante de diferencia semántica (catálogo propio). */
+export type QueryShape = 'base' | 'filtered' | 'avg' | 'distinct' | 'bogota';
 
 export interface ChapterVariant { id: string; label: string; strategy: Strategy; pushdown: PushdownId; shape?: QueryShape }
 
-export type StageViewId = 'plan' | 'comparison' | 'sources' | 'planning' | 'transfer' | 'joins';
+export type StageViewId = 'plan' | 'comparison' | 'sources' | 'planning' | 'transfer' | 'joins' | 'freshness' | 'cache' | 'costs' | 'availability';
 export const STAGE_VIEWS: readonly { id: StageViewId; label: string; hint: string }[] = [
   { id: 'plan', label: 'Plan', hint: 'Fuentes, operadores según su ubicación y resultado' },
   { id: 'comparison', label: 'Comparador', hint: 'Integración y federación con la misma instantánea, y su equivalencia' },
@@ -19,6 +19,10 @@ export const STAGE_VIEWS: readonly { id: StageViewId; label: string; hint: strin
   { id: 'planning', label: 'Planificación', hint: 'Plan lógico frente a plan físico y decisiones del planificador' },
   { id: 'transfer', label: 'Transferencia', hint: 'Bytes, filas y columnas que cruzan la red por fuente, con y sin delegación' },
   { id: 'joins', label: 'Joins', hint: 'Estrategias de join distribuido, cardinalidades y claves' },
+  { id: 'freshness', label: 'Vigencia', hint: 'Versión, lectura y modificación de cada tabla, y por qué dos rutas dan cifras distintas en un instante' },
+  { id: 'cache', label: 'Caché', hint: 'Línea de tiempo de aciertos, expiraciones y datos viejos servidos; materialización' },
+  { id: 'costs', label: 'Costos', hint: 'Lo observado, lo estimado por el modelo y lo supuesto en el costo' },
+  { id: 'availability', label: 'Disponibilidad', hint: 'Fuente caída, lenta o con timeout: fallo frente a resultado parcial' },
 ];
 const DEFAULT_STAGES: readonly StageViewId[] = ['plan', 'comparison', 'sources'];
 
@@ -46,7 +50,7 @@ export interface Chapter {
 
 const pending = (id: number, title: string, objective: string): Chapter => ({ id, title, objective, status: 'pending' });
 
-/** Los 16 capítulos de la especificación. Esta vertical implementa el 1 al 8, salvo los pendientes (9 a 16). */
+/** Los 16 capítulos de la especificación. Esta vertical implementa el 1 al 12; los pendientes son el 13 al 16. */
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1, title: 'Fundamentos', status: 'available', stage: 'plan',
@@ -124,11 +128,14 @@ export const CHAPTERS: readonly Chapter[] = [
     variants: [
       { id: 'none', label: 'Sin delegación', strategy: 'federation', pushdown: 'none', shape: 'filtered' },
       { id: 'predicate', label: 'Filtro delegado', strategy: 'federation', pushdown: 'predicate', shape: 'filtered' },
+      { id: 'semantic-safe', label: 'Semántica distinta: plan correcto', strategy: 'federation', pushdown: 'predicate', shape: 'bogota' },
+      { id: 'semantic-unsafe', label: 'Semántica distinta: delegación insegura', strategy: 'federation', pushdown: 'unsafe', shape: 'bogota' },
     ],
     notes: [
-      'Ejecute las dos variantes: el resultado es el mismo, cambian las filas transferidas por fuente.',
+      'Ejecute las dos primeras variantes: el resultado es el mismo, cambian las filas transferidas por fuente.',
       'Mueva la selectividad del laboratorio de 10 % a 100 %: con 100 % delegar no ahorra nada.',
       'Observe que el CRM no recibe el filtro: la consulta no lo aplica a la dimensión.',
+      'Pase a «Semántica distinta»: el CRM compara sin mayúsculas ni tildes; el plan correcto filtra en el motor y la delegación insegura devuelve otro resultado.',
     ],
   },
   {
@@ -159,10 +166,60 @@ export const CHAPTERS: readonly Chapter[] = [
       'Con el CRM, que no hace joins, «delegated» no es posible y el planificador vuelve a «centralized» con su motivo.',
     ],
   },
-  pending(9, 'Vigencia y consistencia', 'Explicar por qué dos rutas dan cifras distintas en un instante.'),
-  pending(10, 'Caché y materialización', 'Predecir aciertos, expiración y riesgo de datos viejos.'),
-  pending(11, 'Rendimiento y costos', 'Separar lo observado, lo estimado y lo supuesto.'),
-  pending(12, 'Disponibilidad', 'Elegir una política ante una fuente caída.'),
+  {
+    id: 9, title: 'Vigencia y consistencia', status: 'available', stage: 'freshness', stages: ['freshness', 'plan'],
+    objective: 'Explicar por qué dos rutas dan cifras distintas en un instante.',
+    guide: '¿Por qué la integración y la federación pueden dar cifras distintas a la misma hora, si la consulta es la misma?',
+    intro: 'Cada tabla tiene una versión, una hora de modificación en origen y una hora de lectura. La copia integrada es tan vigente como su última sincronización; la federación lee en origen al consultar. Si las fuentes se leen en instantes distintos y sin coordinación, la combinación puede no haber existido nunca en la empresa. Los instantes son del reloj simulado.',
+    variants: [
+      { id: 'federation', label: 'Federación: se consulta en origen', strategy: 'federation', pushdown: 'none' },
+      { id: 'integration', label: 'Integración: se consulta la copia', strategy: 'integration', pushdown: 'none' },
+    ],
+    notes: [
+      'Empiece por «Instantánea integrada anterior»: la diferencia de cifras se explica por las versiones leídas.',
+      'Pase a «Lecturas de versiones diferentes»: nadie se equivocó, pero la combinación no es una instantánea consistente.',
+      'Pregunte qué instante de reloj sería «ahora» si cada fuente se leyera cuando responde.',
+    ],
+  },
+  {
+    id: 10, title: 'Caché y materialización', status: 'available', stage: 'cache', stages: ['cache', 'plan'],
+    objective: 'Predecir aciertos, expiración y riesgo de datos viejos.',
+    guide: '¿Cuándo una caché acierta, cuándo expira y cuándo sirve un dato que ya cambió en origen?',
+    intro: 'Una caché guarda el resultado de una consulta. Con solo TTL, un acierto puede servir datos viejos hasta que expire; con invalidación, una versión nueva en origen la descarta. La clave incluye el contexto de autorización: lo guardado para un rol no se sirve a otro. La materialización guarda además resultados parciales o completos que se refrescan en instantes fijos. Todo corre con reloj simulado.',
+    variants: [{ id: 'federation', label: 'Federación: se consulta en origen', strategy: 'federation', pushdown: 'none' }],
+    notes: [
+      'Con TTL, observe el acierto desactualizado tras el cambio de t = 60 s; con invalidación no ocurre.',
+      'Observe que el gestor regional falla la caché aunque el analista ya la llenó: la clave incluye la autorización.',
+      'Compare la materialización completa (0 B en la consulta, pero puede estar vieja) con la parcial.',
+    ],
+  },
+  {
+    id: 11, title: 'Rendimiento y costos', status: 'available', stage: 'costs', stages: ['costs', 'plan'],
+    objective: 'Separar lo observado, lo estimado y lo supuesto.',
+    guide: '¿Qué cifras de rendimiento y de costo mide el motor, cuáles estima un modelo y cuáles son supuestos de quien configura?',
+    intro: 'Los bytes y las filas son observados: los cuenta el motor al ejecutar el plan. La latencia es estimada por un modelo lineal (camino crítico). Los precios y el horizonte son supuestos, en unidades ilustrativas que no son tarifas de ningún proveedor. El costo combina los tres, por eso cambia si se cambia un supuesto aunque los volúmenes no cambien.',
+    variants: [
+      { id: 'plain', label: 'Federación sin delegación', strategy: 'federation', pushdown: 'none' },
+      { id: 'delegated', label: 'Federación con delegación', strategy: 'federation', pushdown: 'full' },
+    ],
+    notes: [
+      'Señale las tres etiquetas: Observado, Estimado por el modelo y Supuesto.',
+      'Cambie el número de consultas: la integración paga la carga una vez y la federación paga en cada consulta.',
+      'Pida un valor fuera de rango (150 % de caché) y lea el valor aceptado por el modelo.',
+    ],
+  },
+  {
+    id: 12, title: 'Disponibilidad', status: 'available', stage: 'availability', stages: ['availability', 'plan'],
+    objective: 'Elegir una política ante una fuente caída.',
+    guide: '¿Qué entrega la consulta cuando una fuente no responde, y cuándo es honesto publicar un resultado parcial?',
+    intro: 'Una fuente caída o que supera el tiempo máximo no es «cero filas»: su dato es desconocido. Con la política «fallar» la consulta no entrega cifra; con «parcial» entrega lo que pudo calcular y lo rotula con su completitud. Hay fuentes sin las cuales ni siquiera un parcial es posible.',
+    variants: [{ id: 'federation', label: 'Federación: se consulta en origen', strategy: 'federation', pushdown: 'none' }],
+    notes: [
+      'Marque el ERP como caído y compare «Fallar» con «Parcial»: el parcial lleva la marca y la completitud.',
+      'Marque el CRM como caído: sin la dimensión no hay parcial posible, aunque la política lo permita.',
+      'Use el incidente «Reintento»: el segundo intento responde y la latencia incluye la espera.',
+    ],
+  },
   pending(13, 'Seguridad y privacidad', 'Mostrar que una optimización no salta permisos.'),
   pending(14, 'Gobernanza y linaje', 'Rastrear una cifra hasta sus registros y versiones.'),
   pending(15, 'Arquitecturas híbridas', 'Justificar una combinación.'),

@@ -1,11 +1,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { AVAILABLE_CHAPTERS, stagesOf, variantsOf } from '../src/simulations/integration-vs-federation/content/chapters';
-import { aggregationNote, delegableNote, joinsNote, physicalNote, predicateNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { aggregationNote, availabilityNote, cacheNote, costsNote, delegableNote, freshnessNote, joinsNote, physicalNote, predicateNote, semanticNote } from '../src/simulations/integration-vs-federation/content/conclusions';
 import { aggregateRows, joinCaseInfos, joinFor, JOIN_STRATEGIES, labFor, schemaRows, transferRows } from '../src/simulations/integration-vs-federation/state/explore';
+import {
+  availabilityRun, cacheFor, costsFor, costSweep, DEFAULT_AVAIL, DEFAULT_COST_REQUEST, FRESHNESS_IDS, freshnessPair, incidentFor, materializationFor, routeMetrics,
+  sanitizeCosts, semanticFor, type AvailParams,
+} from '../src/simulations/integration-vs-federation/state/operate';
 import { totalsOf } from '../src/simulations/integration-vs-federation/domain/summary';
 import { EQUIVALENCE_FAIL, EQUIVALENCE_OK, LATENCY_NOTE, PHASE_CAPTION, pedagogyOf } from '../src/simulations/integration-vs-federation/content/explain';
-import { fmt } from '../src/simulations/integration-vs-federation/content/format';
+import { fmt, fmtMoney } from '../src/simulations/integration-vs-federation/content/format';
 import { concealedKeys, QUESTIONS } from '../src/simulations/integration-vs-federation/content/questions';
 import { saveShot } from './helpers';
 import { joinDifference, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
@@ -105,7 +109,7 @@ test.describe('Integración frente a federación', () => {
         const cities = await page.locator('[data-testid="result-table"] tbody tr').evaluateAll((rows) => rows.map((tr) => [...tr.children].map((c) => c.textContent).join('|')));
         expect(cities).toEqual(expected);
         // Las cifras del enunciado, fijadas a propósito, para la consulta completa (sin filtro).
-        if (!variant.shape || variant.shape !== 'filtered') {
+        if (!variant.shape || (variant.shape !== 'filtered' && variant.shape !== 'bogota')) {
           expect([tot.transacciones, fmt(tot.ventas)]).toEqual([6, '400.000']);
           expect(cities).toEqual(expect.arrayContaining(['Bogotá|2|175.000', 'Medellín|1|50.000', 'Cali|1|40.000', 'Barranquilla|1|55.000', 'Sin correspondencia|1|80.000']));
         }
@@ -238,6 +242,11 @@ test.describe('Integración frente a federación', () => {
             ...(hidden.has('text:predicate') ? [norm(predicateNote(transferRows(join, variant.pushdown, shape), labFor(10, 5)))] : []),
             ...(hidden.has('text:aggregation') ? [norm(aggregationNote()), ...aggregateRows().flatMap((a) => (a.reason ? [norm(a.reason)] : []))] : []),
             ...(hidden.has('text:joins') ? [norm(joinsNote(joinFor('escenario', join, 'centralized', 4).outcome!)), ...joinCaseInfos().map((c) => norm(c.description))] : []),
+            ...(hidden.has('text:semantic') && shape === 'bogota' ? [norm(semanticNote(semanticFor(variant.pushdown)))] : []),
+            ...(hidden.has('text:freshness') ? FRESHNESS_IDS.map((id) => norm(freshnessNote(freshnessPair(id, join)))) : []),
+            ...(hidden.has('text:cache') ? [norm(cacheNote(cacheFor('ttl', 100), 'ttl', 100, materializationFor('completa'), 'completa'))] : []),
+            ...(hidden.has('text:costs') ? [norm(costsNote(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, costsFor(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, variant.pushdown), costSweep(sanitizeCosts(DEFAULT_COST_REQUEST).accepted, variant.pushdown)))] : []),
+            ...(hidden.has('text:availability') ? [norm(availabilityNote(availabilityRun(DEFAULT_AVAIL, join), DEFAULT_AVAIL)), norm(incidentFor(1, '').explanation)] : []),
           ];
           const forbidden: string[] = [
             // El texto pedagógico de cada operador es siempre conclusión.
@@ -375,6 +384,10 @@ test.describe('Integración frente a federación', () => {
       const views = ['s.setChapter(2)', 's.setChapter(2); s.set({ source: "crm" })', 's.setChapter(5); p.seek(8); s.set({ showSide: true })', 's.setChapter(6)', 's.setChapter(6); s.setVariant("predicate")',
         's.setChapter(7)', 's.setChapter(7); s.setVariant("distinct")', 's.setChapter(8)', 's.setChapter(8); s.set({ joinCase: "N:M", joinStrategy: "repartition" })', 's.setChapter(8); s.set({ joinCase: "tipos-incompatibles" })',
         's.setChapter(8); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)',
+        's.setChapter(6); s.setVariant("semantic-unsafe")', 's.setChapter(6); s.setVariant("semantic-safe"); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)',
+        's.setChapter(9)', 's.setChapter(9); s.set({ freshnessId: "sin-coordinacion" })', 's.setChapter(10)', 's.setChapter(10); s.set({ cachePolicy: "ttl-invalidate", materialization: "parcial" })',
+        's.setChapter(11)', 's.setChapter(11); s.setVariant("delegated"); s.set({ showMetrics: true })', 's.setChapter(12)', 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial", incidentId: 17 })',
+        's.setChapter(12); s.set({ availDown: ["crm"], availPolicy: "partial" })', 's.setChapter(12); s.set({ stage: "plan" }); p.seek(p.getSnapshot().max)',
         's.setChapter(1); p.seek(7)', 's.setChapter(3); p.seek(p.getSnapshot().max); s.set({ showMetrics: true })', 's.setChapter(4); p.seek(9); s.set({ showMetrics: true, showSide: true })',
         's.setChapter(1); s.set({ stage: "comparison" })', 's.set({ stage: "sources" })', 's.setChapter(4); s.set({ stage: "plan", teacher: true }); s.setJoin("inner"); p.seek(p.getSnapshot().max)'];
       await open(page);
@@ -418,6 +431,18 @@ test.describe('Integración frente a federación', () => {
       'capítulo 8, error de tipos': 's.setChapter(8); s.set({ joinCase: "tipos-incompatibles" })',
       'capítulo 8, evaluación': 's.setChapter(8); m.setMode("evaluation", "clave")',
       'capítulo 8, plan': 's.setChapter(8); s.set({ stage: "plan" }); p.seek(9)',
+      'capítulo 6, semántica insegura': 's.setChapter(6); s.setVariant("semantic-unsafe")',
+      'capítulo 6, semántica correcta y evaluación': 's.setChapter(6); s.setVariant("semantic-safe"); m.setMode("evaluation", "clave")',
+      'capítulo 9, vigencia': 's.setChapter(9); s.set({ freshnessId: "versiones-distintas" })',
+      'capítulo 9, evaluación': 's.setChapter(9); m.setMode("evaluation", "clave")',
+      'capítulo 10, caché': 's.setChapter(10)',
+      'capítulo 10, evaluación': 's.setChapter(10); m.setMode("evaluation", "clave")',
+      'capítulo 11, costos': 's.setChapter(11); s.set({ costRequest: { ...s.costRequest, cacheHitPct: 150, queries: -5 } })',
+      'capítulo 11, evaluación': 's.setChapter(11); m.setMode("evaluation", "clave")',
+      'capítulo 12, parcial': 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial" })',
+      'capítulo 12, fallo': 's.setChapter(12); s.set({ availDown: ["crm"], availPolicy: "fail", incidentId: 2 })',
+      'capítulo 12, evaluación': 's.setChapter(12); m.setMode("evaluation", "clave")',
+      'capítulo 12, pregunta abierta': 's.setChapter(12); s.set({ question: { id: "q-ivf-erp-caido", revealed: true } })',
     };
     for (const [id, setup] of Object.entries(VIEWS)) {
       test(`axe ${width}×${height} · ${id}`, async ({ page }) => {
@@ -548,7 +573,7 @@ test.describe('Integración frente a federación', () => {
     });
 
     test('cada capítulo nuevo muestra su pregunta y la respuesta sale del dominio', async ({ page }) => {
-      for (const id of [2, 5, 6, 7, 8]) {
+      for (const id of [2, 5, 6, 7, 8, 9, 10, 11, 12]) {
         await open(page, `s.setChapter(${id}); s.set({ teacher: true, teacherTab: "questions" })`);
         const qs = QUESTIONS.filter((q) => q.chapter === id);
         expect(qs.length).toBeGreaterThanOrEqual(2);
@@ -570,7 +595,188 @@ test.describe('Integración frente a federación', () => {
       await expect(page.getByTestId('join-note')).toBeVisible();
     });
   });
-  test('capturas de documentación (capítulos 3, 4, 5, 6 y 8 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
+  test.describe('variante semántica y capítulos 9 a 12', () => {
+    test('capítulo 6, semántica distinta: el plan correcto coincide con la referencia y la insegura muestra el grupo «bogota»', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(6); s.setVariant("semantic-safe")');
+      await expect(page.getByTestId('semantic-match')).toHaveAttribute('data-match', 'true');
+      await expect(page.locator('[data-testid="semantic-table"] tr[data-group="Bogotá"]')).toHaveAttribute('data-state', 'coincide');
+      await expect(page.locator('[data-testid="semantic-table"] tr[data-group="bogota"]')).toHaveCount(0);
+      await expect(page.getByTestId('semantic-pushed')).toContainText('no: se filtra en el motor federado');
+      await expect(page.getByTestId('semantic-count')).toHaveText(String(semanticFor('predicate').total.transacciones));
+      await expect(page.getByTestId('semantic-decisions')).toContainText(semanticFor('predicate').decisions[0].slice(0, 40));
+      await run(page, 's.setVariant("semantic-unsafe")');
+      const u = semanticFor('unsafe');
+      await expect(page.getByTestId('semantic-match')).toHaveAttribute('data-match', 'false');
+      await expect(page.locator('[data-testid="semantic-table"] tr[data-group="bogota"]')).toHaveAttribute('data-state', 'sobra');
+      await expect(page.getByTestId('semantic-count')).toHaveText(String(u.total.transacciones));
+      await expect(page.getByTestId('semantic-sales')).toHaveText(fmt(u.total.ventas));
+      await expect(page.getByTestId('semantic-pushed')).toContainText('sí');
+      await expect(page.getByTestId('semantic-note')).toContainText('configuración que ignora la semántica');
+      // En el plan, el resultado también trae el grupo y el conmutador LEFT/INNER no se ofrece (la consulta es fija).
+      await run(page, 's.set({ stage: "plan" }); p.seek(p.getSnapshot().max)');
+      await expect(page.locator('[data-testid="result-table"] tr[data-city="bogota"]')).toHaveCount(1);
+      await expect(page.getByTestId('join-left')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 9: cada escenario de vigencia muestra versiones y cifras del dominio', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(9)');
+      await expect(page.locator('#ivf-view')).toHaveAttribute('data-view', 'freshness');
+      for (const id of FRESHNESS_IDS) {
+        await page.getByTestId('fresh-select').selectOption(id);
+        const p = freshnessPair(id, 'left');
+        await expect(page.getByTestId('fresh-integration-count')).toHaveText(String(p.integration.report.total.transacciones));
+        await expect(page.getByTestId('fresh-federation-sales')).toHaveText(fmt(p.federation.report.total.ventas));
+        await expect(page.getByTestId('fresh-federation-consistent')).toHaveAttribute('data-consistent', p.federation.report.consistentSnapshot ? 'true' : 'false');
+        await expect(page.locator('[data-testid="fresh-integration-table"] tr[data-stale="true"]')).toHaveCount(p.staleIntegration.length);
+        await expect(page.locator('[data-testid="fresh-federation-table"] tbody tr')).toHaveCount(p.federation.report.reads.length);
+      }
+      // «Copia vieja»: la diferencia es de una transacción y 60.000, y la tabla lo dice con texto (no solo con color).
+      await page.getByTestId('fresh-select').selectOption('copia-vieja');
+      await expect(page.getByTestId('fresh-diff-count')).toHaveText('1');
+      await expect(page.getByTestId('fresh-diff-sales')).toHaveText('60.000');
+      await expect(page.locator('[data-testid="fresh-integration-table"] tr[data-stale="true"] td.txt')).toContainText('▲ desactualizada');
+      await expect(page.getByTestId('freshness-note')).toContainText('no por un defecto del motor');
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 10: política, TTL y materialización cambian la línea de tiempo como el dominio', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(10)');
+      for (const policy of ['none', 'ttl', 'ttl-invalidate'] as const) {
+        await page.getByTestId(`cpol-${policy}`).click();
+        const sim = cacheFor(policy, 100);
+        await expect(page.locator('[data-testid="cache-timeline"] tbody tr')).toHaveCount(sim.events.length);
+        await expect(page.getByTestId('cache-stale')).toHaveText(String(sim.staleServed));
+        await expect(page.getByTestId('cache-hits')).toHaveText(String(sim.hits));
+        await expect(page.getByTestId('cache-bytes')).toHaveText(`${fmt(sim.totalBytes)} B`);
+        expect(await page.locator('[data-testid="cache-timeline"] tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-outcome')))).toEqual(sim.events.map((e) => e.outcome));
+      }
+      // Con solo TTL hay un acierto con datos viejos, marcado con glifo y texto.
+      await page.getByTestId('cpol-ttl').click();
+      await expect(page.locator('[data-testid="cache-timeline"] tr[data-stale="true"]')).toHaveCount(1);
+      await expect(page.locator('[data-testid="cache-timeline"] tr[data-stale="true"]')).toContainText('▲ acierto desactualizado');
+      // TTL con el teclado: hasta 300 s el acierto ya no expira.
+      await page.getByTestId('cache-ttl').focus();
+      await page.keyboard.press('End');
+      await expect(page.getByTestId('cache-ttl-value')).toHaveText('300 s');
+      expect(await page.locator('[data-testid="cache-timeline"] tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-outcome')))).toEqual(cacheFor('ttl', 300).events.map((e) => e.outcome));
+      // Materialización: la completa no mueve bytes en la consulta; la parcial, solo la dimensión.
+      for (const mode of ['ninguna', 'parcial', 'completa'] as const) {
+        await page.getByTestId(`cmat-${mode}`).click();
+        await expect(page.getByTestId(`mat-${mode}-total`)).toHaveText(`${fmt(materializationFor(mode).reduce((a, m) => a + m.queryBytes, 0))} B`);
+      }
+      await expect(page.getByTestId('mat-completa-total')).toHaveText('0 B');
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 11: observado, estimado y supuesto separados; el valor solicitado y el aceptado se muestran', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(11)');
+      for (const kind of ['observed', 'estimated', 'assumed']) await expect(page.locator(`.badge-kind[data-kind="${kind}"]`).first()).toBeVisible();
+      await expect(page.locator('.badge-kind[data-kind="observed"]').first()).toContainText('Observado');
+      await expect(page.locator('.badge-kind[data-kind="estimated"]').first()).toContainText('Estimado por el modelo');
+      await expect(page.locator('.badge-kind[data-kind="assumed"]').first()).toContainText('Supuesto');
+      for (const v of ['plain', 'delegated'] as const) {
+        await run(page, `s.setVariant("${v}")`);
+        const m = routeMetrics('left', v === 'plain' ? 'none' : 'full');
+        await expect(page.getByTestId('co-federation-query-bytes')).toHaveText(`${fmt(m.federation.observed.queryBytes)} B`);
+        await expect(page.getByTestId('ce-federation-latency')).toContainText(String(m.federation.estimated.latencyMs).replace('.', ',').slice(0, 4));
+        await expect(page.getByTestId('co-integration-load-bytes')).toHaveText(`${fmt(m.integration.observed.loadBytes)} B`);
+      }
+      // Un valor fuera de rango se acota y se informa.
+      await page.getByTestId('cost-in-cacheHitPct').fill('150');
+      await expect(page.getByTestId('cost-acc-cacheHitPct')).toHaveText('100');
+      await expect(page.getByTestId('cost-adj-cacheHitPct')).toContainText('ajustado');
+      await expect(page.locator('[data-testid="cost-params"] tr[data-key="cacheHitPct"]')).toHaveAttribute('data-adjusted', 'true');
+      await page.getByTestId('cost-in-queries').fill('-5');
+      await expect(page.getByTestId('cost-acc-queries')).toHaveText('0');
+      await page.getByTestId('cost-in-queries').fill('10000');
+      const total = costsFor(sanitizeCosts({ ...DEFAULT_COST_REQUEST, cacheHitPct: 150, queries: 10_000 }).accepted, 'full');
+      await expect(page.getByTestId('cost-total-integration')).toHaveText(fmtMoney(total.integration.total));
+      await expect(page.getByTestId('cost-total-federation')).toHaveText(fmtMoney(total.federation.total));
+      await page.getByTestId('cost-reset').click();
+      await expect(page.getByTestId('cost-acc-cacheHitPct')).toHaveText('0');
+      await expect(page.locator('[data-testid="cost-params"] tr[data-adjusted="true"]')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+
+    test('capítulo 12: un fallo no es «cero filas»; el parcial lleva su marca y completitud; el CRM es indispensable', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, 's.setChapter(12)');
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'complete');
+      await expect(page.getByTestId('avail-answered')).toHaveText('3 de 3');
+      // ERP caído con «Fallar»: sin cifra y sin tabla vacía. El teclado marca la fuente.
+      await page.getByTestId('down-erp').focus();
+      await page.keyboard.press('Space');
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'failed');
+      await expect(page.getByTestId('avail-status')).toContainText('FALLIDO');
+      await expect(page.getByTestId('avail-failed')).toContainText('No es «cero filas»');
+      await expect(page.getByTestId('avail-table')).toHaveCount(0);
+      await expect(page.getByTestId('av-erp-rows')).toHaveText('desconocido');
+      // Parcial: marca, completitud y tabla rotulada.
+      await page.getByTestId('apol-partial').click();
+      const part = availabilityRun({ ...DEFAULT_AVAIL, down: ['erp'], policy: 'partial' }, 'left');
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'partial');
+      await expect(page.getByTestId('avail-status')).toContainText('PARCIAL');
+      await expect(page.getByTestId('avail-answered')).toHaveText(`${part.answered.length} de ${part.needed.length}`);
+      await expect(page.getByTestId('avail-missing')).toContainText('ERP');
+      await expect(page.locator('[data-testid="avail-table"] caption')).toContainText('PARCIAL');
+      await expect(page.getByTestId('availability-note')).toContainText('Lo que falta es desconocido, no cero');
+      // CRM caído: ni siquiera un parcial es posible.
+      await page.getByTestId('down-erp').uncheck();
+      await page.getByTestId('down-crm').check();
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'failed');
+      await expect(page.getByTestId('availability-note')).toContainText('Aun con política parcial no hay resultado posible');
+      // Lentitud y tiempo máximo con el teclado: CRM ×50 con 200 ms agota el tiempo.
+      await page.getByTestId('down-crm').uncheck();
+      await page.getByTestId('slow-source').selectOption('crm');
+      await page.getByTestId('avail-factor').focus();
+      await page.keyboard.press('End');
+      await expect(page.getByTestId('avail-factor-value')).toHaveText('×50');
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'complete');
+      await page.getByTestId('avail-timeout').focus();
+      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+      await expect(page.getByTestId('avail-timeout-value')).toHaveText('200 ms');
+      await expect(page.getByTestId('avail-status')).toHaveAttribute('data-status', 'failed');
+      await expect(page.locator('[data-testid="avail-sources"] tr[data-source="crm"]')).toContainText('tiempo agotado');
+      // Incidente: reintento con la política predeterminada.
+      await page.getByTestId('incident-select').selectOption('17');
+      const retry = incidentFor(17, '');
+      await expect(page.getByTestId('incident-indicator')).toHaveText(retry.indicator);
+      await expect(page.getByTestId('incident-retries')).toHaveText(String(retry.retries));
+      await page.getByTestId('incident-select').selectOption('1');
+      await page.getByTestId('incident-policy').selectOption('parcial');
+      await expect(page.getByTestId('incident-indicator')).toHaveText(incidentFor(1, 'parcial').indicator);
+      await expect(page.getByTestId('incident-completeness')).toContainText('parcial');
+      expect(errors).toEqual([]);
+    });
+
+    test('con el candado y un estado no predeterminado, los capítulos 9 a 12 no filtran su lectura', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await open(page);
+      const params: AvailParams = { ...DEFAULT_AVAIL, down: ['erp'], policy: 'partial' };
+      const cases: { setup: string; texts: string[]; visible: string[] }[] = [
+        { setup: 's.setChapter(9); s.set({ freshnessId: "versiones-distintas" })', texts: [freshnessNote(freshnessPair('versiones-distintas', 'left'))], visible: ['fresh-integration-table', 'fresh-routes'] },
+        { setup: 's.setChapter(10); s.set({ cachePolicy: "ttl-invalidate", cacheTtl: 50, materialization: "parcial" })', texts: [cacheNote(cacheFor('ttl-invalidate', 50), 'ttl-invalidate', 50, materializationFor('parcial'), 'parcial')], visible: ['cache-timeline', 'mat-table'] },
+        { setup: 's.setChapter(11); s.set({ costRequest: { ...s.costRequest, queries: 50 } })', texts: [costsNote(sanitizeCosts({ ...DEFAULT_COST_REQUEST, queries: 50 }).accepted, costsFor(sanitizeCosts({ ...DEFAULT_COST_REQUEST, queries: 50 }).accepted, 'none'), costSweep(sanitizeCosts({ ...DEFAULT_COST_REQUEST, queries: 50 }).accepted, 'none'))], visible: ['costs-observed', 'cost-table', 'cost-params'] },
+        { setup: 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial" })', texts: [availabilityNote(availabilityRun(params, 'left'), params), incidentFor(1, '').explanation], visible: ['avail-sources', 'avail-status', 'incident-outcome'] },
+      ];
+      for (const c of cases) {
+        await run(page, `m.setMode("exploration", "clave"); ${c.setup}; m.setMode("evaluation", "clave")`);
+        const text = await corpus(page);
+        for (const t of c.texts) expect(text, c.setup).not.toContain(norm(t));
+        for (const id of c.visible) await expect(page.getByTestId(id), `${c.setup}/${id}`).toBeVisible();
+      }
+      // Al autorizar, la lectura aparece.
+      await run(page, 'm.unlockAnswers("clave")');
+      await expect(page.getByTestId('availability-note')).toBeVisible();
+    });
+  });
+  test('capturas de documentación (capítulos 3, 4, 5, 6, 8, 9, 10, 11 y 12 a 1920×1080, solo Chromium)', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Las capturas de documentación se toman solo con Chromium.');
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, 's.setChapter(3); p.seek(p.getSnapshot().max - 3); s.set({ showSide: true, showMetrics: true, sideTab: "code" })');
@@ -588,4 +794,20 @@ test.describe('Integración frente a federación', () => {
     await run(page, 's.setChapter(8); s.set({ joinCase: "N:M", joinStrategy: "repartition", showSide: true, showMetrics: false })');
     await page.waitForTimeout(500);
     await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-8-joins-distribuidos.png');
-  });});
+    await run(page, 's.setChapter(6); s.setVariant("semantic-unsafe"); s.set({ showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-6-semantica-distinta.png');
+    await run(page, 's.setChapter(9); s.set({ freshnessId: "versiones-distintas", showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-9-vigencia-y-consistencia.png');
+    await run(page, 's.setChapter(10); s.set({ cachePolicy: "ttl", cacheTtl: 100, materialization: "parcial", showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-10-cache-y-materializacion.png');
+    await run(page, 's.setChapter(11); s.setVariant("delegated"); s.set({ costRequest: { ...s.costRequest, cacheHitPct: 150 }, showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-11-rendimiento-y-costos.png');
+    await run(page, 's.setChapter(12); s.set({ availDown: ["erp"], availPolicy: "partial", incidentId: 17, showSide: true, showMetrics: false })');
+    await page.waitForTimeout(500);
+    await saveShot(page, 'docs/capturas/integration-vs-federation/capitulo-12-disponibilidad.png');
+  });
+});

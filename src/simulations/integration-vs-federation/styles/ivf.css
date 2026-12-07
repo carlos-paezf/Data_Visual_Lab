@@ -171,7 +171,7 @@
 
   /* ── Exploradores de los capítulos 2 y 5 a 8 ─────────────────────────── */
   small { font-size: max(0.85em, 10.5px); }
-  .planning, .transfer, .joins { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 8px 10px; align-items: start; min-width: 0; }
+  .planning, .transfer, .joins, .operate { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 8px 10px; align-items: start; min-width: 0; }
   .pl-card { border: 1px solid var(--border); border-left: 4px solid var(--ivf-source); border-radius: 8px; background: var(--panel); padding: 6px 10px 8px; display: grid; gap: 6px; min-width: 0; align-content: start; }
   .pl-card.wide, .diff.wide, .join-controls, .join-error { grid-column: 1 / -1; }
   .pl-card h3 { margin: 0; font-size: 0.98em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -205,6 +205,28 @@
   .pairs li[data-matched='true'] .glyph { color: var(--ivf-ok); }
   .compare tr[aria-current='true'] th, .joins tr[aria-current='true'] th { border-left: 3px solid var(--ivf-source); }
   .joins tr[data-fallback='true'] td:nth-child(2)::after { content: ' (alternativa)'; color: var(--batch); }
+
+  /* ── Capítulos 9 a 12 ─────────────────────────────────────────────────── */
+  .operate .join-controls .muted { font-size: max(0.86em, 10.5px); }
+  .join-controls fieldset.checks { margin: 0; padding: 0 0 0 4px; border: 0; display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .join-controls fieldset.checks legend { float: left; padding: 0 8px 0 0; }
+  .join-controls fieldset.checks label { gap: 4px; }
+  .badge-kind[data-kind='assumed'] { border-style: dotted; border-width: 2px; border-color: var(--text-2); color: var(--text); }
+  .pl-card[data-kind='estimated'] { border-left-style: dashed; }
+  .pl-card[data-kind='assumed'] { border-left-style: dotted; border-left-color: var(--text-2); }
+  .status-line { margin: 0; font-size: max(1em, 10.5px); }
+  .status-line[data-status='partial'] .glyph, .status-line[data-status='failed'] .glyph { color: var(--ivf-bad); }
+  .status-line[data-status='complete'] .glyph { color: var(--ivf-ok); }
+  .params input[type='number'] { width: 8em; min-height: 24px; font: inherit; font-family: var(--mono); background: var(--bg); color: var(--text); border: 1.5px solid var(--border-strong); border-radius: 5px; padding: 0 4px; text-align: right; }
+  .params tr[data-adjusted='true'] td.txt { font-weight: 700; color: var(--ivf-source); }
+  .operate td.txt { font-family: inherit; white-space: normal; text-align: left; }
+  .timeline { position: relative; list-style: none; margin: 0 1.6em 2px; padding: 0; height: 3em; border-bottom: 2px solid var(--border-strong); }
+  .timeline li { position: absolute; bottom: -1px; transform: translateX(-50%); display: grid; justify-items: center; font-size: max(0.84em, 10.5px); line-height: 1.2; padding-bottom: 3px; }
+  .timeline li .glyph { font-size: 1.15em; }
+  .timeline li[data-outcome='acierto desactualizado'] .glyph, .timeline li[data-outcome='fallo'] .glyph, .timeline li[data-outcome='denegada'] .glyph { color: var(--ivf-bad); }
+  .timeline li[data-outcome='acierto'] .glyph { color: var(--ivf-ok); }
+  .timeline-table tr[data-stale='true'] th { border-left: 3px solid var(--ivf-bad); }
+  .semantic-card tr[data-state='difiere'] td, .semantic-card tr[data-state='sobra'] td { font-weight: 700; }
 
   /* ── Maquetación compacta (1280 × 720 y menores) ─────────────────────── */
   &.compact .lens-body { padding: 6px 8px; }

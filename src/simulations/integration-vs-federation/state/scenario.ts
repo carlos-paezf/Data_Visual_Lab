@@ -1,10 +1,10 @@
-import { baseCatalog, salesByCity, sourceOf, tableOf } from '../domain/catalog';
+import { baseCatalog, bogotaSales, salesByCity, semanticCatalog, sourceOf, tableOf } from '../domain/catalog';
 import { explainFor, pythonFor, sqlFor, type CodeView } from '../domain/code';
 import { DEFAULT_COST, run } from '../domain/execute';
 import { FULL_PUSHDOWN, NO_PUSHDOWN, plan } from '../domain/planner';
 import { referenceResult } from '../domain/reference';
 import { totalsOf, type Totals } from '../domain/summary';
-import type { PushdownConfig, Query, Relation, RunResult, Source, Strategy, Value } from '../domain/types';
+import type { Catalog, PushdownConfig, Query, Relation, RunResult, Source, Strategy, Value } from '../domain/types';
 import type { JoinChoice, PushdownId, QueryShape } from '../content/chapters';
 
 /**
@@ -13,6 +13,10 @@ import type { JoinChoice, PushdownId, QueryShape } from '../content/chapters';
  * consulta ocurren en el mismo instante simulado y las dos rutas leen exactamente la misma instantánea.
  */
 export const CATALOG = baseCatalog();
+/** Variante «diferencia semántica»: el CRM compara texto sin mayúsculas ni tildes y C03 quedó capturado como «bogota». */
+export const SEMANTIC_CATALOG = semanticCatalog();
+/** Catálogo con el que se ejecuta una forma de consulta (solo `bogota` usa el catálogo semántico). */
+export const catalogFor = (shape: QueryShape = 'base'): Catalog => (shape === 'bogota' ? SEMANTIC_CATALOG : CATALOG);
 export const SYNC_AT = 0;
 export const QUERY_AT = 0;
 /** Fuentes del escenario (el almacén es el destino de la integración, no una fuente). */
@@ -26,6 +30,8 @@ export const FILTER_THRESHOLD = 60_000;
  * Siguen siendo consultas tipadas del dominio: no se escribe SQL a mano.
  */
 export function queryFor(join: JoinChoice, shape: QueryShape = 'base'): Query {
+  // `bogota`: consulta fija de la variante semántica (INNER JOIN con filtro de texto sobre el CRM); el tipo de join no la cambia.
+  if (shape === 'bogota') return bogotaSales();
   const base = salesByCity(join);
   switch (shape) {
     case 'filtered': return { ...base, id: `${base.id}-filtrada`, filter: { column: 'amount', op: '>=', value: FILTER_THRESHOLD } };
@@ -39,6 +45,8 @@ const PUSHDOWNS: Record<PushdownId, PushdownConfig> = {
   predicate: { predicate: true, projection: false, aggregation: false },
   projection: { predicate: true, projection: true, aggregation: false },
   full: FULL_PUSHDOWN,
+  /** Delega el filtro aunque cambie el significado (solo para mostrar el error). */
+  unsafe: { predicate: true, projection: false, aggregation: false, ignoreSemantics: true },
 };
 export const pushdownOf = (id: PushdownId): PushdownConfig => PUSHDOWNS[id];
 
@@ -48,8 +56,9 @@ export function runFor(strategy: Strategy, join: JoinChoice, pushdown: PushdownI
   const key = `${strategy}|${join}|${pushdown}|${shape}`;
   let r = runs.get(key);
   if (!r) {
-    const p = plan(CATALOG, queryFor(join, shape), { strategy, pushdown: pushdownOf(pushdown) });
-    r = run(p, { catalog: CATALOG, queryAt: QUERY_AT, syncAt: SYNC_AT, cost: DEFAULT_COST });
+    const catalog = catalogFor(shape);
+    const p = plan(catalog, queryFor(join, shape), { strategy, pushdown: pushdownOf(pushdown) });
+    r = run(p, { catalog, queryAt: QUERY_AT, syncAt: SYNC_AT, cost: DEFAULT_COST });
     runs.set(key, r);
   }
   return r;
@@ -75,7 +84,7 @@ const groupsOf = (rel: Relation, label: string): Map<Value, Row> => new Map(rel.
 /** ¿El resultado de una ejecución coincide, grupo a grupo, con la referencia independiente (`referenceResult`)? */
 export function matchesReference(r: RunResult, join: JoinChoice, shape: QueryShape = 'base'): boolean {
   const q = queryFor(join, shape);
-  const ref = referenceResult(CATALOG, q, QUERY_AT);
+  const ref = referenceResult(catalogFor(shape), q, QUERY_AT);
   const got = groupsOf(r.result, q.groupBy ?? '');
   if (got.size !== ref.size) return false;
   for (const [k, rec] of ref) {
@@ -123,10 +132,10 @@ export function joinDifference(strategy: Strategy, pushdown: PushdownId, shape: 
   const inner = totalsOf(runFor(strategy, 'inner', pushdown, shape).result);
   const q = queryFor('left', shape);
   const dim = q.dimension!;
-  const known = new Set(tableOf(sourceOf(CATALOG, dim.source), dim.table).rows.map((r) => r[dim.map[q.join!.dimKey]]));
+  const known = new Set(tableOf(sourceOf(catalogFor(shape), dim.source), dim.table).rows.map((r) => r[dim.map[q.join!.dimKey]]));
   const unmatched = new Set<string>();
   for (const f of q.facts) {
-    for (const r of tableOf(sourceOf(CATALOG, f.source), f.table).rows) {
+    for (const r of tableOf(sourceOf(catalogFor(shape), f.source), f.table).rows) {
       const c = r[f.map[q.join!.factKey]];
       if (typeof c === 'string' && !known.has(c)) unmatched.add(c);
     }

@@ -1,11 +1,57 @@
-import { aggregationNote, predicateNote } from '../content/conclusions';
+import type { PushdownId } from '../content/chapters';
+import { aggregationNote, predicateNote, semanticNote } from '../content/conclusions';
 import { fmt, fmtMs } from '../content/format';
 import { LAB_DISCLAIMER, LAB_SPECS } from '../domain/pushdownLab';
 import { aggregateRows, labFor, reductionPct, transferRows } from '../state/explore';
+import { semanticFor, type SemanticRow } from '../state/operate';
 import { useIvf } from '../state/store';
 import type { IvfView } from '../state/view';
 
-const pctText = (plain: number, now: number): string => {
+const STATE_TEXT: Record<SemanticRow['state'], { glyph: string; text: string }> = {
+  coincide: { glyph: '✓', text: 'coincide' }, difiere: { glyph: '≠', text: 'difiere' }, sobra: { glyph: '+', text: 'sobra: la referencia no lo tiene' }, falta: { glyph: '−', text: 'falta' },
+};
+
+/**
+ * Variante de semántica distinta (capítulo 6): el CRM compara texto sin mayúsculas ni tildes. Resultado por grupo frente a la
+ * referencia independiente; la decisión del planificador y la lectura quedan bajo `text:semantic`.
+ */
+function SemanticCard({ pushdown, label, hidden }: { pushdown: PushdownId; label: string; hidden: ReadonlySet<string> }) {
+  const c = semanticFor(pushdown);
+  return (
+    <section className="pl-card wide semantic-card" aria-label="Semántica de comparación" data-testid="semantic-card" data-unsafe={c.unsafe ? 'true' : 'false'}>
+      <h3>Semántica de comparación <small>observado: el resultado y la referencia independiente los calcula el dominio</small></h3>
+      <dl className="facts-list">
+        <div><dt>Comparación del CRM</dt><dd data-testid="semantic-collation">{c.crmCollation === 'ci-ai' ? 'ci-ai: sin distinguir mayúsculas ni tildes' : 'binaria'}</dd></div>
+        <div><dt>Ciudades en el CRM</dt><dd>{c.crmCities.map((x) => `${x.customer}: ${x.city}`).join('; ')}</dd></div>
+        <div><dt>Filtro delegado al CRM</dt><dd data-testid="semantic-pushed"><i className="glyph" aria-hidden="true">{c.pushedFilter ? '✓' : '✕'}</i> {c.pushedFilter ? 'sí' : 'no: se filtra en el motor federado'}</dd></div>
+        <div><dt>Configuración</dt><dd>{c.unsafe ? 'insegura (ignoreSemantics): solo para mostrar el error' : 'segura (el planificador comprueba la semántica)'}</dd></div>
+      </dl>
+      <div className="rel-wrap">
+        <table className="mini counts" data-testid="semantic-table">
+          <caption>Resultado de «{label}» frente a la referencia independiente</caption>
+          <thead><tr><th scope="col">Grupo</th><th scope="col">Transacc.</th><th scope="col">Ventas</th><th scope="col">Referencia: transacc.</th><th scope="col">Referencia: ventas</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+            {c.rows.map((r) => (
+              <tr key={r.city} data-group={r.city} data-state={r.state}>
+                <th scope="row">{r.city}</th><td>{r.transacciones ?? '—'}</td><td>{r.ventas === null ? '—' : fmt(r.ventas)}</td><td>{r.refTransacciones ?? '—'}</td><td>{r.refVentas === null ? '—' : fmt(r.refVentas)}</td>
+                <td className="txt"><i className="glyph" aria-hidden="true">{STATE_TEXT[r.state].glyph}</i> {STATE_TEXT[r.state].text}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr data-total="true"><th scope="row">Total</th><td data-testid="semantic-count">{c.total.transacciones}</td><td data-testid="semantic-sales">{fmt(c.total.ventas)}</td><td>{c.refTotal.transacciones}</td><td>{fmt(c.refTotal.ventas)}</td><td className="txt" data-testid="semantic-match" data-match={c.matches ? 'true' : 'false'}><i className="glyph" aria-hidden="true">{c.matches ? '✓' : '✕'}</i> {c.matches ? 'coincide con la referencia' : 'no coincide con la referencia'}</td></tr></tfoot>
+        </table>
+      </div>
+      {!hidden.has('text:semantic') && (
+        <>
+          <p className="diff" data-testid="semantic-note">{semanticNote(c)}</p>
+          {c.decisions.length > 0 && <ul className="decision-list" data-testid="semantic-decisions">{c.decisions.map((d) => <li key={d}>{d}</li>)}</ul>}
+        </>
+      )}
+    </section>
+  );
+}
+
+const pctText =(plain: number, now: number): string => {
   const p = reductionPct(plain, now);
   return p === 0 ? '0 %' : p > 0 ? `−${p} %` : `+${-p} %`;
 };
@@ -20,6 +66,7 @@ export function TransferView({ view, hidden }: { view: IvfView; hidden: Readonly
   const columns = useIvf((s) => s.labColumns);
   const set = useIvf((s) => s.set);
   const ch7 = view.chapter.id === 7;
+  const semantic = view.variant.shape === 'bogota';
   const rows = transferRows(view.join, view.variant.pushdown, view.variant.shape ?? 'base');
   const lab = labFor(selectivity, columns);
   const total = rows.reduce((a, r) => ({ read: a.read + r.read, plainRows: a.plainRows + r.plainRows, plainBytes: a.plainBytes + r.plainBytes, rows: a.rows + r.rows, bytes: a.bytes + r.bytes }),
@@ -77,7 +124,9 @@ export function TransferView({ view, hidden }: { view: IvfView; hidden: Readonly
         </section>
       )}
 
-      {!hidden.has('transfer:table') && (
+      {semantic && !hidden.has('semantic:table') && <SemanticCard pushdown={view.variant.pushdown} label={view.variant.label} hidden={hidden} />}
+
+      {!semantic && !hidden.has('transfer:table') && (
         <section className="pl-card wide" aria-label="Laboratorio de delegación">
           <h3>Laboratorio <small>{fmt(lab.accepted.records)} registros sintéticos de una fuente simulada</small></h3>
           <div className="lab-controls">
@@ -109,7 +158,7 @@ export function TransferView({ view, hidden }: { view: IvfView; hidden: Readonly
         </section>
       )}
 
-      {!hidden.has(ch7 ? 'text:aggregation' : 'text:predicate') && (
+      {!semantic && !hidden.has(ch7 ? 'text:aggregation' : 'text:predicate') && (
         <p className="diff wide" data-testid={ch7 ? 'aggregation-note' : 'predicate-note'}>{ch7 ? aggregationNote() : predicateNote(rows, lab)}</p>
       )}
     </div>

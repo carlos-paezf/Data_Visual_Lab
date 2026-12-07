@@ -7,6 +7,12 @@ export const fmt = fmtInt;
 /** Milisegundos simulados con coma decimal y hasta dos decimales. */
 export const fmtMs = (x: number): string => String(Math.round(x * 100) / 100).replace('.', ',');
 
+/** Unidades ilustrativas con separador de miles «.» y coma decimal (hasta dos decimales). */
+export const fmtMoney = (x: number): string => {
+  const [int, dec] = String(Math.round(x * 100) / 100).split('.');
+  return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec ? `,${dec}` : ''}`;
+};
+
 /** Valor de una celda: NULL explícito, enteros con separador de miles y decimales con coma. */
 export const fmtValue = (v: Value): string => (v === null ? 'NULL' : typeof v === 'number' ? (Number.isInteger(v) ? fmt(v) : String(v).replace('.', ',')) : v);
 

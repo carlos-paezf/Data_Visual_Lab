@@ -4,7 +4,10 @@ import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { AVAILABLE_CHAPTERS, chapterById, isAvailableChapter, stagesOf, variantOf, variantsOf, type JoinChoice, type StageViewId } from '../content/chapters';
 import type { DistJoinStrategy } from '../domain/joins';
+import type { CachePolicy, MaterializationMode } from '../domain/cache';
+import type { UnavailablePolicy } from '../domain/types';
 import { JOIN_CASE_IDS, JOIN_STRATEGIES } from './explore';
+import { AVAIL_FACTOR, AVAIL_INCIDENTS, AVAIL_SOURCES, AVAIL_TIMEOUT, CACHE_POLICIES, COST_FIELDS, DEFAULT_COST_REQUEST, FRESHNESS_IDS, MATERIALIZATIONS, TTL_RANGE, availIncidents, type CostRequest } from './operate';
 import { QUESTIONS } from '../content/questions';
 import { runFor, SCENARIO_SOURCES } from './scenario';
 
@@ -33,6 +36,21 @@ export interface IvfState {
   joinCase: string;
   joinStrategy: DistJoinStrategy;
   partitions: number;
+  /** Capítulo 9: variante de vigencia. Capítulo 10: política de caché, TTL (s) y materialización. */
+  freshnessId: string;
+  cachePolicy: CachePolicy;
+  cacheTtl: number;
+  materialization: MaterializationMode;
+  /** Capítulo 11: parámetros PEDIDOS (cualquier número finito). El modelo recibe los aceptados (`sanitizeCosts`). */
+  costRequest: CostRequest;
+  /** Capítulo 12: fuentes caídas, política, fuente lenta y su factor, tiempo máximo (0 = sin tiempo máximo) e incidente. */
+  availDown: string[];
+  availPolicy: UnavailablePolicy;
+  availSlow: string;
+  availFactor: number;
+  availTimeout: number;
+  incidentId: number;
+  incidentPolicy: string;
   showSide: boolean;
   sideTab: SideTab;
   codeKind: CodeKind;
@@ -45,7 +63,7 @@ export interface IvfState {
   question: { id: string; revealed: boolean } | null;
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
-  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'labSelectivity' | 'labColumns' | 'joinCase' | 'joinStrategy' | 'partitions' |'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
+  set: (patch: Partial<Pick<IvfState, 'stage' | 'source' | 'labSelectivity' | 'labColumns' | 'joinCase' | 'joinStrategy' | 'partitions' | 'freshnessId' | 'cachePolicy' | 'cacheTtl' | 'materialization' | 'costRequest' | 'availDown' | 'availPolicy' | 'availSlow' | 'availFactor' | 'availTimeout' | 'incidentId' | 'incidentPolicy' |'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question'>>) => void;
   /** Devuelve false (sin cambiar nada) si el capítulo no existe o todavía no tiene interfaz. */
   setChapter: (id: number) => boolean;
   /** Devuelve false si la variante no existe en el capítulo actual. */
@@ -72,6 +90,8 @@ export function traceOf(chapterId: number, variantId: string | null, join: JoinC
 export const useIvf = create<IvfState>((set, get) => ({
   chapterId: first.id, variantId: variantsOf(first)[0].id, join: 'left', stage: first.stage ?? 'plan', source: SCENARIO_SOURCES[0],
   labSelectivity: 10, labColumns: 5, joinCase: JOIN_CASE_IDS[0], joinStrategy: 'centralized', partitions: 4,
+  freshnessId: FRESHNESS_IDS[0], cachePolicy: 'ttl', cacheTtl: TTL_RANGE.default, materialization: 'completa', costRequest: { ...DEFAULT_COST_REQUEST },
+  availDown: [], availPolicy: 'fail', availSlow: '', availFactor: AVAIL_FACTOR.min, availTimeout: 0, incidentId: AVAIL_INCIDENTS[0], incidentPolicy: '',
   showSide: true, sideTab: 'code', codeKind: 'sql', showMetrics: false, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null,
 
   set: (patch) => {
@@ -87,6 +107,30 @@ export const useIvf = create<IvfState>((set, get) => ({
     if (own('partitions')) { const v = int(patch.partitions, 1, 8); if (v !== null) clean.partitions = v; }
     if (own('joinCase') && JOIN_CASE_IDS.includes(patch.joinCase as string)) clean.joinCase = patch.joinCase;
     if (own('joinStrategy') && JOIN_STRATEGIES.some((s) => s.id === patch.joinStrategy)) clean.joinStrategy = patch.joinStrategy;
+    if (own('freshnessId') && FRESHNESS_IDS.includes(patch.freshnessId as string)) clean.freshnessId = patch.freshnessId;
+    if (own('cachePolicy') && CACHE_POLICIES.some((p) => p.id === patch.cachePolicy)) clean.cachePolicy = patch.cachePolicy;
+    if (own('cacheTtl')) { const v = int(patch.cacheTtl, TTL_RANGE.min, TTL_RANGE.max); if (v !== null) clean.cacheTtl = Math.round(v / TTL_RANGE.step) * TTL_RANGE.step; }
+    if (own('materialization') && MATERIALIZATIONS.some((m) => m.id === patch.materialization)) clean.materialization = patch.materialization;
+    if (own('costRequest') && patch.costRequest && typeof patch.costRequest === 'object') {
+      // Se guarda lo PEDIDO (solo números finitos, acotados para no desbordar); el rango válido lo aplica `sanitizeCosts`.
+      const next: CostRequest = { ...get().costRequest };
+      for (const f of COST_FIELDS) {
+        if (!Object.hasOwn(patch.costRequest, f.key)) continue;
+        const v = (patch.costRequest as Record<string, unknown>)[f.key];
+        if (typeof v === 'number' && Number.isFinite(v)) next[f.key] = Math.min(1e12, Math.max(-1e12, v));
+      }
+      clean.costRequest = next;
+    }
+    if (own('availDown') && Array.isArray(patch.availDown)) clean.availDown = AVAIL_SOURCES.filter((s) => (patch.availDown as unknown[]).includes(s));
+    if (own('availPolicy') && (patch.availPolicy === 'fail' || patch.availPolicy === 'partial')) clean.availPolicy = patch.availPolicy;
+    if (own('availSlow') && (patch.availSlow === '' || (AVAIL_SOURCES as readonly unknown[]).includes(patch.availSlow))) clean.availSlow = patch.availSlow;
+    if (own('availFactor')) { const v = int(patch.availFactor, AVAIL_FACTOR.min, AVAIL_FACTOR.max); if (v !== null) clean.availFactor = v; }
+    if (own('availTimeout')) { const v = int(patch.availTimeout, AVAIL_TIMEOUT.min, AVAIL_TIMEOUT.max); if (v !== null) clean.availTimeout = Math.round(v / AVAIL_TIMEOUT.step) * AVAIL_TIMEOUT.step; }
+    if (own('incidentId') && AVAIL_INCIDENTS.includes(patch.incidentId as number)) { clean.incidentId = patch.incidentId; clean.incidentPolicy = ''; }
+    if (own('incidentPolicy') && typeof patch.incidentPolicy === 'string') {
+      const def = availIncidents().find((i) => i.id === (clean.incidentId ?? get().incidentId));
+      if (patch.incidentPolicy === '' || def?.policies.some((p) => p === patch.incidentPolicy)) clean.incidentPolicy = patch.incidentPolicy;
+    }
     if (own('source') && (SCENARIO_SOURCES as readonly unknown[]).includes(patch.source)) clean.source = patch.source;
     if (own('showSide')) clean.showSide = Boolean(patch.showSide);
     if (own('showMetrics')) clean.showMetrics = Boolean(patch.showMetrics);

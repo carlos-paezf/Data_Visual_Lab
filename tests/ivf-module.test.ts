@@ -15,9 +15,19 @@ import { JoinsView } from '../src/simulations/integration-vs-federation/componen
 import { PlanningView } from '../src/simulations/integration-vs-federation/components/PlanningView';
 import { SourcesView } from '../src/simulations/integration-vs-federation/components/SourcesView';
 import { TransferView } from '../src/simulations/integration-vs-federation/components/TransferView';
-import { aggregationNote, delegableNote, joinsNote, physicalNote, predicateNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { AvailabilityResults } from '../src/simulations/integration-vs-federation/components/AvailabilityView';
+import { CacheView } from '../src/simulations/integration-vs-federation/components/CacheView';
+import { CostsView } from '../src/simulations/integration-vs-federation/components/CostsView';
+import { FreshnessView } from '../src/simulations/integration-vs-federation/components/FreshnessView';
+import { aggregationNote, availabilityNote, cacheNote, costsNote, delegableNote, freshnessNote, joinsNote, physicalNote, predicateNote, semanticNote } from '../src/simulations/integration-vs-federation/content/conclusions';
+import { fmtMoney } from '../src/simulations/integration-vs-federation/content/format';
+import { runFreshness, FRESHNESS_VARIANTS } from '../src/simulations/integration-vs-federation/domain/freshness';
+import {
+  acceptCost, availabilityRun, cacheFor, costsFor, costSweep, DEFAULT_AVAIL, DEFAULT_COST_REQUEST, FRESHNESS_IDS, freshnessPair, incidentFor, materializationFor,
+  routeMetrics, sanitizeCosts, semanticFor, COST_FIELDS,
+} from '../src/simulations/integration-vs-federation/state/operate';
 import { aggregateRows, capabilityRows, joinCompareFor, joinFor, JOIN_CASE_IDS, labFor, logicalPlan, physicalSummary, schemaRows, transferRows } from '../src/simulations/integration-vs-federation/state/explore';
-import { equivalenceFor, joinDifference, queryFor, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
+import { equivalenceFor, joinDifference, matchesReference, queryFor, runFor } from '../src/simulations/integration-vs-federation/state/scenario';
 import { modes, playback, traceOf, useIvf } from '../src/simulations/integration-vs-federation/state/store';
 import { observedAt, resultOf, viewAt, type IvfView } from '../src/simulations/integration-vs-federation/state/view';
 
@@ -33,19 +43,19 @@ beforeEach(() => {
 });
 
 describe('Integración frente a federación: capítulos y vistas', () => {
-  it('declara los 16 capítulos; solo 1 a 8 tienen interfaz y el resto figura como pendiente', () => {
+  it('declara los 16 capítulos; solo 1 a 12 tienen interfaz y el resto figura como pendiente', () => {
     expect(CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    for (const c of CHAPTERS) expect(c.status === 'available').toBe(c.id <= 8);
-    for (const id of [9, 12, 16]) expect(isAvailableChapter(id)).toBe(false);
+    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    for (const c of CHAPTERS) expect(c.status === 'available').toBe(c.id <= 12);
+    for (const id of [13, 14, 16]) expect(isAvailableChapter(id)).toBe(false);
   });
 
-  it('cada capítulo disponible tiene variantes, 2–3 preguntas y la política evidencia/respuesta declarada', () => {
+  it('cada capítulo disponible tiene variantes, 2–4 preguntas y la política evidencia/respuesta declarada', () => {
     for (const c of AVAILABLE_CHAPTERS) {
       expect(variantsOf(c).length).toBeGreaterThan(0);
       const qs = questionsOf(c.id);
       expect(qs.length).toBeGreaterThanOrEqual(2);
-      expect(qs.length).toBeLessThanOrEqual(3);
+      expect(qs.length).toBeLessThanOrEqual(4);
       for (const q of qs) {
         expect(q.evidence.length).toBeGreaterThan(0);
         expect(q.reveals.length).toBeGreaterThan(0);
@@ -323,7 +333,7 @@ describe('Integración frente a federación: el almacén resiste valores hostile
 
   it('setChapter, setVariant y setJoin rechazan entradas inválidas y no cambian nada', () => {
     store().setChapter(3);
-    for (const bad of [9, 16, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
+    for (const bad of [13, 16, 99, 0, -1, NaN, '3', null, undefined, {}, [3]]) {
       expect(store().setChapter(bad as never)).toBe(false);
       expect(store().chapterId).toBe(3);
     }
@@ -535,7 +545,7 @@ describe('Integración frente a federación: candado en los exploradores', () =>
   });
 
   it('cada capítulo nuevo declara al menos una clave de conclusión que se oculta y ninguna evidencia choca con ella', () => {
-    for (const c of [2, 5, 6, 7, 8]) {
+    for (const c of [2, 5, 6, 7, 8, 9, 10, 11, 12]) {
       const h = concealedKeys(c, true);
       expect(h.size, `${c}`).toBeGreaterThan(0);
       for (const q of questionsOf(c)) for (const k of q.evidence) expect(h.has(k), `${c}/${k}`).toBe(false);
@@ -600,5 +610,279 @@ describe('Integración frente a federación: el almacén resiste valores hostile
     expect(store().codeKind).toBe('explain');
     store().setChapter(1);
     expect(store().codeKind).toBe('sql');
+  });
+});
+
+
+describe('Integración frente a federación: variante semántica (capítulo 6)', () => {
+  const set = (c: number) => { store().setChapter(c); playback.seek(playback.getSnapshot().max); return viewNow(); };
+
+  it('el plan correcto filtra en el motor y coincide con la referencia; la delegación insegura agrega el grupo «bogota»', () => {
+    const safe = semanticFor('predicate');
+    const unsafe = semanticFor('unsafe');
+    expect(safe.matches).toBe(true);
+    expect(safe.pushedFilter).toBe(false);
+    expect(safe.decisions.join(' ')).toContain('se filtra en el motor federado');
+    expect(unsafe.matches).toBe(false);
+    expect(unsafe.pushedFilter).toBe(true);
+    expect(unsafe.rows.find((r) => r.city === 'bogota')?.state).toBe('sobra');
+    expect(unsafe.decisions.join(' ')).toContain('configuración insegura');
+    expect(matchesReference(runFor('federation', 'left', 'predicate', 'bogota'), 'left', 'bogota')).toBe(true);
+    expect(matchesReference(runFor('federation', 'left', 'unsafe', 'bogota'), 'left', 'bogota')).toBe(false);
+    expect(matchesReference(runFor('integration', 'left', 'none', 'bogota'), 'left', 'bogota')).toBe(true);
+    // La consulta de la variante es fija: el tipo de join no la cambia.
+    expect(JSON.stringify(runFor('federation', 'inner', 'predicate', 'bogota').result.rows)).toBe(JSON.stringify(runFor('federation', 'left', 'predicate', 'bogota').result.rows));
+  });
+
+  it('la interfaz muestra la comparación con la referencia; con candado oculta la lectura y la decisión, no la tabla', () => {
+    set(6);
+    expect(store().setVariant('semantic-unsafe')).toBe(true);
+    const view = viewNow();
+    const c = semanticFor('unsafe');
+    const open = html(TransferView, { view, hidden: new Set<string>() });
+    const locked = html(TransferView, { view, hidden: concealedKeys(6, true) });
+    expect(open).toContain('data-testid="semantic-table"');
+    expect(open).toMatch(/data-group="bogota" data-state="sobra"/);
+    expect(open).toContain('data-testid="semantic-note"');
+    expect(open).toContain(semanticNote(c).slice(0, 40));
+    expect(locked).toContain('data-testid="semantic-table"');
+    expect(locked).toContain('data-testid="semantic-match"');
+    for (const hide of ['data-testid="semantic-note"', 'data-testid="semantic-decisions"', 'configuración insegura', semanticNote(c).slice(0, 40)]) expect(locked, hide).not.toContain(hide);
+    expect(open).not.toContain('data-testid="lab-table"');
+    // El conmutador LEFT/INNER no se ofrece: la consulta es fija.
+    expect(html(ResultCard, { view, hidden: new Set<string>() })).not.toContain('data-testid="join-left"');
+  });
+
+  it('la pregunta cita cifras del dominio y declara evidencia y conclusión', () => {
+    const q = QUESTIONS.find((x) => x.id === 'q-ivf-semantica-bogota')!;
+    const unsafe = semanticFor('unsafe');
+    expect(q.answer).toContain(fmt(unsafe.total.ventas));
+    expect(q.answer).toContain('«bogota»');
+    expect(q.evidence).toEqual(['semantic:table']);
+    expect(q.reveals).toEqual(['text:semantic', 'plan:decisions']);
+    expect(concealedKeys(6, true).has('semantic:table')).toBe(false);
+    expect(concealedKeys(6, true).has('text:semantic')).toBe(true);
+    // Las decisiones del planificador (el motivo de no delegar) tampoco se ven en el plan ni en el EXPLAIN con el candado.
+    expect(concealedKeys(6, true).has('plan:decisions')).toBe(true);
+  });
+});
+
+describe('Integración frente a federación: capítulos 9 a 12', () => {
+  const set = (c: number) => { store().setChapter(c); playback.seek(playback.getSnapshot().max); return viewNow(); };
+  const reset = () => store().set({
+    freshnessId: FRESHNESS_IDS[0], cachePolicy: 'ttl', cacheTtl: 100, materialization: 'completa', costRequest: { ...DEFAULT_COST_REQUEST },
+    availDown: [], availPolicy: 'fail', availSlow: '', availFactor: 1, availTimeout: 0, incidentId: 1, incidentPolicy: '',
+  });
+  beforeEach(reset);
+
+  it('las pestañas de cada capítulo existen y cada uno abre con la suya', () => {
+    for (const [c, stage] of [[9, 'freshness'], [10, 'cache'], [11, 'costs'], [12, 'availability']] as const) {
+      store().setChapter(c);
+      expect(store().stage).toBe(stage);
+      expect(playback.getSnapshot().max).toBeGreaterThan(0);
+      store().set({ stage: 'plan' }); expect(store().stage).toBe('plan');
+      store().set({ stage: 'joins' }); expect(store().stage).toBe('plan');
+      store().set({ stage }); expect(store().stage).toBe(stage);
+    }
+  });
+
+  it('vigencia: cada variante da cifras del dominio; la copia vieja difiere por versiones y sin coordinación no hay instantánea', () => {
+    for (const id of FRESHNESS_IDS) {
+      const p = freshnessPair(id, 'left');
+      expect(p.integration.report.strategy).toBe('integration');
+      expect(p.federation.report.strategy).toBe('federation');
+    }
+    const old = freshnessPair('copia-vieja', 'left');
+    expect(old.integration.report.total).toEqual({ transacciones: 6, ventas: 400_000 });
+    expect(old.federation.report.total).toEqual({ transacciones: 7, ventas: 460_000 });
+    expect(old.differ).toBe(true);
+    expect(old.diff).toEqual({ transacciones: 1, ventas: 60_000 });
+    expect(old.staleIntegration).toEqual(['ecommerce.orders']);
+    expect(old.staleFederation).toEqual([]);
+    // La ruta de la variante es exactamente la del dominio.
+    const direct = runFreshness(FRESHNESS_VARIANTS.find((v) => v.id === 'copia-vieja')!);
+    expect(old.integration.report.total).toEqual(direct.report.total);
+    const mixed = freshnessPair('sin-coordinacion', 'left');
+    expect(mixed.federation.report.consistentSnapshot).toBe(false);
+    expect(freshnessPair('consistente', 'left').federation.report.consistentSnapshot).toBe(true);
+  });
+
+  it('vigencia: la interfaz muestra versión, lectura y modificación; con candado oculta la explicación y no las cifras', () => {
+    const view = set(9);
+    store().set({ freshnessId: 'copia-vieja' });
+    const p = freshnessPair('copia-vieja', 'left');
+    const open = html(FreshnessView, { view, hidden: new Set<string>() });
+    const locked = html(FreshnessView, { view, hidden: concealedKeys(9, true) });
+    expect(open).toContain(freshnessNote(p).slice(0, 40));
+    expect(open).toContain(`data-testid="fresh-integration-count">${p.integration.report.total.transacciones}`);
+    for (const k of ['fresh-integration-table', 'fresh-federation-table', 'fresh-routes']) expect(locked, k).toContain(`data-testid="${k}"`);
+    expect(locked).toContain('desactualizada');
+    expect(locked).not.toContain('data-testid="freshness-note"');
+    expect(locked).not.toContain(freshnessNote(p).slice(0, 40));
+    expect(locked).not.toContain('no por un defecto del motor');
+  });
+
+  it('caché: TTL sirve un dato viejo, con invalidación no; la clave incluye la autorización y la revocación se deniega', () => {
+    const ttl = cacheFor('ttl', 100);
+    expect(ttl.events.map((e) => e.outcome)).toEqual(['fallo', 'acierto', 'fallo', 'acierto desactualizado', 'expirada', 'denegada']);
+    expect(ttl.staleServed).toBe(1);
+    const inv = cacheFor('ttl-invalidate', 100);
+    expect(inv.events.map((e) => e.outcome)).toEqual(['fallo', 'acierto', 'fallo', 'invalidada', 'acierto', 'denegada']);
+    expect(inv.staleServed).toBe(0);
+    expect(cacheFor('none', 100).events.slice(0, 5).every((e) => e.outcome === 'sin caché')).toBe(true);
+    expect(cacheFor('none', 100).totalBytes).toBeGreaterThan(ttl.totalBytes);
+    const [none, parcial, completa] = (['ninguna', 'parcial', 'completa'] as const).map(materializationFor);
+    expect(completa.every((m) => m.queryBytes === 0)).toBe(true);
+    expect(parcial[0].queryBytes).toBeGreaterThan(0);
+    expect(parcial[0].queryBytes).toBeLessThan(none[0].queryBytes);
+    expect(completa[1].stale).toBe(true);
+    expect(none.every((m) => !m.stale)).toBe(true);
+  });
+
+  it('caché: la interfaz muestra los resultados con texto y glifo; con candado se oculta la lectura', () => {
+    const view = set(10);
+    const open = html(CacheView, { hidden: new Set<string>() });
+    const locked = html(CacheView, { hidden: concealedKeys(10, true) });
+    const note = cacheNote(cacheFor('ttl', 100), 'ttl', 100, materializationFor('completa'), 'completa');
+    expect(open).toContain('acierto desactualizado');
+    expect(open).toContain(note.slice(0, 40));
+    expect(locked).toContain('data-testid="cache-timeline"');
+    expect(locked).toContain('data-testid="mat-table"');
+    expect(locked).not.toContain('data-testid="cache-note"');
+    expect(locked).not.toContain(note.slice(0, 40));
+    void view;
+  });
+
+  it('costos: el saneado acota lo solicitado y lo muestra; el modelo no recibe valores fuera de rango', () => {
+    const s = sanitizeCosts({ ...DEFAULT_COST_REQUEST, cacheHitPct: 150, queries: -5, perMB: NaN, hours: 0, syncs: 3.6 });
+    expect(s.accepted.cacheHitPct).toBe(100);
+    expect(s.accepted.queries).toBe(0);
+    expect(s.accepted.perMB).toBe(2);
+    expect(s.accepted.hours).toBe(1);
+    expect(s.accepted.syncs).toBe(4);
+    expect(s.adjustments.find((a) => a.key === 'cacheHitPct')).toMatchObject({ requested: 150, accepted: 100, adjusted: true });
+    expect(s.adjustments.find((a) => a.key === 'perRequest')?.adjusted).toBe(false);
+    for (const f of COST_FIELDS) { expect(acceptCost(f, '5' as never)).toBe(f.default); expect(acceptCost(f, Infinity)).toBe(f.default); expect(acceptCost(f, 1e30)).toBe(f.max); }
+    const a = sanitizeCosts(DEFAULT_COST_REQUEST).accepted;
+    const c = costsFor(a, 'none');
+    expect(c.integration.total).toBeGreaterThan(0);
+    const sweep = costSweep(a, 'none');
+    expect(sweep.map((x) => x.queries)).toEqual([1, 10, 100, 1000, 10000]);
+    // Pocas consultas favorecen a la federación; muchas, a la integración (con los precios por defecto).
+    expect(sweep[0].federation).toBeLessThan(sweep[0].integration);
+    expect(sweep[4].federation).toBeGreaterThan(sweep[4].integration);
+  });
+
+  it('costos: observado, estimado y supuesto son bloques distintos; los observados son los del motor y la interfaz los rotula', () => {
+    const view = set(11);
+    const m = routeMetrics('left', 'none');
+    expect(m.federation.observed).toEqual(runFor('federation', 'left', 'none').metrics.observed);
+    expect(m.federation.estimated.sumOfWorkMs).toBeGreaterThan(m.federation.estimated.latencyMs);
+    const open = html(CostsView, { view, hidden: new Set<string>() });
+    const locked = html(CostsView, { view, hidden: concealedKeys(11, true) });
+    for (const kind of ['observed', 'estimated', 'assumed']) expect(open, kind).toContain(`data-kind="${kind}"`);
+    expect(open).toContain(`data-testid="co-federation-query-bytes">${fmt(m.federation.observed.queryBytes)} B`);
+    // Con los parámetros por defecto nada se ajusta (el caso de un valor fuera de rango se prueba en el navegador).
+    expect(open).toMatch(/data-key="cacheHitPct" data-adjusted="false"/);
+    expect(open).toContain('data-testid="cost-acc-cacheHitPct">0');
+    expect(open).toContain('no son tarifas de ningún proveedor');
+    expect(locked).toContain('data-testid="cost-table"');
+    expect(locked).not.toContain('data-testid="costs-note"');
+    const acc = sanitizeCosts(store().costRequest).accepted;
+    expect(locked).not.toContain(costsNote(acc, costsFor(acc, 'none'), costSweep(acc, 'none')).slice(0, 40));
+    expect(open).toContain(`data-testid="cost-total-integration">${fmtMoney(costsFor(acc, 'none').integration.total)}`);
+  });
+
+  it('disponibilidad: fallar no entrega cifra, el parcial se rotula y el CRM es indispensable; un fallo no son cero filas', () => {
+    const P = (over: object) => ({ ...DEFAULT_AVAIL, ...over });
+    const fail = availabilityRun(P({ down: ['erp'] }), 'left');
+    expect(fail.run.status).toBe('failed');
+    expect(fail.run.result.rows).toHaveLength(0);
+    const part = availabilityRun(P({ down: ['erp'], policy: 'partial' }), 'left');
+    expect(part.run.status).toBe('partial');
+    expect(part.run.missing).toEqual(['erp']);
+    expect(part.answered).toEqual(['ecommerce', 'crm']);
+    expect(part.run.result.rows.length).toBeGreaterThan(0);
+    expect(availabilityRun(P({ down: ['crm'], policy: 'partial' }), 'left').run.status).toBe('failed');
+    expect(availabilityRun(P({ slow: 'crm', factor: 50, timeoutMs: 200 }), 'left').run.status).toBe('failed');
+    expect(availabilityRun(P({ slow: 'ecommerce', factor: 20 }), 'left').run.metrics.estimated.latencyMs).toBeGreaterThan(availabilityRun(DEFAULT_AVAIL, 'left').run.metrics.estimated.latencyMs);
+    expect(availabilityRun(DEFAULT_AVAIL, 'left').run.status).toBe('complete');
+    const retry = incidentFor(17, '');
+    expect(retry.retries).toBe(1);
+    expect(retry.completeness).toBe('completo');
+    expect(incidentFor(1, 'parcial').completeness).toBe('parcial');
+    // Una política que el incidente no admite se sustituye por la del dominio.
+    expect(incidentFor(17, 'excluir').policy).toBe(retry.policy);
+  });
+
+  it('disponibilidad: la interfaz muestra el estado con glifo y texto, no una tabla vacía; con candado oculta la lectura', () => {
+    const view = set(12);
+    // La presentación pura recibe los parámetros: el renderizado en servidor no lee el almacén vivo.
+    const props = (params: object, hidden: ReadonlySet<string> = new Set<string>()) => ({ view, hidden, params: { ...DEFAULT_AVAIL, ...params }, incidentId: 1, incidentPolicy: '' });
+    const failed = html(AvailabilityResults, props({ down: ['erp'], policy: 'fail' }));
+    expect(failed).toContain('data-testid="avail-failed"');
+    expect(failed).toContain('No es «cero filas»');
+    expect(failed).not.toContain('data-testid="avail-table"');
+    expect(failed).toContain('FALLIDO');
+    expect(failed).toContain('desconocido');
+    const open = html(AvailabilityResults, props({ down: ['erp'], policy: 'partial' }));
+    const locked = html(AvailabilityResults, props({ down: ['erp'], policy: 'partial' }, concealedKeys(12, true)));
+    expect(open).toContain('data-testid="avail-status" data-status="partial"');
+    expect(open).toContain('PARCIAL');
+    expect(open).toContain('2 de 3');
+    const a = availabilityRun({ ...DEFAULT_AVAIL, down: ['erp'], policy: 'partial' }, 'left');
+    const note = availabilityNote(a, { ...DEFAULT_AVAIL, down: ['erp'], policy: 'partial' });
+    expect(open).toContain(note.slice(0, 40));
+    for (const k of ['avail-sources', 'avail-status', 'incident-outcome']) expect(locked, k).toContain(`data-testid="${k}"`);
+    for (const hide of ['data-testid="availability-note"', 'data-testid="incident-explanation"', note.slice(0, 40), incidentFor(1, '').explanation.slice(0, 30)]) expect(locked, hide).not.toContain(hide);
+  });
+
+  it('las respuestas citan cifras del dominio y no escriben bytes a mano', () => {
+    const a = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer;
+    const old = freshnessPair('copia-vieja', 'left');
+    expect(a('q-ivf-vigencia-copia')).toContain(fmt(old.integration.report.total.ventas));
+    expect(a('q-ivf-vigencia-copia')).toContain(fmt(old.federation.report.total.ventas));
+    expect(a('q-ivf-cache-obsoleta')).toContain('acierto desactualizado');
+    expect(a('q-ivf-materializacion')).toContain(`${fmt(materializationFor('parcial').reduce((s, x) => s + x.queryBytes, 0))} B`);
+    const acc = sanitizeCosts(DEFAULT_COST_REQUEST).accepted;
+    expect(a('q-ivf-costo-consultas')).toContain(fmtMoney(costsFor(acc, 'none').federation.total));
+    expect(a('q-ivf-parametro-aceptado')).toContain('se pidió 150 y se acepta 100');
+    expect(a('q-ivf-crm-caido')).toContain('failed');
+    expect(a('q-ivf-incidente-reintento')).toContain(incidentFor(17, '').indicator);
+    const src = readFileSync('src/simulations/integration-vs-federation/content/operateQuestions.ts', 'utf8');
+    const answers = src.split('\n').filter((l) => l.trim().startsWith('answer:'));
+    expect(answers.length).toBeGreaterThanOrEqual(12);
+    for (const l of answers) expect(l, l.slice(0, 60)).not.toMatch(/\d[\d.]*\s?B\b/);
+  });
+
+  it('el almacén descarta valores hostiles de los capítulos 9 a 12', () => {
+    store().set({ freshnessId: '__proto__' }); expect(store().freshnessId).toBe(FRESHNESS_IDS[0]);
+    store().set({ freshnessId: 'consistente' }); expect(store().freshnessId).toBe('consistente');
+    store().set({ cachePolicy: 'mágica' as never }); expect(store().cachePolicy).toBe('ttl');
+    store().set({ cacheTtl: 1e9 }); expect(store().cacheTtl).toBe(300);
+    store().set({ cacheTtl: -4 }); expect(store().cacheTtl).toBe(10);
+    store().set({ cacheTtl: NaN as never }); expect(store().cacheTtl).toBe(10);
+    store().set({ materialization: 'x' as never }); expect(store().materialization).toBe('completa');
+    store().set({ costRequest: { ...DEFAULT_COST_REQUEST, queries: Infinity, hours: 'x' as never } });
+    expect(store().costRequest.queries).toBe(DEFAULT_COST_REQUEST.queries);
+    expect(store().costRequest.hours).toBe(DEFAULT_COST_REQUEST.hours);
+    store().set({ costRequest: { ...DEFAULT_COST_REQUEST, queries: 1e20 } });
+    expect(store().costRequest.queries).toBe(1e12);
+    expect(sanitizeCosts(store().costRequest).accepted.queries).toBe(1_000_000);
+    store().set({ costRequest: null as never }); expect(store().costRequest.queries).toBe(1e12);
+    store().set({ costRequest: JSON.parse('{"__proto__":{"polluted":1},"queries":7}') as never });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    store().set({ availDown: ['erp', '<img>', 'erp', '__proto__', 'crm'] }); expect(store().availDown).toEqual(['erp', 'crm']);
+    store().set({ availDown: 'erp' as never }); expect(store().availDown).toEqual(['erp', 'crm']);
+    store().set({ availPolicy: 'x' as never }); expect(store().availPolicy).toBe('fail');
+    store().set({ availSlow: 'nope' }); expect(store().availSlow).toBe('');
+    store().set({ availFactor: 1e9 }); expect(store().availFactor).toBe(50);
+    store().set({ availFactor: -3 }); expect(store().availFactor).toBe(1);
+    store().set({ availTimeout: 1e9 }); expect(store().availTimeout).toBe(1000);
+    store().set({ availTimeout: 333 }); expect(store().availTimeout).toBe(350);
+    store().set({ incidentId: 5 }); expect(store().incidentId).toBe(1);
+    store().set({ incidentId: 17 }); expect(store().incidentId).toBe(17);
+    store().set({ incidentPolicy: 'excluir' }); expect(store().incidentPolicy).toBe('');
+    store().set({ incidentPolicy: 'fallar' }); expect(store().incidentPolicy).toBe('fallar');
   });
 });

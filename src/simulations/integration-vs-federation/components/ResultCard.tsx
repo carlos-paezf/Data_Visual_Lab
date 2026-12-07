@@ -30,20 +30,26 @@ export function ResultCard({ view, hidden }: { view: IvfView; hidden: ReadonlySe
   const setJoin = useIvf((s) => s.setJoin);
   const d = joinDifference(view.strategy, view.variant.pushdown, view.variant.shape);
   const unmatched = d.unmatchedCustomers.join(', ');
+  // La consulta de la variante semántica es fija (INNER con filtro de texto): el conmutador LEFT/INNER no la cambia.
+  const fixed = view.variant.shape === 'bogota';
   return (
-    <section className="result" aria-label="Resultado" data-testid="result" data-join={view.join}>
+    <section className="result" aria-label="Resultado" data-testid="result" data-join={fixed ? 'inner' : view.join}>
       <header>
         <span className="eyebrow">Resultado</span>
-        <div className="segmented" role="group" aria-label="Tipo de join">
-          {JOIN_OPTIONS.map((o) => (
-            <button key={o.id} type="button" className={view.join === o.id ? 'on' : ''} aria-pressed={view.join === o.id} data-testid={`join-${o.id}`} onClick={() => setJoin(o.id)}>{o.label}</button>
-          ))}
-        </div>
+        {fixed
+          ? <span className="muted">INNER JOIN con filtro «Bogotá»</span>
+          : (
+            <div className="segmented" role="group" aria-label="Tipo de join">
+              {JOIN_OPTIONS.map((o) => (
+                <button key={o.id} type="button" className={view.join === o.id ? 'on' : ''} aria-pressed={view.join === o.id} data-testid={`join-${o.id}`} onClick={() => setJoin(o.id)}>{o.label}</button>
+              ))}
+            </div>
+          )}
       </header>
       {view.result
-        ? <ResultTable result={view.result} testId="result-table" caption={`Ventas por ciudad (${view.join === 'left' ? 'LEFT' : 'INNER'} JOIN)`} />
+        ? <ResultTable result={view.result} testId="result-table" caption={fixed ? 'Ventas por ciudad (INNER JOIN, filtro «Bogotá»)' : `Ventas por ciudad (${view.join === 'left' ? 'LEFT' : 'INNER'} JOIN)`} />
         : <p className="muted result-wait" data-testid="result-wait">El resultado aparece cuando se completa el último operador del plan.</p>}
-      {view.result && !hidden.has('text:difference') && (
+      {view.result && !fixed && !hidden.has('text:difference') && (
         <p className="diff" data-testid="join-explain">
           {view.join === 'left'
             ? `LEFT conserva las ${plural(d.left.transacciones, 'transacción', 'transacciones')}: la de ${unmatched} no tiene cliente en el CRM y queda en «${d.unmatchedLabel}». Con INNER serían ${d.inner.transacciones} y ${fmt(d.inner.ventas)}.`

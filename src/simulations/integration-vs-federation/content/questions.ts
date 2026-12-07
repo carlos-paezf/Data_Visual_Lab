@@ -3,6 +3,7 @@ import { totalsOf } from '../domain/summary';
 import type { Relation, RunResult } from '../domain/types';
 import { equivalenceFor, joinDifference, runFor } from '../state/scenario';
 import { EXPLORER_QUESTIONS } from './explorerQuestions';
+import { OPERATE_QUESTIONS } from './operateQuestions';
 import { fmt, fmtMs, plural } from './format';
 
 /** Pregunta formativa del módulo: el contenido común más su encuadre pedagógico. */
@@ -50,6 +51,23 @@ export const ELEMENT_KEYS: Readonly<Record<string, string>> = {
   'joins:transfers': 'Evidencia · transferencias del join y comparación de estrategias',
   'joins:stats': 'Evidencia · cardinalidades, claves, pares emparejados y resultado del join',
   'text:joins': 'Conclusión · lectura del join (estrategia aplicada, motivos y multiplicación)',
+  'semantic:table': 'Evidencia · resultado por grupo frente a la referencia independiente (variante de semántica distinta)',
+  'text:semantic': 'Conclusión · por qué el filtro no se delega o por qué el resultado difiere de la referencia',
+  'freshness:table': 'Evidencia · versión, lectura y modificación de cada tabla',
+  'freshness:routes': 'Evidencia · cifras de integración y federación con los mismos cambios',
+  'text:freshness': 'Conclusión · por qué las dos rutas difieren y si la lectura es consistente',
+  'cache:timeline': 'Evidencia · línea de tiempo de la caché: aciertos, expiraciones y datos viejos servidos',
+  'cache:materialization': 'Evidencia · consultas sobre la materialización y resumen por modo',
+  'text:cache': 'Conclusión · lectura de la caché y de la materialización',
+  'costs:observed': 'Evidencia · volúmenes observados de cada ruta',
+  'costs:estimated': 'Evidencia · latencia estimada por el modelo',
+  'costs:params': 'Evidencia · parámetros solicitados y aceptados',
+  'costs:table': 'Evidencia · costo ilustrativo por ruta y por número de consultas',
+  'text:costs': 'Conclusión · lectura del costo y del orden entre rutas',
+  'avail:sources': 'Evidencia · estado de cada fuente (responde, no responde, tiempo agotado)',
+  'avail:result': 'Evidencia · estado y resultado de la consulta con la caída elegida',
+  'avail:incident': 'Evidencia · indicador, completitud, reintentos y latencia del incidente',
+  'text:availability': 'Conclusión · lectura de la caída y explicación del incidente',
   'text:step': 'Conclusión · explicación pedagógica del operador (siempre oculta con el candado)',
 };
 
@@ -217,7 +235,7 @@ const BASE_QUESTIONS: readonly IvfQuestion[] = [
 ];
 
 /** Todas las preguntas del módulo: capítulos 1, 3 y 4 (este archivo) y 2, 5 a 8 (exploradores). */
-export const QUESTIONS: readonly IvfQuestion[] = [...BASE_QUESTIONS, ...EXPLORER_QUESTIONS];
+export const QUESTIONS: readonly IvfQuestion[] = [...BASE_QUESTIONS, ...EXPLORER_QUESTIONS, ...OPERATE_QUESTIONS];
 
 /** Preguntas de un capítulo. */
 export const questionsOf = (chapterId: number): readonly IvfQuestion[] => QUESTIONS.filter((q) => q.chapter === chapterId);

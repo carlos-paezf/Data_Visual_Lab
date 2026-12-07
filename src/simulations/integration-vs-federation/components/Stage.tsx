@@ -2,7 +2,11 @@ import { Tabs } from '../../../shared/ui/Tabs';
 import { STAGE_VIEWS, stagesOf } from '../content/chapters';
 import { useIvf } from '../state/store';
 import type { IvfView } from '../state/view';
+import { AvailabilityView } from './AvailabilityView';
+import { CacheView } from './CacheView';
 import { Comparator } from './Comparator';
+import { CostsView } from './CostsView';
+import { FreshnessView } from './FreshnessView';
 import { JoinsView } from './JoinsView';
 import { PlanDiagram } from './PlanDiagram';
 import { PlanningView } from './PlanningView';
@@ -36,6 +40,10 @@ export function Stage({ view, locked, hidden }: { view: IvfView; locked: boolean
         {current === 'planning' && <PlanningView view={view} hidden={hidden} />}
         {current === 'transfer' && <TransferView view={view} hidden={hidden} />}
         {current === 'joins' && <JoinsView view={view} hidden={hidden} />}
+        {current === 'freshness' && <FreshnessView view={view} hidden={hidden} />}
+        {current === 'cache' && <CacheView hidden={hidden} />}
+        {current === 'costs' && <CostsView view={view} hidden={hidden} />}
+        {current === 'availability' && <AvailabilityView view={view} hidden={hidden} />}
       </div>
     </section>
   );
