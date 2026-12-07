@@ -7,7 +7,7 @@
 | Carpeta | `src/simulations/data-quality/` · clase raíz de estilos `.dq` |
 | Fase | 4 (commit de partida `badd618`) |
 | Responsables | Dirección técnica y dominio: Claude Opus. Implementación convencional, interfaz y pruebas: Claude Sonnet (subagentes). Revisión: subagentes independientes |
-| Estado | En desarrollo (`planned` en el catálogo hasta cumplir §20) |
+| Estado | Disponible (`available` en el catálogo); veredicto de cierre en [data-quality/hallazgos.md](../data-quality/hallazgos.md) |
 
 Sigue [simulation-development-standard.md](../simulation-development-standard.md) y
 [nucleo-compartido.md](../nucleo-compartido.md). Las decisiones con impacto arquitectónico llevan el prefijo ARQ4.
@@ -143,8 +143,8 @@ función pura de la posición.
 | Incidencias = celdas FAIL; afectados = registros con ≥ 1 FAIL; afectados + sin incumplimientos = registros | `dq-domain` |
 | Determinismo e independencia del orden de las filas (precedencia de duplicados estable) | `dq-domain` |
 | Estado parcial a `n` = evaluar solo lo ya recorrido | `dq-domain` |
-| Inmutabilidad de los datos de entrada y del dataset original tras remediar | `dq-domain`, `dq-remediation` |
-| Excepción aceptada conserva el FAIL técnico | `dq-remediation` |
+| Inmutabilidad de los datos de entrada y del dataset original tras remediar | `dq-domain`, `dq-treatment` |
+| Excepción aceptada conserva el FAIL técnico | `dq-treatment` |
 | Sin `NaN`/`Infinity`; denominador cero → «no calculable» | todas |
 | Verdad de referencia independiente del detector | `dq-generator` |
 | Sin fuga entre entrenamiento y prueba; preprocesamiento ajustado solo con entrenamiento | `dq-ml` |
@@ -207,7 +207,7 @@ Por control (`metrics.ts`): definición, numerador, denominador, unidad (%), alc
 
 Son resultados de controles concretos, no mediciones exhaustivas de cada dimensión. Unidades separadas: celdas,
 incidencias, registros afectados, grupos duplicados. Índice ponderado y su fórmula en
-[data-quality/metricas.md](../data-quality/metricas.md).
+[data-quality/reglas-y-metricas.md](../data-quality/reglas-y-metricas.md).
 
 ## 15. Incidentes
 
