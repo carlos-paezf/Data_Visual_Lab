@@ -26,11 +26,12 @@ export function referenceResult(catalog: Catalog, q: Query, t: number): Map<Valu
 
   let joined: Record<string, Value>[] = kept;
   if (q.dimension && q.join) {
+    const df = q.dimFilter ?? null;
     const dim = rowsOf(q.dimension.source, q.dimension.table).map((r) => {
       const canon: Record<string, Value> = {};
       for (const [c, col] of Object.entries(q.dimension!.map)) canon[c] = r[col] ?? null;
       return canon;
-    });
+    }).filter((d) => !df || test(d[df.column], df.op, df.value));
     joined = [];
     for (const f of kept) {
       let matched = false;

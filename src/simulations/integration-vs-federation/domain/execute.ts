@@ -22,7 +22,16 @@ export function transferBytes(rel: Relation, rowBytes: number, totalColumns: num
 export function run(plan: Plan, ctx: RunContext): RunResult {
   const policy = ctx.onUnavailable ?? 'fail';
   const unavailable = ctx.unavailable ?? new Set<string>();
-  const at = { load: stateAt(ctx.catalog, ctx.syncAt), query: stateAt(ctx.catalog, ctx.queryAt) };
+  const states = new Map<number, Source[]>();
+  const stateFor = (t: number): Source[] => {
+    if (!states.has(t)) states.set(t, stateAt(ctx.catalog, t));
+    return states.get(t)!;
+  };
+  /** Instante en que un nodo lee su fuente: sincronización (carga), o el de la consulta salvo lectura desfasada. */
+  const timeOf = (n: PlanNode, sid: string): number => (n.phase === 'load' ? ctx.syncAt : ctx.readAt?.[sid] ?? ctx.queryAt);
+  const factor = (sid: string): number => Math.max(0, ctx.latencyFactor?.[sid] ?? 1);
+  const readAt: Record<string, number> = {};
+  const modifiedAt: Record<string, number> = {};
   const warehouse = new Map<string, Relation>();
   const out = new Map<string, Relation>();
   const dead = new Set<string>();
@@ -46,8 +55,7 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
     });
     const live = inputs.filter((id) => !dead.has(id));
     const start = Math.max(0, ...inputs.map((id) => ends.get(id) ?? 0));
-    const sources = at[n.phase];
-    const srcOf = (id: string): Source => sourceOf({ sources, events: [] }, id);
+    const srcOf = (id: string): Source => sourceOf({ sources: stateFor(timeOf(n, id)), events: [] }, id);
 
     // Una entrada caída mata al nodo, salvo UNION ALL con política «parcial» y al menos una entrada viva.
     const blocked = n.op === 'union_all' ? live.length === 0 : live.length < inputs.length;
@@ -58,14 +66,27 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
       continue;
     }
 
-    if (n.op === 'scan' && n.location === 'source' && unavailable.has(String(n.params.source))) {
+    if (n.op === 'scan' && n.location === 'source') {
       const sid = String(n.params.source);
-      missing.add(sid);
-      dead.add(n.id);
-      ends.set(n.id, start);
-      steps.push({ index: steps.length, node: n, input: [], output: EMPTY, bytes: 0, start, end: start, status: 'failed', note: `${srcOf(sid).name} no respondió. No es «cero filas»: el dato es desconocido.` });
-      if (policy === 'fail') failed = true;
-      continue;
+      const src = srcOf(sid);
+      const t = tableOf(src, String(n.params.table));
+      const wouldTake = (src.latency.connectMs + t.rows.length * src.latency.perRowMs) * factor(sid);
+      const down = unavailable.has(sid);
+      const timedOut = !down && ctx.timeoutMs !== undefined && wouldTake > ctx.timeoutMs;
+      if (down || timedOut) {
+        missing.add(sid);
+        dead.add(n.id);
+        const end = start + (timedOut ? ctx.timeoutMs! : src.latency.connectMs);
+        ends.set(n.id, end);
+        steps.push({
+          index: steps.length, node: n, input: [], output: EMPTY, bytes: 0, start, end, status: 'failed',
+          note: timedOut
+            ? `${src.name} no respondió en ${ctx.timeoutMs} ms (timeout). No es «cero filas»: el dato es desconocido.`
+            : `${src.name} no respondió. No es «cero filas»: el dato es desconocido.`,
+        });
+        if (policy === 'fail') failed = true;
+        continue;
+      }
     }
 
     const ins = live.map((id) => out.get(id)!);
@@ -87,10 +108,13 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
           const src = srcOf(p.source);
           const t = tableOf(src, p.table);
           output = scan({ columns: t.columns, rows: t.rows }, p.columns);
-          versions[`${src.id}.${t.name}`] = t.version;
+          const key = `${src.id}.${t.name}`;
+          versions[key] = t.version;
+          readAt[key] = timeOf(n, src.id);
+          modifiedAt[key] = t.updatedAt;
           rowsRead += t.rows.length;
           sourcesRead.add(src.id);
-          duration = src.latency.connectMs + t.rows.length * src.latency.perRowMs;
+          duration = (src.latency.connectMs + t.rows.length * src.latency.perRowMs) * factor(src.id);
           note = `Lee ${t.rows.length} filas de ${src.name} (versión ${t.version})${p.columns ? `, solo ${p.columns.length} de ${t.columns.length} columnas` : ''}.`;
         }
         break;
@@ -98,13 +122,13 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
       case 'filter': {
         const p = n.params.predicate as Predicate;
         output = filter(ins[0], p);
-        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs : engineCost(ins[0].rows.length);
+        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs * factor(n.system) : engineCost(ins[0].rows.length);
         note = `${p.column} ${p.op} ${p.value}: pasan ${output.rows.length} de ${ins[0].rows.length} filas.`;
         break;
       }
       case 'project':
         output = project(ins[0], n.params.mapping as { from: string; as: string }[]);
-        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs : engineCost(ins[0].rows.length);
+        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs * factor(n.system) : engineCost(ins[0].rows.length);
         note = `Deja ${output.columns.length} columnas con nombres canónicos.`;
         break;
       case 'union_all':
@@ -122,7 +146,7 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
       case 'aggregate': {
         const p = n.params as { groupBy: string | null; aggregates: Aggregate[]; mode?: AggregateOptions['mode']; nullLabel?: string };
         output = aggregate(ins[0], p.groupBy, p.aggregates, { mode: p.mode, nullLabel: p.nullLabel });
-        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs : engineCost(ins[0].rows.length);
+        duration = n.location === 'source' ? ins[0].rows.length * srcOf(n.system).latency.perRowMs * factor(n.system) : engineCost(ins[0].rows.length);
         note = `${ins[0].rows.length} filas → ${output.rows.length} grupos${p.mode === 'partial' ? ' (parciales)' : p.mode === 'final' ? ' (combinando parciales)' : ''}.`;
         break;
       }
@@ -181,11 +205,11 @@ export function run(plan: Plan, ctx: RunContext): RunResult {
     },
     estimated: { latencyMs: round(latency), loadLatencyMs: round(loadEnd), sumOfWorkMs: round(sumOfWork) },
   };
-  const readAt = plan.strategy === 'integration' ? ctx.syncAt : ctx.queryAt;
+  const readTime = plan.strategy === 'integration' ? ctx.syncAt : ctx.queryAt;
   return {
     plan, steps, status, missing: [...missing],
     result: status === 'failed' ? EMPTY : out.get(plan.root)!,
-    snapshot: { versions, at: readAt, label: plan.strategy === 'integration' ? `Copia sincronizada en t = ${readAt / 1000} s` : `Lectura en origen en t = ${readAt / 1000} s` },
+    snapshot: { versions, at: readTime, readAt, modifiedAt, label: plan.strategy === 'integration' ? `Copia sincronizada en t = ${readTime / 1000} s` : `Lectura en origen en t = ${readTime / 1000} s` },
     metrics,
   };
 }

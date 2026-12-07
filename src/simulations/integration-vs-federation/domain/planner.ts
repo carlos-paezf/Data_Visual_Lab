@@ -51,6 +51,7 @@ function validateQuery(catalog: Catalog, q: Query) {
   }
   if (q.orderBy && q.orderBy.column !== q.groupBy && !q.aggregates.some((a) => a.as === q.orderBy!.column)) throw new IvfError('bad-query', `No se puede ordenar por «${q.orderBy.column}»: no es una columna del resultado.`);
   if (new Set(q.aggregates.map((a) => a.as)).size !== q.aggregates.length) throw new IvfError('bad-query', 'Dos agregados con el mismo nombre.');
+  if (q.dimFilter && (!q.dimension || !(q.dimFilter.column in q.dimension.map))) throw new IvfError('bad-query', `El filtro de la dimensión usa «${q.dimFilter.column}», que la dimensión no declara.`);
   if (!!q.join !== !!q.dimension) throw new IvfError('bad-query', 'Join y dimensión van juntos.');
   if (q.groupBy && q.dimension && !(q.groupBy in q.dimension.map) && !q.facts.every((f) => q.groupBy! in f.map)) throw new IvfError('bad-query', `No hay de dónde sacar «${q.groupBy}».`);
 }
@@ -106,14 +107,20 @@ function planFederation(catalog: Catalog, q: Query, pd: PushdownConfig): Plan {
     const ref = q.dimension;
     const src = sourceOf(catalog, ref.source);
     const t = tableOf(src, ref.table);
-    const pushProj = pd.projection && src.capabilities.projection;
-    const cols = [q.join.dimKey, ...(q.groupBy && q.groupBy in ref.map && !groupInFacts ? [q.groupBy] : [])];
+    const cap = src.capabilities;
+    const pushProj = pd.projection && cap.projection;
+    const df = q.dimFilter ?? null;
+    // El filtro de la dimensión puede ser una política: se aplica siempre, en origen si se puede delegar o en el motor.
+    const pushDf = !!df && pd.predicate && cap.predicate && cap.ops.includes(df.op);
+    const cols = [...new Set([q.join.dimKey, ...(q.groupBy && q.groupBy in ref.map && !groupInFacts ? [q.groupBy] : []), ...(df ? [df.column] : [])])];
     const mapping = cols.map((c) => ({ from: ref.map[c], as: c }));
     let last = b.add(node(`scan:${src.id}`, 'scan', 'source', src.id, 'query', `Scan ${src.name}`,
       { source: src.id, table: ref.table, columns: pushProj ? mapping.map((m) => m.from) : undefined }, [], pushProj));
+    if (pushDf) last = b.add(node(`filter:${src.id}`, 'filter', 'source', src.id, 'query', `Filter en ${src.name}`, { predicate: { ...df, column: ref.map[df.column] } }, [last], true));
     if (pushProj) last = b.add(node(`project:${src.id}`, 'project', 'source', src.id, 'query', `Project en ${src.name}`, { mapping }, [last], true));
     last = b.add(node(`xfer:${src.id}`, 'transfer', 'network', src.id, 'query', `Transfer ${src.name} → motor federado`, { from: src.id, to: FED, rowBytes: src.rowBytes, totalColumns: t.columns.length }, [last]));
     if (!pushProj) last = b.add(node(`project:${src.id}`, 'project', 'federation-engine', FED, 'query', `Project de ${src.name}`, { mapping }, [last]));
+    if (df && !pushDf) last = b.add(node(`filter:${src.id}`, 'filter', 'federation-engine', FED, 'query', `Filter de ${src.name}`, { predicate: df }, [last]));
     facts = b.add(node('join', 'join', 'federation-engine', FED, 'query', `${q.join.type === 'left' ? 'LEFT' : 'INNER'} JOIN por ${q.join.factKey}`,
       { type: q.join.type, leftKey: q.join.factKey, rightKey: q.join.dimKey }, [facts, last]));
   }
@@ -159,8 +166,10 @@ function planIntegration(catalog: Catalog, q: Query, pd: PushdownConfig): Plan {
   let last = b.add(node('scan:fact', 'scan', 'warehouse', DWH, 'query', `Scan ${FACT_TABLE}`, { source: DWH, table: FACT_TABLE, columns: pd.projection ? factNeed : undefined, after: fact }, [fact], pd.projection));
   if (q.filter) last = b.add(node('filter:fact', 'filter', 'warehouse', DWH, 'query', 'Filter en el DWH', { predicate: q.filter }, [last]));
   if (q.join && dim) {
-    const dimCols = [q.join.dimKey, ...(q.groupBy && q.dimension && q.groupBy in q.dimension.map ? [q.groupBy] : [])];
-    const d = b.add(node('scan:dim', 'scan', 'warehouse', DWH, 'query', `Scan ${DIM_TABLE}`, { source: DWH, table: DIM_TABLE, columns: pd.projection ? dimCols : undefined, after: dim }, [dim], pd.projection));
+    const df = q.dimFilter ?? null;
+    const dimCols = [...new Set([q.join.dimKey, ...(q.groupBy && q.dimension && q.groupBy in q.dimension.map ? [q.groupBy] : []), ...(df ? [df.column] : [])])];
+    let d = b.add(node('scan:dim', 'scan', 'warehouse', DWH, 'query', `Scan ${DIM_TABLE}`, { source: DWH, table: DIM_TABLE, columns: pd.projection ? dimCols : undefined, after: dim }, [dim], pd.projection));
+    if (df) d = b.add(node('filter:dim', 'filter', 'warehouse', DWH, 'query', 'Filter de la dimensión en el DWH', { predicate: df }, [d]));
     last = b.add(node('join', 'join', 'warehouse', DWH, 'query', `${q.join.type === 'left' ? 'LEFT' : 'INNER'} JOIN por ${q.join.factKey}`, { type: q.join.type, leftKey: q.join.factKey, rightKey: q.join.dimKey }, [last, d]));
   }
   let root = b.add(node('agg', 'aggregate', 'warehouse', DWH, 'query', 'Agregación', { groupBy: q.groupBy, aggregates: q.aggregates, mode: 'full', nullLabel: q.unmatchedLabel }, [last]));

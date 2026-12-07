@@ -90,6 +90,8 @@ export interface Query {
   dimension: TableRef | null;
   join: { type: 'left' | 'inner'; factKey: string; dimKey: string } | null;
   filter: Predicate | null;
+  /** Filtro sobre la dimensión (columna canónica de la dimensión). Lo usa, por ejemplo, una política por fila. */
+  dimFilter?: Predicate | null;
   /** Columna de agrupación; null = un solo grupo global. */
   groupBy: string | null;
   aggregates: readonly Aggregate[];
@@ -155,6 +157,10 @@ export interface Snapshot {
   versions: Readonly<Record<string, number>>;
   /** Instante (ms simulados) en que se tomó. */
   at: number;
+  /** Instante en que se leyó cada tabla («fuente.tabla» → ms). Si difieren, no hay instantánea global consistente. */
+  readAt: Readonly<Record<string, number>>;
+  /** Instante de la última modificación de la versión leída («fuente.tabla» → ms). */
+  modifiedAt: Readonly<Record<string, number>>;
   label: string;
 }
 
@@ -206,4 +212,13 @@ export interface RunContext {
   /** Fuentes que no responden en este instante. */
   unavailable?: ReadonlySet<string>;
   onUnavailable?: UnavailablePolicy;
+  /**
+   * Instante de lectura por fuente durante la consulta (sin coordinación global, réplicas atrasadas, cambios durante
+   * la consulta). Por defecto todas se leen en `queryAt`.
+   */
+  readAt?: Readonly<Record<string, number>>;
+  /** Multiplicador de la latencia de una fuente (carga elevada, degradación). */
+  latencyFactor?: Readonly<Record<string, number>>;
+  /** Tiempo máximo de un Scan en origen (ms). Superarlo es un fallo, no «cero filas». */
+  timeoutMs?: number;
 }
