@@ -59,8 +59,11 @@ export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onCh
         {variants && variants.length > 0 && (
           <>
             <label className="sr-only" htmlFor="variant-select">Variante del escenario</label>
-            <select id="variant-select" value={variantId ?? ''} onChange={(e) => onVariant?.(e.target.value)}>
-              {variants.map((v, i) => <option key={v.id} value={v.id}>{locked ? `Variante ${String.fromCharCode(65 + i)}` : v.label}</option>)}
+            {/* Con candado, ni el rótulo ni el `value` del DOM exponen el id de la variante (puede nombrar la respuesta). */}
+            <select id="variant-select"
+              value={locked ? String(Math.max(0, variants.findIndex((v) => v.id === variantId))) : (variantId ?? '')}
+              onChange={(e) => onVariant?.(locked ? (variants[Number(e.target.value)]?.id ?? variants[0].id) : e.target.value)}>
+              {variants.map((v, i) => <option key={v.id} value={locked ? String(i) : v.id}>{locked ? `Variante ${String.fromCharCode(65 + i)}` : v.label}</option>)}
             </select>
           </>
         )}

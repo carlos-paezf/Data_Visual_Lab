@@ -109,7 +109,13 @@ const KINDS: Partial<Record<CheckOp, readonly ColumnKind[]>> = {
   pattern: ['string'], range: ['integer', 'decimal'], maxAge: ['date'], matchesReference: ['string', 'integer', 'decimal', 'date'],
 };
 
+/** Tabla propia del dataset: ignora claves heredadas (`toString`, `__proto__`) que no son tablas. */
+const ownTable = (dataset: Dataset, name: unknown) =>
+  typeof name === 'string' && Object.prototype.hasOwnProperty.call(dataset.tables, name) ? dataset.tables[name] : undefined;
+
 export function validateRule(rule: RuleDef, dataset: Dataset): string[] {
+  // D-6 (gate F5): una regla ausente o que no es un objeto es un defecto de configuración, nunca una excepción.
+  if (!rule || typeof rule !== 'object') return ['La regla no es un objeto.'];
   const errors: string[] = [];
   if (typeof rule.id !== 'string' || !/^[A-Z]{3}-\d{2}$/.test(rule.id)) errors.push(`Identificador «${String(rule.id)}» con formato incorrecto (AAA-00).`);
   if (!DIMENSIONS.includes(rule.dimension)) errors.push(`Dimensión desconocida: ${String(rule.dimension)}.`);
@@ -127,7 +133,7 @@ export function validateRule(rule: RuleDef, dataset: Dataset): string[] {
   if ((c.op === 'exists' || c.op === 'matchesReference' || c.op === 'consistentWith') && (!c.ref || typeof c.ref !== 'object' || typeof c.ref.table !== 'string')) return [...errors, 'La regla necesita una referencia (tabla y columnas).'];
   if (c.op === 'unique' && !Array.isArray(c.columns)) return [...errors, 'La unicidad necesita una lista de columnas.'];
   if (rule.when && (typeof rule.when !== 'object' || !['notNull', 'null', 'equals'].includes(rule.when.is))) errors.push(`Condición desconocida: ${String((rule.when as { is?: unknown }).is)}.`);
-  const table = dataset.tables[rule.table];
+  const table = ownTable(dataset, rule.table);
   if (!table) return [...errors, `La tabla «${rule.table}» no existe.`];
   for (const name of checkColumns(c)) if (typeof name !== 'string' || !column(table, name)) errors.push(`La columna «${String(name)}» no existe en ${rule.table}.`);
   if (rule.when && !column(table, rule.when.column)) errors.push(`La condición usa la columna inexistente «${rule.when.column}».`);
@@ -149,7 +155,7 @@ export function validateRule(rule: RuleDef, dataset: Dataset): string[] {
   if (c.op === 'matchesReference' && (!Number.isFinite(c.tolerance) || c.tolerance < 0)) errors.push('La tolerancia debe ser un número no negativo.');
   if (c.op === 'unique' && !c.columns.length) errors.push('La unicidad necesita al menos una columna.');
   if (c.op === 'exists' || c.op === 'matchesReference' || c.op === 'consistentWith') {
-    const ref = dataset.tables[c.ref.table];
+    const ref = ownTable(dataset, c.ref.table);
     if (!ref) errors.push(`La referencia «${c.ref.table}» no está disponible.`);
     else {
       const cols = c.op === 'exists' ? [c.ref.column] : [c.ref.key, c.ref.column];

@@ -67,7 +67,7 @@ export function indicators(evaluation: Evaluation, n = evaluation.cells.length):
       ruleId: rule.id, label: rule.name, dimension: rule.dimension, definition: DEFINITION[rule.dimension],
       numerator, denominator, value, total, applicable, counts, coverage: applicable ? denominator / applicable : null,
       threshold: rule.threshold, meetsThreshold: value === null ? null : value >= rule.threshold,
-      ...(rule.check.op === 'unique' ? { duplicates: { groups: groups.size, inGroups, excess: counts.FAIL } } : {}),
+      ...(rule.check?.op === 'unique' ? { duplicates: { groups: groups.size, inGroups, excess: counts.FAIL } } : {}),
     };
   });
 }

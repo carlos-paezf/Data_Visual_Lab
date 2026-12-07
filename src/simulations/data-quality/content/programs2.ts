@@ -40,7 +40,8 @@ export function nodeDetail(node: CauseNode, locked: boolean): string {
     decision: 'Decisión de presupuesto por ciudad',
     table: `${p.joined.length} filas para ${p.sales.length} ventas`,
     join: 'JOIN ventas–clientes por customer_id',
-    migration: 'Carga del 15 de noviembre registrada',
+    // Neutro y sin afirmar hechos: el dominio no demuestra cuándo se creó la segunda fila (hallazgo D-1 del gate F5).
+    migration: 'Bitácora de cargas: sin consultar todavía',
   };
   return locks[node.id] ?? node.detail;
 }

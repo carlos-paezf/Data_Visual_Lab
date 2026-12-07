@@ -139,4 +139,32 @@ WCAG 2.2 AA sigue siendo un objetivo: axe no basta para declarar conformidad, y 
   - Los estados que capturan se ejercitan en WebKit en otras pruebas, así que solo se pierde la captura.
 - **Verificación**: E2E de Data Quality, movimiento, accesibilidad y ETL en Chromium y WebKit: 638 pasan, 2 omitidas
   y 0 fallan. Vitest `dq-module` + movimiento: 62/62.
-- **Verificación independiente del gate (2.1/2.6)**: ver la sección siguiente cuando se complete.
+- **Verificación independiente del gate (2.1/2.6)**: ver la sección siguiente.
+
+## Verificación independiente del gate F5 (2.1/2.6)
+
+Agente verificador de solo lectura, que no implementó los cambios. Ejecutó specs propios temporales (ya borrados) en Chromium y
+WebKit a 1280×720 y 1920×1080, y Vitest `dq-treatment`, `dq-module` y `motion` (81/81). No replicó la E2E completa del repo.
+
+| Punto | Veredicto |
+|---|---|
+| QA-04, QA-11 y defectos post-V5 | Parcial: verificados; residuo D-6 en la API de dominio |
+| Candado del cap. 12 y variantes bajo candado | Parcial: sin fugas de clasificación en 8 posiciones × 2 variantes; D-1 y D-2 |
+| Banda, historial y cambios de modo | Verificado |
+| Navegación, recarga y restauración | Verificado (0 errores de consola) |
+| Política de evidencia (`557ce35`) | Parcial: caps. 13 y 14 sin fugas; el cap. 12 muestra la FUENTE como evidencia (decisión docente) |
+| FE-12 (Presentación) | Parcial: −16 % a −51 % de palabras confirmado; D-3, D-4 y D-5 |
+| Movimiento reducido | Verificado en 3 simuladores × 2 navegadores × 2 resoluciones; axe 0 violaciones |
+
+| Id | Severidad | Hallazgo | Estado |
+|---|---|---|---|
+| D-1 | Media | Bajo candado, el cap. 12 decía «Carga del 15 de noviembre registrada»: presenta como hecho lo que el dominio trata como hipótesis | Corregido: «Bitácora de cargas: sin consultar todavía» (`content/programs2.ts`) |
+| D-2 | Baja | Los `value` de las opciones de variante exponían ids (`leakage`) con candado | Corregido en el núcleo (`ShellHeader.tsx`): con candado el `value` es el índice. Prueba E2E nueva en `e2e/dq.spec.ts` |
+| D-3 | Media | A 1280×720 en Presentación, los caps. 11 y 15 necesitan desplazamiento interno (además del 13 ya declarado) | Aceptado como residuo: el contenido no se pierde, se desplaza dentro de la vista; no hay desbordamiento del documento. Se recomienda 1920×1080 para proyectar |
+| D-4 | Media-baja | Texto de 10,66–10,92 px a 1280×720 en los caps. 11, 13 y 15 | Aceptado: cumple el mínimo del estándar (10,5 px); la legibilidad a distancia queda sin probar con proyector |
+| D-5 | Baja | Quiebre de palabras en la bitácora del cap. 13 («confirmad/o», «ACC-/01») | Corregido: `overflow-wrap: break-word` en las tablas (`styles/dq.css`) |
+| D-6 | Baja | `validateRule`, `indicators` y `qualityIndex` lanzaban con reglas nulas, sin `check` o con tablas heredadas (`toString`) | Corregido (`domain/rules.ts`, `domain/metrics.ts`); prueba `tests/dq-robustness.test.ts` |
+| Obs. | Baja | La preferencia de movimiento persiste en Batch y no en ETL ni DQ | Diseño previo: ETL y DQ no persisten ninguna preferencia de presentación (tampoco la tipografía); Batch persiste todas. Se registra para las pruebas de plataforma |
+
+Observación de diseño: las claves `evidence` de los caps. 12 y 13 son declarativas (esos elementos nunca se ocultan); el
+contrato se aplica a través de `concealedKeys` sobre `reveals`.

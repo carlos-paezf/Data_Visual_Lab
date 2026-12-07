@@ -105,7 +105,8 @@
   .table-wrap:focus-visible { outline: 2px solid var(--source); outline-offset: -2px; }
   .grid { width: 100%; border-collapse: collapse; font-size: max(0.84em, 10.5px); }
   .grid th, .grid td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); white-space: nowrap; vertical-align: top; }
-  .table-wrap .grid td { white-space: normal; overflow-wrap: anywhere; }
+  /* D-5 (gate F5): `break-word` solo parte una palabra si no cabe sola; `anywhere` partía «confirmad/o» y «ACC-/01». */
+  .table-wrap .grid td { white-space: normal; overflow-wrap: break-word; }
   .grid thead th { position: sticky; top: 0; background: var(--panel); font-weight: 600; z-index: 1; }
   .grid th small { display: block; font-weight: 400; color: var(--text-2); font-size: max(0.84em, 10.5px); }
   .grid td, .grid tbody th { font-family: var(--mono); font-weight: 400; }

@@ -433,6 +433,21 @@ test('evidencia frente a respuesta · cap. 14: el rótulo de la variante es neut
   await expect(page.getByTestId('band')).toContainText('Variante experimental');
 });
 
+test('candado · el `value` de las opciones de variante no expone los ids y la selección sigue funcionando', async ({ page }) => {
+  await open(page, 's.setChapter(14); m.setMode("evaluation")');
+  const values = await page.locator('#variant-select option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  expect(values).toEqual(values.map((_, i) => String(i)));
+  expect(values.join(' ')).not.toMatch(/leakage|clean|heavy|default/);
+  await page.locator('#variant-select').selectOption('2');
+  const chosen = await page.evaluate(() => (window as unknown as { __dvl_dq: { store: { getState(): { variantId: string } } } }).__dvl_dq.store.getState().variantId);
+  await page.locator('#variant-select').selectOption('0');
+  const first = await page.evaluate(() => (window as unknown as { __dvl_dq: { store: { getState(): { variantId: string } } } }).__dvl_dq.store.getState().variantId);
+  expect(chosen).not.toBe(first);
+  await expect(page.locator('#variant-select')).toHaveValue('0');
+  await run(page, 'm.setMode("exploration")');
+  await expect(page.locator('#variant-select')).toHaveValue(first);
+});
+
 test('evidencia frente a respuesta · cap. 13: quién actúa permanece visible y el aprobador se oculta con el candado', async ({ page }) => {
   await open(page, 's.setChapter(13); p.seek(5); m.setMode("evaluation")');
   const band = page.getByTestId('band');
