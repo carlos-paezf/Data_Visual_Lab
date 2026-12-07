@@ -29,10 +29,11 @@ Son ejes independientes. Una excepción aceptada no convierte FAIL en PASS: la c
 ## Semántica de celdas
 
 - Condición `when` falsa → `NOT_APPLICABLE`.
-- Valor ausente en reglas de tipo, patrón, rango, dominio o existencia → `NOT_APPLICABLE` (la ausencia la mide completitud, no se cuenta dos veces).
+- Valor ausente en reglas de tipo, patrón, rango, dominio o existencia → `NOT_APPLICABLE` (la ausencia la mide completitud, no se cuenta dos veces). Excepción: si la columna es obligatoria y ninguna regla `notNull` del conjunto la vigila → `UNKNOWN` (la ausencia no puede quedar invisible).
 - Referencia inexistente o ambigua → `UNKNOWN`. Fecha nula, ilegible o futura en oportunidad → `UNKNOWN`.
-- Regla inválida (columna o tabla inexistente) → todas sus celdas `ERROR`, con el mensaje en `ruleErrors`.
-- Indicador = PASS / (PASS + FAIL). `UNKNOWN`, `NOT_APPLICABLE` y `ERROR` no son cumplimiento; cobertura = (PASS + FAIL) / total. Denominador cero → «no calculable».
+- Regla inválida → todas sus celdas `ERROR`, con el mensaje en `ruleErrors`. Es inválida si: falta la columna o la tabla; el operador, comparador, precedencia o dominio son desconocidos o mal formados; el operador no admite el tipo de la columna; la severidad, el propietario o el steward no son válidos; su identificador está repetido en el conjunto; o la tabla tiene identificadores de registro nulos o repetidos.
+- Cada celda e incidencia guarda la versión de la regla que la produjo (`ruleVersion`).
+- Indicador = PASS / (PASS + FAIL). `UNKNOWN`, `NOT_APPLICABLE` y `ERROR` no son cumplimiento; cobertura = (PASS + FAIL) / registros a los que la regla aplica (sin `NOT_APPLICABLE`). Denominador cero → «no calculable».
 
 ## Escenario base (verificado en `tests/dq-domain.test.ts`)
 
@@ -40,7 +41,7 @@ Son ejes independientes. Una excepción aceptada no convierte FAIL en PASS: la c
 
 ## Integridad (`integrity.ts`)
 
-Seis operaciones (dos de entidad, una de dominio, dos referenciales, una de negocio) sobre cuatro ventas válidas. Con restricciones se rechazan y los datos no cambian; con `ON DELETE CASCADE` se pierde R02 y con `SET NULL` queda sin cliente. Sin restricciones todo se acepta y el control posterior encuentra seis violaciones. Simplificación: sin transacciones ni concurrencia.
+Seis operaciones (dos de entidad, una de dominio, dos referenciales, una de negocio) sobre cuatro ventas válidas. Con restricciones se rechazan y los datos no cambian; con `ON DELETE CASCADE` se pierde R02 y con `SET NULL` queda sin cliente (exige una FK anulable: conserva la integridad referencial a costa de la completitud). Sin restricciones todo se acepta y el control posterior encuentra seis violaciones. Simplificación: sin transacciones ni concurrencia.
 
 ## Causa raíz (`propagation.ts`)
 
@@ -48,4 +49,4 @@ Con C02 duplicado en el CRM, el JOIN produce 9 filas para 9 ventas: una sobra po
 
 ## Gobernanza (`governance.ts`)
 
-Ocho roles genéricos con permisos. Solo propietario y negocio aprueban excepciones (coincide con `EXCEPTION_APPROVERS`); auditoría no modifica datos. El ciclo de 10 etapas se deriva de la bitácora: una incidencia sin tratar se detiene en «Analizar la causa»; una excepción cierra el tratamiento pero no el FAIL técnico.
+Ocho roles genéricos con permisos. Solo propietario y negocio aprueban excepciones (coincide con `EXCEPTION_APPROVERS`); auditoría no modifica datos. Toda acción de remediación exige un rol con la capacidad `correct-data` y un motivo. El ciclo de 10 etapas se deriva de la bitácora: el custodio funcional define la regla; una incidencia sin tratar se detiene en «Analizar la causa»; el cierre lo ejecuta el propietario de la regla y lo verifica auditoría; una excepción cierra el tratamiento pero no el FAIL técnico.

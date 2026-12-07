@@ -444,7 +444,8 @@ export const NO_CONTAMINATION: ExperimentConfig = {
 type NumericConfigKey = Exclude<keyof ExperimentConfig, 'leakage'>;
 const LIMITS: Record<NumericConfigKey, { min: number; max: number; integer: boolean }> = {
   seed: { min: 0, max: 4294967295, integer: true },
-  n: { min: 200, max: 20000, integer: true },
+  // QA-09: 20.000 bloqueaba la interfaz ~1,5 s por cambio; 10.000 cuesta ~0,5–0,7 s.
+  n: { min: 200, max: 10000, integer: true },
   missingRate: { min: 0, max: 0.6, integer: false },
   noiseSd: { min: 0, max: 3, integer: false },
   labelFlipRate: { min: 0, max: 0.4, integer: false },
