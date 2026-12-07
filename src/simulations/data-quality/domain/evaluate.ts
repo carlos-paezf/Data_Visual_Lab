@@ -204,7 +204,9 @@ function evaluateCell(rule: RuleDef, row: Row, prepared: Prepared, rid: string, 
  * Evalúa las reglas sobre la tabla principal. Función pura: la misma entrada da la misma evaluación. El orden es
  * regla a regla y, dentro de cada una, registro a registro; la reproducción solo decide cuántas celdas se muestran.
  */
-export function evaluate(dataset: Dataset, rules: readonly RuleDef[]): Evaluation {
+export function evaluate(dataset: Dataset, input: readonly RuleDef[]): Evaluation {
+  // Ver5-2: una entrada que no es una regla se descarta (no hay identificador al que atribuir celdas).
+  const rules = (Array.isArray(input) ? input : []).filter((r): r is RuleDef => Boolean(r) && typeof r === 'object');
   const table = dataset.tables[dataset.main];
   const idColumn = table?.idColumn ?? 'record_id';
   const rows = table?.rows ?? [];

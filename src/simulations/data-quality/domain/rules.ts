@@ -123,6 +123,10 @@ export function validateRule(rule: RuleDef, dataset: Dataset): string[] {
   // QA-04: la comprobación debe ser un objeto con un operador conocido antes de leer sus campos.
   const c = rule.check;
   if (!c || typeof c !== 'object' || !OPS.includes(c.op)) return [...errors, `Operador desconocido: ${String((c as { op?: unknown } | undefined)?.op)}.`];
+  // Ver5-2: campos estructurales antes de leerlos.
+  if ((c.op === 'exists' || c.op === 'matchesReference' || c.op === 'consistentWith') && (!c.ref || typeof c.ref !== 'object' || typeof c.ref.table !== 'string')) return [...errors, 'La regla necesita una referencia (tabla y columnas).'];
+  if (c.op === 'unique' && !Array.isArray(c.columns)) return [...errors, 'La unicidad necesita una lista de columnas.'];
+  if (rule.when && (typeof rule.when !== 'object' || !['notNull', 'null', 'equals'].includes(rule.when.is))) errors.push(`Condición desconocida: ${String((rule.when as { is?: unknown }).is)}.`);
   const table = dataset.tables[rule.table];
   if (!table) return [...errors, `La tabla «${rule.table}» no existe.`];
   for (const name of checkColumns(c)) if (typeof name !== 'string' || !column(table, name)) errors.push(`La columna «${String(name)}» no existe en ${rule.table}.`);

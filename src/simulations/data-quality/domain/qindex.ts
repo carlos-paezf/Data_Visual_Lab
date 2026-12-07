@@ -244,7 +244,7 @@ export function fitness(evaluation: Evaluation, purpose: Purpose, n = evaluation
   }
   for (const [id, min] of Object.entries(purpose.minCompliance)) {
     const x = ind.get(id);
-    if (!x) { reserved = true; reasons.push(`${id}: no está en la evaluación.`); continue; }
+    if (!x) { reserved = true; if (!(id in purpose.minCoverage)) reasons.push(`${id}: no está en la evaluación.`); continue; }
     if (x.value === null) { reserved = true; reasons.push(`${id}: no calculable.`); } else if (x.value < min) { reserved = true; reasons.push(`${id}: ${pct(x.value)} < ${pct(min)}.`); }
   }
   return { purpose, verdict: blocked ? 'no apto' : inconclusive ? 'no concluyente' : reserved ? 'apto con reservas' : 'apto', reasons };

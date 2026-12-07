@@ -193,6 +193,23 @@ describe('Data Quality · remediación trazable', () => {
     expect(rej({})).toBeNull();
   });
 
+  it('verificación independiente: imputar null no remedia; reglas estructuralmente rotas dan ERROR sin lanzar', () => {
+    const s0 = initialSnapshot(baseDataset(), rules);
+    const s1 = apply(s0, { strategy: 'impute', recordId: 'R03', ruleId: 'VAL-01', column: 'amount', method: 'constant', value: null, reason: 'r', actor: 'engineer' }, rules);
+    expect(s1.log[0]).toMatchObject({ after: 'UNKNOWN', treatment: 'OPEN', rejected: null });
+    const base0 = rules[0];
+    const hostile = [
+      { ...base0, id: 'XXX-01', check: { op: 'exists', column: 'customer_id' } },
+      { ...base0, id: 'XXX-02', check: { op: 'unique', precedence: 'first-ingested', orderColumn: 'ingest_seq' } },
+      { ...base0, id: 'XXX-03', when: { column: 'email', is: 'bogus' } },
+      null,
+    ] as never[];
+    let ev!: ReturnType<typeof evaluate>;
+    expect(() => { ev = evaluate(baseDataset(), hostile); }).not.toThrow();
+    expect(Object.keys(ev.ruleErrors).sort()).toEqual(['XXX-01', 'XXX-02', 'XXX-03']);
+    expect(ev.cells.every((c) => c.state === 'ERROR')).toBe(true);
+  });
+
   it('DQ-11: en una inconsistencia no hay evidencia para corregir; «confirmado» exige revalidación', () => {
     const s0 = initialSnapshot(baseDataset(), rules);
     expect(apply(s0, { strategy: 'evidence-correction', recordId: 'R08', ruleId: 'CON-01', reason: 'x', actor: 'steward' }, rules).log[0].rejected).toMatch(/qué fuente es correcta/);

@@ -262,7 +262,8 @@ export function apply(prev: Snapshot, action: Action, rules: readonly RuleDef[])
   const evaluation = evaluate(dataset, rules);
   const after = evaluation.cells.find((c) => c.recordId === action.recordId && c.ruleId === action.ruleId)?.state ?? 'fuera de la versión publicada';
   // Revalidación: si la corrección no resolvió el incumplimiento, la incidencia sigue abierta, aunque se haya actuado.
-  if (treatment === 'REMEDIATED' && after === 'FAIL') treatment = 'OPEN';
+  // Ver5-1: también si queda UNKNOWN/ERROR/NOT_APPLICABLE (p. ej. imputar null): no hay evidencia de que se resolviera.
+  if (treatment === 'REMEDIATED' && ['FAIL', 'UNKNOWN', 'ERROR', 'NOT_APPLICABLE'].includes(after)) treatment = 'OPEN';
   // DQ-11: un valor solo queda «confirmado» si la revalidación lo da por bueno.
   if (provenance === 'confirmado' && after !== 'PASS') provenance = 'no verificado';
   const treatments = { ...prev.treatments, [key(action.recordId, action.ruleId)]: treatment };
