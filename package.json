@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Simulación visual e interactiva de Batch vs. Stream Processing para docencia de posgrado",
+  "description": "Biblioteca de simulaciones visuales e interactivas de ingeniería y gobernanza de datos para docencia de posgrado",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
