@@ -45,7 +45,7 @@ cancelado o denegado.
 | 9 | Fuente desactualizada | fallar, versión anterior, reprocesar | Copia de t = 0 s rotulada |
 | 10 | Réplica atrasada (90 s) | fallar, versión anterior, reintentar | Se redirige a la primaria |
 | 11 | Caché expirada | fallar, versión anterior, reprocesar | Se recalcula |
-| 12 | Aumento de latencia (× 20) | cancelar, fallar | Supera el presupuesto de 1.000 ms → cancelada |
+| 12 | Aumento de latencia (× 20) | cancelar, fallar | La estimación (≈ 640 ms) supera el presupuesto de 500 ms (`LATENCY_BUDGET_MS`) → cancelada o fallida, sin cifra |
 | 13 | Reducción de ancho de banda | — | Mismo resultado; la delegación pesa más |
 | 14 | Fallo de sincronización | fallar, versión anterior, reprocesar | Sigue la carga de t = 0 s |
 | 15 | Revocación de permisos | fallar | Denegada; ninguna copia se sirve |

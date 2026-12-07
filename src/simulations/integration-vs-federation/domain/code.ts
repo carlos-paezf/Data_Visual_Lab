@@ -50,6 +50,12 @@ const needsCoalesce = (q: Query): boolean =>
   !!q.groupBy && !!q.join && q.join.type === 'left' && !!q.dimension && q.groupBy in q.dimension.map && !q.facts.every((f) => q.groupBy! in f.map);
 
 const joinWord = (q: Query) => (q.join?.type === 'inner' ? 'INNER JOIN' : 'LEFT JOIN');
+const sqlOp = (p: Predicate): string => (p.op === '!=' ? '<>' : p.op);
+/**
+ * R4-06: el filtro de la dimensión se aplica ANTES del join (igual que la referencia y el ejecutor). En SQL va en el ON
+ * (integración) o dentro del CTE de la dimensión (federación): en un LEFT JOIN, ponerlo en el WHERE cambiaría el resultado.
+ */
+const dimFilterOn = (q: Query): string => (q.dimFilter ? ` AND d.${q.dimFilter.column} ${sqlOp(q.dimFilter)} ${lit(q.dimFilter.value)}` : '');
 
 /** Columna con calificador solo si el nombre existe en hechos y dimensión (evita ambigüedad). */
 function colRef(q: Query, c: string): string {
@@ -82,7 +88,7 @@ function groupExpr(q: Query): string {
 const whereSql = (q: Query): string | null => {
   if (!q.filter) return null;
   const c = colRef(q, q.filter.column);
-  return `WHERE ${c} ${q.filter.op === '!=' ? '<>' : q.filter.op} ${lit(q.filter.value)}`;
+  return `WHERE ${c} ${sqlOp(q.filter)} ${lit(q.filter.value)}`;
 };
 
 function selectAs(ref: TableRef, canon: readonly string[]): string {
@@ -107,7 +113,7 @@ export function sqlFor(q: Query, strategy: Strategy): CodeView {
     if (q.dimension) w.add(`--   ${q.dimension.source}.${q.dimension.table}  ->  ${DIM_TABLE}   (${selectAs(q.dimension, Object.keys(q.dimension.map))})`, `load:${q.dimension.source}`);
     w.add(`SELECT ${selectList(q).join(', ')}`, 'agg');
     w.add(`FROM ${FACT_TABLE} h`, 'scan:fact');
-    if (hasDim) w.add(`${joinWord(q)} ${DIM_TABLE} d ON ${joinOn}`, 'join', 'scan:dim');
+    if (hasDim) w.add(`${joinWord(q)} ${DIM_TABLE} d ON ${joinOn}${dimFilterOn(q)}`, 'join', 'scan:dim', ...(q.dimFilter ? ['filter', 'dim-filter'] : []));
     const wh = whereSql(q);
     if (wh) w.add(wh, 'filter');
     if (q.groupBy) w.add(`GROUP BY ${groupExpr(q)}`, 'agg');
@@ -129,6 +135,7 @@ export function sqlFor(q: Query, strategy: Strategy): CodeView {
     w.add('dimension AS (', `src:${d.source}`);
     w.add(`  SELECT ${selectAs(d, dimColumns(q))}`, `src:${d.source}`);
     w.add(`  FROM ${d.source}.${d.table}`, `src:${d.source}`);
+    if (q.dimFilter) w.add(`  WHERE ${d.map[q.dimFilter.column]} ${sqlOp(q.dimFilter)} ${lit(q.dimFilter.value)}`, `src:${d.source}`, 'filter', 'dim-filter');
     w.add(')', `src:${d.source}`);
   }
   w.add(`SELECT ${selectList(q).join(', ')}`, 'agg');
@@ -173,7 +180,9 @@ export function pythonFor(q: Query): CodeView {
     const df = `${d.source}_${d.table}`;
     const cols = dimColumns(q);
     const renames = cols.filter((c) => d.map[c] !== c).map((c) => `"${d.map[c]}": "${c}"`);
-    w.add(`dimension = ${df}[[${cols.map((c) => `"${d.map[c]}"`).join(', ')}]]${renames.length ? `.rename(columns={${renames.join(', ')}})` : ''}`, `src:${d.source}`);
+    const base = q.dimFilter ? `${df}[${df}["${d.map[q.dimFilter.column]}"] ${pyOp(q.dimFilter)} ${pyLit(q.dimFilter.value)}]` : df;
+    if (q.dimFilter) w.add('# El filtro de la dimensión se aplica antes del merge, como en la consulta tipada.', 'filter', 'dim-filter');
+    w.add(`dimension = ${base}[[${cols.map((c) => `"${d.map[c]}"`).join(', ')}]]${renames.length ? `.rename(columns={${renames.join(', ')}})` : ''}`, `src:${d.source}`, ...(q.dimFilter ? ['filter', 'dim-filter'] : []));
     w.add('# Ojo: pandas empareja claves NaN entre sí; en SQL un NULL nunca encuentra pareja.', 'join');
     const on = q.join.factKey === q.join.dimKey ? `on="${q.join.factKey}"` : `left_on="${q.join.factKey}", right_on="${q.join.dimKey}"`;
     w.add(`unido = hechos.merge(dimension, how="${q.join.type}", ${on})`, 'join');

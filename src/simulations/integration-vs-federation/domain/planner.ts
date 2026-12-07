@@ -87,6 +87,12 @@ function planFederation(catalog: Catalog, q: Query, pd: PushdownConfig): Plan {
     partial = false;
     b.decisions.push(`Agregación no delegada: ${nonDecomposable.map((a) => `${a.fn.toUpperCase()}(${a.column})`).join(', ')} no se puede combinar a partir de parciales (sumar conteos distintos parciales cuenta dos veces).`);
   }
+  // R1-01: la parcial agrupa por una sola clave. Con join y un agrupamiento de hechos distinto de la clave del join
+  // harían falta las dos (clave compuesta); el modelo no la tiene, así que no se delega en vez de perder el agrupamiento.
+  if (partial && q.join && groupInFacts && q.groupBy !== q.join.factKey) {
+    partial = false;
+    b.decisions.push(`Agregación no delegada: agrupar por «${q.groupBy}» y unir por «${q.join.factKey}» exigiría una parcial por clave compuesta, que este planificador no modela.`);
+  }
   const partialKey = q.join ? q.join.factKey : groupInFacts ? q.groupBy : null;
 
   const branches: string[] = [];

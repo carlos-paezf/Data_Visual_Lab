@@ -4,7 +4,7 @@ import { baseCatalog, salesByCity, T007_EVENT } from '../src/simulations/integra
 import { compareCosts } from '../src/simulations/integration-vs-federation/domain/costs';
 import { DEFAULT_COST, run } from '../src/simulations/integration-vs-federation/domain/execute';
 import { FRESHNESS_VARIANTS, runFreshness } from '../src/simulations/integration-vs-federation/domain/freshness';
-import { INCIDENTS, runIncident } from '../src/simulations/integration-vs-federation/domain/incidents';
+import { INCIDENTS, incidentById, LATENCY_BUDGET_MS, runIncident } from '../src/simulations/integration-vs-federation/domain/incidents';
 import { lineageOf } from '../src/simulations/integration-vs-federation/domain/lineage';
 import { FULL_PUSHDOWN, NO_PUSHDOWN, plan } from '../src/simulations/integration-vs-federation/domain/planner';
 import { referenceResult } from '../src/simulations/integration-vs-federation/domain/reference';
@@ -151,6 +151,27 @@ describe('incidentes (§19)', () => {
     expect(runIncident(9, 'reprocesar').total).toEqual({ transacciones: 7, ventas: 460_000 });
     expect(runIncident(15).completeness).toBe('denegado');
     expect(runIncident(3).runs[1].metrics.observed.queryBytes).toBeGreaterThan(runIncident(3).runs[0].metrics.observed.queryBytes);
+  });
+  it('R2-01: el presupuesto de latencia del incidente 12 es alcanzable y la política actúa', () => {
+    const c = runIncident(12, 'cancelar');
+    expect(c.runs[0].metrics.estimated.latencyMs).toBeGreaterThan(LATENCY_BUDGET_MS);
+    expect(c).toMatchObject({ completeness: 'cancelado', total: null, latencyMs: LATENCY_BUDGET_MS });
+    expect(runIncident(12, 'fallar')).toMatchObject({ completeness: 'fallido', total: null });
+    expect(incidentById(12).description).toContain(`${LATENCY_BUDGET_MS} ms`);
+  });
+  it('R2-07/R2-08: la versión anterior declara su antigüedad y los reintentos suman ambos intentos', () => {
+    const v = runIncident(1, 'version-anterior');
+    expect(v.total).toEqual({ transacciones: 6, ventas: 400_000 });
+    expect(v.indicator).toMatch(/versión anterior, datos de t = 0 s/);
+    for (const id of [10, 16]) {
+      const o = runIncident(id, 'reintentar');
+      const sum = o.runs.reduce((a, r) => a + r.metrics.estimated.latencyMs, 0);
+      expect(o.latencyMs).toBeGreaterThan(sum);
+    }
+    for (const d of INCIDENTS) for (const p of d.policies) {
+      const o = runIncident(d.id, p);
+      if (o.completeness === 'versión anterior') expect(o.indicator, `${d.id}/${p}`).toMatch(/datos de t = /);
+    }
   });
 });
 

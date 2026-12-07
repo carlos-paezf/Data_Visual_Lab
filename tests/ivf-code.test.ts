@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { explainFor, linesForNode, nodeLineMap, pythonFor, sqlFor, EXPLAIN_DIALECT, SQL_DIALECT } from '../src/simulations/integration-vs-federation/domain/code';
-import { baseCatalog, salesByCity } from '../src/simulations/integration-vs-federation/domain/catalog';
+import { baseCatalog, bogotaSales, salesByCity } from '../src/simulations/integration-vs-federation/domain/catalog';
 import { FULL_PUSHDOWN, NO_PUSHDOWN, plan } from '../src/simulations/integration-vs-federation/domain/planner';
 import type { Query } from '../src/simulations/integration-vs-federation/domain/types';
 
@@ -215,3 +215,24 @@ describe('mapa nodo → líneas (resaltado)', () => {
   });
 });
 
+
+describe('R4-06: el filtro de la dimensión aparece en el código ilustrativo', () => {
+  const q = bogotaSales();
+  it('federación: WHERE dentro del CTE de la dimensión, con el nombre de la fuente', () => {
+    const s = text(sqlFor(q, 'federation'));
+    expect(s).toMatch(/dimension AS \([\s\S]*WHERE \w+ = 'Bogotá'[\s\S]*\)/);
+    expect(s).not.toMatch(/^WHERE .*Bogotá/m);
+  });
+  it('integración: en el ON del join (antes del join, como la referencia)', () => {
+    expect(text(sqlFor(q, 'integration'))).toMatch(/JOIN dim_customer d ON .* AND d\.city = 'Bogotá'/);
+  });
+  it('pandas: filtra la dimensión antes del merge', () => {
+    const p = pythonFor(q).lines;
+    const dimLine = p.findIndex((l) => l.startsWith('dimension = '));
+    expect(p[dimLine]).toMatch(/== "Bogotá"/);
+    expect(dimLine).toBeLessThan(p.findIndex((l) => l.includes('.merge(')));
+  });
+  it('sin dimFilter, el código no cambia', () => {
+    expect(text(sqlFor(salesByCity('inner'), 'federation'))).not.toMatch(/Bogotá/);
+  });
+});

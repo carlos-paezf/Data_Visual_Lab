@@ -100,6 +100,14 @@ test('Espacio sobre una casilla la marca y no reproduce ni pausa (gate F5)', asy
   expect(await fx(page, 'f.playback.getSnapshot().status')).not.toBe('playing');
 });
 
+test('R3-06 · abrir una pregunta no enfoca «Revelar»: Espacio no revela la respuesta', async ({ page }) => {
+  await fx(page, 'f.ui.set({ question: { id: "q-orden", revealed: false } })');
+  await expect(page.getByTestId('reveal')).toBeVisible();
+  await expect(page.getByTestId('reveal')).not.toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(page.getByTestId('answer')).toHaveCount(0);
+});
+
 test('inspector especializado del dominio: fila antes y después, con historial navegable', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await fx(page, 'f.playback.seek(4)');

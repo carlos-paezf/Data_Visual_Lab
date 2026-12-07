@@ -76,7 +76,10 @@ export function lineageOf(catalog: Catalog, q: Query, r: RunResult, group: Value
   const reconstructs = !!value && value.transacciones === provenance.length && value.ventas === (provenance.some((c) => typeof c.amount === 'number') ? sum : null);
 
   const usedDim = new Set(provenance.map((c) => c.dimKey).filter(Boolean));
-  const contributingSources = new Set([...provenance.map((c) => c.source), ...(usedDim.size && dimRef ? [dimRef.source] : [])]);
+  // R4-09: con join, la dimensión leída decide el grupo también por ausencia («Sin correspondencia»): su versión y sus
+  // operadores forman parte del linaje aunque ninguna fila suya se haya emparejado.
+  const dimDecides = !!(dimRef && q.join && dimTable && provenance.length);
+  const contributingSources = new Set([...provenance.map((c) => c.source), ...((usedDim.size || dimDecides) && dimRef ? [dimRef.source] : [])]);
   // Ejecución: operadores de las ramas de las fuentes que contribuyen y los comunes (motor, DWH).
   const execution = r.steps.filter((s) => s.status === 'ok' && (s.node.location !== 'source' && s.node.location !== 'network' ? true : contributingSources.has(s.node.system)))
     .map((s) => ({ node: s.node.id, op: s.node.op, location: s.node.location, label: s.node.label, pushed: !!s.node.pushed }));

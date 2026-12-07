@@ -41,7 +41,7 @@ export function QuestionCard({ question, revealed, locked, onReveal, onClose, on
         <p className="muted">Dé tiempo para responder antes de revelar.</p>
       )}
       <footer>
-        {!revealed && !locked && <button className="btn primary" onClick={onReveal} data-testid="reveal" autoFocus>Revelar respuesta</button>}
+        {!revealed && !locked && <button className="btn primary" onClick={onReveal} data-testid="reveal">Revelar respuesta</button>}
         {!locked && actions}
         <button className="btn" onClick={onContinue}>Continuar</button>
       </footer>

@@ -2,7 +2,7 @@ import { sourceOf, stateAt, tableOf } from './catalog';
 import { run } from './execute';
 import { project, scan } from './operators';
 import { plan, type PlanConfig } from './planner';
-import type { Catalog, Query, Relation, RunContext, RunResult, Value } from './types';
+import { IvfError, type Catalog, type Query, type Relation, type RunContext, type RunResult, type Value } from './types';
 
 /**
  * Seguridad y gobernanza EDUCATIVAS y locales: no es una implementación de seguridad empresarial.
@@ -65,8 +65,10 @@ const PERSONAL = (source: string, table: string, cols: readonly string[]) => col
 
 export function authorize(p: Principal, req: Request, at: number): Decision {
   const authContext = `${p.role}:${p.id}`;
-  if (p.revokedAt !== undefined && at >= p.revokedAt) {
-    return { allowed: false, masked: [], policies: ['Revocación'], reasons: [`El acceso de ${p.name} está revocado desde t = ${p.revokedAt / 1000} s.`], authContext };
+  // R4-11: falla cerrado. Un instante de revocación no numérico (NaN) cuenta como revocado, no como vigente.
+  if (p.revokedAt !== undefined && !(at < p.revokedAt)) {
+    const since = Number.isFinite(p.revokedAt) ? `desde t = ${p.revokedAt / 1000} s` : '(instante de revocación no válido: se deniega por defecto)';
+    return { allowed: false, masked: [], policies: ['Revocación'], reasons: [`El acceso de ${p.name} está revocado ${since}.`], authContext };
   }
   if (req.kind === 'detail') {
     const personal = PERSONAL(req.source, req.table, req.columns);
@@ -79,10 +81,14 @@ export function authorize(p: Principal, req: Request, at: number): Decision {
   const q = req.query;
   const policies = ['RBAC: ventas agregadas'];
   // Minimización: la consulta agregada nunca necesita columnas personales; si las pidiera, se rechaza.
-  const usesPersonal = [...(q.dimension ? Object.values(q.dimension.map).filter((c) => classOf(q.dimension!.source, q.dimension!.table, c) === 'personal') : [])];
+  // R4-08: se revisan todas las tablas referenciadas (hechos y dimensión), no solo la dimensión.
+  const usesPersonal = [...new Set([...q.facts, ...(q.dimension ? [q.dimension] : [])].flatMap((t) => PERSONAL(t.source, t.table, Object.values(t.map))))];
   if (usesPersonal.length && p.role !== 'administrador') return { allowed: false, masked: [], policies: ['Permiso por columna'], reasons: [`La consulta referencia columnas personales (${usesPersonal.join(', ')}).`], authContext };
   if (p.role === 'gestor-bogota') {
     if (!q.dimension || !('city' in q.dimension.map)) return { allowed: false, masked: [], policies: ['Filtrado por fila'], reasons: ['Sin la dimensión de ciudad no se puede aplicar el filtro por región.'], authContext };
+    // R2-10: la política por fila no se combina con otro filtro de dimensión (el modelo admite uno): se deniega en vez de sustituirlo en silencio.
+    const own = q.dimFilter;
+    if (own && !(own.column === 'city' && own.op === '=' && own.value === 'Bogotá')) return { allowed: false, masked: [], policies: ['Filtrado por fila'], reasons: [`La consulta trae su propio filtro de dimensión (${own.column} ${own.op} ${String(own.value)}), incompatible con la política por fila.`], authContext };
     // Política por fila: solo Bogotá. INNER JOIN para que las ventas sin cliente no se filtren como «sin correspondencia».
     policies.push('Filtrado por fila: city = Bogotá');
     return { allowed: true, query: { ...q, id: `${q.id}@bogota`, join: q.join && { ...q.join, type: 'inner' }, dimFilter: { column: 'city', op: '=', value: 'Bogotá' } }, masked: [], policies, reasons: [], authContext };
@@ -98,7 +104,7 @@ export function mask(column: string, v: Value): Value {
   return `${s.slice(0, 1)}***`;
 }
 
-export interface SecureOutcome { decision: Decision; run: RunResult | null; detail: Relation | null; audit: AuditEntry }
+export interface SecureOutcome { decision: Decision; run: RunResult | null; detail: Relation | null; audit: AuditEntry; /** Autorizada pero no completada (fuente caída, timeout, consulta inválida). */ error?: string }
 
 /** Ejecuta una solicitud con las políticas aplicadas. Toda solicitud queda en la auditoría, también las denegadas. */
 export function secureExecute(catalog: Catalog, p: Principal, req: Request, cfg: PlanConfig, ctx: Omit<RunContext, 'catalog'>): SecureOutcome {
@@ -108,8 +114,21 @@ export function secureExecute(catalog: Catalog, p: Principal, req: Request, cfg:
     request: req.kind === 'aggregate' ? req.query.id : `detalle ${req.source}.${req.table}(${req.columns.join(', ')})`,
   };
   if (!decision.allowed) return { decision, run: null, detail: null, audit };
-  if (req.kind === 'aggregate') return { decision, run: run(plan(catalog, decision.query!, cfg), { ...ctx, catalog }), detail: null, audit };
-  const t = tableOf(sourceOf({ sources: stateAt(catalog, ctx.queryAt), events: [] }, req.source), req.table);
+  // R2-04: con políticas de seguridad no se admite la delegación insegura que ignora la semántica de la fuente.
+  const safeCfg: PlanConfig = { ...cfg, pushdown: { ...cfg.pushdown, ignoreSemantics: false } };
+  try {
+    if (req.kind === 'aggregate') return { decision, run: run(plan(catalog, decision.query!, safeCfg), { ...ctx, catalog }), detail: null, audit };
+  } catch (e) {
+    // R2-10: una consulta autorizada que no se puede planificar queda igualmente auditada, con su error.
+    if (!(e instanceof IvfError)) throw e;
+    return { decision, run: null, detail: null, audit, error: e.message };
+  }
+  // R2-03: la lectura de detalle respeta la disponibilidad y el timeout del contexto, como la consulta agregada.
+  const src = sourceOf({ sources: stateAt(catalog, ctx.queryAt), events: [] }, req.source);
+  const t = tableOf(src, req.table);
+  if (ctx.unavailable?.has(req.source)) return { decision, run: null, detail: null, audit, error: `${src.name} no respondió. No es «cero filas»: el dato es desconocido.` };
+  const wouldTake = (src.latency.connectMs + t.rows.length * src.latency.perRowMs) * Math.max(0, ctx.latencyFactor?.[req.source] ?? 1);
+  if (ctx.timeoutMs !== undefined && wouldTake > ctx.timeoutMs) return { decision, run: null, detail: null, audit, error: `${src.name} no respondió en ${ctx.timeoutMs} ms (timeout).` };
   const rel = project(scan({ columns: t.columns, rows: t.rows }, req.columns), req.columns.map((c) => ({ from: c, as: c })));
   const detail = { ...rel, rows: rel.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, decision.masked.includes(k) ? mask(k, v) : v]))) };
   return { decision, run: null, detail, audit };
