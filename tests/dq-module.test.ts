@@ -7,6 +7,9 @@ import { MetricsPanel } from '../src/simulations/data-quality/components/Metrics
 import { OperationBand } from '../src/simulations/data-quality/components/OperationBand';
 import { SidePanel } from '../src/simulations/data-quality/components/SidePanel';
 import { questionsOf, TeacherDrawer } from '../src/simulations/data-quality/components/TeacherDrawer';
+import { CauseView } from '../src/simulations/data-quality/components/views/CauseView';
+import { GovernanceView } from '../src/simulations/data-quality/components/views/GovernanceView';
+import { RemediationView } from '../src/simulations/data-quality/components/views/RemediationView';
 import { IndexView } from '../src/simulations/data-quality/components/views/IndexView';
 import { IndicatorsView } from '../src/simulations/data-quality/components/views/IndicatorsView';
 import { IntegrityView } from '../src/simulations/data-quality/components/views/IntegrityView';
@@ -39,8 +42,8 @@ beforeEach(() => {
 });
 
 describe('Data Quality: capítulos y reproducción', () => {
-  it('hay once capítulos implementados con objetivo, narrativa y vista válida, y el guion tiene dieciséis', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  it('hay catorce capítulos implementados con objetivo, narrativa y vista válida, y el guion tiene dieciséis', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15]);
     expect(ROADMAP.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     for (const c of CHAPTERS) {
       expect(c.objective.length, `cap. ${c.id}`).toBeGreaterThan(20);
@@ -516,5 +519,106 @@ describe('Data Quality: perfilamiento, integridad e índice (capítulos 2, 8, 9 
       const shown = `${q.context} ${q.prompt}`.toLowerCase();
       expect(shown, q.id).not.toContain(q.answer.slice(0, 30).toLowerCase());
     }
+  });
+});
+
+describe('Data Quality: causa raíz, remediación, gobernanza y Completitud con FMT-02 (capítulos 3, 12, 13 y 15)', () => {
+  const html = (c: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c as never, props as never));
+  const goto = (chapter: number, variant: string | null, position: number): DqView => {
+    store().setChapter(chapter);
+    if (variant) store().setVariant(variant);
+    playback.seek(position);
+    return viewNow();
+  };
+
+  it('completitud: FMT-02 se añade al programa y R09 da NOT_APPLICABLE', () => {
+    const v = goto(3, null, 99);
+    expect(v.evaluation.rules.map((r) => r.id)).toContain('FMT-02');
+    expect(v.steps).toBe(8);
+    expect(v.position).toBe(8);
+    expect(v.evaluation.cells.find((c) => c.recordId === 'R09' && c.ruleId === 'FMT-02')?.state).toBe('NOT_APPLICABLE');
+    expect(v.evaluation.cells.find((c) => c.recordId === 'R03' && c.ruleId === 'CMP-01')?.state).toBe('FAIL');
+    // El resto de capítulos de reglas conserva las siete reglas base.
+    expect(goto(4, null, 7).evaluation.rules).toHaveLength(7);
+    expect(goto(1, null, 7).summary.incidents).toBe(7);
+  });
+
+  it('causa raíz: cifras del dominio, orden de investigación y rastreo de incidencias', () => {
+    const v = goto(12, 'chain', 7);
+    const p = v.cause?.propagation;
+    expect(v.steps).toBe(7);
+    expect([p?.city.reported, p?.city.expected, p?.total.reported, p?.total.expected]).toEqual([280000, 160000, 745000, 685000]);
+    expect(v.cause?.revealed.map((n) => n.id)).toEqual(['kpi', 'decision', 'table', 'join', 'inner', 'crm', 'migration']);
+    expect(v.cause?.revealed.find((n) => n.id === 'crm')?.role).toBe('causa raíz');
+    expect(v.cause?.revealed.find((n) => n.id === 'migration')?.evidence).toBe('hipótesis');
+    expect(goto(12, 'chain', 3).cause?.revealed.map((n) => n.id)).toEqual(['kpi', 'decision', 'table']);
+    expect(goto(12, 'chain', 0).band).toBeNull();
+    const t = goto(12, 'incidents', 7);
+    expect(t.steps).toBe(7);
+    expect(t.cause?.traces).toHaveLength(7);
+    expect(t.cause?.traces[0].incident.recordId).toBe('R03');
+  });
+
+  it('causa raíz con candado: sin clasificación, evidencia ni enlaces', () => {
+    const v = goto(12, 'chain', 7);
+    const open = html(CauseView, { view: v, locked: false });
+    const shut = html(CauseView, { view: v, locked: true });
+    expect(open).toMatch(/causa raíz/);
+    expect(open).toContain('cause-edges');
+    expect(shut).not.toMatch(/causa raíz|causa inmediata|hipótesis|síntoma|confirmada|cause-edges/);
+    expect(shut).toContain('280.000');
+    const t = goto(12, 'incidents', 4);
+    expect(html(CauseView, { view: t, locked: true })).not.toMatch(/Fuente|Indicadores afectados|Responsable/);
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/data-field="(resultado|evidencia|explicacion|tratamiento)"/);
+  });
+
+  it('remediación: plan responsable con rechazos, excepción que mantiene FAIL y dimensiones que empeoran', () => {
+    const v = goto(13, 'responsible', 7);
+    const log = v.remediation?.state.log ?? [];
+    expect(v.steps).toBe(7);
+    expect(log.map((e) => e.strategy)).toEqual(['evidence-correction', 'deduplicate', 'quarantine', 'request-source', 'exception', 'request-source', 'quarantine']);
+    const exception = log[4];
+    expect(exception.before).toBe('FAIL');
+    expect(exception.after).toBe('FAIL');
+    expect(exception.treatment).toBe('ACCEPTED_EXCEPTION');
+    expect(v.remediation?.state.published).toEqual({ records: 7, amount: 625000 });
+    expect(log[0].provenance).toBe('confirmado');
+    expect(goto(13, 'impute', 3).remediation?.state.log.map((e) => e.provenance)).toEqual(['supuesto', 'estimado', 'confirmado']);
+    expect(goto(13, 'exclude-all', 6).remediation?.state.published.records).toBe(4);
+    // El original no cambia nunca.
+    expect(v.remediation?.states[0].dataset.tables.ventas.rows).toHaveLength(10);
+    const rows = renderToStaticMarkup(createElement(RemediationView as never, { view: goto(13, 'responsible', 7), locked: false } as never));
+    expect(rows).toContain('ACCEPTED_EXCEPTION');
+    expect(rows).toContain('85,71 %');
+  });
+
+  it('remediación con candado: acciones sin resultados ni procedencia', () => {
+    const v = goto(13, 'impute', 3);
+    const open = html(RemediationView, { view: v, locked: false });
+    const shut = html(RemediationView, { view: v, locked: true });
+    expect(open).toMatch(/supuesto/);
+    expect(shut).not.toMatch(/supuesto|estimado|confirmado|REMEDIATED|Procedencia|Tratamiento|rem-dimensions|rem-published/);
+    expect(shut).toContain('Imputación');
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/APLICADA|RECHAZADA|REMEDIATED|data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
+  });
+
+  it('gobernanza: diez etapas derivadas de la bitácora y rol que actúa', () => {
+    const v = goto(15, 'R06|ACC-01', 10);
+    expect(v.steps).toBe(10);
+    const life = v.governance?.lifecycle;
+    expect(life?.treatment).toBe('REMEDIATED');
+    expect(life?.stages.map((s) => s.actor)).toEqual(['analyst', 'engineer', 'engineer', 'steward', 'steward', 'owner', 'steward', 'analyst', 'engineer', 'auditor']);
+    expect(goto(15, 'R07|TIM-01', 10).governance?.lifecycle?.stages[5].actor).toBe('business');
+    const open = goto(15, 'R08|CON-01', 10).governance?.lifecycle;
+    expect(open?.stages[9].done).toBe(false);
+    expect(open?.treatment).toBe('UNDER_REVIEW');
+    const shut = html(GovernanceView, { view: v, locked: true });
+    expect(shut).not.toMatch(/Propietario de datos ·|Auditoría ·|gov-stage-1[^"]*"[^>]*>[^<]*<small/);
+    expect(shut).not.toContain('tratamiento REMEDIATED');
+    expect(html(GovernanceView, { view: v, locked: false })).toContain('tratamiento REMEDIATED');
+    const band = html(OperationBand, { view: v, locked: true, compact: false });
+    expect(band).not.toMatch(/data-field="(resultado|evidencia|impacto|explicacion|tratamiento)"/);
   });
 });

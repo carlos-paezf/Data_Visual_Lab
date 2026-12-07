@@ -224,6 +224,32 @@
   .index-lab input[type='number'] { width: 76px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; color: var(--text); font: inherit; min-height: 28px; }
   .index-lab select { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; color: var(--text); font: inherit; min-height: 28px; max-width: 280px; }
   &.compact .integrity-grid { grid-template-columns: minmax(0, 1fr); }
+  /* ── Causa raíz, remediación y gobernanza ───────────────────────────── */
+  .cause-numbers { max-width: 620px; margin-bottom: 8px; }
+  .layers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: start; }
+  .layer h3 { margin: 0 0 4px; font-size: max(0.84em, 10.5px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); }
+  .cause-node { display: grid; gap: 3px; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--border-strong); border-left: 4px solid var(--source); border-radius: 6px; background: var(--panel); font-size: max(0.88em, 10.5px); overflow-wrap: anywhere; }
+  .cause-node[aria-current='step'] { box-shadow: 0 0 0 2px var(--source); }
+  .cause-node.hipótesis { border-style: dashed; }
+  .cause-node.r-causa-raíz { border-left-color: var(--dq-fail); }
+  .cause-node.r-causa-inmediata { border-left-color: var(--dq-unknown); }
+  .cause-node.r-síntoma { border-left-color: var(--dq-error); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-style: normal; font-size: max(0.84em, 10.5px); padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text-2); }
+  .edges { margin: 6px 0 0; padding-left: 18px; font-size: max(0.88em, 10.5px); }
+  .rem-top { display: grid; grid-template-columns: minmax(200px, 0.7fr) minmax(0, 1.3fr); gap: 10px; align-items: start; margin-bottom: 6px; }
+  .grid tr.rejected td, .grid tr.rejected th { background: color-mix(in srgb, var(--dq-fail) 14%, transparent); }
+  .gov-grid { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.4fr); gap: 10px; align-items: start; }
+  .gov-grid h3 { margin: 0 0 4px; }
+  .stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: max(0.88em, 10.5px); }
+  .stages li { display: flex; gap: 6px; align-items: flex-start; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-2); }
+  .stages li.seen { color: var(--text); }
+  .stages li.done .glyph { color: var(--dq-pass); }
+  .stages li[aria-current='step'] { border-color: var(--source); box-shadow: inset 3px 0 0 var(--source); }
+  .stages small { display: block; color: var(--text-2); font-size: max(0.92em, 10.5px); }
+  [data-testid='roles-matrix'] td { text-align: center; }
+  &.compact .layers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  &.compact .gov-grid, &.compact .rem-top { grid-template-columns: minmax(0, 1fr); }
   /* Mínimo legible de 10,5 px también en los elementos compartidos de la botonera y del código. */
   .segmented button, .kind, .editor-foot { font-size: max(10.5px, 0.82em); }
 }

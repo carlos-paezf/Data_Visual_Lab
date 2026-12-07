@@ -2,10 +2,10 @@
 export type Granularity = 'rule' | 'cell';
 
 /** Vistas del área de detalle. Cada capítulo abre la suya; en exploración se puede cambiar. */
-export type ViewId = 'matrix' | 'table' | 'indicators' | 'rules' | 'profile' | 'integrity' | 'index';
+export type ViewId = 'matrix' | 'table' | 'indicators' | 'rules' | 'profile' | 'integrity' | 'index' | 'cause' | 'remediation' | 'governance';
 
 /** Programa que recorre un capítulo: reglas (regla o celda por paso), perfilamiento (columna por paso) o integridad (operación DML por paso). */
-export type ProgramKind = 'rules' | 'profile' | 'integrity';
+export type ProgramKind = 'rules' | 'profile' | 'integrity' | 'cause' | 'remediation' | 'governance';
 
 export const VIEWS: readonly { id: ViewId; label: string; hint: string }[] = [
   { id: 'matrix', label: 'Matriz', hint: 'Registros por reglas: el resultado de cada comprobación' },
@@ -14,6 +14,9 @@ export const VIEWS: readonly { id: ViewId; label: string; hint: string }[] = [
   { id: 'rules', label: 'Reglas', hint: 'Catálogo de reglas: condición, ámbito, severidad y responsable' },
   { id: 'profile', label: 'Perfil', hint: 'Perfil de la columna: nulos, distribución, cuartiles y valores potencialmente atípicos' },
   { id: 'integrity', label: 'Integridad', hint: 'Escrituras contra la tabla de ventas: restricción que impide frente a control que detecta' },
+  { id: 'cause', label: 'Causa raíz', hint: 'Cadena de propagación desde el indicador hasta la fuente, con la evidencia de cada eslabón' },
+  { id: 'remediation', label: 'Remediación', hint: 'Plan de tratamiento: antes y después de cada acción, bitácora y procedencia del valor' },
+  { id: 'governance', label: 'Gobernanza', hint: 'Roles, permisos y etapas del ciclo de vida de una incidencia' },
   { id: 'index', label: 'Índice', hint: 'Índice ponderado de calidad y adecuación por propósito' },
 ];
 
@@ -41,6 +44,12 @@ export interface Variant {
   timDays?: number;
   evaluatedAt?: string;
   /** Índice: configuración inicial (se sanea en el almacén). */
+  /** Causa raíz: recorrido de la cadena del CRM o rastreo de las incidencias del escenario base. */
+  trace?: 'chain' | 'incidents';
+  /** Remediación: plan que se ejecuta. */
+  plan?: 'responsible' | 'impute' | 'exclude-all';
+  /** Gobernanza: incidencia seguida («registro|regla»). */
+  incident?: string;
   index?: { missing?: 'block' | 'renormalize' | 'zero'; useBlocking?: boolean; minCoverage?: number };
 }
 
@@ -50,6 +59,8 @@ export interface Chapter {
   program: ProgramKind;
   /** Vistas disponibles (pestañas). Por defecto, las cuatro del programa de reglas. */
   views?: readonly ViewId[];
+  /** Reglas adicionales al programa base (por ejemplo, FMT-02 en Completitud). */
+  extraRules?: readonly string[];
   /** Objetivo observable: qué puede hacer el estudiante al terminar. */
   objective: string;
   /** Narrativa breve del capítulo (qué se va a ver y por qué). */
@@ -101,9 +112,9 @@ export const CHAPTERS: readonly Chapter[] = [
     ],
   },
   {
-    id: 3, title: 'Completitud', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 1,
+    id: 3, title: 'Completitud', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 'end', extraRules: ['FMT-02'],
     objective: 'Diferenciar nulo obligatorio, nulo opcional (NOT_APPLICABLE) y cadena vacía.',
-    narrative: 'CMP-01 exige el correo. R03 no lo tiene (FAIL). R09 no tiene teléfono, pero el teléfono es opcional: ninguna regla lo exige. La cadena vacía y el nulo se tratan como ausentes.',
+    narrative: 'CMP-01 exige el correo. R03 no lo tiene (FAIL). R09 no tiene teléfono, pero el teléfono es opcional: FMT-02 solo valida el formato si hay teléfono y para R09 no aplica (NOT_APPLICABLE). La cadena vacía y el nulo se tratan como ausentes.',
   },
   {
     id: 4, title: 'Validez', program: 'rules', view: 'matrix', granularity: 'rule', dataset: 'base', start: 2,
@@ -167,6 +178,36 @@ export const CHAPTERS: readonly Chapter[] = [
       { id: 'no-blocking', label: 'Sin reglas bloqueantes', granularity: 'rule', dataset: 'base', start: 'end', index: { useBlocking: false } },
     ],
   },
+  {
+    id: 12, title: 'Causa raíz', program: 'cause', view: 'cause', views: ['cause', 'table'], granularity: 'rule', dataset: 'base',
+    objective: 'Separar síntoma, causa inmediata, causa raíz e hipótesis con evidencia.',
+    narrative: 'Un indicador de ventas por ciudad sale inflado. Se investiga del síntoma hacia la fuente: cada eslabón se confirma con datos o se rotula como hipótesis. La variante «Incidencias del escenario» traza cada incidencia hasta su fuente, columna e indicadores afectados.',
+    variants: [
+      { id: 'chain', label: 'Cadena del CRM duplicado', granularity: 'rule', dataset: 'base', trace: 'chain' },
+      { id: 'incidents', label: 'Incidencias del escenario', granularity: 'rule', dataset: 'base', trace: 'incidents' },
+    ],
+  },
+  {
+    id: 13, title: 'Remediación', program: 'remediation', view: 'remediation', views: ['remediation', 'table'], granularity: 'rule', dataset: 'base',
+    objective: 'Mostrar que resolver una dimensión puede empeorar otra y que imputar no prueba exactitud.',
+    narrative: 'Cada acción crea una versión nueva del dataset y se revalida con el mismo motor. El resultado técnico y la decisión organizacional se guardan por separado: una excepción no convierte un FAIL en PASS. Las acciones no permitidas se rechazan y quedan en la bitácora.',
+    variants: [
+      { id: 'responsible', label: 'Con evidencia y responsables', granularity: 'rule', dataset: 'base', plan: 'responsible' },
+      { id: 'impute', label: 'Imputar para completar', granularity: 'rule', dataset: 'base', plan: 'impute' },
+      { id: 'exclude-all', label: 'Excluir todo lo afectado', granularity: 'rule', dataset: 'base', plan: 'exclude-all' },
+    ],
+  },
+  {
+    id: 15, title: 'Gobernanza', program: 'governance', view: 'governance', views: ['governance'], granularity: 'rule', dataset: 'base',
+    objective: 'Asignar cada etapa del ciclo de una incidencia a su rol y separar ejecución técnica de responsabilidad.',
+    narrative: 'Una incidencia recorre diez etapas, desde definir la regla hasta cerrar y monitorear. La bitácora de la remediación decide en qué etapa está y quién actuó. Quien ejecuta la corrección no es quien responde por el dato.',
+    variants: [
+      { id: 'R06|ACC-01', label: 'R06 · importe distinto de la factura', granularity: 'rule', dataset: 'base', incident: 'R06|ACC-01' },
+      { id: 'R07|TIM-01', label: 'R07 · excepción de negocio', granularity: 'rule', dataset: 'base', incident: 'R07|TIM-01' },
+      { id: 'R08|CON-01', label: 'R08 · ciudad en revisión', granularity: 'rule', dataset: 'base', incident: 'R08|CON-01' },
+      { id: 'R05|INT-01', label: 'R05 · cliente en cuarentena', granularity: 'rule', dataset: 'base', incident: 'R05|INT-01' },
+    ],
+  },
 ];
 
 export const chapterById = (id: number): Chapter => CHAPTERS.find((c) => c.id === id) ?? CHAPTERS[0];
@@ -174,7 +215,7 @@ export const hasChapter = (id: number): boolean => CHAPTERS.some((c) => c.id ===
 export const variantOf = (chapter: Chapter, variantId: string | null): Variant | undefined => chapter.variants?.find((v) => v.id === variantId) ?? chapter.variants?.[0];
 
 /** Programa efectivo (granularidad, datos y posición inicial) de un capítulo con su variante. */
-export function programOf(chapter: Chapter, variantId: string | null): { granularity: Granularity; dataset: DatasetId; start: StartAt; timDays?: number; evaluatedAt?: string } {
+export function programOf(chapter: Chapter, variantId: string | null): { granularity: Granularity; dataset: DatasetId; start: StartAt; timDays?: number; evaluatedAt?: string; extraRules?: readonly string[] } {
   const v = variantOf(chapter, variantId);
-  return { granularity: v?.granularity ?? chapter.granularity, dataset: v?.dataset ?? chapter.dataset, start: v?.start ?? chapter.start ?? 'begin', timDays: v?.timDays, evaluatedAt: v?.evaluatedAt };
+  return { extraRules: chapter.extraRules, granularity: v?.granularity ?? chapter.granularity, dataset: v?.dataset ?? chapter.dataset, start: v?.start ?? chapter.start ?? 'begin', timDays: v?.timDays, evaluatedAt: v?.evaluatedAt };
 }

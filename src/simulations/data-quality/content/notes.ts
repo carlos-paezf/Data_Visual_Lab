@@ -23,6 +23,7 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
     'Compare R03 (falla) y R09 (no es incidencia).',
     'Pregunte quién decide que el teléfono es opcional: la regla, no el perfil.',
     'Cierre con la cadena vacía: para un campo obligatorio cuenta como ausente.',
+    'Muestre R09 en FMT-02: NOT_APPLICABLE, porque sin teléfono no hay formato que validar.',
   ],
   4: [
     'Muestre R03 (−45.000) como inválido y R06 (150.000) como válido.',
@@ -58,5 +59,22 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
     'Empiece por el paso final y lea el índice antes de mirar la adecuación por propósito.',
     'Muestre que el índice parcial es alto aunque tres reglas bloqueantes fallen.',
     'En modo Laboratorio, pida que modifiquen pesos y vean que el veto de las bloqueantes no cambia.',
+  ],
+  12: [
+    'Pida que ordenen los eslabones antes de avanzar: ¿qué es síntoma y qué es causa?',
+    'Avance paso a paso y detenga en el JOIN: C02 tiene dos filas en el CRM.',
+    'Insista en el conteo: 9 filas para 9 ventas no prueba que no haya duplicación.',
+    'Cierre con la hipótesis de la migración: nadie la ha comprobado.',
+  ],
+  13: [
+    'Empiece por el plan responsable y señale cada rechazo o excepción en la bitácora.',
+    'Compare con «Imputar» y «Excluir todo»: ¿qué plan publica más ventas y cuál inventa datos?',
+    'Mire la tabla por dimensión: consistencia y oportunidad empeoran en el plan responsable.',
+    'Insista en que una excepción no cambia el resultado técnico.',
+  ],
+  15: [
+    'Recorra las diez etapas de R06 y pregunte quién actúa en cada una antes de mostrarlo.',
+    'Contraste R07 (excepción) y R08 (en revisión): solo una llega a cerrarse.',
+    'Use la matriz de roles para justificar quién aprueba excepciones.',
   ],
 };

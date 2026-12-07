@@ -71,6 +71,12 @@ const PY: readonly Block[] = [
     'con_ref = m["city_crm"].notna() & m["city"].notna()   # sin CRM → UNKNOWN',
     'falla = con_ref & (quitar(m["city"]) != quitar(m["city_crm"]))',
   ] },
+  { id: 'FMT-02', active: 3, lines: [
+    '# FMT-02 · Teléfono opcional: si existe, móvil de 10 dígitos que empieza por 3',
+    'aplica = ventas["phone"].notna()      # sin teléfono → NOT_APPLICABLE (es opcional)',
+    'valido = ventas["phone"].astype(str).str.match(r"^3\\d{9}$")',
+    'falla = aplica & ~valido',
+  ] },
 ];
 
 const SQL_PRE: readonly string[] = [
@@ -132,6 +138,13 @@ const SQL: readonly Block[] = [
     "            WHEN unaccent(lower(btrim(v.city))) = unaccent(lower(btrim(c.city))) THEN 'PASS' ELSE 'FAIL' END AS estado",
     'FROM ventas v',
     'LEFT JOIN clientes c ON c.customer_id = v.customer_id;',
+  ] },
+  { id: 'FMT-02', active: 3, lines: [
+    '-- FMT-02 · Teléfono opcional',
+    'SELECT record_id,',
+    "       CASE WHEN phone IS NULL THEN 'NOT_APPLICABLE'   -- opcional: no aplica",
+    "            WHEN phone ~ '^3[0-9]{9}$' THEN 'PASS' ELSE 'FAIL' END AS estado",
+    'FROM ventas;',
   ] },
 ];
 

@@ -2,6 +2,7 @@ import { CodeListing } from '../../../shared/code-viewer/CodeListing';
 import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
 import { integrityCode, profileActive, profileCode } from '../content/programs';
+import { causeCode, governanceCodeOf, remediationCodeOf, type ProgramCode } from '../content/programs2';
 import { listingOf, PY_KEYWORDS, SQL_KEYWORDS, type CodeKind } from '../content/code';
 import { STATE_GLYPH } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
@@ -33,13 +34,19 @@ function ProgramListings({ view, instant, locked }: { view: DqView; instant: boo
     ({ pandas, sql } = profileCode(view.profile.table.id, col?.name ?? 'columna', numeric));
     pandasActive = col ? profileActive(numeric) : -1; sqlActive = col ? 0 : -1;
   } else {
-    ({ sql, pandas, sqlActive, pandasActive } = integrityCode(view.integrity?.op ?? null));
+    let code: ProgramCode;
+    if (view.program === 'cause' && view.cause) code = causeCode(view.cause);
+    else if (view.program === 'remediation' && view.remediation) code = remediationCodeOf(view.remediation);
+    else if (view.program === 'governance' && view.governance) code = governanceCodeOf(view.governance, view.position);
+    else code = integrityCode(view.integrity?.op ?? null);
+    ({ sql, pandas, sqlActive, pandasActive } = code);
   }
   const status = view.band ? `▶ ${view.unit} ${view.position}` : '○ sin ejecutar';
   const current = view.profile?.index == null ? '—' : view.profile.profile.columns[view.profile.index].name;
   // Variables del instante: solo datos de entrada; el número de violaciones es un resultado y se omite con el candado.
   const variables: [string, string][] = view.program === 'profile'
     ? [['columna', current], ['filas', String(view.profile?.table.rows.length ?? 0)]]
+    : view.program !== 'integrity' ? [['paso', `${view.position}/${view.steps}`]]
     : [['operación', `${view.position}/${view.steps}`], ['ventas', String(view.integrity?.state.sales.length ?? 0)], ...(locked ? [] : [['violaciones', String(view.integrity?.state.violations.length ?? 0)] as [string, string]])];
   const foot = 'Ilustrativo: el simulador calcula con funciones del dominio, no ejecuta este código.';
   return (

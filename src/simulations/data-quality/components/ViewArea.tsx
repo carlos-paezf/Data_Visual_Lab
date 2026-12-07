@@ -3,6 +3,9 @@ import { Tabs } from '../../../shared/ui/Tabs';
 import { VIEWS, viewsOf, type ViewId } from '../content/chapters';
 import { useDq } from '../state/store';
 import type { DqView } from '../state/view';
+import { CauseView } from './views/CauseView';
+import { GovernanceView } from './views/GovernanceView';
+import { RemediationView } from './views/RemediationView';
 import { IndexView } from './views/IndexView';
 import { IndicatorsView } from './views/IndicatorsView';
 import { IntegrityView } from './views/IntegrityView';
@@ -17,6 +20,7 @@ export interface ViewProps { view: DqView; locked: boolean }
 const RENDER: Record<ViewId, (p: ViewProps) => ReactNode> = {
   matrix: (p) => <MatrixView {...p} />, table: (p) => <TableView {...p} />, indicators: (p) => <IndicatorsView {...p} />, rules: (p) => <RulesView {...p} />,
   profile: (p) => <ProfileView {...p} />, integrity: (p) => <IntegrityView {...p} />, index: (p) => <IndexView {...p} />,
+  cause: (p) => <CauseView {...p} />, remediation: (p) => <RemediationView {...p} />, governance: (p) => <GovernanceView {...p} />,
 };
 
 /** Área de vistas bajo la banda de operación: cada capítulo abre la suya; en exploración se puede cambiar. */

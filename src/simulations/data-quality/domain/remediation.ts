@@ -180,8 +180,7 @@ export function apply(prev: Snapshot, action: Action, rules: readonly RuleDef[])
       if (rule.check.op !== 'unique' || !group) return reject(`${action.recordId} no es un duplicado excedente según ${rule.id}.`);
       nextRows = rows.filter((_, i) => i !== idx);
       excluded = [...excluded, action.recordId];
-      result = null;
-      provenance = 'sin cambio';
+      // Acción sobre el registro, no sobre la celda: el valor no cambia (se conserva en el original).
       evidence = `Grupo ${group.id}: sobrevive ${group.survivor}`;
       treatment = 'REMEDIATED';
       break;

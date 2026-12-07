@@ -392,7 +392,7 @@ test('la biblioteca abre el simulador y la ruta carga con el término del módul
   await page.locator('.app[data-module="data-quality"][data-ready="true"]').waitFor();
   await expect(page.getByRole('heading', { level: 1, name: /Data Quality & Integrity/ })).toBeAttached();
   await expect(page.locator('#chapter-select')).toHaveValue('1');
-  await expect(page.locator('#chapter-select option')).toHaveCount(11);
+  await expect(page.locator('#chapter-select option')).toHaveCount(14);
 });
 
 test('capítulo 2: el perfil de la columna amount marca −45.000 como atípico y 150.000 no', async ({ page }) => {
@@ -424,8 +424,10 @@ test('capítulo 2: el perfil de la columna amount marca −45.000 como atípico 
 
 test('capítulos 3 a 8 abren en el punto de su regla y el 8 cambia con el umbral y el instante', async ({ page }) => {
   await open(page, 's.setChapter(3)');
-  expect(await position(page)).toBe(1);
-  await expect(page.getByTestId('sim-time')).toHaveText('Regla 1 de 7');
+  expect(await position(page)).toBe(8);
+  await expect(page.getByTestId('sim-time')).toHaveText('Regla 8 de 8');
+  await expect(cell(page, 'R09', 'FMT-02')).toHaveAttribute('data-state', 'NOT_APPLICABLE');
+  await expect(cell(page, 'R03', 'CMP-01')).toHaveAttribute('data-state', 'FAIL');
   await run(page, 's.setChapter(6)');
   await expect(page.locator('[data-field="regla"]')).toContainText('UNQ-01');
   await run(page, 's.setChapter(7)');
@@ -518,6 +520,86 @@ test('evaluación en los capítulos de perfil, integridad e índice: sin respues
   expect(labels).not.toMatch(/atípic|rechazad|aceptad|bloqueante|\bapto\b/i);
 });
 
+test('capítulo 12: la investigación va del síntoma a la fuente y la migración es solo una hipótesis', async ({ page }) => {
+  await open(page, 's.setChapter(12); p.seek(0)');
+  await expect(page.getByTestId('cause-city-reported')).toHaveText('280.000');
+  await expect(page.getByTestId('cause-city-expected')).toHaveText('160.000');
+  await expect(page.getByTestId('cause-total-reported')).toHaveText('745.000');
+  await expect(page.getByTestId('cause-total-expected')).toHaveText('685.000');
+  await expect(page.getByTestId('cause-empty')).toBeVisible();
+  const next = page.getByRole('button', { name: 'Siguiente eslabón' });
+  for (let i = 0; i < 4; i++) await next.click();
+  await expect(page.getByTestId('sim-time')).toHaveText('Eslabón 4 de 7');
+  await expect(page.getByTestId('cause-node-join')).toContainText('causa inmediata');
+  await expect(page.getByTestId('cause-node-crm')).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await next.click();
+  await expect(page.getByTestId('cause-node-crm')).toContainText('causa raíz');
+  await expect(page.getByTestId('cause-node-migration')).toContainText('hipótesis');
+  await expect(page.getByTestId('cause-edges')).toContainText('CRM sin unicidad en customer_id → JOIN ventas–clientes');
+  await expect(page.locator('[data-field]')).toHaveCount(10);
+  await page.locator('#variant-select').selectOption('incidents');
+  await run(page, 'p.seek(7)');
+  await expect(page.getByTestId('cause-traces').locator('tbody tr')).toHaveCount(7);
+  await expect(page.getByTestId('cause-traces')).toContainText('Plataforma digital');
+});
+
+test('capítulo 13: plan responsable con la excepción que mantiene FAIL, procedencia y dimensiones que empeoran', async ({ page }) => {
+  await open(page, 's.setChapter(13); p.seek(0)');
+  await expect(page.getByTestId('rem-empty')).toBeVisible();
+  await run(page, 'p.seek(5)');
+  await expect(page.getByTestId('rem-row-5')).toContainText('Excepción autorizada');
+  await expect(page.getByTestId('rem-row-5')).toContainText('FAIL → FAIL');
+  await expect(page.getByTestId('rem-row-5')).toContainText('ACCEPTED_EXCEPTION');
+  await expect(page.getByTestId('rem-row-1')).toContainText('confirmado');
+  await run(page, 'p.seek(7)');
+  await expect(page.getByTestId('rem-published-now')).toContainText('7 · 625.000 COP');
+  await expect(page.getByTestId('rem-dimensions')).toContainText('85,71 %');
+  await expect(page.getByTestId('rem-treatments')).toContainText('R07 · TIM-01');
+  await page.locator('#variant-select').selectOption('impute');
+  await run(page, 'p.seek(3)');
+  await expect(page.getByTestId('rem-log')).toContainText('supuesto');
+  await expect(page.getByTestId('rem-log')).toContainText('estimado');
+  await page.locator('#variant-select').selectOption('exclude-all');
+  await run(page, 'p.seek(6)');
+  await expect(page.getByTestId('rem-published-now')).toContainText('4 ·');
+});
+
+test('capítulo 15: roles y etapas de la incidencia según la bitácora', async ({ page }) => {
+  await open(page, 's.setChapter(15); p.seek(0)');
+  await expect(page.getByTestId('roles-matrix').locator('tbody tr')).toHaveCount(8);
+  await expect(page.getByTestId('gov-stages').locator('li')).toHaveCount(10);
+  await run(page, 'p.seek(6)');
+  await expect(page.getByTestId('gov-stage-6')).toContainText('Propietario de datos');
+  await expect(page.locator('[data-field="regla"]')).toContainText('6. Asignar responsable');
+  await run(page, 'p.seek(10)');
+  await expect(page.getByTestId('gov-stage-10')).toContainText('Auditoría');
+  await page.locator('#variant-select').selectOption('R08|CON-01');
+  await run(page, 'p.seek(10)');
+  await expect(page.getByTestId('gov-stage-10')).toContainText('Sin responsable');
+  await expect(page.getByTestId('gov-incident')).toContainText('UNDER_REVIEW');
+  await page.locator('#variant-select').selectOption('R07|TIM-01');
+  await run(page, 'p.seek(6)');
+  await expect(page.getByTestId('gov-stage-6')).toContainText('Negocio');
+});
+
+test('evaluación en causa raíz, remediación y gobernanza: sin respuestas visibles', async ({ page }) => {
+  await open(page, 's.setChapter(12); p.seek(7); m.setMode("evaluation")');
+  await expect(page.getByTestId('cause-edges')).toHaveCount(0);
+  await expect(page.getByTestId('cause-node-crm')).not.toContainText('causa raíz');
+  await expect(page.getByTestId('cause-node-migration')).not.toContainText('hipótesis');
+  await run(page, 's.setChapter(13); p.seek(5)');
+  await expect(page.getByTestId('rem-dimensions')).toHaveCount(0);
+  await expect(page.getByTestId('rem-treatments')).toHaveCount(0);
+  await expect(page.getByTestId('rem-log')).not.toContainText('ACCEPTED_EXCEPTION');
+  await expect(page.getByTestId('rem-log')).not.toContainText('FAIL');
+  await run(page, 's.setChapter(15); p.seek(10)');
+  await expect(page.getByTestId('gov-stage-6')).not.toContainText('Propietario');
+  await expect(page.getByTestId('gov-incident')).not.toContainText('REMEDIATED');
+  await expect(page.locator('[data-field="resultado"], [data-field="evidencia"]')).toHaveCount(0);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[title], [aria-label]')].map((el) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`).join(' | '));
+  expect(labels).not.toMatch(/causa raíz|causa inmediata|hipótesis|excepción aceptada|rechazad/i);
+});
+
 const AXE_STATES: { id: string; setup: string }[] = [
   { id: 'matriz paso 7', setup: 's.setChapter(1); p.seek(7)' },
   { id: 'matriz agrupada y resaltada', setup: 's.setChapter(1); p.seek(7); s.set({ group: true, multi: true })' },
@@ -547,6 +629,16 @@ const AXE_STATES: { id: string; setup: string }[] = [
   { id: 'índice: laboratorio', setup: 'm.setMode("lab"); s.setChapter(11)' },
   { id: 'índice: evaluación', setup: 's.setChapter(11); m.setMode("evaluation")' },
   { id: 'oportunidad', setup: 's.setChapter(8); s.setVariant("later")' },
+  { id: 'causa raíz', setup: 's.setChapter(12); p.seek(7)' },
+  { id: 'causa raíz: incidencias', setup: 's.setChapter(12); s.setVariant("incidents"); p.seek(5)' },
+  { id: 'causa raíz: evaluación', setup: 's.setChapter(12); p.seek(7); m.setMode("evaluation")' },
+  { id: 'remediación', setup: 's.setChapter(13); p.seek(7)' },
+  { id: 'remediación: imputar', setup: 's.setChapter(13); s.setVariant("impute"); p.seek(3); s.set({ showSide: true, sideTab: "code" })' },
+  { id: 'remediación: evaluación', setup: 's.setChapter(13); p.seek(7); m.setMode("evaluation")' },
+  { id: 'gobernanza', setup: 's.setChapter(15); p.seek(8)' },
+  { id: 'gobernanza: en revisión', setup: 's.setChapter(15); s.setVariant("R08|CON-01"); p.seek(10); s.set({ showSide: true, sideTab: "explain" })' },
+  { id: 'gobernanza: evaluación', setup: 's.setChapter(15); p.seek(8); m.setMode("evaluation")' },
+  { id: 'completitud con FMT-02', setup: 's.setChapter(3)' },
   { id: 'evaluación: indicadores', setup: 's.setChapter(1); p.seek(7); s.set({ view: "indicators" }); m.setMode("evaluation")' },
 ];
 
@@ -580,5 +672,11 @@ for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
     await saveShot(page, `docs/capturas/data-quality/cap9-integridad-deteccion-${width}x${height}.png`);
     await run(page, 'm.setMode("lab"); s.setChapter(11)');
     await saveShot(page, `docs/capturas/data-quality/cap11-indice-laboratorio-${width}x${height}.png`);
+    await run(page, 'm.setMode("exploration"); s.setChapter(12); p.seek(7)');
+    await saveShot(page, `docs/capturas/data-quality/cap12-causa-raiz-${width}x${height}.png`);
+    await run(page, 's.setChapter(13); p.seek(7)');
+    await saveShot(page, `docs/capturas/data-quality/cap13-remediacion-${width}x${height}.png`);
+    await run(page, 's.setChapter(15); s.setVariant("R07|TIM-01"); p.seek(10)');
+    await saveShot(page, `docs/capturas/data-quality/cap15-gobernanza-${width}x${height}.png`);
   });
 }

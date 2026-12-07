@@ -3,6 +3,7 @@ import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { chapterById, hasChapter, programOf, variantOf, viewsOf, type Chapter, type StartAt, type ViewId } from '../content/chapters';
 import { INTEGRITY_STEPS, profileSteps } from '../content/programs';
+import { causeSteps, GOVERNANCE_STEPS, remediationSteps } from '../content/programs2';
 import { INDEX_DEFAULTS, sanitizeIndexConfig, type IndexConfig } from '../domain/qindex';
 import { baseDataset } from '../domain/dataset';
 import { checkpoints, evaluate } from '../domain/evaluate';
@@ -64,7 +65,7 @@ export const playback = createStepPlayback({ steps: 7, intervalMs: 1500, capabil
 export const modes = createModeSession(MODULE_ID);
 
 /** Parámetros que distinguen una evaluación: conjunto de datos, antigüedad máxima de TIM-01 e instante de evaluación. */
-export interface EvalSpec { dataset: 'base' | 'no-billing'; timDays?: number; evaluatedAt?: string }
+export interface EvalSpec { dataset: 'base' | 'no-billing'; timDays?: number; evaluatedAt?: string; extraRules?: readonly string[] }
 
 /** Conjuntos de datos de los capítulos. El de referencia caída no trae la tabla de facturación. */
 export function datasetOf(id: EvalSpec['dataset'], evaluatedAt?: string): Dataset {
@@ -76,8 +77,8 @@ export function datasetOf(id: EvalSpec['dataset'], evaluatedAt?: string): Datase
 }
 
 /** Reglas del programa; en «Oportunidad» TIM-01 admite otro umbral de antigüedad. */
-function rulesOf(timDays?: number) {
-  const rules = rulesById(BASE_RULE_IDS);
+function rulesOf(timDays?: number, extra: readonly string[] = []) {
+  const rules = rulesById([...BASE_RULE_IDS, ...extra]);
   if (timDays === undefined || !Number.isInteger(timDays) || timDays < 0) return rules;
   const tim = ruleById('TIM-01');
   if (!tim || tim.check.op !== 'maxAge') return rules;
@@ -88,9 +89,9 @@ const cache = new Map<string, Evaluation>();
 /** Evaluación del dataset (memorizada: la entrada es determinista). */
 export function evaluationOf(spec: EvalSpec | EvalSpec['dataset']): Evaluation {
   const s: EvalSpec = typeof spec === 'string' ? { dataset: spec } : spec;
-  const key = `${s.dataset}|${s.timDays ?? ''}|${s.evaluatedAt ?? ''}`;
+  const key = `${s.dataset}|${s.timDays ?? ''}|${s.evaluatedAt ?? ''}|${(s.extraRules ?? []).join(',')}`;
   let ev = cache.get(key);
-  if (!ev) { ev = evaluate(datasetOf(s.dataset, s.evaluatedAt), rulesOf(s.timDays)); cache.set(key, ev); }
+  if (!ev) { ev = evaluate(datasetOf(s.dataset, s.evaluatedAt), rulesOf(s.timDays, s.extraRules)); cache.set(key, ev); }
   return ev;
 }
 
@@ -99,13 +100,16 @@ export function stepsFor(chapter: Chapter, variantId: string | null, evaluation:
   const variant = variantOf(chapter, variantId);
   if (chapter.program === 'profile') return profileSteps(variant);
   if (chapter.program === 'integrity') return INTEGRITY_STEPS;
+  if (chapter.program === 'cause') return causeSteps(variant, evaluation);
+  if (chapter.program === 'remediation') return remediationSteps(variant);
+  if (chapter.program === 'governance') return GOVERNANCE_STEPS;
   return checkpoints(evaluation, programOf(chapter, variantId).granularity).length - 1;
 }
 const startOf = (start: StartAt, steps: number): number => (start === 'begin' ? 0 : start === 'end' ? steps : Math.max(0, Math.min(steps, Math.round(start))));
 const natural = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
 
 const first = chapterById(1);
-const specOf = (chapter: Chapter, variantId: string | null): EvalSpec => { const p = programOf(chapter, variantId); return { dataset: p.dataset, timDays: p.timDays, evaluatedAt: p.evaluatedAt }; };
+const specOf = (chapter: Chapter, variantId: string | null): EvalSpec => { const p = programOf(chapter, variantId); return { dataset: p.dataset, timDays: p.timDays, evaluatedAt: p.evaluatedAt, extraRules: p.extraRules }; };
 const firstEval = evaluationOf(specOf(first, null));
 
 export const useDq = create<DqState>((set, get) => {

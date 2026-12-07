@@ -62,6 +62,9 @@ export function OperationBand({ view, locked, compact }: { view: DqView; locked:
 const IDLE: Record<string, string> = {
   profile: 'Avance un paso para perfilar la primera columna.',
   integrity: 'Avance un paso para ejecutar la primera escritura.',
+  cause: 'Avance un paso para empezar la investigación.',
+  remediation: 'Avance un paso para aplicar la primera acción del plan.',
+  governance: 'Avance un paso para recorrer la primera etapa del ciclo de vida.',
 };
 
 /**

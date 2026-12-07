@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import { chapterById, programOf, variantOf, type Chapter, type Granularity, type ProgramKind } from '../content/chapters';
+import { causeBand, governanceBand, remediationBand, type CauseFacts, type GovernanceFacts, type RemediationFacts } from '../content/programs2';
 import { integrityBand, profileBand, type IntegrityFacts, type ProfileFacts, type ProgramBand, type ProgramHistoryEntry } from '../content/programs';
 import { shortText, stepFacts, type StepFacts } from '../content/explain';
 import { checkpoints } from '../domain/evaluate';
@@ -42,6 +43,9 @@ export interface DqView {
   history: readonly ProgramHistoryEntry[] | null;
   profile: ProfileFacts | null;
   integrity: IntegrityFacts | null;
+  cause: CauseFacts | null;
+  remediation: RemediationFacts | null;
+  governance: GovernanceFacts | null;
 }
 
 export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
@@ -58,9 +62,11 @@ export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: stri
   const step = stepFacts({ ev: evaluation, granularity, position: at, steps, n, prev, before, after: now, incidentsBefore: summary(evaluation, prev).incidents, incidentsAfter: sum.incidents });
   return {
     chapter, variantId, evaluation, granularity, position: at, steps, n, prev, indicators: now, previous: before, summary: sum, dimensions: dimensionScores(evaluation, n), step,
-    program: 'rules', unit: granularity === 'rule' ? 'Regla' : 'Celda', band: null, history: null, profile: null, integrity: null,
+    program: 'rules', unit: granularity === 'rule' ? 'Regla' : 'Celda', band: null, history: null, profile: null, integrity: null, cause: null, remediation: null, governance: null,
   };
 }
+
+const NONE = { profile: null, integrity: null, cause: null, remediation: null, governance: null } as const;
 
 /** Programas sin matriz (perfilamiento, integridad): los indicadores de reglas se muestran completos solo donde se usan. */
 function programView(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
@@ -70,10 +76,23 @@ function programView(evaluation: Evaluation, chapter: Chapter, variantId: string
   if (chapter.program === 'profile') {
     const r = profileBand(variant, position);
     const steps = r.facts.table.columns.length;
-    return { ...base, position: Math.max(0, Math.min(steps, Math.round(position))), steps, program: 'profile', unit: 'Columna', band: r.band, history: r.history, profile: r.facts, integrity: null };
+    return { ...base, position: Math.max(0, Math.min(steps, Math.round(position))), steps, program: 'profile', unit: 'Columna', band: r.band, history: r.history, ...NONE, profile: r.facts };
+  }
+  if (chapter.program === 'cause') {
+    const r = causeBand(variant, evaluation, position);
+    const steps = r.facts.mode === 'incidents' ? evaluation.incidents.length : r.facts.propagation.steps.length;
+    return { ...base, position: Math.max(0, Math.min(steps, Math.round(position))), steps, program: 'cause', unit: r.band?.unit ?? (r.facts.mode === 'incidents' ? 'Incidencia' : 'Eslabón'), band: r.band, history: r.history, ...NONE, cause: r.facts };
+  }
+  if (chapter.program === 'remediation') {
+    const r = remediationBand(variant, position);
+    return { ...base, position: r.facts.states.indexOf(r.facts.state), steps: r.facts.states.length - 1, program: 'remediation', unit: 'Acción', band: r.band, history: r.history, ...NONE, remediation: r.facts };
+  }
+  if (chapter.program === 'governance') {
+    const r = governanceBand(variant, position);
+    return { ...base, position: Math.max(0, Math.min(10, Math.round(position))), steps: 10, program: 'governance', unit: 'Etapa', band: r.band, history: r.history, ...NONE, governance: r.facts };
   }
   const r = integrityBand(variant, position);
-  return { ...base, position: r.facts.state.step, steps: r.facts.states.length - 1, program: 'integrity', unit: 'Operación', band: r.band, history: r.history, profile: null, integrity: r.facts };
+  return { ...base, position: r.facts.state.step, steps: r.facts.states.length - 1, program: 'integrity', unit: 'Operación', band: r.band, history: r.history, ...NONE, integrity: r.facts };
 }
 
 export function useView(): DqView {
