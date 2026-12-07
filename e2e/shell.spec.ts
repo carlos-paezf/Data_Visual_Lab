@@ -86,6 +86,20 @@ test('reproducción automática: avanza sola hasta el final y se detiene', async
   expect(await fx(page, 'f.playback.getSnapshot().status')).toBe('ended');
 });
 
+test('Espacio sobre una casilla la marca y no reproduce ni pausa (gate F5)', async ({ page }) => {
+  // Casilla insertada en el escenario: el atajo global no debe consumir su tecla de activación.
+  await page.evaluate(() => {
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.id = 'zz-box'; box.setAttribute('aria-label', 'Casilla de prueba');
+    document.querySelector('.app')!.appendChild(box);
+  });
+  await page.locator('#zz-box').focus();
+  await page.keyboard.press(' ');
+  await expect(page.locator('#zz-box')).toBeChecked();
+  await expect(page.getByTestId('status')).toContainText('EN PAUSA');
+  expect(await fx(page, 'f.playback.getSnapshot().status')).not.toBe('playing');
+});
+
 test('inspector especializado del dominio: fila antes y después, con historial navegable', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await fx(page, 'f.playback.seek(4)');

@@ -46,7 +46,9 @@ export function useShortcuts(playback: PlaybackController | null, shortcuts: She
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Espacio activa el control enfocado (botón, enlace o elemento con rol de botón); sin control enfocado, reproduce o pausa.
       const svgButton = role === 'button' && el?.tagName !== 'BUTTON';
-      const onButton = el?.tagName === 'BUTTON' || el?.tagName === 'A' || role === 'button' || role === 'tab' || role === 'radio';
+      // Una casilla o un botón de opción también se activa con Espacio: no se reproduce ni se pausa (gate F5).
+      const onButton = el?.tagName === 'BUTTON' || el?.tagName === 'A' || role === 'button' || role === 'tab' || role === 'radio'
+        || role === 'checkbox' || role === 'switch' || kind === 'checkbox' || kind === 'radio';
       // Mantener pulsada una tecla no repite los atajos de alternancia; solo las flechas se repiten.
       if (e.repeat && !e.key.startsWith('Arrow')) { if (e.key === ' ') e.preventDefault(); return; }
       const caps = pb?.capabilities;
