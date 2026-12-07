@@ -3,7 +3,7 @@ import { tableOf, tablesOf, type RowStatus, type TableId } from '../../domain/ta
 import { CANONICAL, type Strategy, type Value } from '../../domain/types';
 import { useEtl } from '../../state/store';
 import type { View } from '../../state/view';
-import { NODES, STATUS, statusOf, STRATEGY_LABEL } from '../format';
+import { maskStatus, NODES, STATUS, statusOf, STRATEGY_LABEL } from '../format';
 import type { LensProps } from '../LensArea';
 
 /** Selector de la tubería que muestran las vistas de una sola tubería. */
@@ -23,7 +23,7 @@ export const PAGE_SIZE = 10;
 const FILTERS: (RowStatus | 'all')[] = ['all', 'original', 'active', 'transformed', 'quarantined', 'duplicate', 'dropped', 'published'];
 
 /** Explorador tabular: esquema, tipos, claves, nulos, estados, filtro y paginación. */
-export function TablesLens({ view }: LensProps) {
+export function TablesLens({ view, locked }: LensProps) {
   const focus = useEtl((s) => s.focus);
   const table = useEtl((s) => s.table);
   const filter = useEtl((s) => s.filter);
@@ -31,10 +31,13 @@ export function TablesLens({ view }: LensProps) {
   const selected = useEtl((s) => s.selected);
   const set = useEtl((s) => s.set);
   const lane = view[focus];
-  const tables = tablesOf(view.scenario, focus, lane.state);
+  // Con candado no se separa la tabla de duplicados ni se ofrece filtrar por duplicado o perdido.
+  const tables = tablesOf(view.scenario, focus, lane.state).filter((x) => !locked || x.id !== 'duplicates');
   const id: TableId = tables.some((t) => t.id === table) ? table : 'work';
   const t = tableOf(view.scenario, focus, lane.state, id);
-  const rows = filter === 'all' ? t.rows : t.rows.filter((r) => r.status === filter);
+  const visible = t.rows.filter((r) => !(locked && r.status === 'dropped')).map((r) => (locked ? { ...r, status: maskStatus(r.status, true) } : r));
+  const active = locked && (filter === 'duplicate' || filter === 'dropped') ? 'all' : filter;
+  const rows = active === 'all' ? visible : visible.filter((r) => r.status === active);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const at = Math.min(page, pages - 1);
   const shown = rows.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
@@ -49,15 +52,15 @@ export function TablesLens({ view }: LensProps) {
           </select>
         </label>
         <label>Estado
-          <select value={filter} onChange={(e) => set({ filter: e.target.value as RowStatus | 'all', page: 0 })} data-testid="table-filter">
-            {FILTERS.map((f) => <option key={f} value={f}>{f === 'all' ? 'Todos' : STATUS[f].label}</option>)}
+          <select value={active} onChange={(e) => set({ filter: e.target.value as RowStatus | 'all', page: 0 })} data-testid="table-filter">
+            {FILTERS.filter((f) => !locked || (f !== 'duplicate' && f !== 'dropped')).map((f) => <option key={f} value={f}>{f === 'all' ? 'Todos' : STATUS[f].label}</option>)}
           </select>
         </label>
         <span className="lens-meta"><b>{t.schema}.{t.name}</b> · {t.source} · {t.meta.map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
       </div>
       <div className="table-wrap">
         <table className="grid" data-testid="grid">
-          <caption className="sr-only">{t.name}: {rows.length} filas{filter !== 'all' ? ` con estado ${STATUS[filter].label}` : ''}</caption>
+          <caption className="sr-only">{t.name}: {rows.length} filas{active !== 'all' ? ` con estado ${STATUS[active].label}` : ''}</caption>
           <thead>
             <tr>
               <th scope="col">Estado</th>
@@ -87,7 +90,7 @@ export function TablesLens({ view }: LensProps) {
                 })}
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={t.columns.length + 1} className="muted">Sin filas{filter !== 'all' ? ' con este estado' : ' en este paso'}.</td></tr>}
+            {!shown.length && <tr><td colSpan={t.columns.length + 1} className="muted">Sin filas{active !== 'all' ? ' con este estado' : ' en este paso'}.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -121,7 +124,7 @@ export function RecordLens({ view, locked }: LensProps) {
   const meta = (s: Strategy) => {
     const rec = recOf(s);
     if (!rec) return 'sin extraer';
-    const st = statusOf(rec);
+    const st = maskStatus(statusOf(rec), locked);
     return `${STATUS[st].glyph} ${STATUS[st].label} · en ${NODES[s].find((n) => n.id === rec.node)?.label ?? rec.node}`;
   };
   const changes = (etl ?? elt)?.changes ?? [];

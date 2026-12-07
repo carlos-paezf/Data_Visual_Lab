@@ -3,7 +3,7 @@ import { tally } from '../domain/engine';
 import type { NodeId, Phase, Rec, Strategy } from '../domain/types';
 import { useEtl } from '../state/store';
 import type { LaneView, View } from '../state/view';
-import { NODES, PHASE_LABEL, plural, STATUS, statusOf, STRATEGY_LABEL, type NodeSpec } from './format';
+import { apartOf, maskStatus, NODES, PHASE_LABEL, plural, STATUS, statusOf, STRATEGY_LABEL, type NodeSpec } from './format';
 
 /** A partir de este número de registros en un nodo se muestra el recuento en lugar de una ficha por registro. */
 export const MAX_CHIPS = 24;
@@ -13,8 +13,7 @@ export const MAX_CHIPS = 24;
 export function Chip({ rec, strategy, locked = false }: { rec: Rec; strategy: Strategy; locked?: boolean }) {
   const selected = useEtl((s) => s.selected?.rid === rec.rid);
   const set = useEtl((s) => s.set);
-  const real = statusOf(rec);
-  const status = locked && (real === 'duplicate' || real === 'dropped') ? 'quarantined' : real;
+  const status = maskStatus(statusOf(rec), locked);
   return (
     <button type="button" className={`chip st-${status} ${selected ? 'sel' : ''}`} aria-pressed={selected} data-rid={rec.rid} data-status={status}
       title={`${rec.rid} · ${STATUS[status].label}${rec.issue ? ` · ${rec.issue.ruleId}` : ''}`}
@@ -67,8 +66,7 @@ function Lane({ lane, available, noStaging, locked }: { lane: LaneView; availabl
   const nodes = NODES[strategy];
   const outside = nodes.filter((n) => !n.dest);
   const inside = nodes.filter((n) => n.dest);
-  // Con candado, lo perdido por un JOIN no aparece apartado (un pipeline real no deja ese rastro) ni se cuenta aparte.
-  const apart = state.records.filter((r) => r.status === 'quarantined' || r.status === 'duplicate' || (r.status === 'dropped' && !locked));
+  const apart = apartOf(state.records, locked);
   return (
     <section className={`lane lane-${strategy}`} aria-label={`Tubería ${STRATEGY_LABEL[strategy]}`} data-testid={`lane-${strategy}`}>
       <header className="lane-head">
@@ -80,7 +78,7 @@ function Lane({ lane, available, noStaging, locked }: { lane: LaneView; availabl
         </ol>
         <span className="lane-now" data-testid={`now-${strategy}`}>{op ? `${op.title} · ${op.where}` : 'Sin ejecutar'}</span>
         <span className="lane-tally" data-testid={`tally-${strategy}`}>
-          adquiridos <b>{t.acquired}</b> · publicados <b>{t.published}</b> · cuarentena <b>{t.quarantined}</b> · duplicados <b>{t.duplicate}</b>
+          adquiridos <b>{t.acquired}</b> · publicados <b>{t.published}</b> · cuarentena <b>{locked ? t.quarantined + t.duplicate : t.quarantined}</b>{!locked && <> · duplicados <b>{t.duplicate}</b></>}
           {t.dropped > 0 && !locked && <> · perdidos <b className="bad">{t.dropped}</b></>}
         </span>
       </header>

@@ -8,7 +8,7 @@ import { MAX_TEXT } from '../../domain/scenario';
 import { CANONICAL, type Rec } from '../../domain/types';
 import { extractStrategyOf, useEtl } from '../../state/store';
 import type { LaneView } from '../../state/view';
-import { cutNote, MAX_ROWS, plural, STATUS, statusOf, STRATEGY_LABEL } from '../format';
+import { apartOf, cutNote, maskStatus, MAX_ROWS, plural, STATUS, statusOf, STRATEGY_LABEL } from '../format';
 import type { LensProps } from '../LensArea';
 import { NumberField } from '../NumberField';
 import { LaneSwitch } from './DataLenses';
@@ -50,7 +50,7 @@ export function QuarantineLens({ view, lab, locked }: LensProps) {
   const errors = useEtl((s) => s.errors);
   const set = useEtl((s) => s.set);
   const lane = view[focus];
-  const apart = lane.state.records.filter((r) => r.status === 'quarantined' || r.status === 'duplicate' || r.status === 'dropped');
+  const apart = apartOf(lane.state.records, locked);
   return (
     <div className="quarantine" data-testid="quarantine">
       <div className="lens-bar">
@@ -63,13 +63,13 @@ export function QuarantineLens({ view, lab, locked }: LensProps) {
       {cutNote(apart.length) && <p className="muted cut-note" data-testid="cut-note">{cutNote(apart.length)}</p>}
       <ul className="q-list">
         {apart.slice(0, MAX_ROWS).map((r) => {
-          const st = statusOf(r);
+          const st = maskStatus(statusOf(r), locked);
           const i = r.issue;
           return (
             <li key={r.rid} className={`q-item st-row-${st}`} data-rid={r.rid}>
               <header>
                 <button type="button" className="link" onClick={() => set({ selected: { rid: r.rid, field: i?.field ?? null } })}>{r.rid}</button>
-                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i && !locked ? ISSUE_LABEL[i.kind] : locked ? STATUS.quarantined.label : STATUS[st].label}</span>
+                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i && !locked ? ISSUE_LABEL[i.kind] : STATUS[st].label}</span>
                 <span className="muted">{r.sourceId} · {r.batchId} · {r.runId}</span>
                 {i?.decision && <span className="badge">{DECISION_LABEL[i.decision]}</span>}
               </header>
@@ -84,7 +84,7 @@ export function QuarantineLens({ view, lab, locked }: LensProps) {
                   {!locked && <div className="wide"><dt>Posible corrección</dt><dd>{i.remedy}</dd></div>}
                 </dl>
               ) : locked ? <p>Sin registro de auditoría asociado.</p> : <p className="bad">Descartado por un INNER JOIN sin validación previa: un pipeline real no dejaría rastro de esta pérdida.</p>}
-              {lab && st === 'quarantined' && <Resolve rec={r} />}
+              {lab && r.status === 'quarantined' && <Resolve rec={r} />}
             </li>
           );
         })}

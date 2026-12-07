@@ -3,6 +3,11 @@ import type { NodeId, Phase, Rec, Strategy } from '../domain/types';
 
 /** Estado visible de un registro: el estado lógico más «transformado» (vigente y con cambios). */
 export const statusOf = (r: Rec): RowStatus => (r.status === 'active' ? (r.changes.length ? 'transformed' : 'active') : r.status);
+/** Con candado de evaluación, duplicado y perdido se muestran como «En cuarentena»: el motivo es lo que se evalúa. */
+export const maskStatus = (st: RowStatus, locked: boolean): RowStatus => (locked && (st === 'duplicate' || st === 'dropped') ? 'quarantined' : st);
+/** Registros apartados que se muestran. Con candado, lo perdido por un JOIN no deja rastro (como en un pipeline real). */
+export const apartOf = (records: readonly Rec[], locked: boolean): Rec[] =>
+  records.filter((r) => r.status === 'quarantined' || r.status === 'duplicate' || (r.status === 'dropped' && !locked));
 
 /** Cada estado tiene símbolo y texto propios: el color nunca es el único indicador. */
 export const STATUS: Record<RowStatus, { glyph: string; label: string }> = {

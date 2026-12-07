@@ -8,7 +8,7 @@ import { ruleById } from '../domain/rules';
 import { CANONICAL, type OpKind } from '../domain/types';
 import { playback, useEtl, type SideTab } from '../state/store';
 import type { LaneView, View } from '../state/view';
-import { NODES, STATUS, statusOf, STRATEGY_LABEL } from './format';
+import { maskStatus, NODES, STATUS, statusOf, STRATEGY_LABEL } from './format';
 
 const lineKind = (lane: LaneView): Exclude<OpKind, 'retry'> | null => {
   const op = lane.op;
@@ -92,7 +92,7 @@ export function RecordInspector({ view, locked = false }: { view: View; locked?:
       </InspectorPanel>
     );
   }
-  const status = statusOf(rec);
+  const status = maskStatus(statusOf(rec), locked);
   const node = NODES[focus].find((n) => n.id === rec.node);
   const standardized = Object.keys(rec.values).length > 0;
   return (

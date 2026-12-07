@@ -170,7 +170,14 @@ simuladores, atrás, recarga, paneles abiertos antes y después de activar). Ver
 
 Prueba de regresión: `tests/etl-module.test.ts` («gate Fase 3 (G1–G4)»): 4 estrategias × 3 JOIN × 2 listados, motivo
 de detención, etiquetas de fichas y Cuarentena. E2E de ETL en Chromium: 62/62. La verificación focalizada de G1–G4 la
-hace un revisor distinto del que implementó; su resultado se anota a continuación.
+hace un revisor distinto del que implementó.
+
+**Verificación focalizada 1 (sobre `35f4d64`): no superado.** G1 y G2 resueltos en Chromium y WebKit, sin regresión sin
+candado. Residuos: **G3b** (Medio) Cuarentena y Tablas seguían listando el registro perdido y la leyenda «Perdido»;
+**G4b** (Bajo-medio) el contador «duplicados N» de los carriles, el glifo `2×` y la tabla «Duplicados apartados».
+Corrección: `maskStatus`/`apartOf` en `format.ts`, aplicados en carriles, Cuarentena, Tablas (sin tabla ni filtro de
+duplicados o perdidos), comparador e inspector; un solo contador «cuarentena» con candado. La prueba «gate Fase 3»
+cubre ahora esas vistas. E2E de ETL: 124/124 en Chromium y WebKit.
 
 Observaciones del subagente de documentación, sin corregir: `OUT_UNIQUE` figura en el catálogo de reglas y ninguna
 traza la cita; `COLUMN_LINEAGE` nombra `api.segmentos.segment` sin nodo de fuente; el promedio no tiene nodo de linaje.

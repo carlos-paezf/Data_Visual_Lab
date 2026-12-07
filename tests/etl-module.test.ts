@@ -434,9 +434,32 @@ describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vista
     expect(open).toContain(', perdido');
     expect(open).toContain(', duplicado');
     const closed = lanes(lost, true);
-    for (const t of [', perdido', ', duplicado', '· Perdido', '· Duplicado', 'perdidos <b']) expect(closed, `carriles: «${t}»`).not.toContain(t);
+    for (const t of [', perdido', ', duplicado', '· Perdido', '· Duplicado', 'perdidos <b', 'duplicados <b']) expect(closed, `carriles: «${t}»`).not.toContain(t);
+    // Verificación focalizada (G3b/G4b): Cuarentena, Tablas y comparador tampoco distinguen duplicado ni perdido.
+    const { RecordLens, TablesLens } = await import('../src/simulations/etl-vs-elt/components/lenses/DataLenses');
+    const { apartOf } = await import('../src/simulations/etl-vs-elt/components/format');
+    const lostRec = lost.etl.state.records.find((r) => r.status === 'dropped');
+    expect(lostRec, 'el escenario debe perder un registro en el JOIN').toBeTruthy();
+    const giveaway = ['Duplicado', 'Perdido', '2×', '✕', 'Duplicados apartados'];
+    useEtl.setState({ focus: 'etl', filter: 'all', page: 0 });
+    for (const table of ['work', 'duplicates', 'quarantine'] as const) {
+      useEtl.setState({ table: table as never });
+      const t = html(TablesLens, lost, true);
+      for (const g of giveaway) expect(t, `Tablas/${table}: «${g}»`).not.toContain(g);
+      expect(t).not.toContain(`>${lostRec!.rid}<`);
+    }
+    useEtl.setState({ table: 'work' as never });
+    expect(html(TablesLens, lost, false)).toContain('Duplicados apartados');
     const q = html(QuarantineLens, lost, true);
-    expect(q).not.toContain('Duplicado');
-    expect(q).not.toContain('Perdido');
+    for (const g of giveaway) expect(q, `Cuarentena: «${g}»`).not.toContain(g);
+    expect(q).not.toContain(`>${lostRec!.rid}<`);
+    expect(q).toContain(`${apartOf(lost.etl.state.records, true).length} registros apartados`);
+    expect(html(QuarantineLens, lost, false)).toContain(`>${lostRec!.rid}<`);
+    for (const rid of [lostRec!.rid, lost.etl.state.records.find((r) => r.status === 'duplicate')!.rid]) {
+      useEtl.setState({ selected: { rid, field: null } });
+      const r = html(RecordLens, lost, true);
+      for (const g of giveaway) expect(r, `Registro ${rid}: «${g}»`).not.toContain(g);
+    }
+    useEtl.setState({ selected: null });
   });
 });
