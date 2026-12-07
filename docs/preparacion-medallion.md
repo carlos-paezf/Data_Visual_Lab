@@ -36,10 +36,10 @@ En consecuencia, «reutilizable» significa una de dos cosas:
 
 ## Necesidades reales que Medallion podría traer a `shared`
 
-1. **Generador pseudoaleatorio con semilla.** `mulberry32` está copiado tres veces: ETL en `scenario.ts`, DQ en
-   `rng.ts` e IvF en `pushdownLab.ts`. Si Medallion genera datos, sería la cuarta copia. Es el candidato más claro para
-   extraer en esa fase, partiendo de la API de `data-quality/domain/rng.ts` (`createRng`, `deriveSeed`). Es lógica pura
-   y sin dominio.
+1. **Generador pseudoaleatorio con semilla.** `mulberry32` estaba copiado cuatro veces: Batch vs. Stream en `generator.ts`, ETL en `scenario.ts`, DQ en
+   `rng.ts` e IvF en `pushdownLab.ts`. **Extraído en la Fase 6** a `src/shared/random/rng.ts` (`mulberry32`, `createRng`,
+   `deriveSeed`, a partir de la API de DQ), con valores dorados que prueban que las secuencias no cambian. Medallion debe
+   importarlo de `shared` en lugar de crear otra copia.
 2. **Diagrama de DAG.** `PlanDiagram` de IvF dibuja el plan con ubicación por nodo. Un diagrama de capas
    Bronze/Silver/Gold con operadores podría reutilizarlo. Se extrae solo si Medallion lo usa sin cambios de contrato.
 3. **Vista de linaje.** ETL e IvF tienen modelos de linaje distintos y vistas propias. No hay todavía un contrato común.

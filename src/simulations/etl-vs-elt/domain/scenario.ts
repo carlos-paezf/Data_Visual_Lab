@@ -1,3 +1,5 @@
+import { mulberry32 } from '../../../shared/random/rng';
+
 import { parseAmountCOP } from './rules';
 import { CANONICAL, type CatalogRow, type Cells, type Options, type Scenario, type SegmentRow, type SourceBatch, type SourceRecord } from './types';
 
@@ -210,18 +212,6 @@ export function sanitizeLab(input: unknown): LabParams {
   };
 }
 
-/** Generador pseudoaleatorio determinístico (mulberry32). */
-function prng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const CITIES = [' bogotá ', 'MEDELLÍN', 'Cali', 'barranquilla', ' CARTAGENA', 'Bucaramanga '];
 const pad = (n: number, width: number) => String(n).padStart(width, '0');
 const dotted = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -229,7 +219,7 @@ const dotted = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 /** Escenario sintético del laboratorio. La misma semilla y los mismos parámetros dan el mismo escenario. */
 export function generateScenario(input: unknown, options: Options = DEFAULT_OPTIONS): Scenario {
   const p = sanitizeLab(input);
-  const rnd = prng(p.seed);
+  const rnd = mulberry32(p.seed);
   const customers = Math.min(12, Math.max(3, Math.ceil(p.records / 4)));
   const catalog: CatalogRow[] = Array.from({ length: customers }, (_, i) => ({
     key: `K${pad(i + 1, 2)}`, customer_id: `C${pad(i + 1, 2)}`, city: CITIES[i % CITIES.length], email: `cliente${pad(i + 1, 2)}@ejemplo.test`,

@@ -21,6 +21,7 @@ concreto. Cada módulo decide cómo calcula su estado y lo conecta al armazón m
 | `teacher/` | `TeacherPanel` (secciones, cierre, aviso de edición) y `QuestionList` | No (el contenido es del módulo) |
 | `ui/` | `FitSvg`, `Splitter`, `Tabs`, glosario, iconos, `hooks`, `sim-shell.css`, `ui.css` | No |
 | `glossary/` | Fuente única de terminología de toda la biblioteca. Es la excepción declarada: contiene términos de cada simulador, etiquetados con su identificador | Sí (datos, no lógica) |
+| `random/` | `mulberry32`, `createRng` (random, int, pick, shuffle, normal) y `deriveSeed`: PRNG determinista con semilla, lógica pura. Extraído en la Fase 6 de las cuatro copias de ETL, DQ, IvF y Batch vs. Stream (valores dorados en `tests/shared-random.test.ts`) | No |
 | `simulation/` | `Kernel` (eventos discretos) y `ReplayHistory`. **Opcionales**: solo para dominios que los necesiten | No |
 
 Lo que **no** se compartió, y por qué, está en [Qué sigue siendo específico](#qué-sigue-siendo-específico-de-batch-vs-stream).
@@ -250,7 +251,7 @@ Fase 5, ver abajo).
 ## Cuarto consumidor: Integración vs. Federación (Fase 5)
 
 `src/simulations/integration-vs-federation/` usa `shared` sin importar de los otros simuladores. Su dominio no importa
-ni siquiera el núcleo. Detalle en [integration-vs-federation/arquitectura.md](integration-vs-federation/arquitectura.md).
+ni siquiera el núcleo de eventos discretos (`shared/simulation`); sí usa `shared/random` para el PRNG desde la Fase 6. Detalle en [integration-vs-federation/arquitectura.md](integration-vs-federation/arquitectura.md).
 
 | Clasificación | Piezas |
 |---|---|

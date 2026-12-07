@@ -122,8 +122,8 @@ Estado del núcleo tras la Fase 5 (vigente; lo anterior es histórico):
   `prefers-reduced-motion`.
 - `QuestionCard` no registra la predicción del estudiante (R3-07 de la Fase 5; PED-04): sigue siendo una propuesta.
 - El candado de evaluación es pedagógico (`sessionStorage`), no un control de seguridad.
-- `mulberry32` está copiado en tres dominios y `NumberField` en dos simuladores: candidatos a extraer cuando haya
-  un consumidor más ([preparacion-medallion.md](preparacion-medallion.md)).
+- `mulberry32` estaba copiado en cuatro dominios; se extrajo en la Fase 6 a `shared/random`. `NumberField` sigue en dos
+  simuladores: candidato a extraer cuando haya un consumidor más ([preparacion-medallion.md](preparacion-medallion.md)).
 
 ## Recomendaciones de evolución
 

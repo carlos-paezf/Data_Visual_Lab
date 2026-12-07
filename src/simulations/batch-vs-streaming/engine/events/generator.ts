@@ -1,16 +1,5 @@
 import type { Channel, GenParams, Incident, SimConfig, SimEvent } from '../types';
-
-/** PRNG determinístico (mulberry32): misma semilla, misma secuencia. */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32 } from '../../../../shared/random/rng';
 
 const CHANNELS: Channel[] = ['web', 'app', 'marketplace', 'call-center'];
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');

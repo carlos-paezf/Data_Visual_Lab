@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LAB_COLUMNS, LAB_DEFAULTS, LAB_DISCLAIMER, LAB_THRESHOLD, generateLab, labQuery, mulberry32, passingRows, runLab, sanitizeLab,
+  LAB_COLUMNS, LAB_DEFAULTS, LAB_DISCLAIMER, LAB_THRESHOLD, generateLab, labQuery, passingRows, runLab, sanitizeLab,
   type LabParams, type LabRun, type LabVariant,
 } from '../src/simulations/integration-vs-federation/domain/pushdownLab';
 import { filter } from '../src/simulations/integration-vs-federation/domain/operators';
+import { mulberry32 } from '../src/shared/random/rng';
 import { tableOf } from '../src/simulations/integration-vs-federation/domain/catalog';
 
 const params = (over: Partial<LabParams> = {}): LabParams => ({ ...LAB_DEFAULTS, ...over });

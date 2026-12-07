@@ -1,3 +1,5 @@
+import { mulberry32 } from '../../../shared/random/rng';
+
 import { DEFAULT_COST, run } from './execute';
 import { plan, NO_PUSHDOWN } from './planner';
 import type { Aggregate, Catalog, Column, PushdownConfig, Query, Row, RunContext, RunResult, Source } from './types';
@@ -80,18 +82,6 @@ export function sanitizeLab(requested: LabRequest): SanitizedLab {
     accepted[key] = v;
   }
   return { requested: { ...requested }, accepted, adjustments };
-}
-
-/** PRNG mulberry32: determinista a partir de una semilla entera. */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /** Filas que cumplen el filtro: exactamente round(N × s). */
