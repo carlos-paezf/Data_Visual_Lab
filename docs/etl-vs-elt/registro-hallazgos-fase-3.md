@@ -181,3 +181,12 @@ cubre ahora esas vistas. E2E de ETL: 124/124 en Chromium y WebKit.
 
 Observaciones del subagente de documentación, sin corregir: `OUT_UNIQUE` figura en el catálogo de reglas y ninguna
 traza la cita; `COLUMN_LINEAGE` nombra `api.segmentos.segment` sin nodo de fuente; el promedio no tiene nodo de linaje.
+
+**Verificación focalizada 2 (sobre `7827037`): superado.** Mismo revisor independiente, Chromium y WebKit a 1280×720,
+caps. 2, 7, 8 (`inner`, `dup-naive`), 9 `raw`, 10 `insert` y 15 `load-partial`; vistas Operación, Cuarentena, Carga,
+Capas, Tablas (todas las tablas y filtros), Registro e inspector. Con candado no aparecen «Duplicado», «Perdido», `2×`,
+`✕` ni `data-status` duplicate/dropped; G1 y G2 siguen resueltos; sin candado no hay regresión. Residuos aceptados: el
+paso genérico «Resolver duplicados» del listado y la operación como evidencia de auditoría (N6).
+
+**Veredicto documental de la Fase 3: cerrada con limitaciones aceptadas** (Firefox no disponible en el equipo de
+pruebas, lector de pantalla y proyector físico no verificados).
