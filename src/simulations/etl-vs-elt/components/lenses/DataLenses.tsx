@@ -130,7 +130,8 @@ export function RecordLens({ view }: LensProps) {
       <div className="lens-bar">
         <label>Registro
           <select value={rid ?? ''} onChange={(e) => set({ selected: { rid: e.target.value, field: null } })} data-testid="record-select">
-            {all.map((x) => <option key={x.rid} value={x.rid}>{x.rid} · {x.batch.sourceId} · {x.batch.batchId}</option>)}
+            {/* Con lotes grandes el desplegable ofrece los primeros registros y el seleccionado; el resto se elige desde Tablas o desde una ficha. */}
+            {all.filter((x, i) => i < 200 || x.rid === rid).map((x) => <option key={x.rid} value={x.rid}>{x.rid} · {x.batch.sourceId} · {x.batch.batchId}</option>)}
           </select>
         </label>
         <span className="lens-meta">El valor original nunca se pierde: cada cambio guarda el valor anterior, la regla y su versión.</span>

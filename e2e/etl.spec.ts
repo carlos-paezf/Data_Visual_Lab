@@ -12,7 +12,7 @@ async function open(page: Page, setup = '') {
 }
 /** Ejecuta código contra el almacén (`s`), la reproducción (`p`) y los modos (`m`) del módulo, solo en desarrollo. */
 const run = async (page: Page, code: string) => {
-  await page.evaluate(`(() => { const { store, playback: p, modes: m } = window.__etl; const s = store.getState(); ${code}; })()`);
+  await page.evaluate(`(() => { const { store, playback: p, modes: m } = window.__dvl_etl; const s = store.getState(); ${code}; })()`);
   await page.waitForTimeout(120);
 };
 const tally = async (page: Page, lane: 'etl' | 'elt') => (await page.getByTestId(`tally-${lane}`).innerText()).replace(/\s+/g, ' ');
@@ -49,13 +49,13 @@ test('reproducción automática, pausa, retroceso, salto y reinicio', async ({ p
   await open(page, 's.setChapter(2); p.seek(0); p.setSpeed(2)');
   await page.keyboard.press('Space');
   await expect(page.getByTestId('status')).toContainText('REPRODUCIENDO');
-  await expect.poll(() => page.evaluate(() => (window as any).__etl.playback.getSnapshot().position)).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position)).toBeGreaterThanOrEqual(2);
   await page.keyboard.press('Space');
-  const at = await page.evaluate(() => (window as any).__etl.playback.getSnapshot().position);
+  const at = await page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position);
   await page.waitForTimeout(900);
-  expect(await page.evaluate(() => (window as any).__etl.playback.getSnapshot().position)).toBe(at);
+  expect(await page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position)).toBe(at);
   await page.keyboard.press('ArrowLeft');
-  expect(await page.evaluate(() => (window as any).__etl.playback.getSnapshot().position)).toBe(at - 1);
+  expect(await page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position)).toBe(at - 1);
   await run(page, 'p.seek(8)');
   await expect(page.getByTestId('now-etl')).toContainText('Resolver duplicados');
   await expect(page.locator('[data-testid="lane-etl"] .chip[data-rid="R03"]')).toHaveAttribute('data-status', 'duplicate');
@@ -75,8 +75,8 @@ test('código sincronizado, explicación, historial navegable e inspector de reg
   await expect(page.locator('.editor .kind').nth(0)).toHaveText('Python · pandas');
   await expect(page.locator('.editor .kind').nth(1)).toHaveText('SQL · PostgreSQL');
   await page.getByTestId('side-explain').click();
-  await expect(page.getByTestId('explain')).toContainText('Motor de transformación externo'.toLowerCase());
-  await expect(page.getByTestId('explain')).toContainText('dentro del destino analítico (sql)');
+  await expect(page.getByTestId('explain')).toContainText('Dónde se ejecuta: Motor de transformación externo');
+  await expect(page.getByTestId('explain')).toContainText('Dónde se ejecuta: Dentro del destino analítico (SQL)');
   await page.getByTestId('side-history').click();
   await page.locator('.log-row').nth(1).click();
   await expect(page.getByTestId('sim-time')).toContainText('2');
@@ -130,21 +130,21 @@ test('capítulo de extracción: la incremental no ve el borrado ni el cambio con
 });
 
 test('modos: presentación oculta el panel docente; laboratorio permite inyectar, corregir y auditar', async ({ page }) => {
-  await open(page, 's.setChapter(7)');
+  await open(page, 's.setChapter(7); s.setVariant("null-quarantine")');
   await page.getByTestId('toggle-teacher').click();
   await expect(page.getByRole('complementary', { name: 'Panel del docente' })).toBeVisible();
   await expect(page.getByTestId('tab-incidents')).toBeDisabled();
-  const before = await page.evaluate(() => (window as any).__etl.playback.getSnapshot().position);
+  const before = await page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position);
   await page.getByTestId('mode-presentation').click();
   await expect(page.getByRole('complementary', { name: 'Panel del docente' })).toHaveCount(0);
   // Cambiar de modo no mueve la reproducción ni recalcula.
-  expect(await page.evaluate(() => (window as any).__etl.playback.getSnapshot().position)).toBe(before);
+  expect(await page.evaluate(() => (window as any).__dvl_etl.playback.getSnapshot().position)).toBe(before);
   await page.getByTestId('mode-lab').click();
   await page.keyboard.press('d');
   await page.getByTestId('tab-incidents').click();
   await page.getByTestId('inject-unknown-customer').click();
   await run(page, 'p.seek(p.getSnapshot().max)');
-  expect(await tally(page, 'elt')).toContain('adquiridos 11');
+  expect(await tally(page, 'elt')).toContain('adquiridos 10');
   // Corrección manual en cuarentena: se trata como dato, se audita y el registro se revalida.
   await page.getByTestId('fix-value-R92').fill('<script>alert(1)</script>');
   await page.getByTestId('fix-R92').click();
@@ -160,11 +160,13 @@ test('modos: presentación oculta el panel docente; laboratorio permite inyectar
 test('laboratorio: generador acotado, hipótesis y opciones que cambian el resultado', async ({ page }) => {
   await open(page, 'm.setMode("lab"); s.setChapter(16); s.set({ teacher: true, teacherTab: "scenario" })');
   await page.getByTestId('lab-records').fill('999999');
+  await page.getByTestId('lab-records').press('Enter');
   await page.getByTestId('lab-records').blur();
   await expect(page.getByTestId('lab-records')).toHaveValue('2000');
   await run(page, 'p.seek(p.getSnapshot().max)');
   await expect(page.getByTestId('node-count').first()).toBeVisible();
   await page.getByTestId('lab-records').fill('12');
+  await page.getByTestId('lab-records').press('Enter');
   await page.getByTestId('lab-hypothesis').fill('Con APPEND y dos ejecuciones se duplican las filas');
   const once = await page.getByTestId('target-etl').innerText();
   await page.getByTestId('opt-loadStrategy').selectOption('append');
@@ -213,7 +215,7 @@ test('aislamiento: la evaluación y el estado de un simulador no afectan al otro
   await page.goto(SIM);
   await page.locator('.app[data-module="etl-vs-elt"][data-ready="true"]').waitFor();
   await expect(page.locator('.app')).toHaveAttribute('data-mode', 'evaluation');
-  expect(await page.evaluate(() => { const e = (window as any).__etl; return [e.store.getState().chapterId, e.playback.getSnapshot().position]; })).toEqual([9, 5]);
+  expect(await page.evaluate(() => { const e = (window as any).__dvl_etl; return [e.store.getState().chapterId, e.playback.getSnapshot().position]; })).toEqual([9, 5]);
   await page.goBack();
   await page.locator('.app[data-module="batch-vs-streaming"][data-ready="true"]').waitFor();
   expect(before[1]).toBe(4000);
@@ -281,3 +283,79 @@ for (const [width, height] of [[1920, 1080], [1280, 720]] as const) {
     });
   }
 }
+
+/* ── Correcciones de las revisiones independientes de la Fase 3 ────────── */
+
+test('FE-01 · Evaluación: las vistas no muestran veredictos, clasificaciones ni remedios', async ({ page }) => {
+  await open(page, 's.setChapter(10); s.setVariant("append"); p.seek(17)');
+  await expect(page.getByTestId('load')).toContainText('Repetir la carga duplica las filas');
+  await run(page, 'm.setMode("evaluation", "abc")');
+  await expect(page.getByTestId('load')).toBeVisible();
+  await expect(page.getByTestId('load')).not.toContainText('Repetir la carga');
+  await expect(page.getByTestId('load')).not.toContainText('Estrategia de carga');
+  await run(page, 's.set({ lens: "aggregate" })');
+  await expect(page.getByTestId('agg-verdict')).toHaveCount(0);
+  await run(page, 's.set({ lens: "zones" })');
+  await expect(page.getByTestId('zones')).not.toContainText('propiedad de la sigla');
+  await run(page, 's.set({ lens: "quarantine" })');
+  const quarantine = page.getByTestId('quarantine');
+  await expect(quarantine.locator('.q-item').first()).toBeVisible();
+  for (const text of ['Posible corrección', 'Regla incumplida', 'Valor esperado', 'Inválido']) await expect(quarantine).not.toContainText(text);
+  // El inspector de un registro apartado tampoco explica la regla ni propone el remedio.
+  await quarantine.locator('.q-item .link').first().click();
+  await expect(page.getByTestId('record-issue')).toBeVisible();
+  await expect(page.getByTestId('record-issue')).not.toContainText('Posible corrección');
+  await expect(page.getByTestId('record-issue')).not.toContainText('Valor esperado');
+});
+
+test('FE-07 · los campos numéricos se aplican al confirmar, no en cada pulsación', async ({ page }) => {
+  await open(page, 'm.setMode("lab"); s.setChapter(16); s.set({ teacher: true, teacherTab: "scenario" })');
+  const field = page.getByTestId('lab-records');
+  const records = () => page.evaluate(() => (window as any).__dvl_etl.store.getState().lab.records);
+  const audit = () => page.evaluate(() => (window as any).__dvl_etl.store.getState().audit.length);
+  const before = await audit();
+  await field.fill('');
+  expect(await records()).toBe(24);
+  await field.pressSequentially('500');
+  expect(await records()).toBe(24);
+  expect(await audit()).toBe(before);
+  await field.press('Enter');
+  expect(await records()).toBe(500);
+  expect(await audit()).toBe(before + 1);
+  // Un valor vacío o no numérico no se aplica: el campo vuelve al valor vigente.
+  await field.fill('');
+  await field.blur();
+  await expect(field).toHaveValue('500');
+});
+
+test('FE-04 · en 1280×720 los carriles se resumen cuando la vista no es Operación', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, 's.setChapter(10); s.setVariant("append"); p.seek(17)');
+  await expect(page.getByTestId('lanes')).toHaveAttribute('data-mini', 'true');
+  await expect(page.getByTestId('tally-etl')).toBeVisible();
+  await expect(page.locator('.lane .node').first()).toBeHidden();
+  const tall = (await page.locator('.lens-body').boundingBox())?.height ?? 0;
+  await page.getByTestId('lens-flow').click();
+  await expect(page.getByTestId('lanes')).toHaveAttribute('data-mini', 'false');
+  await expect(page.locator('.lane .node').first()).toBeVisible();
+  const short = (await page.locator('.lens-body').boundingBox())?.height ?? 0;
+  expect(tall).toBeGreaterThan(short + 120);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await run(page, 's.set({ lens: "load" })');
+  await expect(page.getByTestId('lanes')).toHaveAttribute('data-mini', 'false');
+});
+
+test('FE-08 · la vista JOIN arranca con el tipo de JOIN que usa el pipeline', async ({ page }) => {
+  await open(page, 'm.setMode("lab"); s.setChapter(8); s.setVariant("dup-naive"); p.seek(11)');
+  const mode = await page.evaluate(() => (window as any).__dvl_etl.store.getState().scenario.options.joinMode);
+  const type = await page.evaluate(() => (window as any).__dvl_etl.store.getState().joinType);
+  expect(type).toBe(mode === 'left' ? 'left' : 'inner');
+  await expect(page.getByTestId('join-result')).toContainText(`Resultado del ${type.toUpperCase()} JOIN`);
+});
+
+test('QA-01 · con la salida bloqueada, el reintento de carga no publica nada', async ({ page }) => {
+  await open(page, 'm.setMode("lab"); s.setChapter(8); s.setOption({ joinMode: "inner", outputGate: true, failure: { stage: "load", atomic: true, retry: true } }); p.seek(p.getSnapshot().max)');
+  await expect(page.getByTestId('target-etl')).toHaveText('0 filas');
+  await expect(page.getByTestId('target-elt')).toHaveText('0 filas');
+  await expect(page.getByTestId('halted-elt')).toContainText('Publicación bloqueada');
+});

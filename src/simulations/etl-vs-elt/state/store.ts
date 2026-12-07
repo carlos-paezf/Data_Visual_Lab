@@ -126,7 +126,8 @@ export const useEtl = create<EtlState>((set, get) => {
     set({
       // Correcciones y decisiones de registros que ya no existen se descartan: no deben reaparecer solas más tarde.
       ...config, corrections: [...scenario.corrections], decisions: [...scenario.decisions], scenario, comparison, errors: [],
-      audit: audit ? [...s.audit, { n: s.audit.length + 1, ...audit }] : s.audit,
+      // La bitácora conserva las últimas 200 entradas; la numeración sigue siendo la real.
+      audit: audit ? [...s.audit, { n: (s.audit[s.audit.length - 1]?.n ?? 0) + 1, ...audit }].slice(-200) : s.audit,
       selected: s.selected && scenario.batches.some((b) => b.records.some((r) => r.rid === s.selected?.rid)) ? s.selected : null,
     });
     // Política ante un cambio de escenario: la traza se reconstruye entera y la posición se conserva, acotada al nuevo final.
@@ -134,6 +135,9 @@ export const useEtl = create<EtlState>((set, get) => {
     if (seek === 'start') playback.seek(startOf(chapter, comparison));
     return true;
   };
+
+  /** La vista JOIN arranca con el tipo que usa el pipeline, para que su texto y su tabla no se contradigan. */
+  const syncJoin = () => set({ joinType: get().scenario.options.joinMode === 'left' ? 'left' : 'inner', joinKey: null });
 
   return {
     ...initial, scenario: firstScenario, comparison: compare(firstScenario), errors: [], audit: [], hypothesis: '',
@@ -147,16 +151,19 @@ export const useEtl = create<EtlState>((set, get) => {
       set({ lens: chapter.lens, selected: null, question: null, page: 0, filter: 'all', joinKey: null, lineage: DEFAULT_LINEAGE, audit: [], hypothesis: '', table: 'work' });
       set({ cost: sanitizeCost({ ...COST_DEFAULTS, ...chapter.variants?.[0].cost }) });
       rebuild({ chapterId: chapter.id, variantId: chapter.variants?.[0].id ?? null, overrides: {}, incidents: [], corrections: [], decisions: [] }, undefined, 'start');
+      syncJoin();
     },
     setVariant: (id) => {
       const chapter = chapterById(get().chapterId);
       if (!chapter.variants?.some((v) => v.id === id)) return;
       set({ question: null, cost: sanitizeCost({ ...COST_DEFAULTS, ...chapter.variants.find((v) => v.id === id)?.cost }) });
       rebuild({ variantId: id, overrides: {}, corrections: [], decisions: [] }, undefined, 'start');
+      syncJoin();
     },
     setOption: (patch) => {
       const clean = sanitizeOptions({ ...get().scenario.options, ...patch });
       const overrides = { ...get().overrides, ...Object.fromEntries(Object.keys(patch).filter((k) => k in clean).map((k) => [k, clean[k as keyof Options]])) } as Partial<Options>;
+      if ('joinMode' in patch) queueMicrotask(syncJoin);
       rebuild({ overrides }, { action: 'Opción del pipeline', detail: Object.entries(patch).map(([k, v]) => `${k} = ${typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)}`).join(', ') });
     },
     setLab: (patch) => {
@@ -199,5 +206,5 @@ export const extractStrategyOf = (variantId: string | null): ExtractStrategy => 
 
 // Acceso para las pruebas E2E, solo en desarrollo: la compilación de producción no lo incluye.
 if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_DVL_BENCH === '1')) {
-  (window as unknown as { __etl: unknown }).__etl = { store: useEtl, playback, modes };
+  (window as unknown as { __dvl_etl: unknown }).__dvl_etl = { store: useEtl, playback, modes };
 }

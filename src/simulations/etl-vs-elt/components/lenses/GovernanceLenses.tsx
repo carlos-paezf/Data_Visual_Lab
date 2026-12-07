@@ -10,6 +10,7 @@ import { extractStrategyOf, useEtl } from '../../state/store';
 import type { LaneView } from '../../state/view';
 import { cutNote, MAX_ROWS, plural, STATUS, statusOf, STRATEGY_LABEL } from '../format';
 import type { LensProps } from '../LensArea';
+import { NumberField } from '../NumberField';
 import { LaneSwitch } from './DataLenses';
 
 const DECISION_LABEL = { keep: 'Mantener en cuarentena', exclude: 'Excluir de la publicación', exception: 'Publicar con excepción documentada' } as const;
@@ -195,8 +196,7 @@ export function CostLens({ view, lab }: LensProps) {
           <legend>Parámetros {lab ? '' : '(editables en modo Laboratorio)'}</legend>
           {COST_FIELDS.map((f) => (
             <label key={f.key}>{f.label}
-              <input type="number" inputMode="decimal" min={COST_LIMITS[f.key][0]} max={COST_LIMITS[f.key][1]} step={f.step} value={params[f.key]}
-                onChange={(e) => setCost({ [f.key]: Number(e.target.value) })} data-testid={`cost-${f.key}`} />
+              <NumberField min={COST_LIMITS[f.key][0]} max={COST_LIMITS[f.key][1]} step={f.step} value={params[f.key]} onCommit={(n) => setCost({ [f.key]: n })} testId={`cost-${f.key}`} />
             </label>
           ))}
         </fieldset>

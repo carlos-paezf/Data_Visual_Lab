@@ -22,9 +22,10 @@ export function Chip({ rec, strategy }: { rec: Rec; strategy: Strategy }) {
   );
 }
 
-function Chips({ recs, strategy, empty }: { recs: readonly Rec[]; strategy: Strategy; empty?: string }) {
+function Chips({ recs, strategy, empty, over }: { recs: readonly Rec[]; strategy: Strategy; empty?: string; over?: string }) {
   if (!recs.length) return empty ? <span className="node-empty">{empty}</span> : null;
-  if (recs.length > MAX_CHIPS) return <span className="node-count" data-testid="node-count">{recs.length} registros</span>;
+  // Por encima del límite no se dibuja una ficha por registro: se da el recuento (o el texto que indique el nodo).
+  if (recs.length > MAX_CHIPS) return <span className="node-count" data-testid="node-count">{over ?? `${recs.length} registros`}</span>;
   return <span className="chips">{recs.map((r) => <Chip key={r.rid} rec={r} strategy={strategy} />)}</span>;
 }
 
@@ -44,13 +45,13 @@ function Node({ spec, lane, available, noStaging }: { spec: NodeSpec; lane: Lane
             {noStaging ? 'sin staging: en memoria' : !landed ? 'vacío' : state.landing.rows === 0 ? 'purgado tras la carga' : `${plural(state.landing.rows, 'copia', 'copias')} · ${state.landing.persistent ? 'se conserva' : 'temporal'}`}
           </span>
         )}
-        {id === 'target' && <span className="node-note" data-testid={`target-${strategy}`}>{plural(state.target.length, 'fila', 'filas')}</span>}
+        {id === 'target' && <span className="node-note" data-testid={`target-${strategy}`}>{plural(state.target.length, 'fila', 'filas')}{here.length !== state.target.length && here.length > 0 ? ` de ${plural(here.length, 'registro', 'registros')}` : ''}</span>}
         {id === 'consume' && (
           <span className="node-note" data-testid={`kpi-${strategy}`}>
             {state.aggregates ? `${plural(state.aggregates.count, 'venta', 'ventas')} · ${cop(state.aggregates.total)}` : 'sin calcular'}
           </span>
         )}
-        {id !== 'sources' && id !== 'consume' && <Chips recs={here} strategy={strategy} />}
+        {id !== 'sources' && id !== 'consume' && <Chips recs={here} strategy={strategy} over={id === 'target' ? 'detalle en Tablas' : undefined} />}
       </span>
     </li>
   );
@@ -89,7 +90,7 @@ function Lane({ lane, available, noStaging }: { lane: LaneView; available: numbe
       </div>
       <div className="lane-tray">
         <span className="tray-label">Apartados ({apart.length})</span>
-        <Chips recs={apart} strategy={strategy} empty="ninguno" />
+        <Chips recs={apart} strategy={strategy} empty="ninguno" over="detalle en la vista Cuarentena" />
         {state.halted && <span className="halted" role="status" data-testid={`halted-${strategy}`}><b>{state.halted.kind === 'gate' ? 'Publicación bloqueada' : 'Ejecución detenida'}:</b> {state.halted.reason}</span>}
       </div>
     </section>
@@ -97,10 +98,12 @@ function Lane({ lane, available, noStaging }: { lane: LaneView; available: numbe
 }
 
 /** Diagrama de dos carriles: la misma entrada recorre ETL y ELT; la frontera del destino queda a la vista. */
-export function Lanes({ view }: { view: View }) {
+export function Lanes({ view, mini = false }: { view: View; mini?: boolean }) {
   const available = view.scenario.batches.reduce((n, b) => n + b.declared, 0);
   return (
-    <div className="lanes" data-testid="lanes">
+    // «mini»: en pantallas compactas, cuando la vista abierta no es Operación, cada carril se resume en su línea de
+    // cabecera (fase, operación y recuentos) para dejar el alto a la vista del capítulo.
+    <div className={`lanes ${mini ? 'mini' : ''}`} data-testid="lanes" data-mini={mini}>
       <Lane lane={view.etl} available={available} noStaging={view.scenario.options.staging === 'none'} />
       <Lane lane={view.elt} available={available} noStaging={false} />
     </div>

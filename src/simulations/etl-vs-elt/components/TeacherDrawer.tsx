@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { useState } from 'react';
 import { QuestionList, TeacherPanel, type TeacherSection } from '../../../shared/teacher/TeacherPanel';
 import { Icon } from '../../../shared/ui/Icons';
@@ -72,7 +73,7 @@ function ScenarioSection({ view }: { view: View }) {
   const t = view.etl.trace.states[view.etl.trace.states.length - 1];
   return (
     <div className="drawer-body">
-      <p className="muted">Cada cambio vuelve a ejecutar las dos tuberías desde el principio con las mismas reglas. La posición de la reproducción se conserva.</p>
+      <p className="muted">Cada cambio vuelve a ejecutar las dos tuberías desde el principio con las mismas reglas. La posición de la reproducción se conserva. Los campos numéricos se aplican al salir del campo o con Intro.</p>
       {errors.length > 0 && <p className="halted" role="alert" data-testid="scenario-errors">Cambio rechazado: {errors.join(' ')}</p>}
       {view.chapter.lab && (
         <fieldset>
@@ -80,8 +81,7 @@ function ScenarioSection({ view }: { view: View }) {
           {LAB_FIELDS.map((f) => (
             <label key={f.key} className="field" htmlFor={`lab-${f.key}`}>
               <span>{f.label}</span>
-              <input id={`lab-${f.key}`} type="number" inputMode="decimal" min={f.min} max={f.max} step={f.step} value={lab[f.key]}
-                onChange={(e) => setLab({ [f.key]: Number(e.target.value) })} data-testid={`lab-${f.key}`} />
+              <NumberField id={`lab-${f.key}`} min={f.min} max={f.max} step={f.step} value={lab[f.key]} onCommit={(n) => setLab({ [f.key]: n })} testId={`lab-${f.key}`} />
             </label>
           ))}
           <label className="field" htmlFor="lab-hypothesis">

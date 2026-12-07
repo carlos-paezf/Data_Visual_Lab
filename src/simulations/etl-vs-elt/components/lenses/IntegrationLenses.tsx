@@ -203,14 +203,19 @@ const SEL_TYPES: { id: LineageSelection['type']; label: string }[] = [
 ];
 
 /** Linaje: de un indicador, registro, columna, regla o tabla hasta sus fuentes, operaciones y reglas. */
+/** Máximo de registros ofrecidos en un desplegable; el resto se alcanza desde Tablas o desde una ficha. */
+const MAX_OPTIONS = 200;
+
 export function LineageLens({ view }: LensProps) {
   const focus: Strategy = useEtl((s) => s.focus);
   const sel = useEtl((s) => s.lineage);
   const set = useEtl((s) => s.set);
-  const [active, setActive] = useState<string | null>(null);
+  const [picked, setActive] = useState<string | null>(null);
   const lane = view[focus];
   const graph = lineageOf(view.scenario, lane.trace, lane.applied, sel);
-  const rids = view.scenario.batches.flatMap((b) => b.records.map((r) => r.rid));
+  // El nodo resaltado deja de valer si el grafo cambia (otro paso, otra tubería) y ya no lo contiene.
+  const active = picked && graph.layers.some((l) => l.some((n) => n.id === picked)) ? picked : null;
+  const rids = view.scenario.batches.flatMap((b) => b.records.map((r) => r.rid)).slice(0, MAX_OPTIONS);
   const cities = lane.state.aggregates?.byCity.map((c) => c.city) ?? [];
   const options: Record<LineageSelection['type'], { value: string; label: string }[]> = {
     indicator: [{ value: 'total', label: 'Valor total de ventas' }, { value: 'average', label: 'Promedio por transacción' }, ...cities.map((c) => ({ value: `city:${c}`, label: `Ventas de ${c}` }))],
@@ -225,15 +230,22 @@ export function LineageLens({ view }: LensProps) {
   // Nodos relacionados con el nodo activo, aguas arriba y aguas abajo.
   const related = new Set<string>();
   if (active) {
+    // Índice de adyacencia: recorrer todas las aristas por nodo sería cuadrático con miles de registros.
+    const next = { to: new Map<string, string[]>(), from: new Map<string, string[]>() };
+    for (const e of graph.edges) {
+      next.to.set(e.from, [...(next.to.get(e.from) ?? []), e.to]);
+      next.from.set(e.to, [...(next.from.get(e.to) ?? []), e.from]);
+    }
     const walk = (id: string, dir: 'from' | 'to') => {
       related.add(id);
-      for (const e of graph.edges) { const next = dir === 'to' ? (e.from === id ? e.to : null) : (e.to === id ? e.from : null); if (next && !related.has(next)) walk(next, dir); }
+      for (const n of next[dir].get(id) ?? []) if (!related.has(n)) walk(n, dir);
     };
     walk(active, 'to');
     related.delete(active);
     walk(active, 'from');
   }
   const column = sel.type === 'column' ? COLUMN_LINEAGE[sel.column] : null;
+  const shown = graph.contributors.slice(0, 12).join(', ') + (graph.contributors.length > 12 ? ` y ${graph.contributors.length - 12} más` : '');
   return (
     <div className="lineage" data-testid="lineage">
       <div className="lens-bar">
@@ -248,9 +260,10 @@ export function LineageLens({ view }: LensProps) {
             {options[sel.type].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        <span className="lens-meta"><b>{graph.title}</b> · {plural(graph.contributors.length, 'registro de origen', 'registros de origen')}: <span data-testid="lineage-contributors">{graph.contributors.join(', ') || 'ninguno todavía'}</span></span>
+        <span className="lens-meta"><b>{graph.title}</b> · {plural(graph.contributors.length, 'registro de origen', 'registros de origen')}: <span data-testid="lineage-contributors">{shown || 'ninguno todavía'}</span></span>
       </div>
       {column && <p className="muted">Campos de origen: {column.from.join(', ')}.</p>}
+      {active && <p className="muted cut-note">Nodo seleccionado con borde continuo grueso; su procedencia y su impacto, con borde discontinuo.</p>}
       <div className="lineage-graph" role="group" aria-label={`Grafo de linaje de ${graph.title}. Seleccione un nodo para resaltar su procedencia y su impacto.`}>
         {graph.layers.map((layer, i) => layer.length > 0 && (
           <section key={i} className="lineage-layer">
@@ -261,6 +274,7 @@ export function LineageLens({ view }: LensProps) {
                   <button type="button" className={`lin-node k-${n.kind} ${active === n.id ? 'on' : related.has(n.id) ? 'rel' : active ? 'dim' : ''}`} aria-pressed={active === n.id}
                     onClick={() => setActive(active === n.id ? null : n.id)} data-node={n.id}>
                     <b>{n.label}</b><small>{n.detail}</small>
+                    {related.has(n.id) && <span className="sr-only"> (relacionado con el nodo seleccionado)</span>}
                   </button>
                 </li>
               ))}

@@ -81,8 +81,30 @@ describe('límites entre capas', () => {
       }
       expect(closedAt, f).toBe(outside.length - 1);
     }
-    for (const f of ['src/styles/tokens.css', 'src/shared/ui/ui.css', 'src/shared/ui/sim-shell.css', 'src/platform/platform.css']) {
-      expect(readFileSync(f, 'utf8'), f).not.toMatch(/\.bvs\b|\.lane-(batch|micro|stream)|\.pkt\b|\.stage-svg/);
+    for (const f of ['src/styles/tokens.css', 'src/shared/ui/ui.css', 'src/shared/ui/sim-shell.css', 'src/shared/simulation-shell/shell-panels.css', 'src/platform/platform.css']) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/\.bvs\b|\.lane-(batch|micro|stream)|\.pkt\b|\.stage-svg|\.etl\b|\.lane-(etl|elt)\b|\.chip\b/);
+    }
+  });
+
+  it('cada simulador mantiene todas sus reglas bajo su clase raíz (ARQ-F3-06)', () => {
+    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl' };
+    const modules = readdirSync('src/simulations', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    // Un simulador nuevo debe declarar aquí su clase raíz: la guarda no se salta en silencio.
+    expect(modules.sort()).toEqual(Object.keys(ROOT).sort());
+    for (const id of modules) {
+      const root = ROOT[id];
+      for (const f of files(`src/simulations/${id}`).filter((x) => x.endsWith('.css'))) {
+        const css = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        // Bloques de primer nivel: solo `.raíz { … }` o `@keyframes raíz-…`.
+        let depth = 0; let start = 0;
+        const heads: string[] = [];
+        for (let i = 0; i < css.length; i++) {
+          if (css[i] === '{') { if (depth === 0) heads.push(css.slice(start, i).trim()); depth++; }
+          else if (css[i] === '}') { depth--; if (depth === 0) start = i + 1; }
+        }
+        expect(heads.length, f).toBeGreaterThan(0);
+        for (const head of heads) expect(head === `.${root}` || new RegExp(`^@keyframes ${root}-[\\w-]+$`).test(head), `${f}: «${head}»`).toBe(true);
+      }
     }
   });
 });

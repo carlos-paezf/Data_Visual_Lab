@@ -10,13 +10,13 @@ const SIZES = [24, 100, 500, 1000, 2000];
 const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 await page.goto((process.env.BENCH_URL ?? 'http://localhost:5173/') + '#/sim/etl-vs-elt');
-await page.waitForFunction(() => Boolean(window.__etl));
-await page.evaluate(() => { const { store, modes } = window.__etl; modes.setMode('lab'); store.getState().setChapter(16); store.getState().set({ showMetrics: true, showCode: true }); });
+await page.waitForFunction(() => Boolean(window.__dvl_etl));
+await page.evaluate(() => { const { store, modes } = window.__dvl_etl; modes.setMode('lab'); store.getState().setChapter(16); store.getState().set({ showMetrics: true, showSide: true }); });
 
 const rows = [];
 for (const n of SIZES) {
   rows.push(await page.evaluate(async (n) => {
-    const { store, playback } = window.__etl;
+    const { store, playback } = window.__dvl_etl;
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const round = (x) => Math.round(x * 10) / 10;
     const timed = async (fn) => { const t = performance.now(); fn(); const sync = performance.now() - t; await frame(); return [round(sync), round(performance.now() - t)]; };

@@ -3,7 +3,7 @@ import { QuestionCard } from '../../../shared/evaluation/QuestionCard';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import { SimulationShell } from '../../../shared/simulation-shell/SimulationShell';
 import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcuts';
-import { COMPACT_QUERY } from '../../../shared/ui/hooks';
+import { COMPACT_QUERY, useMedia } from '../../../shared/ui/hooks';
 import { Controls } from '../components/Controls';
 import { Header } from '../components/Header';
 import { Lanes } from '../components/Lanes';
@@ -50,6 +50,8 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const view = useView();
   const mode = useMode();
   const snapshot = usePlaybackSnapshot(playback);
+  const lens = useEtl((s) => s.lens);
+  const compact = useMedia(COMPACT_QUERY);
   const showSide = useEtl((s) => s.showSide);
   const showMetrics = useEtl((s) => s.showMetrics);
   const teacher = useEtl((s) => s.teacher);
@@ -75,7 +77,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       stageView={view.chapter.lens}
       stage={(
         <div className={`etl-stage ${view.chapter.script ? 'script' : ''}`}>
-          {!view.chapter.script && <Lanes view={view} />}
+          {!view.chapter.script && <Lanes view={view} mini={compact && lens !== 'flow'} />}
           <LensArea view={view} locked={mode.locked} lab={mode.mode === 'lab'} />
           {question && shown && (
             // El contexto abre el enunciado y la demostración cierra la justificación: la tarjeta compartida no cambia.

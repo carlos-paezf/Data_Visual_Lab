@@ -19,19 +19,19 @@ const PROFILES = {
 
 const r = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 const ms = (fn: () => void, times = 1): number => { const t = performance.now(); for (let i = 0; i < times; i++) fn(); return (performance.now() - t) / times; };
-const heapMb = () => { (globalThis as { gc?: () => void }).gc?.(); return process.memoryUsage().heapUsed / 1048576; };
 
 it('benchmark del motor ETL vs. ELT', () => {
   const rows: Record<string, number | string>[] = [];
-  for (const [perfil, p] of Object.entries(PROFILES)) {
+  // «peor caso»: lote limpio (todo se publica), fallo de carga con reintento y segunda ejecución con APPEND: 18 pasos y tres cargas.
+  const WORST = { ...DEFAULT_OPTIONS, loadStrategy: 'append', runs: 2, failure: { stage: 'load', atomic: false, retry: true } } as const;
+  const cases = [...Object.entries(PROFILES).map(([perfil, p]) => ({ perfil, p, options: DEFAULT_OPTIONS })), { perfil: 'peor caso', p: PROFILES.limpio, options: WORST }];
+  for (const { perfil, p, options } of cases) {
     for (const n of SIZES) {
       const params = { records: n, sources: 4, seed: 42, ...p };
-      const before = heapMb();
-      let scenario = generateScenario(params, DEFAULT_OPTIONS);
-      const tGen = ms(() => { scenario = generateScenario(params, DEFAULT_OPTIONS); }, 5);
+      let scenario = generateScenario(params, options);
+      const tGen = ms(() => { scenario = generateScenario(params, options); }, 5);
       let c = compare(scenario);
       const tCompare = ms(() => { c = compare(scenario); }, 5);
-      const heap = heapMb() - before;
       const last = c.positions.length - 1;
       const end = stateAt(c, 'elt', last);
       const tMetrics = ms(() => { metricsOf(scenario, end, c.elt.ops); }, 20);
@@ -39,7 +39,7 @@ it('benchmark del motor ETL vs. ELT', () => {
       const tLineage = ms(() => { lineageOf(scenario, c.elt, c.positions[last].elt, { type: 'indicator', id: 'total' }); }, 20);
       rows.push({
         perfil, registros: scenario.batches.reduce((s, b) => s + b.records.length, 0), pasos: last,
-        generar_ms: r(tGen), comparar_ms: r(tCompare), metricas_ms: r(tMetrics, 3), tablas_ms: r(tTable, 3), linaje_ms: r(tLineage, 3), heap_mb: r(heap, 1),
+        generar_ms: r(tGen), comparar_ms: r(tCompare), metricas_ms: r(tMetrics, 3), tablas_ms: r(tTable, 3), linaje_ms: r(tLineage, 3),
       });
     }
   }

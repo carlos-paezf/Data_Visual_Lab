@@ -16,7 +16,7 @@ const STATES: { id: string; setup: string }[] = [
 async function open(page: Page, setup: string) {
   await page.goto('/#/sim/etl-vs-elt');
   await page.locator('.app[data-module="etl-vs-elt"][data-ready="true"]').waitFor();
-  await page.evaluate(`(() => { const { store, playback: p, modes: m } = window.__etl; const s = store.getState(); ${setup}; })()`);
+  await page.evaluate(`(() => { const { store, playback: p, modes: m } = window.__dvl_etl; const s = store.getState(); ${setup}; })()`);
   await page.waitForTimeout(350);
 }
 
@@ -45,6 +45,8 @@ const audit = (page: Page) => page.evaluate(() => {
   }
   // Los nodos de cada carril no se salen de su carril ni se solapan, y el texto del nodo no se corta en vertical.
   for (const lane of document.querySelectorAll<HTMLElement>('.lane')) {
+    // En pantallas compactas, con una vista distinta de Operación, los carriles se resumen en su cabecera.
+    if (lane.closest('.lanes.mini')) { if (lane.getBoundingClientRect().height > 60) issues.push('carril resumido demasiado alto'); continue; }
     const lr = lane.getBoundingClientRect();
     const nodes = [...lane.querySelectorAll<HTMLElement>('.node')].map((n) => n.getBoundingClientRect());
     nodes.forEach((r, i) => {
@@ -55,6 +57,7 @@ const audit = (page: Page) => page.evaluate(() => {
   }
   // El área de vistas conserva una altura útil bajo el diagrama (si no hay panel superpuesto encima).
   const lens = document.querySelector('.lens-body')?.getBoundingClientRect();
+  if (document.querySelector('.lanes.mini') && !window.matchMedia('(max-width: 1899px), (max-height: 999px)').matches) issues.push('carriles resumidos en una pantalla amplia');
   if (lens && lens.height < 110) issues.push(`área de vistas demasiado baja (${Math.round(lens.height)} px)`);
   // Tamaño mínimo de letra legible en el diagrama.
   for (const el of document.querySelectorAll<HTMLElement>('.chip, .node-head small, .lane-tally')) {
