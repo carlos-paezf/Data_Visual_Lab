@@ -231,6 +231,21 @@ asigna a cada paso la posición de ETL y la de ELT, y una sola reproducción por
 - La persistencia de preferencias (`loadSettings`) sigue siendo de Batch vs. Stream; ETL vs. ELT no persiste preferencias propias.
 - Los estilos genéricos del panel del docente viven en `shell-panels.css`: cambiarlos afecta a los dos simuladores.
 
+## Tercer consumidor: Data Quality & Integrity (Fase 4)
+
+`src/simulations/data-quality/` usa `shared` sin importar de los otros simuladores (guarda de
+`tests/extensibility.test.ts`). Detalle en [data-quality/arquitectura.md](data-quality/arquitectura.md).
+
+| Clasificación | Piezas |
+|---|---|
+| Reutilizado sin cambios | `SimulationShell`, `ShellHeader`, `ShellControls`, `createStepPlayback`, `createModeSession`, `answersLocked`, `QuestionCard`, `InspectorPanel`, `TeacherPanel`, `useMedia`, glosario. `PlaybackController` sin cambios (ARQ4-01) |
+| Adaptado | `CodeListing`: el bloque de variables lleva `role="group"` (axe `aria-prohibited-attr`); regresión E2E completa de los tres simuladores |
+| Glosario | 24 términos propios y 5 compartidos con ETL; `docs/glosario.md` regenerado |
+| Específico | Dominio, contenidos, almacén y vista, matriz paginada, vistas por programa, estilos bajo `.dq` |
+
+Riesgos añadidos: `NumberField` está duplicado en ETL y Data Quality (extraerlo exige regresión de ambos);
+`prefers-reduced-motion` del sistema no inicializa el modo reducido del armazón (FE-15, propuesta).
+
 ## Qué sigue siendo específico de Batch vs. Stream
 
 | Pieza | Motivo |

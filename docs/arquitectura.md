@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 1 disponible y 10 planificadas (sin código ni enlace) |
+| `catalog.ts` | Lista de simulaciones: 3 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality) y las demás planificadas (sin código ni enlace) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 

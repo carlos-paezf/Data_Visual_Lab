@@ -357,7 +357,7 @@ test('evaluación: explicación, tratamiento, indicadores y resumen ocultos hast
 /** Cadenas que adelantan una respuesta: no deben estar en el DOM (texto, `sr-only`, `title`, `aria-label`) con el candado. */
 const LOCK_LEAKS = [
   /Tratamiento:/, /Etapa pendiente/, /aprueba Negocio/, /\bMotivo\b/, /el FAIL técnico se mantiene/i,
-  /hipótesis/i, /¿se multiplicaron/, /¿igual a count/, /Posible origen/, /cuadra por compensación/,
+  /hipótesis/i, /¿se multiplicaron/, /¿igual a count/, /Posible origen/, /cuadra por compensación/, /Migración del 15/, /Reasignar presupuesto/,
   /VP \d+ · FP/, /Enmascaradas \d/, /manifiesto de anomal/i, /(#|--)[^\n|]*(NOT_APPLICABLE|UNKNOWN)/, /da UNKNOWN/, /se omiten por brevedad/i, /(#|--) *(excedentes|superviviente)/i,
   /fuente: Migración/i, /R03 · Cuarentena/, /Tratado · [\d.]+ \/ [\d.]+/, /Anomalías solapadas/,
 ];
@@ -814,8 +814,10 @@ const AXE_STATES: { id: string; setup: string }[] = [
   { id: 'evaluación: indicadores', setup: 's.setChapter(1); p.seek(7); s.set({ view: "indicators" }); m.setMode("evaluation")' },
 ];
 
-for (const [width, height] of [[1280, 720], [1920, 1080]] as const) {
-  for (const state of AXE_STATES) {
+// 1280 y 1920: todos los estados. 1366, 2560 y 3840: estados base por capítulo y los de evaluación (5 resoluciones).
+const AXE_EXTRA = AXE_STATES.filter((s) => !s.id.includes(':') || s.id.includes('evaluación'));
+for (const [width, height, states] of [[1280, 720, AXE_STATES], [1920, 1080, AXE_STATES], [1366, 768, AXE_EXTRA], [2560, 1440, AXE_EXTRA], [3840, 2160, AXE_EXTRA]] as const) {
+  for (const state of states) {
     test(`axe ${width}×${height} · ${state.id}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, state.setup);

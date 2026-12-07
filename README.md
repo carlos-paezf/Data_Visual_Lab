@@ -7,10 +7,11 @@ Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisici
 |---|---|
 | Batch vs. Stream Processing (Batch, Microbatch, Streaming, ventanas, garantías de entrega) | **Disponible** |
 | ETL vs. ELT (extracción, staging y Raw, calidad, JOIN, carga e idempotencia, linaje, costos, gobernanza, fallos) | **Disponible** |
-| Calidad e integridad de datos · Integración vs. federación · Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
+| Data Quality & Integrity (dimensiones, reglas declarativas, matriz registro × regla, perfilamiento, integridad, índices, causa raíz, remediación, ML, gobernanza, verdad de referencia) | **Disponible** |
+| Integración vs. federación · Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
 
 Todo lo que se ve —paquetes o registros, código resaltado, explicaciones, métricas y gráficas— se deriva del motor
-determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
+determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT; reglas declarativas evaluadas celda a celda en Data Quality). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
 1920×1080 o superior; el diagrama es legible desde 1280×720 (maquetación compacta).
 
 ## Requisitos

@@ -1,0 +1,119 @@
+# Registro de hallazgos y cierre — Fase 4: Data Quality & Integrity
+
+Revisiones independientes, todas con Sonnet como subagente y en modo de solo lectura:
+- R1: dominio y gobernanza.
+- R2: ciencia de datos.
+- R3: frontend, pedagogía y rendimiento.
+- R4: QA adversarial.
+
+Después de las correcciones hubo dos verificaciones focalizadas, cada una con un agente distinto del que implementó:
+- V5: dominio.
+- V6: candado.
+
+Estados posibles: **Corregido**, **Corregido (verificado)** (cuando lo confirmó un verificador independiente), **Aceptado** (limitación documentada) y **Pendiente**.
+
+## Dominio y gobernanza (R1)
+
+| Id | Sev. | Hallazgo | Estado |
+|---|---|---|---|
+| DQ-01 | Crítico | Bloqueante en ERROR/UNKNOWN/sin evaluar no bloqueaba | Corregido (verificado V5): «no concluyente» |
+| DQ-02 | Alto | `fitness` omitía reglas ausentes | Corregido (verificado V5) |
+| DQ-03 | Alto | Índice parcial podía ser «apto» | Corregido (verificado V5): «apto con reservas» |
+| DQ-04 | Medio | Veredicto del índice confundible con el de propósito | Corregido: «Veredicto del índice (sin propósito)» |
+| DQ-05 | Medio | Cobertura contaba NOT_APPLICABLE | Corregido (verificado V5) |
+| DQ-06 | Medio | Obligatorio nulo sin regla de completitud invisible | Corregido (verificado V5): UNKNOWN |
+| DQ-07 | Medio | `validateRule` sin compatibilidad de tipos | Corregido |
+| DQ-08 | Medio | Metadatos, ids repetidos, versión de regla | Corregido (verificado V5) |
+| DQ-09 | Alto | Remediación sin control de actor, motivo ni objetivo | Corregido (verificado V5) |
+| DQ-10 | Medio | Excluir marcaba REMEDIATED | Corregido (verificado V5): CLOSED |
+| DQ-11 | Medio | Corrección con evidencia en consistencia; procedencia sobreafirmada | Corregido (verificado V5) |
+| DQ-12 | Medio | Actores del ciclo de vida | Corregido (verificado V5): define el steward, cierra el propietario, verifica auditoría |
+| DQ-13 | Medio | Peso 0 silencioso | Corregido (verificado V5) |
+| DQ-14 | Bajo | SET NULL sobre FK obligatoria | Corregido: nota y pregunta |
+| DQ-15 | Bajo | «Reintento» afirmado sin evidencia | Corregido: «duplicado probable» |
+| DQ-16 | Bajo | Ventas sin VAL-01 | Corregido |
+| DQ-17 | Bajo | Inconsistencias documentales | Corregido |
+| DQ-18 | Bajo | Etiquetas de roles y taxonomía | Corregido |
+| DQ-19 | Bajo | Cap. 3 prometía la cadena vacía | Corregido: texto reformulado |
+
+## Ciencia de datos (R2)
+
+| Id | Sev. | Hallazgo | Estado |
+|---|---|---|---|
+| DS-01 | Alto | Falsos positivos inalcanzables en el laboratorio | Corregido (verificado V5): recompras legítimas |
+| DS-02 | Medio | «El tratamiento no mejora» dependía de la semilla 42 | Corregido: redactado «con esta semilla» (mejora en 49/60) |
+| DS-03 | Bajo | Umbral de ruido | Corregido: < 0,5 puntos = ruido |
+| DS-04..08, DS-11 | Medio/bajo | Unidad registro y ERROR, histograma, tipo no finito, benchmark, redondeo | Corregido (`1325e85`) |
+| DS-09, DS-10 | Bajo | Simplificaciones estadísticas | Aceptado (`limitaciones.md`, `ml.md`) |
+
+## Frontend, pedagogía y rendimiento (R3)
+
+| Id | Sev. | Hallazgo | Estado |
+|---|---|---|---|
+| FE-01..06 | Alto | Fugas del candado: historial, banda, código, temporizador, `sr-only` | Corregido (verificado V6) |
+| FE-07 | Medio | Evidencia visible bajo candado (catálogo, 81/0, cap. 9) | Corregido el encabezado del cap. 9; el resto, Aceptado como evidencia de entrada |
+| FE-08 | — | Persistencia del candado | Sin incidencias |
+| FE-09 | Medio | El objetivo del cap. 1 prometía propósitos | Corregido: objetivo reformulado |
+| FE-10 | Medio | Cap. 16 mostraba la matriz en el paso 0 | Corregido |
+| FE-11 | Medio | Banda recortada | Corregido |
+| FE-12 | Medio | Tipografía densa en Presentación | **Pendiente** |
+| FE-13 | Medio | Tablas con scroll horizontal | Corregido (sin revisión visual a 1280/1920) |
+| FE-14 | Medio | ML a 20.000 bloqueaba unos 2 s | Corregido: máximo 10.000 e indicador «Calculando…» |
+| FE-15 | Bajo | `prefers-reduced-motion` del sistema | Aceptado: núcleo compartido, propuesta |
+| FE-16 | Bajo | Tabulación larga en la matriz | Aceptado: las cabeceras son botones interactivos |
+| FE-17 | Bajo | Tabla de confusión demasiado ancha | Corregido |
+
+## QA adversarial (R4)
+
+| Id | Sev. | Hallazgo | Estado |
+|---|---|---|---|
+| QA-01 | Medio | `store.set({table:'constructor'})` dejaba la pantalla en blanco | Corregido (`Object.hasOwn`) |
+| QA-02 | Medio | Pesos en 0 → mensaje de «falta evidencia» | Corregido (verificado V5) |
+| QA-03 | Bajo | Decimales en campos de porcentaje | Corregido: enteros |
+| QA-04 | Bajo | Reglas hostiles lanzaban excepción | Corregido (V5 parcial → completado en `1235b8d`) |
+| QA-05 | Bajo | Configuración `null` | Corregido (verificado V5) |
+| QA-06..08 | Medio | Remediación con estrategia, actor, objetivo y valores hostiles | Corregido (verificado V5) |
+| QA-09 | Medio | ML bloqueaba la interfaz | Corregido (igual que FE-14) |
+| QA-10 | Bajo | El candado se elude con `sessionStorage` | Aceptado: control pedagógico, documentado |
+| QA-11 | Bajo | Rótulos de paso con datos bajo candado | Corregido (V6 parcial en cap. 12 pos. 7 → completado; E2E con la cadena prohibida) |
+| QA-12 | Bajo | `setSteps(NaN)` en el núcleo | Aceptado: núcleo compartido, solo alcanzable por API de desarrollo |
+| QA-13 | Bajo | Ids de registro nulos o repetidos | Corregido (verificado V5) |
+| QA-14 | Bajo | Acotado sin aviso en el índice | Corregido: nota `aria-live` |
+
+## Verificaciones posteriores
+
+- **V5 (dominio):**
+  - 19 corregidos y QA-04 parcial.
+  - Dos defectos nuevos: imputar `null` daba REMEDIATED y `when` desconocido no se validaba. Ambos corregidos en `1235b8d`, con prueba de regresión.
+- **V6 (candado):**
+  - FE-01..06 corregidos y QA-11 parcial.
+  - Tres dudosos que decidirá el docente; se mantienen visibles como evidencia o datos:
+    - la tabla del síntoma del cap. 12;
+    - el rótulo «Variante experimental» del cap. 14;
+    - la columna de responsables del plan del cap. 13.
+- Las correcciones posteriores a V5 y V6 solo se verificaron con pruebas automáticas, sin un tercer revisor.
+
+## Cierre técnico (commit de cierre)
+
+- **Vitest:** 422 pasan (15 archivos).
+- **E2E completa de los 3 simuladores** (Chromium y WebKit, `5571576`): 954 pasan, 2 omitidas, 0 fallan.
+- **E2E de Data Quality tras QA-11 y axe en 5 resoluciones:** 474 pasan, 2 omitidas, 0 fallan.
+- **Seguridad:** CSP intacta, sin ganchos en `dist/`, 0 vulnerabilidades, sin `eval` ni peticiones externas.
+- **Capacidad oficial:** 10.000 registros base en el generador y 10.000 filas en el ML (`benchmarks.md`).
+
+## Veredicto de Opus: GO CONDICIONAL
+
+El simulador cumple el alcance de la fase:
+- dominio puro y determinista;
+- los 16 capítulos;
+- los 4 modos con un candado sin fugas detectadas;
+- código sincronizado en Pandas, SQL y Pandera;
+- verdad de referencia;
+- pruebas y documentación.
+
+Condiciones antes del uso en clase:
+1. Revisar FE-12 (legibilidad en Presentación a 1920×1080) proyectando en el aula.
+2. Que el docente confirme la frontera entre evidencia y respuesta bajo candado (FE-07 y los dudosos de V6).
+3. Repetir la verificación independiente de las correcciones posteriores a V5 y V6 si se quiere la misma garantía que el resto.
+
+WCAG 2.2 AA sigue siendo un objetivo: axe no basta para declarar conformidad, y no se probaron lectores de pantalla ni Firefox.

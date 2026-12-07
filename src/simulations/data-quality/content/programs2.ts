@@ -45,6 +45,13 @@ export function nodeDetail(node: CauseNode, locked: boolean): string {
   return locks[node.id] ?? node.detail;
 }
 
+/** Rótulo de un eslabón; con el candado, los eslabones hipotéticos llevan un nombre neutro (QA-11). */
+export function nodeLabel(node: CauseNode, locked: boolean): string {
+  if (!locked) return node.label;
+  const neutral: Record<string, string> = { migration: 'Bitácora de cargas del CRM', decision: 'Uso del indicador' };
+  return neutral[node.id] ?? node.label;
+}
+
 export const causeSteps = (variant: Variant | undefined, ev: Evaluation): number => (variant?.trace === 'incidents' ? ev.incidents.length : propagation().steps.length);
 
 const CAUSE_SQL: Record<string, string> = {
@@ -87,10 +94,10 @@ export function causeBand(variant: Variant | undefined, ev: Evaluation, position
   const revealed = order.slice(0, at);
   const node = revealed[at - 1] ?? null;
   const facts: CauseFacts = { mode, propagation: p, revealed, current: node, traces: [] };
-  const history = revealed.map((n) => ({ label: n.label, note: n.layer, source: n.layer, bad: false }));
+  const history = revealed.map((n) => ({ label: n.label, lockedLabel: nodeLabel(n, true), note: n.layer, source: n.layer, bad: false }));
   if (!node) return { band: null, facts, history };
   const fields: BandField[] = [
-    { id: 'entrada', label: 'Entrada', text: `${node.layer} · ${node.label}` },
+    { id: 'entrada', label: 'Entrada', text: `${node.layer} · ${node.label}`, lockedText: `${node.layer} · ${nodeLabel(node, true)}` },
     { id: 'regla', label: 'Pregunta', text: at === 1 ? '¿El indicador coincide con las ventas?' : '¿Qué produce el eslabón anterior?' },
     { id: 'condicion', label: 'Criterio', text: 'Un eslabón es confirmado solo si los datos o los metadatos lo demuestran; si no, es una hipótesis.', lockedText: 'Cada eslabón se investiga con los datos disponibles.' },
     { id: 'observado', label: 'Valor observado', text: node.detail, lockedText: nodeDetail(node, true) },
@@ -101,8 +108,8 @@ export function causeBand(variant: Variant | undefined, ev: Evaluation, position
     { id: 'explicacion', label: 'Explicación', secret: true, wide: true, text: node.role === 'hipótesis' ? 'Es una posibilidad razonable pero nada en los datos la demuestra: hay que comprobarla antes de actuar.' : `Eslabón ${node.role}: ${node.evidenceText}` },
     { id: 'tratamiento', label: 'Posible tratamiento', secret: true, wide: true, text: `${node.mitigation} Responsable: ${roleInfo(node.owner).label}.` },
   ];
-  const short = node.label;
-  return { band: { unit: 'Eslabón', fields, short, full: `${short} · ${node.role}`, tone: node.evidence === 'hipótesis' ? 'info' : 'ok', metrics: [['Eslabones', `${at} de ${steps}`], [`Ventas de ${p.city.name}`, `${num(p.city.reported)} / ${num(p.city.expected)}`], ['Total', `${num(p.total.reported)} / ${num(p.total.expected)}`], ['Filas tras el JOIN', `${p.joined.length} de ${p.sales.length} ventas`]] }, facts, history };
+  const short = nodeLabel(node, true);
+  return { band: { unit: 'Eslabón', fields, short, full: `${node.label} · ${node.role}`, tone: node.evidence === 'hipótesis' ? 'info' : 'ok', metrics: [['Eslabones', `${at} de ${steps}`], [`Ventas de ${p.city.name}`, `${num(p.city.reported)} / ${num(p.city.expected)}`], ['Total', `${num(p.total.reported)} / ${num(p.total.expected)}`], ['Filas tras el JOIN', `${p.joined.length} de ${p.sales.length} ventas`]] }, facts, history };
 }
 
 /* ── Remediación ─────────────────────────────────────────────────────── */

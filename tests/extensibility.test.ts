@@ -57,6 +57,16 @@ describe('límites entre capas', () => {
     }
   });
 
+  it('ningún simulador importa de otro simulador (ARQ4-02)', () => {
+    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality'];
+    for (const id of ids) {
+      const others = ids.filter((x) => x !== id);
+      for (const f of files(`src/simulations/${id}`)) {
+        for (const i of importsOf(f)) for (const o of others) expect(i, f).not.toContain(o);
+      }
+    }
+  });
+
   it('platform/ solo conoce los módulos a través del catálogo', () => {
     for (const f of files('src/platform')) {
       if (f.endsWith('catalog.ts')) continue;

@@ -27,11 +27,12 @@ biblioteca (tarjeta «Data Quality & Integrity»).
 
 ## Preguntas y evaluación
 
-26 preguntas formativas, con respuesta y explicación ocultas en modo Evaluación. Las cifras de las preguntas
+34 preguntas formativas, con respuesta y explicación ocultas en modo Evaluación. Las cifras de las preguntas
 salen del motor; las pruebas (`tests/dq-module.test.ts`) fallan si el escenario cambia y una pregunta deja de ser
 cierta.
 
 ## Limitaciones que conviene decir en clase
 
-Ver `limitaciones.md`. En particular: el código Pandas/SQL/Pandera es ilustrativo (el simulador calcula con su
+Ver [limitaciones.md](limitaciones.md). El candado de Evaluación es un control pedagógico: quien abra las
+herramientas del navegador puede eludirlo. En particular: el código Pandas/SQL/Pandera es ilustrativo (el simulador calcula con su
 propio dominio), los roles son genéricos y el modelo de ML es una regresión logística didáctica.
