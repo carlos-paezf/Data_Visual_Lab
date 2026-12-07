@@ -10,6 +10,7 @@ const SIMS = [
   { id: 'batch-vs-streaming', url: '/#/sim/batch-vs-streaming', setup: 'const s = window.__dvl.getState(); s.setChapter(5); s.seekTime(6200);' },
   { id: 'etl-vs-elt', url: '/#/sim/etl-vs-elt', setup: 'const { store, playback } = window.__dvl_etl; store.getState().setChapter(2); playback.seek(14);' },
   { id: 'data-quality', url: '/#/sim/data-quality', setup: 'const { store, playback } = window.__dvl_dq; store.getState().setChapter(1); playback.seek(2);' },
+  { id: 'integration-vs-federation', url: '/#/sim/integration-vs-federation', setup: 'const { store, playback } = window.__dvl_ivf; store.getState().setChapter(4); playback.seek(5);' },
 ];
 
 /** Elementos con transición o animación de duración no nula dentro del simulador. */

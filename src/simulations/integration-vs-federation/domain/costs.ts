@@ -36,8 +36,30 @@ export interface CostBreakdown { label: string; update: number; transfer: number
 const MB = 1_000_000;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
-/** Compara integración y federación en un horizonte de varias consultas, a partir de una ejecución de cada una. */
-export function compareCosts(catalog: Catalog, cost: CostModel, h: Horizon, prices: UnitPrices = DEFAULT_PRICES, q: Query = salesByCity(), pushdown: PushdownConfig = NO_PUSHDOWN): { integration: CostBreakdown; federation: CostBreakdown; assumptions: string[] } {
+const MAX_COUNT = 1e9;
+const finite = (x: unknown, fallback: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
+const count = (x: unknown, fallback: number): number => Math.min(MAX_COUNT, Math.max(0, Math.round(finite(x, fallback))));
+
+/** Horizonte saneado: conteos enteros no negativos y acotados; tasa de caché entre 0 y 1. Nunca lanza. */
+export function sanitizeHorizon(h: Partial<Horizon> | null | undefined): Horizon {
+  const x = h ?? {};
+  return { queries: count(x.queries, 0), syncs: count(x.syncs, 0), hours: count(x.hours, 0), cacheHitRate: Math.min(1, Math.max(0, finite(x.cacheHitRate, 0))) };
+}
+
+/** Precios saneados: números finitos no negativos; un valor inválido vuelve al precio por omisión. */
+export function sanitizePrices(p: Partial<UnitPrices> | null | undefined): UnitPrices {
+  const x = p ?? {};
+  const k = (key: keyof UnitPrices) => { const v = finite(x[key], DEFAULT_PRICES[key]); return v < 0 ? DEFAULT_PRICES[key] : Math.min(v, 1e6); };
+  return { perMB: k('perMB'), perRequest: k('perRequest'), perKRows: k('perKRows'), perMBHour: k('perMBHour') };
+}
+
+/**
+ * Compara integración y federación en un horizonte de varias consultas, a partir de una ejecución de cada una.
+ * Sanea el horizonte y los precios (gate F5): una entrada fuera de rango nunca produce NaN ni costos negativos.
+ */
+export function compareCosts(catalog: Catalog, cost: CostModel, hIn: Horizon, pricesIn: UnitPrices = DEFAULT_PRICES, q: Query = salesByCity(), pushdown: PushdownConfig = NO_PUSHDOWN): { integration: CostBreakdown; federation: CostBreakdown; assumptions: string[] } {
+  const h = sanitizeHorizon(hIn);
+  const prices = sanitizePrices(pricesIn);
   const cfg = (strategy: PlanConfig['strategy']): PlanConfig => ({ strategy, pushdown });
   const integ = run(plan(catalog, q, cfg('integration')), { catalog, queryAt: 0, syncAt: 0, cost });
   const fed = run(plan(catalog, q, cfg('federation')), { catalog, queryAt: 0, syncAt: 0, cost });
