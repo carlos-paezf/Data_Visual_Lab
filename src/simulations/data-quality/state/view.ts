@@ -1,0 +1,93 @@
+import { useMemo, useSyncExternalStore } from 'react';
+import { answersLocked } from '../../../shared/modes/modes';
+import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
+import { chapterById, programOf, type Chapter, type Granularity } from '../content/chapters';
+import { stepFacts, type StepFacts } from '../content/explain';
+import { checkpoints } from '../domain/evaluate';
+import { dimensionScores, indicators, summary, type DimensionScore, type Indicator, type Summary } from '../domain/metrics';
+import type { CellResult, Evaluation, ValidationState } from '../domain/types';
+import { modes, PAGE_SIZE, playback, useDq, type MatrixFilter } from './store';
+
+/** Modo docente del módulo y candado de evaluación. */
+export function useMode() {
+  const state = useSyncExternalStore(modes.subscribe, modes.getState, modes.getState);
+  return { ...state, locked: answersLocked(state) };
+}
+
+/**
+ * Lo que se ve en un instante. Es función pura de (evaluación, granularidad, posición): `n` celdas evaluadas, las
+ * métricas y el resumen se recalculan con `n`, y el paso describe lo ocurrido entre el punto de parada anterior y este.
+ */
+export interface DqView {
+  chapter: Chapter;
+  variantId: string | null;
+  evaluation: Evaluation;
+  granularity: Granularity;
+  position: number;
+  steps: number;
+  /** Celdas evaluadas en esta posición y en la anterior: la celda `c` es «recién evaluada» si `prev ≤ c.at < n`. */
+  n: number;
+  prev: number;
+  indicators: readonly Indicator[];
+  previous: readonly Indicator[];
+  summary: Summary;
+  dimensions: readonly DimensionScore[];
+  step: StepFacts | null;
+}
+
+export function viewAt(evaluation: Evaluation, chapter: Chapter, variantId: string | null, position: number): DqView {
+  const { granularity } = programOf(chapter, variantId);
+  const cps = checkpoints(evaluation, granularity);
+  const steps = cps.length - 1;
+  const at = Math.max(0, Math.min(steps, Math.round(position)));
+  const n = cps[at];
+  const prev = cps[Math.max(0, at - 1)];
+  const now = indicators(evaluation, n);
+  const before = indicators(evaluation, prev);
+  const sum = summary(evaluation, n);
+  const step = stepFacts({ ev: evaluation, granularity, position: at, steps, n, prev, before, after: now, incidentsBefore: summary(evaluation, prev).incidents, incidentsAfter: sum.incidents });
+  return { chapter, variantId, evaluation, granularity, position: at, steps, n, prev, indicators: now, previous: before, summary: sum, dimensions: dimensionScores(evaluation, n), step };
+}
+
+export function useView(): DqView {
+  const evaluation = useDq((s) => s.evaluation);
+  const chapterId = useDq((s) => s.chapterId);
+  const variantId = useDq((s) => s.variantId);
+  const snapshot = usePlaybackSnapshot(playback);
+  return useMemo(() => viewAt(evaluation, chapterById(chapterId), variantId, snapshot.position), [evaluation, chapterId, variantId, snapshot.position]);
+}
+
+/* ── Matriz: estado visible de una celda, filtro, columnas y paginación ── */
+
+/** Estado de una celda a la posición `n`: lo que el motor todavía no ha recorrido es NOT_EVALUATED. */
+export const stateAt = (cell: CellResult, n: number): ValidationState => (cell.at < n ? cell.state : 'NOT_EVALUATED');
+
+/** Celda del registro `i` en la regla `r` (el orden de evaluación es regla a regla). */
+export const cellAt = (ev: Evaluation, r: number, i: number): CellResult => ev.cells[r * ev.records.length + i];
+
+/** Registros que cumplen el filtro con las primeras `n` celdas evaluadas. */
+export function filterRecords(ev: Evaluation, n: number, filter: MatrixFilter): string[] {
+  if (filter === 'all') return [...ev.records];
+  const want: ValidationState = filter === 'incidents' ? 'FAIL' : filter;
+  const hit = new Set<string>();
+  for (const c of ev.cells) if (c.at < n && c.state === want) hit.add(c.recordId);
+  return ev.records.filter((r) => hit.has(r));
+}
+
+/** Columnas de la matriz: en el orden de evaluación o agrupadas por dimensión (con el tramo de cada grupo). */
+export function matrixColumns(ev: Evaluation, grouped: boolean): { index: number; id: string; dimension: Evaluation['rules'][number]['dimension'] }[] {
+  const cols = ev.rules.map((r, index) => ({ index, id: r.id, dimension: r.dimension }));
+  if (!grouped) return cols;
+  const order = [...new Set(cols.map((c) => c.dimension))];
+  return [...cols].sort((a, b) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.index - b.index);
+}
+
+export interface PageInfo { page: number; pages: number; from: number; to: number; total: number; truncated: boolean }
+
+/** Paginación del volumen lógico: `from`/`to` son posiciones (base 0, `to` exclusivo) del tramo que se dibuja. */
+export function paginate(total: number, page: number, size = PAGE_SIZE): PageInfo {
+  const pages = Math.max(1, Math.ceil(total / size));
+  const p = Math.max(0, Math.min(pages - 1, Math.floor(Number.isFinite(page) ? page : 0)));
+  const from = p * size;
+  return { page: p, pages, from, to: Math.min(total, from + size), total, truncated: total > size };
+}

@@ -1,4 +1,5 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
+import { dataQuality } from '../simulations/data-quality';
 import { etlVsElt } from '../simulations/etl-vs-elt';
 import type { CatalogEntry, SimulationMeta, SimulationModule } from './contracts';
 
@@ -6,15 +7,13 @@ const planned = (id: string, title: string, term: string, summary: string, topic
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. `batch-vs-streaming` y `etl-vs-elt` están implementados.
+ * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt` y `data-quality` están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: batchVsStreaming },
   { status: 'available', module: etlVsElt },
-  planned('data-quality', 'Calidad e integridad de datos', 'Data Quality & Integrity',
-    'Reglas de validación, dimensiones de calidad y efecto de los datos defectuosos aguas abajo.',
-    ['Completitud', 'Unicidad', 'Validez', 'Integridad referencial']),
+  { status: 'available', module: dataQuality },
   planned('integration-vs-federation', 'Integración frente a federación', 'Data Integration vs. Data Federation',
     'Copiar los datos a un destino común o consultarlos en su origen: latencia, consistencia y carga.',
     ['Consolidación', 'Virtualización', 'Consistencia']),
