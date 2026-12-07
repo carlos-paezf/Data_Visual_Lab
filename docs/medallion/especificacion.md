@@ -165,6 +165,17 @@ registro afectado con `reject-affected`; `warning` deja pasar con `allow-warning
 `review-required`. Una excepción autorizada (`authorized-exception`) no borra el `fail` original: el registro
 promovido conserva el `CheckResult` y la referencia a la excepción, y se rotula como excepción, no como válido.
 
+**Concesiones.** La política `authorized-exception` solo actúa con concesiones explícitas
+(`ExceptionGrant { grantId, gate, ruleId, recordId?, authorizedBy, reason, expires? }`, validadas como configuración en
+`RunRequest.exceptions`). Una concesión exceptúa únicamente el par (registro, regla) del mismo gate; una condición bloqueante
+de conjunto solo se exceptúa con una concesión de ese `ruleId` sin `recordId`. Un registro avanza por excepción solo si TODOS
+sus incumplimientos tienen concesión; si no, se trata como `reject-affected`, y sin concesiones la política equivale a
+`reject-affected` (`reasons`: «excepción sin concesión»). Nunca son exceptuables, aunque exista concesión, los problemas
+estructurales (importe no interpretable, `txn` o cliente ausentes) ni la regla no-negativo (las devoluciones quedan fuera del
+caso); la concesión rechazada queda en `reasons` con su motivo. La fila promovida conserva `exceptionRef = grantId` y sus
+`fail`; el producto Gold queda con `qualityStatus: 'with-exceptions'` y cada indicador declara `exceptedContributors`.
+Ejemplo (`scenarioException`): v1 con GR-001 sobre R06 / fecha estricta → 5 promovidas, Cali 95.000, total 320.000.
+
 ## 7. Modelo de ejecución
 
 Pasos discretos por operación. Publicación atómica: Gold se calcula como **candidato** en un área separada; la

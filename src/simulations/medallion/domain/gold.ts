@@ -77,7 +77,8 @@ export function buildCandidate(i: CandidateInput): ProductVersion {
   const cities = aggregateByCity(i.silver.rows);
   const rows: GoldRow[] = i.productId === 'ventas_por_ciudad' ? cities : detailRows(i.silver.rows);
   const summary = i.productId === 'ventas_por_ciudad' ? summaryOf(cities) : null;
-  const indicators = i.productId === 'ventas_por_ciudad' ? indicatorsOf(cities) : [];
+  const excepted = new Set(i.silver.rows.filter((r) => r.exceptionRef !== undefined).map((r) => r.recordId));
+  const indicators = i.productId === 'ventas_por_ciudad' ? indicatorsOf(cities).map((x) => ({ ...x, exceptedContributors: x.contributingRecordIds.filter((id) => excepted.has(id)).length })) : [];
   return deepFreeze({
     productId: i.productId, version: i.version, rows, summary, indicators,
     coverage: i.silver.originals > 0 ? i.silver.rows.length / i.silver.originals : null,

@@ -1,7 +1,7 @@
 import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate';
 import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
 import type {
-  BronzeRow, CatalogVersion, CheckResult, Correction, DataContract, DraftOperation, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
+  BronzeRow, CatalogVersion, CheckResult, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
 } from './types';
 
 /**
@@ -22,6 +22,8 @@ export interface SilverInput {
   /** Contrato `bronze→silver` (condiciones de promoción). */
   readonly contract: DataContract;
   readonly policy: PromotionPolicy;
+  /** Concesiones de excepción vigentes (validadas). */
+  readonly grants?: readonly ExceptionGrant[];
 }
 
 export interface SilverBuild {
@@ -127,7 +129,11 @@ export function buildSilver(input: SilverInput): SilverBuild {
   const catalogRows = catalog ? catalog.rows.length : null;
   const setChecks = evaluateConditions(contract.promotionCondition, contract, { catalogRowCount: catalogRows, originals: input.rows.length, accepted: 0, rejected: 0, duplicates: 0, held: 0 });
   const unpromotable = new Set(survivors.filter((p) => parseAmount(p.fields.importe) === null || !(p.fields.txn ?? '').trim() || !(p.fields.cliente ?? '').trim()).map((p) => p.row.recordId));
-  const gate = decideGate('bronze→silver', policy, [...recordChecks, ...setChecks], survivors.map((p) => p.row.recordId), { unpromotable });
+  const gate = decideGate('bronze→silver', policy, [...recordChecks, ...setChecks], survivors.map((p) => p.row.recordId), {
+    unpromotable, grants: input.grants,
+    // Las devoluciones (importes negativos) están fuera del caso: la regla no-negativo nunca se exceptúa.
+    nonExceptableRules: new Set(rules.rules.filter((r) => r.kind === 'non-negative').map((r) => r.id)),
+  });
 
   // 5. Promoción a Silver, cuarentena y retenidos.
   const rows: SilverRow[] = []; const quarantine: QuarantineEntry[] = []; let heldValid = 0;
@@ -139,12 +145,13 @@ export function buildSilver(input: SilverInput): SilverBuild {
     if (advances && gate.promoted.includes(id)) {
       const cityRaw = catalog?.rows.find((r) => r.customerId === (p.fields.cliente ?? '').trim())?.cityRaw ?? null;
       const norm = cityRaw === null ? '' : normalizeCity(cityRaw);
+      const refs = [...new Set(gate.checks.filter((c) => c.recordId === id && c.exceptionRef).map((c) => c.exceptionRef!))];
       const exception = gate.exceptions.includes(id);
       const row: SilverRow = {
         silverRowId: `S-${p.row.rowId}`, txnId: (p.fields.txn ?? '').trim(), recordId: id, customerId: (p.fields.cliente ?? '').trim(), amountCop: parseAmount(p.fields.importe)!,
         saleDate: p.correctedFields.includes('fecha') ? parseCorrectionDate(p.fields.fecha) : parseStrictDate(p.fields.fecha), city: norm === '' ? UNMATCHED_CITY : norm, cityRaw,
         appliedRules: [...cs.filter((c) => c.status === 'pass').map((c) => c.ruleId), ...(dedupe && dupWinners.has(p.row.rowId) ? [dedupe.id] : [])],
-        correctionIds: p.correctionIds, sourceRowIds: [p.row.rowId], ...(exception ? { exceptionRef: `EXC-bronze→silver` } : {}),
+        correctionIds: p.correctionIds, sourceRowIds: [p.row.rowId], ...(exception ? { exceptionRef: refs.join(',') } : {}),
       };
       rows.push(row);
       ops.push(op({

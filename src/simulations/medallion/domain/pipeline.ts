@@ -1,4 +1,4 @@
-import { CONTRACTS_V1, GOLD_CITY_SCHEMA, contractFor, contractVersions, validateContractSet, validateRows } from './contracts';
+import { CONTRACTS_V1, GOLD_CITY_SCHEMA, contractFor, contractVersions, validateContractSet, validateExceptionGrants, validateRows } from './contracts';
 import { deepFreeze } from './freeze';
 import { decideGate, evaluateConditions, gateAdvances } from './gate';
 import { PRODUCT_IDS, buildCandidate, cityRowsOf, nonPublishable, publishVersion, supersede } from './gold';
@@ -61,6 +61,9 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   const cv = request.contracts === undefined ? ({ ok: true, value: CONTRACTS_V1 } as const) : validateContractSet(request.contracts, rules);
   if (!cv.ok) return fail('invalid-config', 'bronze', `Contratos inválidos: ${cv.errors.map((e) => `${e.path} ${e.message}`).join('; ')}`, cv.errors);
   const contracts: readonly DataContract[] = cv.value;
+  const gv0 = request.exceptions === undefined ? ({ ok: true, value: [] } as const) : validateExceptionGrants(request.exceptions, rules, contracts);
+  if (!gv0.ok) return fail('invalid-config', 'bronze', `Concesiones inválidas: ${gv0.errors.map((e) => `${e.path} ${e.message}`).join('; ')}`, gv0.errors);
+  const grants = gv0.value.filter((g) => g.expires === undefined || g.expires >= at);
   const versionsOfContracts = contractVersions(contracts);
 
   // 1. Ingestión (idempotente por eventId salvo que se desactive).
@@ -111,7 +114,7 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
     const incremental = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined;
     const sales = salesRows(s);
     const rowsIn: readonly BronzeRow[] = incremental ? sales.filter((r) => !prev.processedRowIds.includes(r.rowId)) : sales;
-    const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy });
+    const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants });
     ops.push(...b.operations);
     gates.push(b.gate);
     const rows = incremental ? [...prev.rows, ...b.rows] : b.rows;
@@ -154,7 +157,7 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   const qDup = silver.quarantine.filter((q) => q.category === 'duplicate-excess').length;
   const sg = decideGate('silver→gold', policy, evaluateConditions(cG.promotionCondition, cG, {
     originals: silver.originals, accepted: silver.rows.length, rejected: qRej, duplicates: qDup, held: silver.heldValid, catalogRowCount: silver.catalogVersion ? catalogAt(s, silver.catalogVersion)?.rows.length ?? null : null,
-  }), silver.rows.map((r) => r.recordId));
+  }), silver.rows.map((r) => r.recordId), { grants });
   gates.push(sg);
   ops.push(gateOp(sg, 'gold'));
   if (!gateAdvances(sg)) return blockedAll(sg, `Gold no calculado (${sg.decision}): ${sg.reasons[0] ?? 'gate silver→gold'}`);
@@ -184,7 +187,7 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
   const gc = decideGate('gold→consumo', policy, evaluateConditions(cC.publicationCondition, cC, {
     originals: silver.originals, accepted: silver.rows.length, rejected: qRej, duplicates: qDup, held: silver.heldValid, silverTotal: silverTotal(silver.rows),
     goldTotal: cityRows.reduce((t, r) => t + r.total, 0), schemaViolations: validateRows(GOLD_CITY_SCHEMA, cityRows).length, coverage: city.coverage,
-  }), silver.rows.map((r) => r.recordId));
+  }), silver.rows.map((r) => r.recordId), { grants });
   gates.push(gc);
   ops.push(gateOp(gc, 'gold'));
   if (!gateAdvances(gc)) {
@@ -192,7 +195,8 @@ export function runPipeline(state: LakeState, request: RunRequest): { state: Lak
     return finish(gc.decision === 'review-required' ? 'review-required' : 'blocked');
   }
   const warned = gc.checks.some((c) => c.status !== 'pass' && c.status !== 'not-applicable');
-  const withQuality = (v: ProductVersion): ProductVersion => (warned ? deepFreeze({ ...v, qualityStatus: 'warnings' as const }) : v);
+  const withExceptions = silver.rows.some((r) => r.exceptionRef !== undefined) || sg.exceptions.length > 0 || gc.checks.some((c) => c.exceptionRef !== undefined);
+  const withQuality = (v: ProductVersion): ProductVersion => (withExceptions ? deepFreeze({ ...v, qualityStatus: 'with-exceptions' as const }) : warned ? deepFreeze({ ...v, qualityStatus: 'warnings' as const }) : v);
 
   // 6. Publicación atómica.
   if (request.failPublish) {

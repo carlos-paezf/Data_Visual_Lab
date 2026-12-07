@@ -1,7 +1,7 @@
 import { EVENTS_V1, EVENT_CAT_V2, EVENT_COR_001, EVENT_R09 } from './scenario';
 import { emptyLake } from './ingest';
 import { runPipeline } from './pipeline';
-import type { Delivery, LakeState, PipelineRun, PromotionPolicy, RunRequest, SilverWriteMode } from './types';
+import type { Delivery, ExceptionGrant, LakeState, PipelineRun, PromotionPolicy, RunRequest, SilverWriteMode } from './types';
 
 /**
  * Escenarios reproducibles de la especificación (§3–4). Cada función parte del estado indicado (o de un lago vacío) y
@@ -52,3 +52,11 @@ export const scenarioPublishRecovery = (): ScenarioResult => runPipeline(scenari
 
 /** Variante estricta: política block-all en v1; la condición bloqueante (referencial) impide publicar Gold. */
 export const scenarioStrict = (): ScenarioResult => scenarioV1({ policy: 'block-all' });
+
+/** Concesión GR-001: el Data Steward exceptúa la regla de fecha estricta de R06 en bronze→silver. */
+export const GRANT_GR_001: ExceptionGrant = Object.freeze({
+  grantId: 'GR-001', gate: 'bronze→silver', ruleId: 'R-FECHA-ESTRICTA', recordId: 'R06', authorizedBy: 'Data Steward', reason: 'corrección solicitada a la fuente',
+});
+/** v1 con authorized-exception y la concesión GR-001: 5 promovidas (R06 por excepción, fecha null), Cali 95.000, total 320.000. */
+export const scenarioException = (grants: readonly ExceptionGrant[] = [GRANT_GR_001]): ScenarioResult =>
+  runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception', exceptions: grants });

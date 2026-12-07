@@ -1,4 +1,4 @@
-import type { CheckResult, Condition, DataContract, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
+import type { CheckResult, Condition, DataContract, ExceptionGrant, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
 
 /**
  * Quality Gates: resultados por comprobación y decisión agregada según la política de promoción (especificación §6).
@@ -62,6 +62,10 @@ export function evaluateConditions(conditions: readonly Condition[], contract: D
 export interface GateOptions {
   /** Registros que no se pueden promover ni siquiera por excepción (p. ej. sin importe interpretable). */
   readonly unpromotable?: ReadonlySet<string>;
+  /** Concesiones de excepción vigentes (solo las usa authorized-exception). */
+  readonly grants?: readonly ExceptionGrant[];
+  /** Reglas que ninguna concesión puede exceptuar (p. ej. no-negativo). */
+  readonly nonExceptableRules?: ReadonlySet<string>;
 }
 
 /**
@@ -70,7 +74,8 @@ export interface GateOptions {
  *  - `allow-warnings`: excluye registros con problemas bloqueantes o de error; los avisos pasan y quedan registrados.
  *  - `block-all`: un problema bloqueante (de registro o de conjunto) bloquea todo; los errores excluyen al afectado.
  *  - `require-review`: igual que block-all, pero la decisión es `review-required`.
- *  - `authorized-exception`: promueve también los registros con incumplimientos, conservando sus `CheckResult` y rotulándolos.
+ *  - `authorized-exception`: como reject-affected, salvo los pares (registro, regla) con concesión del mismo gate; esos registros se
+ *    promueven conservando el `fail` original y la referencia `exceptionRef = grantId`. Sin concesiones equivale a reject-affected.
  */
 export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readonly CheckResult[], candidateIds: readonly string[], opts: GateOptions = {}): GateDecision {
   const problems = checks.filter(isProblem);
@@ -85,14 +90,28 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
     ({ gate, policy, checks: out, decision, promoted, held, exceptions, reasons });
 
   if (policy === 'authorized-exception') {
-    const exceptionRef = `EXC-${gate}`;
-    const held = candidateIds.filter((id) => unpromotable.has(id));
-    const promoted = candidateIds.filter((id) => !unpromotable.has(id));
-    const exceptions = promoted.filter((id) => recordProblems.has(id));
-    for (const c of setBlocking) reasons.push(`Condición bloqueante ${c.ruleId} incumplida (${c.status}) aceptada por excepción autorizada ${exceptionRef}`);
-    if (exceptions.length) reasons.push(`${exceptions.length} registro(s) promovido(s) por excepción ${exceptionRef}: conservan el incumplimiento original`);
-    const out = checks.map((c) => (isProblem(c) && (c.recordId === undefined ? true : promoted.includes(c.recordId)) ? { ...c, exceptionRef } : c));
-    return done(held.length === 0 ? 'authorized' : promoted.length === 0 ? 'blocked' : 'partial', promoted, held, exceptions, out);
+    // Solo se exceptúa el par (registro, regla) con una concesión del MISMO gate; todo lo demás se trata como reject-affected.
+    const grants = (opts.grants ?? []).filter((g) => g.gate === gate);
+    const never = opts.nonExceptableRules ?? new Set<string>();
+    const grantFor = (c: CheckResult) => grants.find((g) => g.ruleId === c.ruleId && g.recordId === c.recordId && !never.has(c.ruleId));
+    if (grants.length === 0) reasons.push('Política authorized-exception sin concesión: se trata como reject-affected (excepción sin concesión)');
+    for (const g of grants) {
+      if (never.has(g.ruleId)) reasons.push(`Concesión ${g.grantId} rechazada: la regla ${g.ruleId} no es exceptuable en este escenario`);
+      else if (g.recordId !== undefined && unpromotable.has(g.recordId)) reasons.push(`Concesión ${g.grantId} rechazada: el registro ${g.recordId} tiene un problema estructural (no interpretable)`);
+      else if (!problems.some((c) => c.ruleId === g.ruleId && c.recordId === g.recordId)) reasons.push(`Concesión ${g.grantId} sin efecto: no hay incumplimiento de ${g.ruleId}${g.recordId ? ` en ${g.recordId}` : ''} en este gate`);
+    }
+    // Un registro se exceptúa solo si TODOS sus problemas tienen concesión y no es estructuralmente imposible de promover.
+    const excepted = new Set<string>();
+    for (const [id, cs] of recordProblems) if (!unpromotable.has(id) && cs.every((c) => grantFor(c))) excepted.add(id);
+    const exceptedSet = setBlocking.filter((c) => grantFor(c));
+    const refOf = (c: CheckResult): string | undefined => (isProblem(c) && (c.recordId === undefined ? exceptedSet.includes(c) : excepted.has(c.recordId)) ? grantFor(c)?.grantId : undefined);
+    const remaining = checks.filter((c) => !(isProblem(c) && refOf(c) !== undefined));
+    const base = decideGate(gate, 'reject-affected', remaining, candidateIds);
+    const out = checks.map((c) => { const r = refOf(c); return r ? { ...c, exceptionRef: r } : c; });
+    const exceptions = base.promoted.filter((id) => excepted.has(id));
+    for (const id of exceptions) reasons.push(`Registro ${id} promovido por excepción ${[...new Set(out.filter((c) => c.recordId === id && c.exceptionRef).map((c) => c.exceptionRef))].join(', ')}: conserva el incumplimiento original`);
+    for (const c of exceptedSet) reasons.push(`Condición bloqueante ${c.ruleId} (${c.status}) aceptada por la concesión ${grantFor(c)!.grantId}`);
+    return { ...base, policy, checks: out, exceptions, reasons: [...new Set([...reasons, ...base.reasons])] };
   }
 
   const recordBlocking = [...recordProblems.values()].some((cs) => cs.some((c) => c.severity === 'blocking'));

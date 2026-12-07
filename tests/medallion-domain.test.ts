@@ -10,7 +10,7 @@ import {
   CATALOG_V1_RECORDS, CATALOG_V2_RECORDS, COR_001, EVENTS_V1, EVENT_COR_001, EVENT_R09, EXPECTED, SALES_V1, SALE_R09,
 } from '../src/simulations/medallion/domain/scenario';
 import {
-  scenarioNonIdempotent, scenarioOnlyAppendUnprotected, scenarioOnlyIngestUnprotected, scenarioPublishFailure, scenarioPublishRecovery, scenarioStrict, scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry,
+  scenarioException, scenarioNonIdempotent, scenarioOnlyAppendUnprotected, scenarioOnlyIngestUnprotected, scenarioPublishFailure, scenarioPublishRecovery, scenarioStrict, scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry,
 } from '../src/simulations/medallion/domain/scenarios';
 import { conservation } from '../src/simulations/medallion/domain/silver';
 import { catalogAt, goldAt, publishedOf, silverAt } from '../src/simulations/medallion/domain/versions';
@@ -289,22 +289,58 @@ describe('23–25: fallos, checkpoints y excepciones', () => {
     expect(publishedOf(rec.state, 'ventas_por_ciudad')!.summary!.total).toBe(400_000);
     expect(goldAt(rec.state, 'ventas_por_ciudad', 1)!.summary!.total).toBe(280_000);
   });
-  it('25: una excepción autorizada no elimina el incumplimiento: lo conserva y rotula la fila como excepción', () => {
-    const e = scenarioV1({ policy: 'authorized-exception' });
+  it('25: una excepción con concesión no elimina el incumplimiento: lo conserva y rotula la fila (GR-001 sobre R06)', () => {
+    const e = scenarioException();
     const sv = silverAt(e.state, 1)!;
-    expect(sv.gate.decision).toBe('authorized');
-    expect([...sv.gate.exceptions].sort()).toEqual(['R05', 'R06', 'R07']);
-    for (const id of ['R05', 'R06', 'R07']) {
-      const row = sv.rows.find((r) => r.recordId === id)!;
-      expect(row.exceptionRef).toBe('EXC-bronze→silver');
-      const bad = sv.checks.filter((c) => c.recordId === id && c.status === 'fail');
-      expect(bad.length).toBeGreaterThan(0);
-      expect(bad.every((c) => c.exceptionRef === 'EXC-bronze→silver')).toBe(true);
-    }
-    expect(sv.rows.find((r) => r.recordId === 'R07')!.city).toBe('Sin correspondencia');
-    expect(sv.rows.find((r) => r.recordId === 'R06')!.saleDate).toBeNull();
+    expect(ids(sv.rows)).toEqual(['R01', 'R02', 'R04', 'R06', 'R08']);
+    expect(sv.gate).toMatchObject({ decision: 'partial', policy: 'authorized-exception', exceptions: ['R06'] });
+    expect([...sv.gate.held].sort()).toEqual(['R05', 'R07']);
+    expect(sv.gate.reasons.join(' ')).toContain('GR-001');
+    const r06 = sv.rows.find((r) => r.recordId === 'R06')!;
+    expect(r06).toMatchObject({ exceptionRef: 'GR-001', saleDate: null, city: 'Cali', amountCop: 40_000 });
+    expect(sv.checks.find((c) => c.recordId === 'R06' && c.ruleId === 'R-FECHA-ESTRICTA')).toMatchObject({ status: 'fail', exceptionRef: 'GR-001' });
     expect(sv.rows.find((r) => r.recordId === 'R01')!.exceptionRef).toBeUndefined();
-    expect(publishedOf(e.state, 'ventas_por_ciudad')!.summary!.total).toBe(395_000);
+    expect(sv.quarantine.filter((q) => q.category === 'rejected').map((q) => q.recordId).sort()).toEqual(['R05', 'R07']);
+    const g = publishedOf(e.state, 'ventas_por_ciudad')!;
+    expect(g.summary!.total).toBe(320_000);
+    expect(city(g)).toEqual({ Bogotá: [2, 175_000], Medellín: [1, 50_000], Cali: [2, 95_000] });
+    expect(g.qualityStatus).toBe('with-exceptions');
+    expect(g.indicators.map((i) => i.exceptedContributors)).toEqual([1, 1, 1]);
+    expect(publishedOf(v1.state, 'ventas_por_ciudad')!.indicators.every((i) => i.exceptedContributors === 0)).toBe(true);
+  });
+  it('25b: la regla no-negativo no es exceptuable aunque haya concesión; la concesión rechazada queda en reasons', () => {
+    const grant = { grantId: 'GR-005', gate: 'bronze→silver', ruleId: 'R-IMPORTE-NO-NEGATIVO', recordId: 'R05', authorizedBy: 'Data Steward', reason: 'devolución' };
+    const e = scenarioException([grant as never]);
+    const sv = silverAt(e.state, 1)!;
+    expect(ids(sv.rows)).toEqual(['R01', 'R02', 'R04', 'R08']);
+    expect(sv.gate.exceptions).toEqual([]);
+    expect(sv.gate.reasons.join(' ')).toContain('Concesión GR-005 rechazada');
+    expect(publishedOf(e.state, 'ventas_por_ciudad')!.summary!.total).toBe(280_000);
+  });
+  it('25c: concesión parcial, de otro gate, vencida o ausente no promueve; con todas las concesiones sí', () => {
+    const sale = { recordId: 'Z1', sourceId: 'ecommerce' as const, format: 'JSON' as const, payload: { txn: 'TZ', cliente: 'C99', importe: '5.000', fecha: '31/11/2026' } };
+    const deliveries = [...EVENTS_V1.filter((d) => d.dataset === 'bronze.clientes_raw'), { ...EVENTS_V1[0], eventId: 'EV-Z', records: [sale] }];
+    const grant = (ruleId: string, extra: object = {}) => ({ grantId: `GR-${ruleId}`, gate: 'bronze→silver', ruleId, recordId: 'Z1', authorizedBy: 'Data Steward', reason: 'prueba', ...extra });
+    const run = (exceptions: unknown[]) => runPipeline(emptyLake(), { kind: 'initial', deliveries, policy: 'authorized-exception', exceptions });
+    const promoted = (exceptions: unknown[]) => silverAt(run(exceptions).state, 1)!.rows.map((r) => r.recordId);
+    expect(promoted([])).toEqual([]);
+    expect(run([]).run.gates[0].reasons.join(' ')).toContain('excepción sin concesión');
+    expect(promoted([grant('R-FECHA-ESTRICTA')])).toEqual([]); // dos problemas, una concesión
+    expect(promoted([grant('R-REFERENCIAL-CLIENTE')])).toEqual([]);
+    expect(promoted([grant('R-FECHA-ESTRICTA', { gate: 'silver→gold' }), grant('R-REFERENCIAL-CLIENTE', { gate: 'gold→consumo' })])).toEqual([]);
+    expect(promoted([grant('R-FECHA-ESTRICTA', { recordId: 'OTRO' }), grant('R-REFERENCIAL-CLIENTE')])).toEqual([]);
+    expect(promoted([grant('R-FECHA-ESTRICTA', { expires: 0 }), grant('R-REFERENCIAL-CLIENTE')])).toEqual([]);
+    const all = silverAt(run([grant('R-FECHA-ESTRICTA'), grant('R-REFERENCIAL-CLIENTE')]).state, 1)!;
+    expect(all.rows.map((r) => [r.recordId, r.city, r.saleDate, r.exceptionRef])).toEqual([['Z1', 'Sin correspondencia', null, 'GR-R-FECHA-ESTRICTA,GR-R-REFERENCIAL-CLIENTE']]);
+    expect(scenarioException([]).run.gates[0].decision).toBe('partial');
+    expect(publishedOf(scenarioException([]).state, 'ventas_por_ciudad')!.summary!.total).toBe(280_000);
+  });
+  it('25d: una concesión de conjunto exceptúa la condición bloqueante de catálogo', () => {
+    const sales = EVENTS_V1.filter((d) => d.dataset === 'bronze.ventas_raw');
+    const set = { grantId: 'GR-CAT', gate: 'bronze→silver', ruleId: 'BS-CATALOGO', authorizedBy: 'Data Steward', reason: 'catálogo pendiente' };
+    expect(runPipeline(emptyLake(), { kind: 'initial', deliveries: sales, policy: 'authorized-exception' }).run.outcome).toBe('blocked');
+    const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: sales, policy: 'authorized-exception', exceptions: [set] });
+    expect(silverAt(r.state, 1)!.gate.reasons.join(' ')).toContain('GR-CAT');
   });
 });
 
@@ -344,6 +380,16 @@ describe('31–32: configuraciones inválidas y métricas', () => {
     expect(reject('no es una lista').outcome).toBe('failed');
     expect(reject(CONTRACTS_V1).outcome).toBe('published');
     expect(contractFor(CONTRACTS_V1, 'silver→gold').thresholds.minRows).toBe(1);
+  });
+  it('31c: concesiones inválidas se rechazan con error tipado y sin tocar el estado', () => {
+    const g = { grantId: 'G', gate: 'bronze→silver', ruleId: 'R-FECHA-ESTRICTA', recordId: 'R06', authorizedBy: 'x', reason: 'y' };
+    const bad: [unknown, string][] = [['x', 'not-an-object'], [[{ ...g, reason: '' }], 'missing-field'], [[{ ...g, gate: 'nada' }], 'invalid-value'], [[{ ...g, ruleId: 'NO-EXISTE' }], 'unknown-reference'], [[g, g], 'duplicate-id'], [[{ ...g, expires: 'mañana' }], 'invalid-type']];
+    for (const [exceptions, code] of bad) {
+      const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception', exceptions });
+      expect(r.run.outcome, code).toBe('failed');
+      expect(r.run.configErrors!.map((e) => e.code), code).toContain(code);
+      expect(r.state.bronze).toHaveLength(0);
+    }
   });
   it('32: las métricas de una ejecución fallida o bloqueada son null con motivo, nunca 0', () => {
     for (const run of [scenarioPublishFailure(), scenarioStrict()]) {

@@ -43,15 +43,26 @@ describe('gate: decisión agregada por política', () => {
     expect(decideGate('bronze→silver', 'allow-warnings', checks, ids)).toMatchObject({ decision: 'partial', promoted: ['A', 'C'], held: ['B', 'D'] });
     expect(decideGate('bronze→silver', 'block-all', checks, ids)).toMatchObject({ decision: 'blocked', promoted: [] });
     expect(decideGate('bronze→silver', 'require-review', checks, ids)).toMatchObject({ decision: 'review-required', promoted: [] });
-    expect(decideGate('bronze→silver', 'authorized-exception', checks, ids)).toMatchObject({ decision: 'authorized', promoted: ids, exceptions: ['B', 'C', 'D'] });
+    const noGrant = decideGate('bronze→silver', 'authorized-exception', checks, ids);
+    expect(noGrant).toMatchObject({ decision: 'partial', promoted: ['A'], held: ['B', 'C', 'D'], exceptions: [] });
+    expect(noGrant.reasons.join(' ')).toContain('excepción sin concesión');
+    const grant = (recordId: string | undefined, ruleId: string, gate = 'bronze→silver' as const) => ({ grantId: `G-${ruleId}-${recordId}`, gate, ruleId, recordId, authorizedBy: 'x', reason: 'y' });
+    const withGrants = decideGate('bronze→silver', 'authorized-exception', checks, ids, { grants: [grant('B', 'R'), grant('D', 'R')] });
+    expect(withGrants).toMatchObject({ decision: 'partial', promoted: ['A', 'B', 'D'], held: ['C'], exceptions: ['B', 'D'] });
+    expect(withGrants.checks.filter((c) => c.exceptionRef).map((c) => c.recordId)).toEqual(['B', 'D']);
+    expect(withGrants.checks.find((c) => c.recordId === 'B')!.status).toBe('fail');
     expect(decideGate('bronze→silver', 'allow-warnings', [chk('A', 'pass', 'error')], ['A']).decision).toBe('authorized');
   });
   it('insufficient-evidence en una condición bloqueante de conjunto nunca cuenta como pass, con cualquier política salvo excepción', () => {
     const c = [chk(undefined, 'insufficient-evidence', 'blocking', 'COND')];
     for (const p of ['reject-affected', 'allow-warnings', 'block-all'] as const) expect(decideGate('silver→gold', p, c, ['A']).decision, p).toBe('blocked');
     expect(decideGate('silver→gold', 'require-review', c, ['A']).decision).toBe('review-required');
-    const ex = decideGate('silver→gold', 'authorized-exception', c, ['A']);
-    expect(ex.checks[0]).toMatchObject({ status: 'insufficient-evidence', exceptionRef: 'EXC-silver→gold' });
+    expect(decideGate('silver→gold', 'authorized-exception', c, ['A']).decision).toBe('blocked');
+    const g = { grantId: 'G1', gate: 'silver→gold' as const, ruleId: 'COND', authorizedBy: 'x', reason: 'y' };
+    expect(decideGate('silver→gold', 'authorized-exception', c, ['A'], { grants: [{ ...g, gate: 'bronze→silver' }] }).decision).toBe('blocked');
+    const ex = decideGate('silver→gold', 'authorized-exception', c, ['A'], { grants: [g] });
+    expect(ex.decision).toBe('authorized');
+    expect(ex.checks[0]).toMatchObject({ status: 'insufficient-evidence', exceptionRef: 'G1' });
   });
   it('evaluateConditions: sin evidencia no es cumplimiento', () => {
     const cC = contractFor(CONTRACTS_V1, 'gold→consumo');

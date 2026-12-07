@@ -1,7 +1,7 @@
 import { deepFreeze } from './freeze';
 import { isRecord } from './rules';
 import { CONDITION_CHECKS } from './types';
-import type { Condition, ConditionType, ConfigError, DataContract, DatasetId, FieldSpec, FieldType, GateId, RuleSet, Validated } from './types';
+import type { Condition, ConditionType, ConfigError, DataContract, ExceptionGrant, DatasetId, FieldSpec, FieldType, GateId, RuleSet, Validated } from './types';
 
 /**
  * Contratos de datos versionados entre capas (especificación §6). Un contrato es un dato: esquema, reglas por
@@ -188,5 +188,32 @@ export function validateContractSet(input: unknown, rules?: RuleSet): Validated<
     });
   });
   for (const g of GATES) if (!out.some((c) => c.gate === g)) err('missing-field', '$', `Falta el contrato del gate ${g}`);
+  return errors.length ? { ok: false, errors } : { ok: true, value: deepFreeze(out) };
+}
+
+/**
+ * Valida las concesiones de excepción recibidas como dato. Cada concesión nombra un gate, una regla o condición existente
+ * y quién la autoriza y por qué; `recordId` ausente significa una condición de conjunto.
+ */
+export function validateExceptionGrants(input: unknown, rules: RuleSet, contracts: readonly DataContract[]): Validated<readonly ExceptionGrant[]> {
+  if (!Array.isArray(input)) return { ok: false, errors: [{ code: 'not-an-object', path: '$', message: 'Las concesiones deben ser una lista' }] };
+  const errors: ConfigError[] = [];
+  const err = (code: ConfigError['code'], path: string, message: string) => errors.push({ code, path, message });
+  const known = new Set([...rules.rules.map((r) => r.id), ...contracts.flatMap((c) => [...c.promotionCondition, ...c.publicationCondition].map((x) => x.id))]);
+  const seen = new Set<string>();
+  const out: ExceptionGrant[] = [];
+  input.forEach((raw: unknown, i: number) => {
+    const p = `$[${i}]`;
+    if (!isRecord(raw)) return err('not-an-object', p, 'La concesión debe ser un objeto');
+    const text = (k: string): string => (typeof raw[k] === 'string' && (raw[k] as string).trim() !== '' ? (raw[k] as string) : (err('missing-field', `${p}.${k}`, `Falta ${k}`), ''));
+    const grantId = text('grantId'); const ruleId = text('ruleId'); const authorizedBy = text('authorizedBy'); const reason = text('reason');
+    if (grantId && seen.has(grantId)) err('duplicate-id', `${p}.grantId`, `Concesión duplicada: ${grantId}`);
+    seen.add(grantId);
+    if (typeof raw.gate !== 'string' || !(GATES as readonly string[]).includes(raw.gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${String(raw.gate)}`);
+    if (ruleId && !known.has(ruleId)) err('unknown-reference', `${p}.ruleId`, `Regla o condición inexistente: ${ruleId}`);
+    if (raw.recordId !== undefined && (typeof raw.recordId !== 'string' || raw.recordId === '')) err('invalid-type', `${p}.recordId`, 'recordId debe ser texto no vacío');
+    if (raw.expires !== undefined && (typeof raw.expires !== 'number' || !Number.isFinite(raw.expires))) err('invalid-type', `${p}.expires`, 'expires debe ser un tick numérico');
+    out.push({ grantId, gate: raw.gate as GateId, ruleId, ...(typeof raw.recordId === 'string' ? { recordId: raw.recordId } : {}), authorizedBy, reason, ...(typeof raw.expires === 'number' ? { expires: raw.expires } : {}) });
+  });
   return errors.length ? { ok: false, errors } : { ok: true, value: deepFreeze(out) };
 }

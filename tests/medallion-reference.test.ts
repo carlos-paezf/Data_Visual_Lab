@@ -6,7 +6,7 @@ import { runPipeline, stateAt } from '../src/simulations/medallion/domain/pipeli
 import { reference, referenceScenario } from '../src/simulations/medallion/domain/reference';
 import type { OracleOutput } from '../src/simulations/medallion/domain/reference';
 import { EVENTS_V1 } from '../src/simulations/medallion/domain/scenario';
-import { scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry } from '../src/simulations/medallion/domain/scenarios';
+import { GRANT_GR_001, scenarioException, scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry } from '../src/simulations/medallion/domain/scenarios';
 import { conservation, silverTotal } from '../src/simulations/medallion/domain/silver';
 import { goldAt, silverAt } from '../src/simulations/medallion/domain/versions';
 import type { Delivery, LakeState, PipelineRun, PromotionPolicy, SourceRecord } from '../src/simulations/medallion/domain/types';
@@ -42,6 +42,15 @@ describe('33: motor y oráculo equivalentes', () => {
     expect(referenceScenario('v3').total).toBe(420_000);
     expect(referenceScenario('v1', 'block-all').published).toBe(false);
     expect(referenceScenario('v1', 'block-all').total).toBeNull();
+  });
+  it('con concesiones (GR-001 y variantes) motor y oráculo coinciden', () => {
+    const g = (ruleId: string, recordId?: string) => ({ grantId: `G-${ruleId}-${recordId}`, gate: 'bronze→silver' as const, ruleId, recordId, authorizedBy: 'x', reason: 'y' });
+    const sets = [[], [GRANT_GR_001], [g('R-FECHA-ESTRICTA', 'R06'), g('R-REFERENCIAL-CLIENTE', 'R07')], [g('R-IMPORTE-NO-NEGATIVO', 'R05')], [g('R-REFERENCIAL-CLIENTE', 'R07')]];
+    for (const grants of sets) {
+      const e = scenarioException(grants as never);
+      expect(engineSummary(e.state, e.run), JSON.stringify(grants)).toEqual(sorted(referenceScenario('v1', 'authorized-exception', grants)));
+    }
+    expect(referenceScenario('v1', 'authorized-exception', [GRANT_GR_001]).total).toBe(320_000);
   });
   it('el reintento con idempotencia coincide con el oráculo de v3', () => {
     const r = scenarioV3Retry();

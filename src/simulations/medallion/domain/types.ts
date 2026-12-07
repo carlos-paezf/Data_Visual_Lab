@@ -194,6 +194,18 @@ export type Validated<T> = { readonly ok: true; readonly value: T } | { readonly
 // Gates
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Concesión explícita de excepción: exceptúa un par (registro, regla) de un gate concreto; sin registro, una condición de conjunto. */
+export interface ExceptionGrant {
+  readonly grantId: string;
+  readonly gate: GateId;
+  readonly ruleId: string;
+  readonly recordId?: string;
+  readonly authorizedBy: string;
+  readonly reason: string;
+  /** Tick hasta el que la concesión está vigente (inclusive); sin valor, no caduca. */
+  readonly expires?: number;
+}
+
 export type GateOutcome = 'authorized' | 'partial' | 'blocked' | 'review-required';
 
 export interface GateDecision {
@@ -306,6 +318,8 @@ export interface Indicator {
   readonly value: number | null;
   readonly reason?: string;
   readonly contributingRecordIds: readonly string[];
+  /** Cuántos de los registros contribuyentes avanzaron por una excepción autorizada. */
+  readonly exceptedContributors?: number;
 }
 /** Resumen derivado (no es una fila de ciudad). */
 export interface GoldSummary {
@@ -334,7 +348,7 @@ export interface ProductVersion {
   readonly indicators: readonly Indicator[];
   /** Aceptados / originales de la versión de Silver. `null` si no se calculó. */
   readonly coverage: number | null;
-  readonly qualityStatus: 'ok' | 'warnings' | 'blocked' | 'failed';
+  readonly qualityStatus: 'ok' | 'warnings' | 'with-exceptions' | 'blocked' | 'failed';
   readonly publication: PublicationState;
   readonly manifest: Manifest;
   readonly purged: boolean;
@@ -417,6 +431,8 @@ export interface RunRequest {
   readonly applyCorrections?: boolean;
   /** Simula un error al escribir/publicar Gold. */
   readonly failPublish?: boolean;
+  /** Concesiones de excepción (se validan como dato); solo las usa la política authorized-exception. */
+  readonly exceptions?: unknown;
   readonly at?: number;
 }
 

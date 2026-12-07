@@ -13,6 +13,8 @@ export interface OracleInput {
   readonly catalog: readonly { readonly customerId: string; readonly cityRaw: string }[];
   readonly corrections: readonly { readonly targetRecordId: string; readonly field: string; readonly value: string }[];
   readonly policy: PromotionPolicy;
+  /** Concesiones de excepción del gate bronze→silver (recordId ausente = condición de conjunto). */
+  readonly grants?: readonly { readonly grantId: string; readonly ruleId: string; readonly recordId?: string }[];
 }
 export interface OracleOutput {
   readonly decision: 'authorized' | 'partial' | 'blocked' | 'review-required';
@@ -58,7 +60,6 @@ function cityOf(raw: string): string {
 }
 
 interface Eff { rec: SourceRecord; idx: number; f: Record<string, string | undefined>; corrected: string[] }
-type Sev = 'blocking' | 'error';
 
 export function reference(input: OracleInput): OracleOutput {
   // 1. Valores efectivos (información complementaria, sin tocar el origen).
@@ -88,24 +89,24 @@ export function reference(input: OracleInput): OracleOutput {
   survivors.push(...best.values());
   survivors.sort((a, b) => a.idx - b.idx);
 
-  // 3. Incumplimientos por registro.
+  // 3. Incumplimientos por registro (identificados por el id de la regla que los detecta).
   const noEvidence = input.catalog.length === 0;
-  const issues = new Map<number, Sev[]>();
+  const issues = new Map<number, string[]>();
   const unpromotable = new Set<number>();
   for (const e of survivors) {
-    const list: Sev[] = [];
+    const list: string[] = [];
     const amount = amountOf(e.f.importe);
-    if (['txn', 'cliente', 'importe', 'fecha'].some((k) => (e.f[k] ?? '').trim() === '')) list.push('error');
+    if (['txn', 'cliente', 'importe', 'fecha'].some((k) => (e.f[k] ?? '').trim() === '')) list.push('R-OBLIGATORIOS');
     if (e.f.importe !== undefined && e.f.importe.trim() !== '') {
-      if (amount === null) list.push('error'); else if (amount < 0) list.push('error');
+      if (amount === null) list.push('R-IMPORTE-FORMATO'); else if (amount < 0) list.push('R-IMPORTE-NO-NEGATIVO');
     }
-    if ((e.f.fecha ?? '').trim() !== '' && !dateOk(e.f.fecha, e.corrected.includes('fecha'))) list.push('error');
+    if ((e.f.fecha ?? '').trim() !== '' && !dateOk(e.f.fecha, e.corrected.includes('fecha'))) list.push('R-FECHA-ESTRICTA');
     const cli = (e.f.cliente ?? '').trim();
     const row = input.catalog.find((c) => c.customerId === cli);
     if (cli !== '') {
-      if (noEvidence) list.push('blocking', 'error'); // sin evidencia: referencia y ciudad no verificables
-      else if (!row) list.push('blocking');
-      else if (cityOf(row.cityRaw) === '') list.push('error');
+      if (noEvidence) list.push('R-REFERENCIAL-CLIENTE', 'R-CIUDAD-NORMALIZADA'); // sin evidencia: referencia y ciudad no verificables
+      else if (!row) list.push('R-REFERENCIAL-CLIENTE');
+      else if (cityOf(row.cityRaw) === '') list.push('R-CIUDAD-NORMALIZADA');
     }
     issues.set(e.idx, list);
     if (amount === null || (e.f.txn ?? '').trim() === '' || cli === '') unpromotable.add(e.idx);
@@ -113,19 +114,27 @@ export function reference(input: OracleInput): OracleOutput {
 
   // 4. Política.
   const ids = survivors.map((e) => e.idx);
-  const hasBlockingRecord = ids.some((i) => issues.get(i)!.includes('blocking'));
+  const isBlocking = (r: string) => r === 'R-REFERENCIAL-CLIENTE';
+  const hasBlockingRecord = ids.some((i) => issues.get(i)!.some(isBlocking));
+  const grants = input.grants ?? [];
+  const granted = (recordId: string, rule: string) => rule !== 'R-IMPORTE-NO-NEGATIVO' && grants.some((g) => g.recordId === recordId && g.ruleId === rule);
+  const setGranted = grants.some((g) => g.recordId === undefined && g.ruleId === 'BS-CATALOGO');
+  const exceptedIdx = new Set<number>();
+  if (input.policy === 'authorized-exception') {
+    for (const e of survivors) {
+      const list = issues.get(e.idx)!;
+      if (list.length > 0 && !unpromotable.has(e.idx) && list.every((r) => granted(e.rec.recordId, r))) exceptedIdx.add(e.idx);
+    }
+  }
   let decision: OracleOutput['decision'];
   let promoted: number[];
-  if (input.policy === 'authorized-exception') {
-    promoted = ids.filter((i) => !unpromotable.has(i));
-    decision = promoted.length === ids.length ? 'authorized' : promoted.length === 0 ? 'blocked' : 'partial';
-  } else if (noEvidence) {
+  if (noEvidence && !(input.policy === 'authorized-exception' && setGranted)) {
     decision = input.policy === 'require-review' ? 'review-required' : 'blocked'; promoted = [];
   } else if ((input.policy === 'block-all' || input.policy === 'require-review') && hasBlockingRecord) {
     decision = input.policy === 'require-review' ? 'review-required' : 'blocked'; promoted = [];
   } else {
-    // reject-affected y allow-warnings coinciden con las reglas del escenario (no hay avisos de registro).
-    promoted = ids.filter((i) => issues.get(i)!.length === 0);
+    // reject-affected, allow-warnings (sin avisos de registro en estas reglas) y authorized-exception sin concesión coinciden.
+    promoted = ids.filter((i) => issues.get(i)!.length === 0 || exceptedIdx.has(i));
     decision = promoted.length === ids.length ? 'authorized' : promoted.length === 0 && ids.length > 0 ? 'blocked' : 'partial';
   }
   const accepted = survivors.filter((e) => promoted.includes(e.idx));
@@ -151,10 +160,10 @@ const catalogRows = (records: readonly SourceRecord[]) => records.map((r) => ({ 
 const cor = { targetRecordId: COR_001.targetRecordId, field: COR_001.field, value: COR_001.value };
 
 /** Oráculo de v1, v2 y v3 a partir de las cadenas de origen. */
-export function referenceScenario(version: 'v1' | 'v2' | 'v3', policy: PromotionPolicy = 'reject-affected'): OracleOutput {
+export function referenceScenario(version: 'v1' | 'v2' | 'v3', policy: PromotionPolicy = 'reject-affected', grants: OracleInput['grants'] = []): OracleOutput {
   return reference({
     sales: version === 'v3' ? [...SALES_V1, SALE_R09] : SALES_V1,
     catalog: catalogRows(version === 'v1' ? CATALOG_V1_RECORDS : CATALOG_V2_RECORDS),
-    corrections: version === 'v1' ? [] : [cor], policy,
+    corrections: version === 'v1' ? [] : [cor], policy, grants,
   });
 }
