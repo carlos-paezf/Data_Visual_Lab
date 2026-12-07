@@ -25,6 +25,9 @@ Base: `094fa3d` (cierre de la Fase 4, árbol limpio). Sin push. Estado: **en cur
 |---|---|
 | `f8a4a70` | Núcleo: movimiento reducido auto / sin / con animación en los 3 simuladores |
 | `863325e` | Especificación y motor base (A) |
+| `56c1edc` | Vigencia, caché, seguridad, linaje, incidentes y costos (Opus) |
+| `48968b8` | Documentación del dominio |
+| `99ddb88` | Código sincronizado, joins, laboratorio de delegación (Sonnet, verificado por Opus); benchmark del motor; linaje O(n) |
 
 ## Pruebas ejecutadas
 
@@ -35,9 +38,18 @@ Base: `094fa3d` (cierre de la Fase 4, árbol limpio). Sin push. Estado: **en cur
 | 2026-12-07 | `f8a4a70` | E2E movimiento (nuevo) + 3 pruebas de movimiento existentes, Chromium y WebKit | 12 + 6 pasan |
 | 2026-12-07 | `863325e` | `tests/ivf-domain.test.ts` | 19 pasan |
 
+| 2026-12-07 | `99ddb88` | Vitest `ivf-` (5 archivos) | 114 pasan |
+| 2026-12-07 | `99ddb88` | `bench/ivf.bench.ts` | 10.000 registros: federación 16,6 ms, linaje 3,3 ms (`bench-results/ivf-dominio.json`) |
+
+## Pendientes conocidos del dominio
+
+- El planificador no dibuja estrategias de join alternativas; `joins.ts` las modela aparte (decisión: visualizador propio).
+- Falta la variante «diferencia semántica que impide delegar» (p. ej., intercalación distinta en un filtro de texto).
+- El factor de carga del laboratorio afecta también al Scan (documentar).
+
 ## Siguiente paso exacto
 
-1. Completar dominio A/C: SQL y Python sincronizados, estrategias de join, laboratorio de delegación, diferencia
-   semántica que impide delegar.
-2. Integrar el gate (2.2/2.3) de Sonnet y lanzar la verificación independiente 2.1/2.6.
-3. Vertical B (interfaz) con Sonnet sobre el dominio.
+1. Gate 2.2/2.3: esperar el informe de Sonnet (agente del gate, posiblemente bloqueado por un permiso de PowerShell),
+   verificar, commitear y lanzar la verificación independiente 2.1/2.6.
+2. Vertical B: en curso con Sonnet (módulo, capítulos 1, 3 y 4, E2E). Verificar y commitear al recibir el informe.
+3. Después, incrementos C/D en la interfaz (capítulos 5–16, laboratorio, preguntas) y E (revisiones y regresión).
