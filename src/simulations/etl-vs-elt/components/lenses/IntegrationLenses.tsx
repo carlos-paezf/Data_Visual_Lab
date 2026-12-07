@@ -107,7 +107,7 @@ function composition(lane: LaneView, targetIds: readonly string[]): string {
   return rows.length > 6 ? `${head} + … (${rows.length - 6} más)` : head;
 }
 
-export function AggregateLens({ view }: LensProps) {
+export function AggregateLens({ view, locked }: LensProps) {
   const set = useEtl((s) => s.set);
   const column = (lane: LaneView) => {
     const agg = lane.state.aggregates;
@@ -143,7 +143,7 @@ export function AggregateLens({ view }: LensProps) {
   const b = view.elt.state.aggregates;
   return (
     <div className="aggregate" data-testid="aggregate">
-      {a && b && <p className={`verdict ${a.total === b.total && a.count === b.count ? '' : 'bad'}`} data-testid="agg-verdict">
+      {a && b && !locked && <p className={`verdict ${a.total === b.total && a.count === b.count ? '' : 'bad'}`} data-testid="agg-verdict">
         {a.total === b.total && a.count === b.count ? 'ETL y ELT publican los mismos indicadores: aplican las mismas reglas a la misma entrada.' : 'ETL y ELT publican indicadores distintos en esta configuración: revise qué quedó escrito en cada destino.'}
       </p>}
       <div className="flow">{column(view.etl)}{column(view.elt)}</div>
@@ -159,7 +159,7 @@ const LOAD_TEXT: Record<string, string> = {
 };
 
 /** Carga y persistencia: qué queda escrito en el destino tras cada ejecución, reintento o fallo. */
-export function LoadLens({ view }: LensProps) {
+export function LoadLens({ view, locked }: LensProps) {
   const strategy = view.scenario.options.loadStrategy;
   const column = (lane: LaneView) => {
     const { target } = lane.state;
@@ -190,7 +190,8 @@ export function LoadLens({ view }: LensProps) {
   };
   return (
     <div className="load" data-testid="load">
-      <p className="verdict"><b>Estrategia de carga:</b> {LOAD_TEXT[strategy]}</p>
+      {/* En evaluación no se nombra ni se explica la estrategia: es lo que el estudiante debe deducir de la tabla. */}
+      {!locked && <p className="verdict"><b>Estrategia de carga:</b> {LOAD_TEXT[strategy]}</p>}
       <div className="flow">{column(view.etl)}{column(view.elt)}</div>
     </div>
   );

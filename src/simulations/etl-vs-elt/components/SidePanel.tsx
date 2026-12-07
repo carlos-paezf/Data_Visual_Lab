@@ -70,7 +70,7 @@ function History({ view }: { view: View }) {
 }
 
 /** Inspector de un registro: procedencia, valores originales y actuales, incidencia y cambios aplicados. */
-export function RecordInspector({ view }: { view: View }) {
+export function RecordInspector({ view, locked = false }: { view: View; locked?: boolean }) {
   const selected = useEtl((s) => s.selected);
   const focus = useEtl((s) => s.focus);
   const set = useEtl((s) => s.set);
@@ -129,16 +129,16 @@ export function RecordInspector({ view }: { view: View }) {
       </table>
       {rec.issue && (
         <section className="issue" data-testid="record-issue" aria-label="Motivo por el que el registro está apartado">
-          <span className="eyebrow">{ISSUE_LABEL[rec.issue.kind]} · regla {rec.issue.ruleId} v{rec.issue.ruleVersion}</span>
-          <p>{ruleById(rec.issue.ruleId).statement}</p>
+          <span className="eyebrow">{locked ? 'Apartado' : ISSUE_LABEL[rec.issue.kind]} · regla {rec.issue.ruleId} v{rec.issue.ruleVersion}</span>
+          {!locked && <p>{ruleById(rec.issue.ruleId).statement}</p>}
           <PropertyList items={[
             { label: 'Campo', value: FIELD_LABEL[rec.issue.field] ?? rec.issue.field },
             { label: 'Valor encontrado', value: show(rec.issue.found) },
-            { label: 'Valor esperado', value: rec.issue.expected },
+            ...(locked ? [] : [{ label: 'Valor esperado', value: rec.issue.expected }]),
             { label: 'Operación', value: lane.trace.ops[rec.issue.opIndex]?.title ?? rec.issue.opKind },
             ...(rec.issue.related.length ? [{ label: 'Relacionados', value: rec.issue.related.join(', ') }] : []),
           ]} />
-          <p className="remedy"><b>Posible corrección:</b> {rec.issue.remedy}</p>
+          {!locked && <p className="remedy"><b>Posible corrección:</b> {rec.issue.remedy}</p>}
         </section>
       )}
       <span className="eyebrow">Cambios aplicados ({rec.changes.length})</span>

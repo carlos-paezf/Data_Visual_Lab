@@ -1,4 +1,5 @@
 import { baseScenario, introScenario } from '../domain/scenario';
+import type { CostParams } from '../domain/cost';
 import type { OpKind, Options, Scenario } from '../domain/types';
 
 /** Vistas del área inferior del escenario. Cada capítulo abre una; en exploración se puede cambiar. */
@@ -21,7 +22,8 @@ export const LENSES: readonly { id: LensId; label: string; hint: string }[] = [
   { id: 'extraction', label: 'Extracción', hint: 'Carga completa, incremental y CDC' },
 ];
 
-export interface Variant { id: string; label: string; options?: Partial<Options>; incidents?: readonly string[] }
+/** `cost` fija los parámetros del modelo de costos de la variante (solo lo usa el capítulo de costos). */
+export interface Variant { id: string; label: string; options?: Partial<Options>; incidents?: readonly string[]; cost?: Partial<CostParams> }
 
 export interface Chapter {
   id: number;
@@ -78,10 +80,13 @@ export const CHAPTERS: readonly Chapter[] = [
   { id: 7, title: 'Valores nulos y duplicados', lens: 'quarantine', scenario: base, start: 'check-required', focus: ['check-required', 'dedupe'],
     objective: 'Explicar cómo cambia el indicador con cada política de nulos y de duplicados.',
     variants: [
-      { id: 'quarantine', label: 'Nulo y conflicto · a cuarentena', incidents: ['null-value', 'conflict-duplicate'] },
-      { id: 'impute', label: 'Nulo · imputar 0', incidents: ['null-value', 'conflict-duplicate'], options: { nullPolicy: 'impute-zero' } },
-      { id: 'exclude', label: 'Nulo · excluir de la publicación', incidents: ['null-value', 'conflict-duplicate'], options: { nullPolicy: 'exclude' } },
-      { id: 'latest', label: 'Conflicto · prevalece el último', incidents: ['null-value', 'conflict-duplicate'], options: { conflictPolicy: 'latest' } },
+      // Una variable por variante: así cada cifra del indicador se atribuye a una sola decisión.
+      { id: 'base', label: 'Escenario base' },
+      { id: 'null-quarantine', label: 'Valor nulo · a cuarentena', incidents: ['null-value'] },
+      { id: 'null-impute', label: 'Valor nulo · imputar 0', incidents: ['null-value'], options: { nullPolicy: 'impute-zero' } },
+      { id: 'null-exclude', label: 'Valor nulo · excluir de la publicación', incidents: ['null-value'], options: { nullPolicy: 'exclude' } },
+      { id: 'conflict-quarantine', label: 'Duplicado contradictorio · a cuarentena', incidents: ['conflict-duplicate'] },
+      { id: 'conflict-latest', label: 'Duplicado contradictorio · prevalece el último', incidents: ['conflict-duplicate'], options: { conflictPolicy: 'latest' } },
     ] },
   { id: 8, title: 'Integración y enriquecimiento', lens: 'join', scenario: base, start: 'check-customer', focus: ['clean-catalog', 'enrich'],
     objective: 'Predecir cuántas filas produce cada tipo de JOIN y qué ocurre con el indicador.',
@@ -117,7 +122,10 @@ export const CHAPTERS: readonly Chapter[] = [
   { id: 13, title: 'Rendimiento, costos y escalabilidad', lens: 'cost', scenario: base, start: 'end',
     objective: 'Identificar qué parámetro invierte la comparación de costos entre ETL y ELT.',
     variants: [
-      { id: 'default', label: 'ETL con staging temporal' },
+      { id: 'default', label: 'Parámetros por defecto · ETL con staging temporal' },
+      { id: 'dest-expensive', label: 'Cómputo del destino caro', cost: { destinationCompute: 3 } },
+      { id: 'changing-rules', label: 'Reglas cambiantes (8 reprocesos al mes)', cost: { reprocessings: 8 } },
+      { id: 'stable-rules', label: 'Reglas estables (sin reprocesos)', cost: { reprocessings: 0 } },
       { id: 'stg-none', label: 'ETL sin staging', options: { staging: 'none' } },
       { id: 'stg-persistent', label: 'ETL con staging persistente', options: { staging: 'persistent' } },
     ] },

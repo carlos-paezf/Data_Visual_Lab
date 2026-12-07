@@ -51,9 +51,10 @@ export function explainOp(op: OpResult): Explanation {
   const output = op.status === 'skipped' ? 'Sin efecto: la operación no se ejecuta.'
     : [changes, issues].filter(Boolean).join(' ') || op.note || 'Ningún registro cambia ni se aparta.';
   return {
-    input: kind === 'extract' || kind === 'rerun' ? `${op.facts.disponibles ?? op.inputCount} registros disponibles en las fuentes.`
+    input: kind === 'rerun' ? 'El lote ya transformado por la primera ejecución.'
+      : kind === 'extract' ? `${op.facts.disponibles ?? op.inputCount} registros disponibles en las fuentes.`
       : kind === 'aggregate' ? 'Las filas publicadas en analytics.ventas.' : `${plural(op.inputCount, 'registro vigente', 'registros vigentes')}.`,
-    operation: `${rule ? `${rule.statement} ` : ''}Se ejecuta en: ${op.where.toLowerCase()}.`,
+    operation: `${rule ? `${rule.statement} ` : ''}Dónde se ejecuta: ${op.where}.`,
     output,
     // La nota del motor ya figura en la salida cuando no hay cambios; aquí solo se repite si explica un fallo o una advertencia.
     why: `${(changes || issues) && (op.status === 'failed' || op.status === 'warning') ? `${op.note} ` : ''}${WHY[kind]}`.trim(),
@@ -62,11 +63,13 @@ export function explainOp(op: OpResult): Explanation {
 
 /** Frase breve para la franja inferior: qué acaba de ocurrir en cada tubería. */
 export function captionOf(etl: OpResult | null, elt: OpResult | null): string {
-  if (!etl || !elt) return 'Pulse «Paso siguiente» o «Reproducir»: las dos tuberías reciben los mismos datos y aplican las mismas reglas.';
+  if (!etl || !elt) return 'Pulse «Siguiente operación» o «Reproducir»: las dos tuberías reciben los mismos datos y aplican las mismas reglas.';
   const same = etl.title === elt.title;
   const head = same ? etl.title : `ETL: ${etl.title.toLowerCase()} · ELT: ${elt.title.toLowerCase()}`;
   const where = etl.where === elt.where ? etl.where : `ETL: ${etl.where.toLowerCase()}; ELT: ${elt.where.toLowerCase()}`;
-  return `${head}. ${where}. ${etl.note}`;
+  // La nota es la de cada tubería: si difieren (un fallo, una carga distinta), se muestran las dos.
+  const note = etl.note === elt.note ? etl.note : `ETL: ${etl.note} ELT: ${elt.note}`;
+  return `${head}. ${where}. ${note}`;
 }
 
 export const STATUS_LABEL: Record<OpResult['status'], string> = { ok: 'Ejecutada', failed: 'Fallida', skipped: 'Omitida', warning: 'Con advertencia' };

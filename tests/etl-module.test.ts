@@ -311,3 +311,42 @@ describe('ETL vs. ELT: correcciones de QA adversarial sobre el almacén', () => 
     expect(useEtl.getState().incidents).toEqual([]);
   });
 });
+
+describe('ETL vs. ELT: el candado de Evaluación no deja veredictos en las vistas (FE-01)', () => {
+  const build = async (chapterId: number, scenario: ReturnType<typeof baseScenario>, scriptStep = 0): Promise<View> => {
+    const comparison = compare(scenario);
+    const step = comparison.positions.length - 1;
+    const lane = (s: 'etl' | 'elt') => ({ strategy: s, trace: comparison[s], state: stateAt(comparison, s, step), op: opAt(comparison, s, step), applied: comparison.positions[step][s] });
+    return { chapter: chapterById(chapterId), comparison, scenario, step, scriptStep, etl: lane('etl'), elt: lane('elt') };
+  };
+  const html = (component: unknown, view: View, locked: boolean) => renderToStaticMarkup(createElement(component as never, { view, locked, lab: false } as never));
+
+  it('Carga, Agregación, Zonas, Cuarentena, Operación y Extracción', async () => {
+    const { withIncidents } = await import('../src/simulations/etl-vs-elt/domain/scenario');
+    const { AggregateLens, LoadLens } = await import('../src/simulations/etl-vs-elt/components/lenses/IntegrationLenses');
+    const { ExtractionLens, QuarantineLens, ZonesLens } = await import('../src/simulations/etl-vs-elt/components/lenses/GovernanceLenses');
+    const { FlowLens } = await import('../src/simulations/etl-vs-elt/components/lenses/FlowLens');
+    const view = await build(2, withIncidents(baseScenario({ loadStrategy: 'append', runs: 2, piiControl: 'none', staging: 'persistent' }), ['null-value']));
+    const cases: [string, unknown, View, string[]][] = [
+      ['load', LoadLens, view, ['Repetir la carga', 'Estrategia de carga']],
+      ['aggregate', AggregateLens, view, ['publican los mismos indicadores', 'publican indicadores distintos']],
+      ['zones', ZonesLens, view, ['no una propiedad de la sigla', 'Dato personal expuesto', 'se copia en claro']],
+      ['quarantine', QuarantineLens, view, ['Posible corrección', 'Regla incumplida', 'Valor esperado', 'Inválido', 'Incompleto']],
+      ['extraction', ExtractionLens, await build(4, baseScenario(), 4), ['title="', 'leídos:', 'class="orphan"', 'No capturado']],
+    ];
+    for (const [name, component, v, forbidden] of cases) {
+      const open = html(component, v, false);
+      const closed = html(component, v, true);
+      expect(forbidden.some((text) => open.includes(text)), `${name}: la vista abierta debe mostrar alguno de los textos`).toBe(true);
+      for (const text of forbidden) expect(closed, `${name}: «${text}» con candado`).not.toContain(text);
+    }
+    // Operación: en el paso de validación de obligatorios hay registros apartados con su regla.
+    const comparison = view.comparison;
+    const at = comparison.elt.ops.findIndex((o) => o.kind === 'check-required') + 1;
+    const lane = (s: 'etl' | 'elt') => ({ strategy: s, trace: comparison[s], state: stateAt(comparison, s, at), op: opAt(comparison, s, at), applied: comparison.positions[at][s] });
+    const mid: View = { ...view, step: at, etl: lane('etl'), elt: lane('elt') };
+    const flow = html(FlowLens, mid, true);
+    expect(html(FlowLens, mid, false)).toContain('Incompleto');
+    for (const text of ['Incompleto', 'Explicación', 'title="']) expect(flow).not.toContain(text);
+  });
+});

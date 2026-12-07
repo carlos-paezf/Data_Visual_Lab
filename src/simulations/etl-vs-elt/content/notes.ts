@@ -39,8 +39,8 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
   ],
   7: [
     'Muestre la cuarentena del escenario base: R05 y R06 son inválidos, no nulos.',
-    'Inyecte el valor nulo y pregunte: ¿es un error o es información que falta?',
-    'Cambie a «imputar 0» y pida explicar por qué el promedio baja a $56.000.',
+    'Elija la variante «Valor nulo · a cuarentena» y pregunte: ¿es un error o es información que falta?',
+    'Con la variante «Valor nulo · imputar 0», pida explicar por qué el promedio baja de $70.000 a $56.000 si el total no cambia.',
     'Muestre R03 como duplicado exacto y el duplicado contradictorio con sus dos políticas.',
     'Idea que debe quedar: imputar y elegir la versión que prevalece son decisiones de negocio.',
   ],
@@ -79,7 +79,7 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
   ],
   13: [
     'Pregunte primero: ¿cuál es más barata? Anote las respuestas sin corregirlas.',
-    'Muestre el escenario «cómputo del destino caro» y después «reglas cambiantes».',
+    'Muestre la variante «Cómputo del destino caro» (ETL cuesta menos) y después «Reglas cambiantes» (ELT cuesta menos).',
     'Pida encontrar el parámetro que invierte la comparación.',
     'Aclare que las unidades son configurables y no son precios de ningún proveedor.',
     'Idea que debe quedar: no hay ganadora universal; el costo depende de los parámetros.',
@@ -101,7 +101,7 @@ export const NOTES: Readonly<Record<number, readonly string[]>> = {
   16: [
     'Pida a cada grupo una hipótesis escrita antes de generar el escenario.',
     'Cambie un solo parámetro cada vez y conserve la semilla.',
-    'Haga comprobar la conservación: adquiridos = publicados + cuarentena + duplicados + descartados.',
+    'Haga comprobar la conservación: adquiridos = publicados + cuarentena + duplicados + descartados (más los que queden en curso si la ejecución se detiene).',
     'Idea que debe quedar: una decisión de arquitectura se justifica con evidencia del escenario, no con una preferencia.',
   ],
 };

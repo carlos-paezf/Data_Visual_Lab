@@ -88,7 +88,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       caption={<div className="caption" data-testid="caption"><p>{text}</p></div>}
       metrics={showMetrics && !script ? <MetricsPanel view={view} /> : null}
       sideLabel="Panel lateral: código, explicación, historial e inspector"
-      side={script ? null : selected ? <RecordInspector view={view} /> : showSide ? <SidePanel view={view} locked={mode.locked} /> : null}
+      side={script ? null : selected ? <RecordInspector view={view} locked={mode.locked} /> : showSide ? <SidePanel view={view} locked={mode.locked} /> : null}
       controls={<Controls view={view} mode={mode} questions={questionsOf(view.chapter.id)} />}
     />
   );

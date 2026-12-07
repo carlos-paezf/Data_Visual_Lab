@@ -8,7 +8,7 @@ import { STRATEGY_LABEL } from '../format';
 const MAX_ROWS = 6;
 
 /** Lo que una operación hizo a los datos: celdas cambiadas y registros apartados, con su regla. */
-function Effects({ lane }: { lane: LaneView }) {
+function Effects({ lane, locked }: { lane: LaneView; locked: boolean }) {
   const set = useEtl((s) => s.set);
   const op = lane.op as OpResult;
   const pick = (rid: string, field: string) => set({ selected: { rid, field }, focus: lane.strategy });
@@ -39,8 +39,8 @@ function Effects({ lane }: { lane: LaneView }) {
             {op.issues.slice(0, MAX_ROWS).map(({ rid, issue }) => (
               <tr key={rid}>
                 <td><button type="button" className="link" onClick={() => pick(rid, issue.field)}>{rid}</button></td>
-                <td>{ISSUE_LABEL[issue.kind]}</td><td title={ruleById(issue.ruleId).statement}>{issue.ruleId} v{issue.ruleVersion}</td>
-                <td>{FIELD_LABEL[issue.field] ?? issue.field}: {show(issue.found)}</td><td>{issue.expected}</td>
+                <td>{locked ? 'Apartado' : ISSUE_LABEL[issue.kind]}</td><td title={locked ? undefined : ruleById(issue.ruleId).statement}>{issue.ruleId} v{issue.ruleVersion}</td>
+                <td>{FIELD_LABEL[issue.field] ?? issue.field}: {show(issue.found)}</td><td>{locked ? '—' : issue.expected}</td>
               </tr>
             ))}
           </tbody>
@@ -68,7 +68,7 @@ function Column({ lane, locked }: { lane: LaneView; locked: boolean }) {
         <div><dt>Salida</dt><dd>{op.kind !== 'aggregate' && <b className="count">{op.inputCount} → {op.outputCount}</b>} {x.output}</dd></div>
         {!locked && <div className="why"><dt>Explicación</dt><dd>{x.why}</dd></div>}
       </dl>
-      <Effects lane={lane} />
+      <Effects lane={lane} locked={locked} />
     </article>
   );
 }

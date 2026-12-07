@@ -43,7 +43,7 @@ function Resolve({ rec }: { rec: Rec }) {
 }
 
 /** Cuarentena: cada registro apartado conserva su evidencia; nada se elimina en silencio. */
-export function QuarantineLens({ view, lab }: LensProps) {
+export function QuarantineLens({ view, lab, locked }: LensProps) {
   const focus = useEtl((s) => s.focus);
   const audit = useEtl((s) => s.audit);
   const errors = useEtl((s) => s.errors);
@@ -68,21 +68,21 @@ export function QuarantineLens({ view, lab }: LensProps) {
             <li key={r.rid} className={`q-item st-row-${st}`} data-rid={r.rid}>
               <header>
                 <button type="button" className="link" onClick={() => set({ selected: { rid: r.rid, field: i?.field ?? null } })}>{r.rid}</button>
-                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i ? ISSUE_LABEL[i.kind] : STATUS[st].label}</span>
+                <span className={`badge st-${st}`}><i aria-hidden="true">{STATUS[st].glyph}</i> {i && !locked ? ISSUE_LABEL[i.kind] : STATUS[st].label}</span>
                 <span className="muted">{r.sourceId} · {r.batchId} · {r.runId}</span>
                 {i?.decision && <span className="badge">{DECISION_LABEL[i.decision]}</span>}
               </header>
               {i ? (
                 <dl className="facts">
-                  <div><dt>Regla incumplida</dt><dd>{ruleById(i.ruleId).label} ({i.ruleId} v{i.ruleVersion})</dd></div>
+                  {!locked && <div><dt>Regla incumplida</dt><dd>{ruleById(i.ruleId).label} ({i.ruleId} v{i.ruleVersion})</dd></div>}
                   <div><dt>Campo</dt><dd>{FIELD_LABEL[i.field] ?? i.field}</dd></div>
                   <div><dt>Valor encontrado</dt><dd>{show(i.found)}</dd></div>
-                  <div><dt>Valor esperado</dt><dd>{i.expected}</dd></div>
+                  {!locked && <div><dt>Valor esperado</dt><dd>{i.expected}</dd></div>}
                   <div><dt>Operación</dt><dd>Paso {i.opIndex + 1} · {lane.trace.ops[i.opIndex]?.title}</dd></div>
                   {i.related.length > 0 && <div><dt>Relacionados</dt><dd>{i.related.join(', ')}</dd></div>}
-                  <div className="wide"><dt>Posible corrección</dt><dd>{i.remedy}</dd></div>
+                  {!locked && <div className="wide"><dt>Posible corrección</dt><dd>{i.remedy}</dd></div>}
                 </dl>
-              ) : <p className="bad">Descartado por un INNER JOIN sin validación previa: un pipeline real no dejaría rastro de esta pérdida.</p>}
+              ) : locked ? <p>Sin registro de auditoría asociado.</p> : <p className="bad">Descartado por un INNER JOIN sin validación previa: un pipeline real no dejaría rastro de esta pérdida.</p>}
               {lab && st === 'quarantined' && <Resolve rec={r} />}
             </li>
           );
@@ -101,7 +101,7 @@ export function QuarantineLens({ view, lab }: LensProps) {
 }
 
 /** Zonas: dónde están los datos en este paso, si se conservan y cómo queda el dato personal. */
-export function ZonesLens({ view }: LensProps) {
+export function ZonesLens({ view, locked }: LensProps) {
   const pii = view.scenario.options.piiControl;
   const column = (lane: LaneView) => {
     const etl = lane.strategy === 'etl';
@@ -109,7 +109,7 @@ export function ZonesLens({ view }: LensProps) {
     const landed = lane.trace.ops.slice(0, lane.applied).some((o) => o.kind === 'land' && o.status !== 'skipped');
     const n = (s: Rec['status']) => state.records.filter((r) => r.status === s).length;
     const piiText = state.landing.pii === 'clear' ? 'correo en claro' : state.landing.pii === 'masked' ? 'correo enmascarado' : 'correo no almacenado';
-    const exposed = state.landing.rows > 0 && state.landing.pii === 'clear';
+    const exposed = !locked && state.landing.rows > 0 && state.landing.pii === 'clear';
     const zones = [
       { name: 'Fuentes', where: 'Sistemas de origen', rows: view.scenario.batches.reduce((x, b) => x + b.records.length, 0), note: 'Los originales viven aquí; el pipeline solo lee.', warn: false },
       { name: etl ? 'Área de staging' : 'Zona Raw', where: etl ? 'Fuera del destino' : 'Dentro del destino analítico',
@@ -132,7 +132,7 @@ export function ZonesLens({ view }: LensProps) {
   };
   return (
     <div className="zones" data-testid="zones">
-      <p className="verdict"><b>Control sobre el dato personal (correo ficticio):</b> {pii === 'mask' ? 'se enmascara al aterrizar.' : pii === 'drop' ? 'minimización: no se carga.' : 'ninguno: se copia en claro allí donde aterricen los datos.'} Conservar o no los originales es una decisión de diseño de cada tubería, no una propiedad de la sigla.</p>
+      {!locked && <p className="verdict"><b>Control sobre el dato personal (correo ficticio):</b> {pii === 'mask' ? 'se enmascara al aterrizar.' : pii === 'drop' ? 'minimización: no se carga.' : 'ninguno: se copia en claro allí donde aterricen los datos.'} Conservar o no los originales es una decisión de diseño de cada tubería, no una propiedad de la sigla.</p>}
       <div className="flow">{column(view.etl)}{column(view.elt)}</div>
     </div>
   );
@@ -260,17 +260,17 @@ export function ExtractionLens({ view, locked }: LensProps) {
   const how = strategy === 'full' ? 'Lee toda la tabla y reemplaza el destino.' : strategy === 'incremental' ? `Lee las filas con updated_at > ${CHECKPOINT}.` : `Lee del registro de transacciones los cambios confirmados después de ${CHECKPOINT}.`;
   return (
     <div className="extraction" data-testid="extraction">
-      <p className="verdict" data-testid="extraction-step"><b>Paso {step} de 4 · {name}.</b> {STEP_TEXT[step]} {step >= 2 && how}</p>
+      <p className="verdict" data-testid="extraction-step"><b>Paso {step} de 4 · {name}.</b> {!locked && <>{STEP_TEXT[step]} {step >= 2 && how}</>}</p>
       <div className="join-grid">
         <SrcTable caption={step === 0 ? 'Fuente (día 1)' : 'Fuente (día 2, estado real)'} rows={step === 0 ? DAY1 : DAY2} testId="ext-source" />
         <table className="mini" data-testid="ext-changes">
-          <caption>Cambios en la fuente{step >= 2 ? ` · leídos: ${out.read}` : ''}</caption>
+          <caption>Cambios en la fuente{step >= 2 && !locked ? ` · leídos: ${out.read}` : ''}</caption>
           <thead><tr><th scope="col">Cambio</th><th scope="col">Transacción</th><th scope="col">Confirmado</th><th scope="col">¿Capturado?</th></tr></thead>
           <tbody>
             {step === 0 ? <tr><td colSpan={4} className="muted">Aún no hay cambios.</td></tr> : CHANGES.map((c, i) => {
               const hit = out.captured.includes(c);
               return (
-                <tr key={i} className={step >= 2 && !hit ? 'orphan' : ''} title={c.note}>
+                <tr key={i} className={step >= 2 && !hit && !locked ? 'orphan' : ''} title={locked ? undefined : c.note}>
                   <td>{KIND_TEXT[c.kind]}</td><td>{c.id}{c.amount !== undefined ? ` → ${cop(c.amount)}` : ''}</td><td>{c.committedAt}</td>
                   <td>{step < 2 || locked ? '—' : hit ? '✓ sí' : '✕ no'}</td>
                 </tr>

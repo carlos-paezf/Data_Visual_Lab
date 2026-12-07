@@ -145,12 +145,13 @@ export const useEtl = create<EtlState>((set, get) => {
     setChapter: (id) => {
       const chapter = chapterById(id);
       set({ lens: chapter.lens, selected: null, question: null, page: 0, filter: 'all', joinKey: null, lineage: DEFAULT_LINEAGE, audit: [], hypothesis: '', table: 'work' });
+      set({ cost: sanitizeCost({ ...COST_DEFAULTS, ...chapter.variants?.[0].cost }) });
       rebuild({ chapterId: chapter.id, variantId: chapter.variants?.[0].id ?? null, overrides: {}, incidents: [], corrections: [], decisions: [] }, undefined, 'start');
     },
     setVariant: (id) => {
       const chapter = chapterById(get().chapterId);
       if (!chapter.variants?.some((v) => v.id === id)) return;
-      set({ question: null });
+      set({ question: null, cost: sanitizeCost({ ...COST_DEFAULTS, ...chapter.variants.find((v) => v.id === id)?.cost }) });
       rebuild({ variantId: id, overrides: {}, corrections: [], decisions: [] }, undefined, 'start');
     },
     setOption: (patch) => {
