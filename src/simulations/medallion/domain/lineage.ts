@@ -1,5 +1,5 @@
 import { cityRowsOf } from './gold';
-import type { LakeState, LineageEdge, LineageGraph, LineageNode, LineageNodeKind, LineageRelation } from './types';
+import type { LakeState, LineageEdge, LineageGraph, LineageNode, LineageNodeKind, LineageRelation, SilverRow } from './types';
 
 /**
  * Grafo de linaje entre capas. Las aristas van del origen al derivado. Nodos: registro Bronze, fila Silver, fila Gold,
@@ -34,6 +34,9 @@ export function buildLineage(state: LakeState): LineageGraph {
     bronzeOf.set(b.recordId, [...(bronzeOf.get(b.recordId) ?? []), id]);
   }
   const rulesOf = new Map(state.silverVersions.flatMap((s) => s.checks.map((c) => [c.ruleId, c.ruleVersion] as const)));
+  // N5: fila de Bronze de cada corrección (la primera), en lugar de buscarla por cada fila de Silver corregida.
+  const correctionRow = new Map<string, string>();
+  for (const b of state.bronze) if (b.dataset === 'bronze.correcciones' && !correctionRow.has(b.payload.correctionId)) correctionRow.set(b.payload.correctionId, b.rowId);
 
   for (const sv of state.silverVersions) {
     const vId = node(nodeId.silverVersion(sv.version), 'version', `Silver@${sv.version}`);
@@ -51,15 +54,17 @@ export function buildLineage(state: LakeState): LineageGraph {
       if (sv.catalogVersion && r.cityRaw !== null) edge(nodeId.catalog(sv.catalogVersion), sId, 'transformed-by', '1:N');
       for (const c of r.correctionIds) {
         const cid = node(`transform:correction:${c}`, 'transformation', `Corrección ${c}`);
-        const cRow = state.bronze.find((b) => b.dataset === 'bronze.correcciones' && b.payload.correctionId === c);
-        if (cRow) edge(nodeId.bronze(cRow.rowId), cid, 'derived-from', '1:1');
+        const cRowId = correctionRow.get(c);
+        if (cRowId !== undefined) edge(nodeId.bronze(cRowId), cid, 'derived-from', '1:1');
         edge(cid, sId, 'corrected-by', '1:1');
       }
       edge(run, sId, 'produced-by', '1:N');
       edge(sId, vId, 'version-of', 'N:1');
     }
+    let winners: Map<string, SilverRow> | undefined;
     for (const q of sv.quarantine.filter((x) => x.category === 'duplicate-excess' && x.duplicateOf)) {
-      const win = sv.rows.find((r) => r.recordId === q.duplicateOf);
+      if (!winners) { winners = new Map(); for (const r of sv.rows) if (!winners.has(r.recordId)) winners.set(r.recordId, r); }
+      const win = winners.get(q.duplicateOf!);
       if (win) edge(nodeId.bronze(q.rowId), nodeId.silver(sv.version, win.silverRowId), 'duplicate-of', 'N:1');
     }
   }
@@ -102,15 +107,30 @@ export function buildLineage(state: LakeState): LineageGraph {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-function reach(graph: LineageGraph, start: string, direction: 'up' | 'down', confirmedOnly: boolean): LineageNode[] {
+/** Índices del grafo (N5): nodos por id y aristas por extremo, para recorrer solo los vecinos de cada nodo en lugar de todas las aristas. */
+interface GraphIndex { readonly nodes: number; readonly edges: number; readonly byId: Map<string, LineageNode>; readonly out: Map<string, LineageEdge[]>; readonly into: Map<string, LineageEdge[]> }
+const INDEXES = new WeakMap<LineageGraph, GraphIndex>();
+function indexOf(graph: LineageGraph): GraphIndex {
+  const cached = INDEXES.get(graph);
+  if (cached && cached.nodes === graph.nodes.length && cached.edges === graph.edges.length) return cached;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, LineageEdge[]>(); const into = new Map<string, LineageEdge[]>();
+  const add = (m: Map<string, LineageEdge[]>, k: string, e: LineageEdge) => { const g = m.get(k); if (g) g.push(e); else m.set(k, [e]); };
+  for (const e of graph.edges) { add(out, e.from, e); add(into, e.to, e); }
+  const idx: GraphIndex = { nodes: graph.nodes.length, edges: graph.edges.length, byId, out, into };
+  INDEXES.set(graph, idx);
+  return idx;
+}
+
+function reach(graph: LineageGraph, start: string, direction: 'up' | 'down', confirmedOnly: boolean): LineageNode[] {
+  const { byId, out, into } = indexOf(graph);
+  const next = direction === 'up' ? into : out;
   const seen = new Set<string>([start]); const queue = [start];
-  while (queue.length) {
-    const cur = queue.shift()!;
-    for (const e of graph.edges) {
+  for (let head = 0; head < queue.length; head++) {
+    for (const e of next.get(queue[head]) ?? []) {
       if (confirmedOnly && !e.confirmed) continue;
-      const [from, to] = direction === 'up' ? [e.to, e.from] : [e.from, e.to];
-      if (from === cur && !seen.has(to)) { seen.add(to); queue.push(to); }
+      const to = direction === 'up' ? e.from : e.to;
+      if (!seen.has(to)) { seen.add(to); queue.push(to); }
     }
   }
   seen.delete(start);

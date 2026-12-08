@@ -6,7 +6,7 @@ import { PRODUCT_IDS, aggregateByCity, buildCandidate, cityRowsOf, nonPublishabl
 import { ingestDelivery, salesRows } from './ingest';
 import { DataError, canonicalJson, clip, cloneData, hashText, own } from './safe';
 import { RULESETS, RULES_V1, isRecord, parseCorrectionDate, parseStrictDate, validateRuleSet } from './rules';
-import { buildSilver, compareByPrecedence, describeBase, reconcileQuarantine, silverTotal } from './silver';
+import { buildSilver, compareByPrecedence, crossBatchDuplicatesOf, describeBase, reconcileQuarantine, silverTotal } from './silver';
 import { catalogAt, goldAt, publishedOf, silverAt } from './versions';
 import { DATASET_IDS, PROMOTION_POLICIES, RUN_KINDS, SILVER_WRITE_MODES, SOURCE_IDS, WRITE_POLICIES } from './types';
 import type {
@@ -100,12 +100,22 @@ const normalizeGrants = (grants: readonly ExceptionGrant[]): string =>
   canonicalJson([...grants].map((g) => canonicalJson(g)).sort());
 
 /**
- * Identidad determinista del conjunto de correcciones vigentes (VB-14): cada corrección con su identificador y su contenido efectivo
- * (objetivo, campo, valor, autorización), ordenadas. Cualquier corrección añadida o distinta cambia la huella: la base APPEND deja de ser
- * compatible y se reconstruye completa desde Bronze, porque una corrección nueva sobre un registro ya procesado no se reaplicaría sobre la base.
+ * Identidad determinista de las correcciones vigentes (VB-14, N2): cada corrección con su identificador y su contenido efectivo (objetivo, campo, valor,
+ * autorización). Cualquier corrección añadida o distinta cambia la huella: la base APPEND deja de ser compatible y se reconstruye completa desde Bronze,
+ * porque una corrección nueva sobre un registro ya procesado no se reaplicaría sobre la base.
+ * El ORDEN DE LLEGADA forma parte de la identidad allí donde cambia el efecto: las correcciones de un mismo objetivo se aplican en el orden en que llegaron
+ * (con el mismo campo, la última prevalece; con campos distintos, cambia el orden de `correctionIds` de la fila de Silver), así que el mismo conjunto en
+ * otro orden NO comparte huella. El orden relativo entre objetivos distintos no tiene efecto alguno y no la altera.
  */
-export const correctionSetIdentity = (corrections: readonly Correction[]): string =>
-  hashText(canonicalJson([...corrections].map((c) => `${c.correctionId}|${canonicalJson(c)}`).sort()));
+export const correctionSetIdentity = (corrections: readonly Correction[]): string => {
+  const byTarget = new Map<string, string[]>();
+  for (const c of corrections) {
+    const entry = `${c.correctionId}|${canonicalJson(c)}`;
+    const g = byTarget.get(c.targetRecordId);
+    if (g) g.push(entry); else byTarget.set(c.targetRecordId, [entry]);
+  }
+  return hashText(canonicalJson([...byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
+};
 
 /** Contenido del catálogo que consume Silver (cliente → ciudad), no los atributos restringidos que la retención puede retirar. */
 const catalogIdentity = (catalog: CatalogVersion | null): string =>
@@ -151,9 +161,15 @@ function validateInterval(v: unknown): ConfigError[] {
 }
 const err2 = (list: ConfigError[], target: ConfigError[]) => { target.push(...list); };
 
-const inInterval = (row: BronzeRow, interval: BackfillInterval, corrections: readonly Correction[]): boolean => {
+/** Última corrección de fecha por registro objetivo (N5: un índice en lugar de filtrar todas las correcciones por cada fila). */
+const lastDateFixes = (corrections: readonly Correction[]): Map<string, Correction> => {
+  const m = new Map<string, Correction>();
+  for (const c of corrections) if (c.field === 'fecha') m.set(c.targetRecordId, c);
+  return m;
+};
+const inInterval = (row: BronzeRow, interval: BackfillInterval, fixes: ReadonlyMap<string, Correction>): boolean => {
   if (interval.batches) return interval.batches.includes(row.batchId);
-  const fix = corrections.filter((c) => c.targetRecordId === row.recordId && c.field === 'fecha').pop();
+  const fix = fixes.get(row.recordId);
   const date = fix ? parseCorrectionDate(fix.value) : parseStrictDate(own<string>(row.payload, 'fecha'));
   return date !== null && date >= interval.from! && date <= interval.to!;
 };
@@ -173,7 +189,8 @@ function backfillSilver(s: LakeState, a: {
   grants: readonly ExceptionGrant[]; expiredGrants: readonly ExceptionGrant[]; at: number;
 }): BackfillBuild | { readonly error: string } {
   const sales = salesRows(s);
-  const part = sales.filter((r) => inInterval(r, a.interval, a.corrections));
+  const fixes = lastDateFixes(a.corrections);
+  const part = sales.filter((r) => inInterval(r, a.interval, fixes));
   if (part.length === 0) return { error: 'El intervalo no contiene registros de Bronze: no hay nada que reprocesar' };
   const baseVersion = publishedOf(s, 'ventas_por_ciudad')?.manifest.silverVersion;
   const base = baseVersion === undefined ? undefined : silverAt(s, baseVersion);
@@ -190,13 +207,15 @@ function backfillSilver(s: LakeState, a: {
     stale = kept.map((r) => r.recordId);
     rows = [...outside, ...kept, ...b.rows];
   }
-  const partQuarantine: QuarantineEntry[] = b.quarantine.filter((q) => !stale.includes(q.recordId));
+  const staleIds = new Set(stale);
+  const partQuarantine: QuarantineEntry[] = b.quarantine.filter((q) => !staleIds.has(q.recordId));
   // Duplicados entre la partición y el resto vigente: gana la precedencia habitual; el perdedor pasa a cuarentena como duplicado excedente.
   const dedupe = a.rules.rules.find((r) => r.kind === 'dedupe-business-key');
   if (dedupe) {
     const byTxn = new Map<string, SilverRow[]>();
-    for (const r of rows) byTxn.set(r.txnId, [...(byTxn.get(r.txnId) ?? []), r]);
-    const bronzeOf = (r: SilverRow) => s.bronze.find((x) => x.rowId === r.sourceRowIds[0])!;
+    for (const r of rows) { const g = byTxn.get(r.txnId); if (g) g.push(r); else byTxn.set(r.txnId, [r]); }
+    let byRowId: Map<string, BronzeRow> | undefined;
+    const bronzeOf = (r: SilverRow) => (byRowId ??= new Map(s.bronze.map((x) => [x.rowId, x] as const))).get(r.sourceRowIds[0])!;
     const losers = new Set<string>();
     for (const g of byTxn.values()) {
       if (g.length < 2) continue;
@@ -213,7 +232,8 @@ function backfillSilver(s: LakeState, a: {
     rows = rows.filter((r) => !losers.has(r.silverRowId));
   }
   rows.sort((x, y) => (x.silverRowId < y.silverRowId ? -1 : x.silverRowId > y.silverRowId ? 1 : 0));
-  const quarantine = [...base.quarantine.filter((q) => !partIds.has(q.rowId) && !partQuarantine.some((p) => p.entryId === q.entryId)), ...partQuarantine];
+  const partEntryIds = new Set(partQuarantine.map((q) => q.entryId));
+  const quarantine = [...base.quarantine.filter((q) => !partIds.has(q.rowId) && !partEntryIds.has(q.entryId)), ...partQuarantine];
   const insideProcessed = base.processedRowIds.filter((id) => partIds.has(id)).length;
   const info: BackfillInfo = { interval: a.interval, writePolicy: a.writePolicy, baseSilverVersion: base.version, reprocessedRecordIds: part.map((r) => r.recordId), staleKeptRecordIds: stale };
   const plan: DraftOperation = {
@@ -332,10 +352,13 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     s = r.state;
     const sales = d.dataset === 'bronze.ventas_raw';
     const persisted = r.event.outcome === 'persisted';
-    if (!persisted && r.event.outcome !== 'duplicate-delivery') incidents.push({ code: `ingest-${r.event.outcome}`, layer: 'ingest', message: r.event.detail });
+    const rejected = r.event.rejectedRecords ?? [];
+    // N3: las filas rechazadas por recordId conflictivo dejan su propia evidencia (con o sin filas persistidas en la misma entrega).
+    if (rejected.length > 0) incidents.push({ code: 'record-id-conflict', layer: 'ingest', message: r.event.detail, recordIds: [...new Set(rejected.map((x) => x.recordId))], reason: rejected[0].detail });
+    else if (!persisted && r.event.outcome !== 'duplicate-delivery') incidents.push({ code: `ingest-${r.event.outcome}`, layer: 'ingest', message: r.event.detail });
     ops.push({
       layer: 'ingest', kind: 'ingest-event', input: { eventId: d.eventId, source: d.sourceId, batchId: d.batchId, dataset: d.dataset, attempt: r.event.attempt, records: d.records.length },
-      output: { outcome: r.event.outcome, rows: r.rows.length }, ruleId: 'C-INGESTA-BRONZE', ruleVersion: contractFor(contracts, 'ingest→bronze').version, result: r.event.outcome, evidence: r.event.detail,
+      output: { outcome: r.event.outcome, rows: r.rows.length, ...(rejected.length > 0 ? { rejected: rejected.length } : {}) }, ruleId: 'C-INGESTA-BRONZE', ruleVersion: contractFor(contracts, 'ingest→bronze').version, result: r.event.outcome, evidence: r.event.detail,
       state: persisted ? 'applied' : r.event.outcome === 'duplicate-delivery' ? 'skipped' : 'failed',
       lineage: { from: d.records.map((x) => x.recordId), to: r.rows.map((x) => x.rowId) },
       effect: { recordIds: persisted && sales ? r.rows.map((x) => x.recordId) : [], location: persisted && sales ? 'bronze' : null, counters: sales ? { received: d.records.length, persisted: r.rows.length } : {} },
@@ -456,24 +479,11 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     if (!b) b = buildSilver({ rows: sales, catalog, corrections, rules, contract: contractBS, policy, grants, expiredGrants, at });
     ops.push(...b.operations);
     gates.push(b.gate);
-    // VB-13: evidencia explícita de duplicados de negocio entre la base y el delta (solo APPEND incremental). No cambia filas, gate ni totales.
-    if (incremental && b.crossBatchDuplicates.length > 0) {
-      const dups = b.crossBatchDuplicates; const rule = `${dups[0].ruleId}@${dups[0].ruleVersion}`;
-      const recordIds = [...new Set(dups.flatMap((d) => [d.baseRecordId, d.recordId]))].sort();
-      const reason = `silverWriteMode=append: la deduplicación por clave de negocio (${rule}) solo se aplica dentro del lote entregado y no entre lotes; en merge o desde cero estos duplicados se deduplicarían`;
-      incidents.push({
-        code: 'cross-batch-business-duplicate', layer: 'silver', severity: 'warning', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion, recordIds, reason, crossBatchDuplicates: dups,
-        message: `Duplicado de negocio entre lotes en APPEND: ${dups.map((d) => `${d.recordId}/${d.rowId} (${d.batchId}) repite la clave ${d.txn} de ${d.baseRecordId}/${d.baseRowId} (${d.baseBatchId})`).join('; ')}. Regla ${rule} no aplicada entre lotes. ${reason}`,
-      });
-      ops.push({
-        layer: 'silver', kind: 'noop', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion,
-        input: { duplicates: dups.length, keys: [...new Set(dups.map((d) => d.txn))].join(','), writeMode }, output: { deduplicated: false, resultChanged: false },
-        result: 'cross-batch-business-duplicate', evidence: reason, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
-      });
-    }
     const rows = incremental ? [...prev!.rows, ...b.rows] : b.rows;
     const quarantine = incremental ? [...prev!.quarantine, ...b.quarantine] : b.quarantine;
     const processedRowIds = sales.map((r) => r.rowId);
+    // N1 (VB-13): los duplicados de negocio que quedan en el Silver acumulado se derivan de las filas (prev.rows + delta), no de la ejecución.
+    const crossBatch = writeMode === 'append' ? crossBatchDuplicatesOf(rows, sales, rules) : [];
     const contentKey = JSON.stringify([processedRowIds, catalog?.version ?? null, rules.version, corrections.map((c) => c.correctionId), policy, writeMode, rows, quarantine.map((q) => q.entryId), b.gate.decision]);
     const latest = s.silverVersions[s.silverVersions.length - 1];
     if (latest && latest.contentKey === contentKey && !latest.purged) silver = latest;
@@ -482,7 +492,7 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
       silver = deepFreeze({
         version: nextVersion(s.silverVersions), runId, bronzeVersion, catalogVersion: catalog?.version ?? null, rulesVersion: rules.version, policy, writeMode, rows, quarantine,
         checks: b.checks, gate: b.gate, originals: (incremental ? prev!.originals : 0) + b.originals,
-        heldValid: (incremental ? prev!.heldValid : 0) + b.heldValid, processedRowIds, purged: false, contentKey,
+        heldValid: (incremental ? prev!.heldValid : 0) + b.heldValid, processedRowIds, purged: false, contentKey, ...(crossBatch.length > 0 ? { crossBatchDuplicates: crossBatch } : {}),
       } satisfies SilverVersion);
       s = {
         ...s, silverVersions: [...s.silverVersions, silver],
@@ -491,6 +501,23 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     }
   }
   silverVersion = silver.version;
+  // N1 (VB-13): la evidencia es de ESTADO. Toda ejecución que use o conserve un Silver con duplicados de negocio entre lotes (incremental, vacía,
+  // reanudada, reutilizada tras un fallo de publicación) la vuelve a emitir: el Silver inflado persiste hasta una reconstrucción completa o un merge.
+  const dups = silver.crossBatchDuplicates ?? [];
+  if (dups.length > 0) {
+    const rule = `${dups[0].ruleId}@${dups[0].ruleVersion}`;
+    const recordIds = [...new Set(dups.flatMap((d) => [d.baseRecordId, d.recordId]))].sort();
+    const reason = `silverWriteMode=append: la deduplicación por clave de negocio (${rule}) solo se aplica dentro del lote entregado y no entre lotes; en merge o desde cero estos duplicados se deduplicarían. Silver@${silver.version} los conserva (Silver y Gold inflados) hasta una reconstrucción completa`;
+    incidents.push({
+      code: 'cross-batch-business-duplicate', layer: 'silver', severity: 'warning', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion, recordIds, reason, crossBatchDuplicates: dups,
+      message: `Duplicado de negocio entre lotes en APPEND: ${dups.map((d) => `${d.recordId}/${d.rowId} (${d.batchId}) repite la clave ${d.txn} de ${d.baseRecordId}/${d.baseRowId} (${d.baseBatchId})`).join('; ')}. Regla ${rule} no aplicada entre lotes. ${reason}`,
+    });
+    ops.push({
+      layer: 'silver', kind: 'noop', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion,
+      input: { duplicates: dups.length, keys: [...new Set(dups.map((d) => d.txn))].join(','), writeMode: silver.writeMode }, output: { deduplicated: false, resultChanged: false },
+      result: 'cross-batch-business-duplicate', evidence: reason, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+    });
+  }
   checkpoints.push({ runId, layer: 'silver', version: silver.version, at, valid: true });
 
   // 4. Gold como candidato (área separada). Cada producto consume un número de versión, también si queda bloqueado o falla.

@@ -17,6 +17,11 @@ import { applyBronzeRetention } from '../src/simulations/medallion/domain/govern
 import { conservation } from '../src/simulations/medallion/domain/silver';
 import { applyRetention, goldAt, publishedOf, silverAt } from '../src/simulations/medallion/domain/versions';
 import type { Delivery, ExceptionGrant, LakeState, PromotionPolicy, SourceRecord } from '../src/simulations/medallion/domain/types';
+import { LAB_DEFAULTS, labExecute, labRefConfig } from '../src/simulations/medallion/domain/lab';
+import { labReference } from '../src/simulations/medallion/domain/labReference';
+import { buildSilver } from '../src/simulations/medallion/domain/silver';
+import { buildLineage, contributorsOf, nodeId } from '../src/simulations/medallion/domain/lineage';
+import { correctionSetIdentity } from '../src/simulations/medallion/domain/pipeline';
 
 const POLICIES: PromotionPolicy[] = ['reject-affected', 'allow-warnings', 'block-all', 'require-review', 'authorized-exception'];
 const snap = (x: unknown) => JSON.stringify(x);
@@ -1274,7 +1279,7 @@ describe('VB-14: la huella identifica el conjunto de correcciones (y demás insu
     expect(on.run.configParts!.corrections).toMatch(/^on:[0-9a-f]+$/);
   });
 
-  it('la identidad del conjunto es determinista, no depende del orden y cambia con el contenido', async () => {
+  it('la identidad del conjunto es determinista, no depende del orden entre objetivos distintos y cambia con el contenido (el orden dentro de un objetivo: N2)', async () => {
     const { correctionSetIdentity } = await import('../src/simulations/medallion/domain/pipeline');
     const a = { correctionId: 'COR-A', targetRecordId: 'R01', field: 'fecha' as const, value: '2026-12-01', evidence: 'e', authorizedBy: 'x', eventId: 'E1' };
     const b2 = { ...a, correctionId: 'COR-B', targetRecordId: 'R02' };
@@ -1397,5 +1402,291 @@ describe('VB-13: duplicado de negocio entre lotes en APPEND deja evidencia expl�
 
   it('el oráculo no se ve afectado: v3 reject-affected sigue en 420000', () => {
     expect(referenceScenario('v3', 'reject-affected').total).toBe(420000);
+  });
+});
+
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * Cierre de la verificación independiente (N1–N6). Cada hallazgo tiene su prueba de regresión; las mutaciones que demuestran que la prueba
+ * detecta el defecto están descritas en la bitácora y en el informe de la fase.
+ */
+const DAYMIN = 1440;
+const sale10 = (eventId: string, recordId: string, txn: string, over: Partial<SourceRecord['payload']> = {}, batch = 'B-2026-12-05'): Delivery => ({
+  eventId, sourceId: 'ecommerce', batchId: batch, dataset: 'bronze.ventas_raw', receivedAt: 3 * DAYMIN + 700,
+  records: [{ recordId, sourceId: 'ecommerce', format: 'JSON', payload: { txn, cliente: 'C01', importe: '10.000', fecha: '05/12/2026', ...over } }],
+});
+const APPEND = { silverWriteMode: 'append' as const };
+const crossWarn = (r: PipelineRun) => r.incidents.filter((i) => i.code === 'cross-batch-business-duplicate');
+
+describe('N1: la evidencia del duplicado entre lotes es de estado, no de ejecución', () => {
+  const base = () => runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...APPEND });
+
+  it('reproducción del revisor: incremental con R10 (T001) → incremental vacío → incremental con R09: las tres ejecuciones muestran evidencia y métrica', () => {
+    const a = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND });
+    expect(total(a.state)).toBe(290000);
+    expect(crossWarn(a.run)).toHaveLength(1);
+    expect(runMetrics(a.state, a.run).crossBatchDuplicates.value).toBe(1);
+
+    const empty = runPipeline(a.state, { kind: 'incremental', ...APPEND });
+    expect(empty.run.outcome).toBe('unchanged');
+    expect(total(empty.state)).toBe(290000);
+    expect(crossWarn(empty.run)).toHaveLength(1);
+    expect(crossWarn(empty.run)[0].recordIds).toEqual(['R01', 'R10']);
+    expect(runMetrics(empty.state, empty.run).crossBatchDuplicates.value).toBe(1);
+    expect(empty.run.operations.some((o) => o.result === 'cross-batch-business-duplicate')).toBe(true);
+
+    const r09 = runPipeline(empty.state, { kind: 'incremental', deliveries: [EVENT_R09], ...APPEND });
+    expect(total(r09.state)).toBe(310000);
+    expect(crossWarn(r09.run)).toHaveLength(1);
+    expect(runMetrics(r09.state, r09.run).crossBatchDuplicates.value).toBe(1);
+  });
+
+  it('la versión de Silver persiste los pares (derivados de sus filas) y la evidencia no cambia las cifras', () => {
+    const a = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND });
+    const sv = silverAt(a.state, a.run.silverVersion!)!;
+    expect(sv.crossBatchDuplicates).toHaveLength(1);
+    expect(sv.crossBatchDuplicates![0]).toMatchObject({ txn: 'T001', recordId: 'R10', baseRecordId: 'R01', eventId: 'EV-0010', baseEventId: 'EV-0001' });
+    // Sin duplicado, el Silver no lleva el campo; en merge tampoco.
+    expect(silverAt(base().state, 1)!.crossBatchDuplicates).toBeUndefined();
+    const m = runPipeline(runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1 }).state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')] });
+    expect(silverAt(m.state, m.run.silverVersion!)!.crossBatchDuplicates).toBeUndefined();
+    expect(total(m.state)).toBe(280000);
+  });
+
+  it('tras un fallo de publicación (I12) la ejecución que reutiliza la base vuelve a emitir la evidencia', () => {
+    const failed = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND, failPublish: true });
+    expect(failed.run.outcome).toBe('failed');
+    expect(total(failed.state)).toBe(280000);
+    const retry = runPipeline(failed.state, { kind: 'retry', ...APPEND });
+    expect(retry.run.outcome).toBe('published');
+    expect(total(retry.state)).toBe(290000);
+    expect(crossWarn(retry.run)).toHaveLength(1);
+    expect(runMetrics(retry.state, retry.run).crossBatchDuplicates.value).toBe(1);
+    const next = runPipeline(retry.state, { kind: 'incremental', deliveries: [EVENT_R09], ...APPEND });
+    expect(crossWarn(next.run)).toHaveLength(1);
+  });
+
+  it('con tres filas de la misma clave (R01, R10, R11) los pares salen de las filas del Silver, no de los supervivientes deduplicados de la base', () => {
+    const a = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND });
+    const b = runPipeline(a.state, { kind: 'incremental', deliveries: [sale10('EV-0011', 'R11', 'T001')], ...APPEND });
+    expect(total(b.state)).toBe(300000);
+    const pairs = crossWarn(b.run)[0].crossBatchDuplicates!.map((d) => `${d.recordId}>${d.baseRecordId}`);
+    expect(pairs).toEqual(['R10>R01', 'R11>R01', 'R11>R10']);
+    expect(runMetrics(b.state, b.run).crossBatchDuplicates.value).toBe(3);
+  });
+
+  it('una reconstrucción completa (merge, o una base incompatible) elimina el duplicado y con él la evidencia', () => {
+    const a = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND });
+    const merged = runPipeline(a.state, { kind: 'reprocess', silverWriteMode: 'merge' });
+    expect(total(merged.state)).toBe(280000);
+    expect(crossWarn(merged.run)).toEqual([]);
+    expect(runMetrics(merged.state, merged.run).crossBatchDuplicates.value).toBe(0);
+  });
+
+  it('una ejecución fallida antes de usar Silver no tiene métrica (null), no 0', () => {
+    const a = runPipeline(base().state, { kind: 'incremental', deliveries: [sale10('EV-0010', 'R10', 'T001')], ...APPEND });
+    const bad = runPipeline(a.state, { kind: 'incremental', ...APPEND, policy: 'inventada' as PromotionPolicy });
+    expect(bad.run.outcome).toBe('failed');
+    expect(runMetrics(bad.state, bad.run).crossBatchDuplicates.value).toBeNull();
+  });
+});
+
+describe('N2: el orden de llegada de las correcciones forma parte de la identidad', () => {
+  const cor = (id: string, value: string) => ({ correctionId: id, targetRecordId: 'R06', field: 'fecha' as const, value, evidence: 'prueba', authorizedBy: 'steward-ventas', eventId: 'E' });
+  const corDelivery = (eventId: string, id: string, value: string, at: number): Delivery => ({
+    eventId, sourceId: 'aux', batchId: `COR-${eventId}`, dataset: 'bronze.correcciones', receivedAt: at,
+    records: [{ recordId: id, sourceId: 'aux', format: 'API', payload: { correctionId: id, targetRecordId: 'R06', field: 'fecha', value, evidence: 'prueba', authorizedBy: 'steward-ventas' } }],
+  });
+
+  it('el mismo conjunto en otro orden (mismo objetivo y campo) tiene otra identidad; entre objetivos distintos no cambia nada', () => {
+    const a = cor('COR-A', '2026-11-30'); const b = cor('COR-B', '2026-12-01');
+    expect(correctionSetIdentity([a, b])).not.toBe(correctionSetIdentity([b, a]));
+    expect(correctionSetIdentity([a, b])).toBe(correctionSetIdentity([a, b]));
+    const other = { ...b, targetRecordId: 'R07' };
+    expect(correctionSetIdentity([a, other])).toBe(correctionSetIdentity([other, a]));
+  });
+
+  it('un estado con las correcciones reordenadas reconstruye en APPEND y coincide con la ejecución desde cero (antes reutilizaba la base)', () => {
+    const good = corDelivery('EV-0021', 'COR-GOOD', '2026-11-30', 3 * DAYMIN + 100);
+    const bad = corDelivery('EV-0022', 'COR-BAD', '2026-13-45', 3 * DAYMIN + 110);
+    const first = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, good, bad], ...APPEND }); // la última (inválida) prevalece: R06 rechazada
+    expect(total(first.state)).toBe(280000);
+    // El estado se reordena a mano: la última corrección que llegó es la válida.
+    const swapped: LakeState = { ...first.state, corrections: [...first.state.corrections].reverse() };
+    const inc = runPipeline(swapped, { kind: 'incremental', deliveries: [EVENT_R09], ...APPEND });
+    expect(inc.run.configParts!.corrections).not.toBe(first.run.configParts!.corrections);
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, bad, good, EVENT_R09], ...APPEND });
+    expect(total(cold.state)).toBe(340000);
+    expect(total(inc.state)).toBe(total(cold.state));
+    expect(accepted(inc.state, inc.run)).toEqual(accepted(cold.state, cold.run));
+  });
+});
+
+describe('N3: un recordId ya existente con otro payload se rechaza técnicamente en la ingestión', () => {
+  const conflict = (eventId = 'EV-0030'): Delivery => sale10(eventId, 'R01', 'T900', { importe: 'xx' });
+  const v1 = () => runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1 });
+
+  it('la fila conflictiva no entra a Bronze, queda en la recepción con evidencia y el total de la original se conserva (antes caía a 180000)', () => {
+    const before = v1();
+    const r = runPipeline(before.state, { kind: 'incremental', deliveries: [conflict()] });
+    expect(r.state.bronze).toHaveLength(before.state.bronze.length);
+    const rc = r.state.receipts[r.state.receipts.length - 1];
+    expect(rc.outcome).toBe('technical-reject');
+    expect(rc.rejectedRecords).toEqual([expect.objectContaining({ recordId: 'R01', code: 'record-id-conflict', existingRowId: 'BR-0001' })]);
+    expect(r.run.incidents.map((i) => i.code)).toContain('record-id-conflict');
+    expect(r.run.incidents.find((i) => i.code === 'record-id-conflict')!.recordIds).toEqual(['R01']);
+    expect(total(r.state)).toBe(280000);
+    expect(accepted(r.state, r.run)).toEqual(['R01', 'R02', 'R04', 'R08']);
+    expect(runMetrics(r.state, r.run).received.value).toBe(1);
+    expect(runMetrics(r.state, r.run).persisted.value).toBe(0);
+  });
+
+  it('en una entrega mixta solo se rechaza la fila conflictiva; el resto se persiste y la numeración de filas no deja huecos', () => {
+    const before = v1();
+    const mixed: Delivery = { ...conflict('EV-0031'), records: [...conflict().records, { recordId: 'R10', sourceId: 'ecommerce', format: 'JSON', payload: { txn: 'T010', cliente: 'C01', importe: '10.000', fecha: '05/12/2026' } }] };
+    const r = runPipeline(before.state, { kind: 'incremental', deliveries: [mixed] });
+    const rc = r.state.receipts[r.state.receipts.length - 1];
+    expect(rc.outcome).toBe('persisted');
+    expect(rc.rejectedRecords!.map((x) => x.recordId)).toEqual(['R01']);
+    expect(r.state.bronze).toHaveLength(before.state.bronze.length + 1);
+    expect(r.state.bronze[r.state.bronze.length - 1]).toMatchObject({ recordId: 'R10', rowId: `BR-${String(before.state.bronze.length + 1).padStart(4, '0')}` });
+    expect(total(r.state)).toBe(290000);
+  });
+
+  it('una reentrega idéntica (mismo recordId y payload) sigue tratándose como antes: se persiste y la deduplicación de negocio decide', () => {
+    const before = v1();
+    const same: Delivery = { ...EVENTS_V1[0], eventId: 'EV-0032', receivedAt: 3 * DAYMIN + 800 };
+    const r = runPipeline(before.state, { kind: 'incremental', deliveries: [same] });
+    const rc = r.state.receipts[r.state.receipts.length - 1];
+    expect(rc.outcome).toBe('persisted'); expect(rc.rejectedRecords).toBeUndefined();
+    expect(r.state.bronze).toHaveLength(before.state.bronze.length + 2);
+    expect(r.run.incidents.map((i) => i.code)).not.toContain('record-id-conflict');
+    expect(total(r.state)).toBe(280000);
+    // Sin idempotencia, el mismo evento se vuelve a persistir (variante pedagógica) y tampoco es un conflicto.
+    const again = runPipeline(before.state, { kind: 'incremental', deliveries: [{ ...EVENTS_V1[0], receivedAt: 3 * DAYMIN + 900 }], idempotentIngest: false });
+    expect(again.state.receipts[again.state.receipts.length - 1].outcome).toBe('persisted');
+  });
+
+  it('el oráculo coincide con el motor (independiente del motor): acepta la original y descarta la conflictiva', () => {
+    const conflicting = conflict().records[0];
+    const o = reference({ sales: [...SALES_V1, conflicting], catalog: CATALOG_V1_RECORDS.map((r) => ({ customerId: r.payload.customerId, cityRaw: r.payload.cityRaw })), corrections: [], policy: 'reject-affected' });
+    const e = runPipeline(v1().state, { kind: 'incremental', deliveries: [conflict()] });
+    expect(o.total).toBe(280000);
+    expect(total(e.state)).toBe(o.total);
+    expect([...o.accepted].sort()).toEqual(accepted(e.state, e.run));
+    expect(o.rejected).toEqual(['R05', 'R06', 'R07'].sort((x, y) => (x < y ? -1 : 1)).filter((x) => o.rejected.includes(x)));
+    const eng = silverAt(e.state, e.run.silverVersion!)!.quarantine.filter((q) => q.category === 'rejected').map((q) => q.recordId).sort();
+    expect([...o.rejected].sort()).toEqual(eng);
+  });
+
+  it('la referencia del laboratorio rechaza igual que el motor (cifras de ingestión y publicación)', () => {
+    const dels = [...EVENTS_V1, conflict('EV-0033'), { ...sale10('EV-0034', 'R10', 'T010'), receivedAt: 3 * DAYMIN + 710 }];
+    const eng = runPipeline(emptyLake(), { kind: 'initial', deliveries: dels, rulesVersion: 'rules-v1', contractVersion: '1.0' });
+    const ref = labReference([{ kind: 'initial', deliveries: dels }], labRefConfig({ ...LAB_DEFAULTS }));
+    expect(ref.ingest.salesRows).toBe(salesRows(eng.state).length);
+    expect(ref.ingest.failed).toBe(eng.state.receipts.filter((r) => r.dataset === 'bronze.ventas_raw' && r.outcome !== 'persisted' && r.outcome !== 'duplicate-delivery').length);
+    expect(ref.published!.total).toBe(total(eng.state));
+    expect(ref.last.accepted).toBe(silverAt(eng.state, eng.run.silverVersion!)!.rows.length);
+  });
+});
+
+describe('N4: el motivo de authorized-exception dice si la concesión aplica al gate', () => {
+  it('con GR-001 (bronze→silver), silver→gold y gold→consumo dicen que no aplica a ese gate, no «sin concesión»; las cifras no cambian', () => {
+    const r = scenarioException();
+    expect(total(r.state)).toBe(320000);
+    const text = (i: number) => r.run.gates[i].reasons.join(' | ');
+    expect(r.run.gates.map((g) => g.gate)).toEqual(['bronze→silver', 'silver→gold', 'gold→consumo']);
+    for (const i of [1, 2]) {
+      expect(text(i)).toContain('GR-001'); expect(text(i)).toContain('no aplican a este gate');
+      expect(text(i)).not.toContain('sin concesión');
+    }
+    expect(text(0)).not.toContain('no aplican'); expect(text(0)).not.toContain('sin concesión');
+    expect(text(0)).toContain('promovido por excepción GR-001');
+  });
+
+  it('sin ninguna concesión el motivo sigue siendo «sin concesión» en los tres gates', () => {
+    const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception' });
+    for (const g of r.run.gates) expect(g.reasons.join(' | ')).toContain('sin concesión');
+  });
+});
+
+describe('N5: sin búsquedas cuadráticas (índices Map/Set)', () => {
+  it('el catálogo se indexa: buildSilver con 3000 registros no busca en catalog.rows por registro', () => {
+    let finds = 0;
+    const rows = new Proxy(CATALOG_V1_RECORDS.map((r) => ({ customerId: r.payload.customerId, cityRaw: r.payload.cityRaw })), {
+      get(target, prop, recv) { if (prop === 'find' || prop === 'filter' || prop === 'some' || prop === 'indexOf') finds++; return Reflect.get(target, prop, recv); },
+    });
+    const bronze = Array.from({ length: 3000 }, (_, i) => ({
+      rowId: `BR-${i + 1}`, recordId: `X${i}`, dataset: 'bronze.ventas_raw' as const, eventId: 'E', batchId: 'B', sourceId: 'ecommerce' as const, format: 'JSON' as const,
+      payload: { txn: `T${i}`, cliente: `C0${(i % 3) + 1}`, importe: '10.000', fecha: '01/12/2026' }, ingestedAt: 0, schemaVersion: 'bronze-schema-1',
+    }));
+    const b = buildSilver({ rows: bronze, catalog: { version: 'cat-x', publishedAt: 0, rows }, corrections: [], rules: RULES_V1, contract: CONTRACTS_V1.find((c) => c.gate === 'bronze→silver')!, policy: 'reject-affected' });
+    expect(b.rows).toHaveLength(3000);
+    expect(finds).toBeLessThanOrEqual(3);
+  });
+
+  it('lakeMetrics y el linaje con 1500 registros terminan en segundos (antes: más de un minuto)', () => {
+    const e = labExecute({ ...LAB_DEFAULTS, records: 1500 });
+    const t0 = performance.now();
+    const m = lakeMetrics(e.state);
+    expect(performance.now() - t0).toBeLessThan(10_000);
+    expect(m.lineageAvailable.value).toBeGreaterThan(0.5);
+    const g = buildLineage(e.state);
+    const some = g.nodes.find((n) => n.kind === 'gold-row')!;
+    expect(contributorsOf(g, some.id, { confirmedOnly: true }).some((n) => n.kind === 'bronze-record')).toBe(true);
+    expect(contributorsOf(g, nodeId.run('RUN-NO-EXISTE'))).toEqual([]);
+  });
+
+  it('el recorrido de linaje desde una fila de ciudad con 5000 registros usa índices de aristas: una consulta tarda milisegundos, no segundos', () => {
+    const e = labExecute({ ...LAB_DEFAULTS, records: 5000 });
+    const g = buildLineage(e.state);
+    const cities = g.nodes.filter((n) => n.kind === 'gold-row' && n.id.startsWith('gold:ventas_por_ciudad@'));
+    const t0 = performance.now();
+    const reached = cities.map((c) => contributorsOf(g, c.id, { confirmedOnly: true }).filter((n) => n.kind === 'bronze-record').length);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(reached.reduce((a, b) => a + b, 0)).toBeGreaterThan(1000);
+  });
+
+  it('labExecute escala de forma lineal: 4 veces los registros cuesta menos de 9 veces el tiempo (cuadrático: 16)', () => {
+    const best = (n: number) => { let m = Infinity; for (let i = 0; i < 3; i++) { const t = performance.now(); labExecute({ ...LAB_DEFAULTS, records: n }); m = Math.min(m, performance.now() - t); } return m; };
+    best(500);
+    const small = best(2500); const large = best(10_000);
+    expect(large / small).toBeLessThan(9);
+  });
+});
+
+describe('N6: ningún indicador no disponible es 0', () => {
+  const ing = (r: { state: LakeState; run: PipelineRun }) => runMetrics(r.state, r.run);
+
+  it('una petición inválida falla antes de la ingestión: recibidos y persistidos son null con motivo (no 0)', () => {
+    const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'inventada' as PromotionPolicy });
+    expect(r.run.outcome).toBe('failed');
+    for (const m of [ing(r).received, ing(r).persisted]) { expect(m.value).toBeNull(); expect(m.reason).toContain('antes de la ingestión'); }
+  });
+
+  it('una ejecución que falla DESPUÉS de ingerir sí conoce los recibidos y persistidos', () => {
+    for (const fail of [{ failPublish: true }, { failSilverWrite: true }, { failOperation: 'normalize' as const }]) {
+      const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...fail });
+      expect(r.run.outcome).toBe('failed');
+      expect(ing(r).received).toEqual({ value: 8 }); // los ocho registros de ventas de v1; el catálogo no cuenta
+      expect(ing(r).persisted).toEqual({ value: 8 });
+    }
+  });
+
+  it('sin entregas en una ejecución que sí ingirió (incremental vacío) el 0 es un dato real, sin motivo de ausencia', () => {
+    const v1 = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1 });
+    const empty = runPipeline(v1.state, { kind: 'incremental' });
+    expect(ing(empty).received).toEqual({ value: 0 });
+    expect(ing(empty).persisted).toEqual({ value: 0 });
+  });
+
+  it('ningún campo de una ejecución fallida vale 0 si no existe el dato (recorrido de todos los campos)', () => {
+    const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'inventada' as PromotionPolicy });
+    const m = ing(r);
+    for (const [k, v] of Object.entries(m)) {
+      if (k === 'checkpoints') { expect(v.value).toBe(0); continue; } // hecho registrado: no dejó ningún checkpoint
+      expect(v.value, k).toBeNull(); expect(v.reason, k).toBeTruthy();
+    }
   });
 });

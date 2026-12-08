@@ -1,7 +1,7 @@
 import { deepFreeze } from './freeze';
 import { canonicalJson, clip, guard, own, setOwn } from './safe';
 import { RULE_KINDS } from './types';
-import type { CatalogVersion, CheckResult, ConfigError, RuleDef, RuleSet, Severity, Validated } from './types';
+import type { CatalogRow, CatalogVersion, CheckResult, ConfigError, RuleDef, RuleSet, Severity, Validated } from './types';
 
 /**
  * Reglas declarativas y su evaluación. Una regla es un dato (`RuleDef`) con un `kind` de un enumerado cerrado; no hay
@@ -62,9 +62,23 @@ export interface RecordContext {
 const present = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 /** Campo efectivo de un registro: solo miembros propios (un nombre como «constructor» nunca resuelve a un miembro heredado). */
 const fieldOf = (ctx: RecordContext, name: string): string | undefined => { const v = own(ctx.fields, name); return typeof v === 'string' ? v : undefined; };
+/**
+ * Índice cliente → fila del catálogo (N5): la PRIMERA fila de cada `customerId`, igual que `rows.find`, sin recorrer el catálogo por registro.
+ * Un catálogo congelado (el de Bronze) es inmutable: su índice se guarda por identidad del objeto; uno mutable se indexa en cada llamada.
+ */
+const CATALOG_INDEX = new WeakMap<CatalogVersion, Map<string, CatalogRow>>();
+export function catalogByCustomer(catalog: CatalogVersion): ReadonlyMap<string, CatalogRow> {
+  const cached = CATALOG_INDEX.get(catalog);
+  if (cached) return cached;
+  const idx = new Map<string, CatalogRow>();
+  for (const r of catalog.rows) if (!idx.has(r.customerId)) idx.set(r.customerId, r);
+  if (Object.isFrozen(catalog)) CATALOG_INDEX.set(catalog, idx);
+  return idx;
+}
 const customerCity = (ctx: RecordContext): string | null | undefined => {
   if (!ctx.catalog || ctx.catalog.rows.length === 0) return undefined; // sin evidencia
-  const c = ctx.catalog.rows.find((r) => r.customerId === fieldOf(ctx, 'cliente')?.trim());
+  const id = fieldOf(ctx, 'cliente')?.trim();
+  const c = id === undefined ? undefined : catalogByCustomer(ctx.catalog).get(id);
   return c ? c.cityRaw : null; // null = cliente inexistente
 };
 

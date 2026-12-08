@@ -6,6 +6,17 @@ import type { LakeState, Metric, PipelineRun } from './types';
 /**
  * Observabilidad derivada del estado. Las métricas de resultado de una ejecución fallida o bloqueada son `null` con
  * motivo, nunca 0: un 0 se leería como «no hubo ventas» cuando en realidad no hubo resultado.
+ *
+ * Regla (N6): ningún indicador no disponible puede ser 0. Un 0 solo se devuelve cuando el dato EXISTE y vale 0. Decisión por campo de `RunMetrics`:
+ *  - `received`, `persisted`: existen en cuanto la ingestión se ejecutó (hay versión de Bronze), aunque la ejecución falle después (error técnico,
+ *    escritura de Silver, publicación): son conteos de las operaciones de ingestión. Si la ejecución falló ANTES de la ingestión (petición o
+ *    configuración inválida, `bronzeVersion === null`) no se procesó ninguna entrega: `null` con motivo. Sin entregas en una ejecución que sí
+ *    ingirió (reanudación, incremental vacío) el 0 es un dato real.
+ *  - `evaluated`, `accepted`, `rejected`, `duplicates`, `goldRows`, `goldTotal`, `goldAverage`, `coverage`: resultado de la ejecución; `null` si
+ *    falló, se bloqueó o quedó pendiente de revisión, y `null` con motivo si no hay versión de Silver o de Gold.
+ *  - `gatesBlocked`: `null` si la ejecución falló (los gates pudieron no evaluarse todos); en el resto, el conteo (0 es real: ningún gate bloqueó).
+ *  - `checkpoints`: es un hecho registrado de la ejecución (cuántos checkpoints dejó), también en una ejecución fallida: 0 es real.
+ *  - `crossBatchDuplicates`: evidencia de estado del Silver que usó la ejecución; `null` si falló (no hay resultado que la respalde).
  */
 
 export interface RunMetrics {
@@ -30,6 +41,9 @@ const ok = (value: number | null, reason?: string): Metric => (value === null ? 
 export function runMetrics(state: LakeState, run: PipelineRun): RunMetrics {
   const ingest = run.operations.filter((o) => o.kind === 'ingest-event');
   const sum = (k: 'received' | 'persisted') => ingest.reduce((t, o) => t + (o.effect.counters[k] ?? 0), 0);
+  // La ingestión se ejecutó si la ejecución llegó a fijar la versión de Bronze; una configuración inválida falla antes y no recibe nada.
+  const ingestRan = run.bronzeVersion !== null;
+  const beforeIngest: Metric = { value: null, reason: `Ejecución ${run.runId} ${run.outcome} antes de la ingestión: no se procesó ninguna entrega` };
   const noResult = run.outcome === 'failed' || run.outcome === 'blocked' || run.outcome === 'review-required';
   const why = `Ejecución ${run.runId} ${run.outcome}: no produjo un resultado publicable`;
   const result = <T extends Metric>(f: () => T): Metric => (noResult ? { value: null, reason: why } : f());
@@ -38,7 +52,7 @@ export function runMetrics(state: LakeState, run: PipelineRun): RunMetrics {
   const city = cityVersion !== undefined ? state.goldVersions.find((g) => g.productId === 'ventas_por_ciudad' && g.version === cityVersion) : undefined;
   const silverMetric = (f: (s: NonNullable<typeof sv>) => number): Metric => result(() => (sv ? ok(f(sv)) : ok(null, 'Sin versión de Silver')));
   return {
-    received: ok(sum('received')), persisted: ok(sum('persisted')),
+    received: ingestRan ? ok(sum('received')) : beforeIngest, persisted: ingestRan ? ok(sum('persisted')) : beforeIngest,
     evaluated: silverMetric((s) => s.originals), accepted: silverMetric((s) => s.rows.length),
     rejected: silverMetric((s) => s.quarantine.filter((q) => q.category === 'rejected').length),
     duplicates: silverMetric((s) => s.quarantine.filter((q) => q.category === 'duplicate-excess').length),
@@ -52,6 +66,11 @@ export function runMetrics(state: LakeState, run: PipelineRun): RunMetrics {
   };
 }
 
+/**
+ * Indicadores del lago. Los conteos (`bronzeRows`, `receipts`, `versions`, `failedRuns`, `retries`, `checkpoints`, …) son hechos registrados en el
+ * estado: 0 es un valor real («no hay ninguno»), no una ausencia. Los que dependen de una publicación vigente (`publicationAgeMinutes`,
+ * `lineageAvailable`) son `Metric` y valen `null` con motivo si no existe.
+ */
 export interface LakeMetrics {
   readonly bronzeRows: number;
   readonly receipts: number;
@@ -74,10 +93,22 @@ export function lakeMetrics(state: LakeState): LakeMetrics {
   if (pub) {
     const g = buildLineage(state);
     const ids = pub.manifest.contributingRecordIds;
-    const linked = ids.filter((rid) => {
-      const row = cityRowsOf(pub).find((r) => r.contributingRecordIds.includes(rid));
-      return row ? contributorsOf(g, nodeId.goldCity(pub.productId, pub.version, row.city), { confirmedOnly: true }).some((n) => n.kind === 'bronze-record' && n.label.startsWith(`${rid} `)) : false;
-    }).length;
+    // N5: fila de ciudad de cada registro (la primera que lo contiene) y, por ciudad, los registros de Bronze con camino confirmado (una sola consulta de linaje por ciudad).
+    const cityOf = new Map<string, string>();
+    for (const r of cityRowsOf(pub)) for (const rid of r.contributingRecordIds) if (!cityOf.has(rid)) cityOf.set(rid, r.city);
+    const reachable = new Map<string, Set<string>>();
+    const bronzeOf = (city: string): Set<string> => {
+      let s = reachable.get(city);
+      if (!s) {
+        s = new Set();
+        for (const n of contributorsOf(g, nodeId.goldCity(pub.productId, pub.version, city), { confirmedOnly: true })) {
+          if (n.kind === 'bronze-record') s.add(n.label.slice(0, n.label.lastIndexOf(' (')));
+        }
+        reachable.set(city, s);
+      }
+      return s;
+    };
+    const linked = ids.filter((rid) => { const city = cityOf.get(rid); return city !== undefined && bronzeOf(city).has(rid); }).length;
     lineage = ids.length ? { value: linked / ids.length } : { value: null, reason: 'Sin registros contribuyentes' };
   }
   return {

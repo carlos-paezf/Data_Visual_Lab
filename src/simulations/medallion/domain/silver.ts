@@ -1,7 +1,7 @@
 import { pseudonymize } from './classification';
 import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate';
 import { own } from './safe';
-import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
+import { catalogByCustomer, evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
 import type {
   BronzeRow, CatalogVersion, CheckResult, CrossBatchDuplicate, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
 } from './types';
@@ -45,8 +45,6 @@ export interface SilverBase {
   readonly unpromotable: ReadonlySet<string>;
   /** Registros de Bronze (ventas) ya evaluados en la base. */
   readonly originals: number;
-  /** Supervivientes de la base por clave de negocio (txn): permiten detectar duplicados entre lotes (VB-13). */
-  readonly survivorsByKey: ReadonlyMap<string, readonly { readonly recordId: string; readonly rowId: string; readonly eventId: string; readonly batchId: string }[]>;
 }
 
 export interface SilverBuild {
@@ -57,8 +55,6 @@ export interface SilverBuild {
   readonly operations: readonly DraftOperation[];
   readonly originals: number;
   readonly heldValid: number;
-  /** VB-13: supervivientes del delta con la misma clave de negocio que un superviviente de la base (solo APPEND con base; nunca altera el resultado ni el gate). */
-  readonly crossBatchDuplicates: readonly CrossBatchDuplicate[];
 }
 
 interface Prepared {
@@ -67,6 +63,13 @@ interface Prepared {
   readonly correctionIds: string[];
   readonly correctedFields: string[];
 }
+
+/** Correcciones por registro objetivo, en orden de llegada (N5: un índice en lugar de filtrar la lista completa por fila). */
+const correctionsByTarget = (corrections: readonly Correction[]): Map<string, Correction[]> => {
+  const m = new Map<string, Correction[]>();
+  for (const c of corrections) { const g = m.get(c.targetRecordId); if (g) g.push(c); else m.set(c.targetRecordId, [c]); }
+  return m;
+};
 
 /** Precedencia de duplicados de negocio: ecommerce sobre stores; a igualdad, menor recordId; después, menor rowId. */
 export function compareByPrecedence(a: BronzeRow, b: BronzeRow): number {
@@ -81,10 +84,10 @@ const op = (o: Partial<DraftOperation> & Pick<DraftOperation, 'kind' | 'result' 
 });
 
 /** Información complementaria: el valor efectivo sustituye al de Bronze solo en el cálculo; la `BronzeRow` queda intacta. */
-function prepare(row: BronzeRow, corrections: readonly Correction[]): Prepared {
+function prepare(row: BronzeRow, byTarget: ReadonlyMap<string, readonly Correction[]>): Prepared {
   const fields: Record<string, string | undefined> = { ...row.payload };
   const correctionIds: string[] = []; const correctedFields: string[] = [];
-  for (const c of corrections.filter((x) => x.targetRecordId === row.recordId)) {
+  for (const c of byTarget.get(row.recordId) ?? []) {
     fields[c.field] = c.value;
     correctionIds.push(c.correctionId);
     if (!correctedFields.includes(c.field)) correctedFields.push(c.field);
@@ -104,7 +107,8 @@ function splitDuplicates(prepared: readonly Prepared[], enabled: boolean): { sur
   for (const p of prepared) {
     const key = (p.fields.txn ?? '').trim();
     if (key === '') { survivors.push(p); continue; }
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+    const g = groups.get(key);
+    if (g) g.push(p); else groups.set(key, [p]);
   }
   for (const g of groups.values()) {
     const sorted = [...g].sort((a, b) => compareByPrecedence(a.row, b.row));
@@ -123,27 +127,62 @@ const isUnpromotable = (p: Prepared): boolean => parseAmount(p.fields.importe) =
  * vigente; los supervivientes y no promovibles, de los valores efectivos de las filas de Bronze ya procesadas.
  */
 export function describeBase(baseRows: readonly BronzeRow[], corrections: readonly Correction[], rules: RuleSet, prevChecks: readonly CheckResult[]): SilverBase {
-  const prepared = baseRows.map((r) => prepare(r, corrections));
+  const byTarget = correctionsByTarget(corrections);
+  const prepared = baseRows.map((r) => prepare(r, byTarget));
   const { survivors } = splitDuplicates(prepared, rules.rules.some((r) => r.kind === 'dedupe-business-key'));
-  const survivorsByKey = new Map<string, { recordId: string; rowId: string; eventId: string; batchId: string }[]>();
-  for (const p of survivors) {
-    const key = (p.fields.txn ?? '').trim();
-    if (key !== '') survivorsByKey.set(key, [...(survivorsByKey.get(key) ?? []), { recordId: p.row.recordId, rowId: p.row.rowId, eventId: p.row.eventId, batchId: p.row.batchId }]);
-  }
   return {
     checks: prevChecks.filter((c) => c.recordId !== undefined), survivorIds: survivors.map((p) => p.row.recordId),
-    unpromotable: new Set(survivors.filter(isUnpromotable).map((p) => p.row.recordId)), originals: baseRows.length, survivorsByKey,
+    unpromotable: new Set(survivors.filter(isUnpromotable).map((p) => p.row.recordId)), originals: baseRows.length,
   };
+}
+
+/**
+ * N1 (VB-13): pares de filas del Silver con la misma clave de negocio (txn) que la deduplicación NO unificó. Se derivan de las filas del Silver
+ * acumulado (en orden de llegada), no de los supervivientes de una ejecución: en APPEND la deduplicación solo ve cada lote entregado, así que el
+ * Silver (y el Gold que lo consume) conserva el duplicado hasta que una reconstrucción completa o un merge lo deduplique. Cada par es
+ * (fila posterior, fila anterior); un grupo de k filas da k(k−1)/2 pares. Vacío si el conjunto de reglas no deduplica por clave de negocio.
+ */
+export function crossBatchDuplicatesOf(rows: readonly SilverRow[], bronze: readonly BronzeRow[], rules: RuleSet): CrossBatchDuplicate[] {
+  const dedupe = rules.rules.find((r) => r.kind === 'dedupe-business-key');
+  if (!dedupe) return [];
+  const groups = new Map<string, SilverRow[]>();
+  for (const r of rows) {
+    if (r.txnId === '') continue;
+    const g = groups.get(r.txnId);
+    if (g) g.push(r); else groups.set(r.txnId, [r]);
+  }
+  const out: CrossBatchDuplicate[] = [];
+  let byRowId: Map<string, BronzeRow> | undefined;
+  for (const [txn, g] of groups) {
+    if (g.length < 2) continue;
+    byRowId ??= new Map(bronze.map((b) => [b.rowId, b] as const));
+    const origin = (r: SilverRow): BronzeRow | undefined => byRowId!.get(r.sourceRowIds[0]);
+    for (let j = 1; j < g.length; j++) {
+      const later = origin(g[j]);
+      for (let i = 0; i < j; i++) {
+        const earlier = origin(g[i]);
+        out.push({
+          txn, recordId: g[j].recordId, rowId: later?.rowId ?? g[j].sourceRowIds[0], eventId: later?.eventId ?? '', batchId: later?.batchId ?? '',
+          baseRecordId: g[i].recordId, baseRowId: earlier?.rowId ?? g[i].sourceRowIds[0], baseEventId: earlier?.eventId ?? '', baseBatchId: earlier?.batchId ?? '',
+          ruleId: dedupe.id, ruleVersion: dedupe.version,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 export function buildSilver(input: SilverInput): SilverBuild {
   const { catalog, rules, contract, policy } = input;
   const ops: DraftOperation[] = [];
-  const prepared = input.rows.map((r) => prepare(r, input.corrections));
+  const byTarget = correctionsByTarget(input.corrections);
+  const prepared = input.rows.map((r) => prepare(r, byTarget));
+  const correctionById = new Map<string, Correction>();
+  for (const c of input.corrections) if (!correctionById.has(c.correctionId)) correctionById.set(c.correctionId, c);
 
   // 1. Correcciones aplicadas como información complementaria vinculada.
   for (const p of prepared) for (const id of p.correctionIds) {
-    const c = input.corrections.find((x) => x.correctionId === id)!;
+    const c = correctionById.get(id)!;
     ops.push(op({
       kind: 'apply-correction', input: { recordId: p.row.recordId, field: c.field, bronzeValue: p.row.payload[c.field] ?? null }, output: { effectiveValue: c.value },
       result: `Corrección ${id} vinculada`, evidence: `${c.evidence} (autoriza ${c.authorizedBy}); la fila de Bronze ${p.row.rowId} no se modifica`, state: 'applied',
@@ -161,21 +200,6 @@ export function buildSilver(input: SilverInput): SilverBuild {
       evidence: `Clave de negocio ${p.fields.txn}: gana ${winner.row.recordId} (${winner.row.sourceId}); precedencia ecommerce > stores y luego menor recordId`, state: 'held',
       lineage: { from: [p.row.rowId], to: [winner.row.rowId] }, effect: { recordIds: [p.row.recordId], location: 'quarantine', counters: { duplicates: 1 } },
     }));
-  }
-
-  // 2b. VB-13: en APPEND con base la deduplicación solo ve el delta; un superviviente del delta con la clave de un superviviente de la base
-  // pasa sin deduplicar (diferencia pedagógica append/merge). No se oculta: se devuelve como evidencia explícita; el resultado no cambia.
-  const crossBatchDuplicates: CrossBatchDuplicate[] = [];
-  if (dedupe && input.base) {
-    for (const p of survivors) {
-      const key = (p.fields.txn ?? '').trim();
-      for (const b of key === '' ? [] : input.base.survivorsByKey.get(key) ?? []) {
-        crossBatchDuplicates.push({
-          txn: key, recordId: p.row.recordId, rowId: p.row.rowId, eventId: p.row.eventId, batchId: p.row.batchId,
-          baseRecordId: b.recordId, baseRowId: b.rowId, baseEventId: b.eventId, baseBatchId: b.batchId, ruleId: dedupe.id, ruleVersion: dedupe.version,
-        });
-      }
-    }
   }
 
   // 3. Validación por registro (cada regla produce un CheckResult).
@@ -207,15 +231,24 @@ export function buildSilver(input: SilverInput): SilverBuild {
   // 5. Promoción a Silver, cuarentena y retenidos.
   const rows: SilverRow[] = []; const quarantine: QuarantineEntry[] = []; let heldValid = 0;
   const advances = gateAdvances(gate);
+  // N5: índices del resultado del gate y del catálogo, en lugar de `includes`, `filter` y `find` por registro.
+  const promotedIds = new Set(gate.promoted); const exceptionIds = new Set(gate.exceptions);
+  const refsByRecord = new Map<string, Set<string>>();
+  for (const c of gate.checks) {
+    if (c.recordId === undefined || !c.exceptionRef) continue;
+    const g = refsByRecord.get(c.recordId);
+    if (g) g.add(c.exceptionRef); else refsByRecord.set(c.recordId, new Set([c.exceptionRef]));
+  }
+  const customers = catalog ? catalogByCustomer(catalog) : null;
   for (const p of survivors) {
     const id = p.row.recordId;
     const cs = byRecord.get(id) ?? [];
     const bad = cs.filter(isProblem);
-    if (advances && gate.promoted.includes(id)) {
-      const cityRaw = catalog?.rows.find((r) => r.customerId === (p.fields.cliente ?? '').trim())?.cityRaw ?? null;
+    if (advances && promotedIds.has(id)) {
+      const cityRaw = customers?.get((p.fields.cliente ?? '').trim())?.cityRaw ?? null;
       const norm = cityRaw === null ? '' : normalizeCity(cityRaw);
-      const refs = [...new Set(gate.checks.filter((c) => c.recordId === id && c.exceptionRef).map((c) => c.exceptionRef!))];
-      const exception = gate.exceptions.includes(id);
+      const refs = [...(refsByRecord.get(id) ?? [])];
+      const exception = exceptionIds.has(id);
       const row: SilverRow = {
         silverRowId: `S-${p.row.rowId}`, txnId: (p.fields.txn ?? '').trim(), recordId: id, customerId: (p.fields.cliente ?? '').trim(), amountCop: parseAmount(p.fields.importe)!,
         saleDate: p.correctedFields.includes('fecha') ? parseCorrectionDate(p.fields.fecha) : parseStrictDate(p.fields.fecha), city: norm === '' ? UNMATCHED_CITY : norm, cityRaw,
@@ -259,7 +292,7 @@ export function buildSilver(input: SilverInput): SilverBuild {
     kind: 'gate-decision', input: { gate: gate.gate, policy, candidates: (base?.survivorIds.length ?? 0) + survivors.length }, output: { decision: gate.decision, promoted: gate.promoted.length, held: gate.held.length },
     result: gate.decision, evidence: gate.reasons.join(' | ') || 'Sin incumplimientos', state: gateAdvances(gate) ? 'applied' : 'blocked',
   }));
-  return { rows, quarantine, checks: gate.checks, gate, operations: ops, originals: input.rows.length, heldValid, crossBatchDuplicates };
+  return { rows, quarantine, checks: gate.checks, gate, operations: ops, originals: input.rows.length, heldValid };
 }
 
 /** Conservación de la entrada de Silver: originales = aceptados + rechazados + duplicados excedentes (+ válidos retenidos por un gate). */
@@ -279,6 +312,7 @@ export function reconcileQuarantine(
   ledger: readonly QuarantineEntry[], current: readonly QuarantineEntry[], ctx: { runId: string; at: number; corrections: readonly Correction[]; catalogVersion: string | null; scope: ReadonlySet<string> },
 ): QuarantineEntry[] {
   const out = new Map(ledger.map((e) => [e.entryId, e]));
+  let byTarget: Map<string, Correction[]> | undefined;
   const h = (event: string, note: string) => ({ runId: ctx.runId, at: ctx.at, event, note });
   for (const e of current) {
     const prev = out.get(e.entryId);
@@ -288,7 +322,8 @@ export function reconcileQuarantine(
   const currentIds = new Set(current.map((e) => e.entryId));
   for (const e of ledger) {
     if (e.status !== 'open' || currentIds.has(e.entryId) || !ctx.scope.has(e.recordId)) continue;
-    const cors = ctx.corrections.filter((c) => c.targetRecordId === e.recordId).map((c) => c.correctionId);
+    byTarget ??= correctionsByTarget(ctx.corrections);
+    const cors = (byTarget.get(e.recordId) ?? []).map((c) => c.correctionId);
     const note = cors.length ? `Corregido por ${cors.join(', ')} (información complementaria vinculada; la fila de Bronze no cambia)` : `Ya no incumple con la nueva evidencia (catálogo ${ctx.catalogVersion ?? '—'})`;
     out.set(e.entryId, { ...e, status: 'resolved', history: [...e.history, h('resuelto', note)] });
   }

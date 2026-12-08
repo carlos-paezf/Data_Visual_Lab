@@ -27,7 +27,7 @@ export const cityRowsOf = (pv: Pick<ProductVersion, 'rows'>): GoldCityRow[] => p
 /** Agrega las filas Silver aceptadas por ciudad (orden determinista por nombre). */
 export function aggregateByCity(rows: readonly SilverRow[]): GoldCityRow[] {
   const groups = new Map<string, SilverRow[]>();
-  for (const r of rows) groups.set(r.city, [...(groups.get(r.city) ?? []), r]);
+  for (const r of rows) { const g = groups.get(r.city); if (g) g.push(r); else groups.set(r.city, [r]); }
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, 'es')).map(([city, rs]) => ({
     kind: 'city' as const, city, transactions: rs.length, total: rs.reduce((s, r) => s + r.amountCop, 0),
     contributingRecordIds: rs.map((r) => r.recordId), contributingSilverRowIds: rs.map((r) => r.silverRowId),

@@ -63,9 +63,21 @@ function cityOf(raw: string): string {
 
 interface Eff { rec: SourceRecord; idx: number; f: Record<string, string | undefined>; corrected: string[] }
 
+/** Identidad del payload: pares ordenados por clave. */
+const payloadText = (p: Readonly<Record<string, string>>): string => JSON.stringify(Object.keys(p).sort().map((k) => [k, p[k]]));
+
 export function reference(input: OracleInput): OracleOutput {
+  // 0. N3: una fila cuyo recordId ya apareció (antes) con OTRO payload es un rechazo técnico de la ingestión: no entra al conjunto. Gana la original;
+  // una repetición con el mismo payload sigue siendo una fila más (la deduplicación por clave de negocio decide).
+  const firstSeen = new Map<string, string>();
+  const sales = input.sales.filter((rec) => {
+    const text = payloadText(rec.payload);
+    const prior = firstSeen.get(rec.recordId);
+    if (prior === undefined) { firstSeen.set(rec.recordId, text); return true; }
+    return prior === text;
+  });
   // 1. Valores efectivos (información complementaria, sin tocar el origen).
-  const eff: Eff[] = input.sales.map((rec, idx) => {
+  const eff: Eff[] = sales.map((rec, idx) => {
     const f: Record<string, string | undefined> = { ...rec.payload };
     const corrected: string[] = [];
     for (const c of input.corrections) if (c.targetRecordId === rec.recordId) { f[c.field] = c.value; corrected.push(c.field); }

@@ -36,6 +36,18 @@ export interface SourceRecord {
 
 export type IngestOutcome = 'persisted' | 'duplicate-delivery' | 'transport-error' | 'parse-error' | 'technical-reject';
 
+/**
+ * Fila rechazada técnicamente por la ingestión (N3): su `recordId` ya existe en Bronze (o antes en la misma entrega) con otro payload.
+ * Bronze es append-only y conserva la fila original; la conflictiva no entra al conjunto de filas y deja esta evidencia en la recepción.
+ */
+export interface RecordRejection {
+  readonly recordId: string;
+  readonly code: 'record-id-conflict';
+  /** Fila de Bronze (la original) con la que choca. */
+  readonly existingRowId: string;
+  readonly detail: string;
+}
+
 export interface IngestionEvent {
   readonly eventId: string;
   readonly sourceId: SourceId;
@@ -48,6 +60,8 @@ export interface IngestionEvent {
   readonly recordIds: readonly string[];
   readonly outcome: IngestOutcome;
   readonly detail: string;
+  /** Filas de la entrega rechazadas técnicamente (`record-id-conflict`); ausente si no hubo ninguna. Si todas se rechazan, `outcome` es `technical-reject`. */
+  readonly rejectedRecords?: readonly RecordRejection[];
 }
 
 /** Registro de recepciones: todas las recepciones, incluidas las repetidas y las fallidas. */
@@ -305,6 +319,8 @@ export interface SilverVersion {
   readonly processedRowIds: readonly string[];
   /** Presente solo en versiones producidas por un Backfill. */
   readonly backfill?: BackfillInfo;
+  /** N1 (VB-13): duplicados de negocio entre lotes que este Silver conserva (solo APPEND; ausente = ninguno). Evidencia de estado: la reemite toda ejecución que use este Silver. */
+  readonly crossBatchDuplicates?: readonly CrossBatchDuplicate[];
   readonly purged: boolean;
   readonly contentKey: string;
 }

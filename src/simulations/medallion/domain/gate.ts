@@ -105,7 +105,11 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
   const strict = policy === 'block-all' || policy === 'require-review';
   const setBlocking = problems.filter((c) => c.recordId === undefined && (c.severity === 'blocking' || (strict && c.severity === 'error' && (opts.escalateSetErrors?.has(c.ruleId) ?? false))));
   const recordProblems = new Map<string, CheckResult[]>();
-  for (const c of problems) if (c.recordId !== undefined) recordProblems.set(c.recordId, [...(recordProblems.get(c.recordId) ?? []), c]);
+  for (const c of problems) {
+    if (c.recordId === undefined) continue;
+    const g = recordProblems.get(c.recordId);
+    if (g) g.push(c); else recordProblems.set(c.recordId, [c]);
+  }
   const reasons: string[] = [];
   const setWarnings = problems.filter((c) => c.recordId === undefined && !setBlocking.includes(c) && c.severity !== 'blocking');
   for (const c of setWarnings) reasons.push(`Aviso de conjunto ${clip(c.ruleId)}: ${c.status} (observado ${clip(c.observed ?? '—')}, esperado ${clip(c.expected)})`);
@@ -115,10 +119,16 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
 
   if (policy === 'authorized-exception') {
     // Solo se exceptúa el par (registro, regla) con una concesión del MISMO gate; todo lo demás se trata como reject-affected.
-    const grants = (opts.grants ?? []).filter((g) => g.gate === gate);
+    const allGrants = opts.grants ?? [];
+    const grants = allGrants.filter((g) => g.gate === gate);
     const never = opts.nonExceptableRules ?? new Set<string>();
     const grantFor = (c: CheckResult) => grants.find((g) => g.ruleId === c.ruleId && g.recordId === c.recordId && !never.has(c.ruleId));
-    if (grants.length === 0) reasons.push('Política authorized-exception sin concesión: se trata como reject-affected (excepción sin concesión)');
+    // N4: «sin concesión» solo si de verdad no hay ninguna; si las hay pero son de OTRO gate, el motivo dice que no aplican a este.
+    if (grants.length === 0) {
+      reasons.push(allGrants.length === 0
+        ? 'Política authorized-exception sin concesión: se trata como reject-affected (excepción sin concesión)'
+        : `Política authorized-exception: las concesiones vigentes (${allGrants.map((g) => `${clip(g.grantId)} en ${g.gate}`).join(', ')}) no aplican a este gate (${gate}): se trata como reject-affected`);
+    }
     for (const g of (opts.expiredGrants ?? []).filter((x) => x.gate === gate)) reasons.push(`Concesión ${clip(g.grantId)} caducada (expira en ${g.expires}${opts.at !== undefined ? `, ejecución en ${opts.at}` : ''}): no se aplica`);
     for (const g of grants) {
       if (never.has(g.ruleId)) reasons.push(`Concesión ${clip(g.grantId)} rechazada: la regla ${clip(g.ruleId)} no es exceptuable en este escenario`);
@@ -134,7 +144,14 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
     const base = decideGate(gate, 'reject-affected', remaining, candidateIds);
     const out = checks.map((c) => { const r = refOf(c); return r ? { ...c, exceptionRef: r } : c; });
     const exceptions = base.promoted.filter((id) => excepted.has(id));
-    for (const id of exceptions) reasons.push(`Registro ${clip(id)} promovido por excepción ${[...new Set(out.filter((c) => c.recordId === id && c.exceptionRef).map((c) => clip(c.exceptionRef)))].join(', ')}: conserva el incumplimiento original`);
+    // N5: referencias de excepción por registro, calculadas una vez (antes se filtraban todas las comprobaciones por cada registro exceptuado).
+    const refsOf = new Map<string, Set<string>>();
+    for (const c of out) {
+      if (c.recordId === undefined || !c.exceptionRef) continue;
+      const g = refsOf.get(c.recordId);
+      if (g) g.add(clip(c.exceptionRef)); else refsOf.set(c.recordId, new Set([clip(c.exceptionRef)]));
+    }
+    for (const id of exceptions) reasons.push(`Registro ${clip(id)} promovido por excepción ${[...(refsOf.get(id) ?? [])].join(', ')}: conserva el incumplimiento original`);
     for (const c of exceptedSet) reasons.push(`Condición bloqueante ${clip(c.ruleId)} (${c.status}) aceptada por la concesión ${clip(grantFor(c)!.grantId)}`);
     return { ...base, policy, checks: out, exceptions, reasons: [...new Set([...reasons, ...base.reasons])] };
   }
@@ -150,12 +167,13 @@ export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readon
   }
   const holdAll = policy === 'reject-affected';
   const held = candidateIds.filter((id) => (recordProblems.get(id) ?? []).some((c) => holdAll || c.severity !== 'warning'));
+  const heldIds = new Set(held);
   for (const id of candidateIds) {
     const cs = recordProblems.get(id) ?? [];
-    if (held.includes(id)) reasons.push(`Registro ${clip(id)} excluido: ${cs.map((c) => clip(c.ruleId)).join(', ')}`);
+    if (heldIds.has(id)) reasons.push(`Registro ${clip(id)} excluido: ${cs.map((c) => clip(c.ruleId)).join(', ')}`);
     else if (cs.length) reasons.push(`Registro ${clip(id)} promovido con aviso: ${cs.map((c) => clip(c.ruleId)).join(', ')}`);
   }
-  const promoted = candidateIds.filter((id) => !held.includes(id));
+  const promoted = candidateIds.filter((id) => !heldIds.has(id));
   return done(held.length === 0 ? 'authorized' : promoted.length === 0 ? 'blocked' : 'partial', promoted, held);
 }
 
