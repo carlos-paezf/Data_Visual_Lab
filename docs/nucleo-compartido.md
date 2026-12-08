@@ -264,6 +264,21 @@ Los cuatro cambios del núcleo se cubren con pruebas propias (`tests/motion.test
 `e2e/shell.spec.ts`) y con la regresión E2E de los cuatro simuladores. El candidato a extraer, si otro simulador lo
 necesita, es `PlanDiagram`. Para Medallion, ver [preparacion-medallion.md](preparacion-medallion.md).
 
+## Quinto consumidor: Medallion (Fase 6)
+
+`src/simulations/medallion/` usa `shared` sin importar de los otros simuladores (lo comprueba `tests/extensibility.test.ts`). Su dominio solo importa `shared/random` (en `lab.ts`); no importa React, Zustand ni el
+núcleo de eventos discretos. Detalle en [medallion/arquitectura.md](medallion/arquitectura.md).
+
+| Clasificación | Piezas |
+|---|---|
+| Reutilizado sin cambios | `createStepPlayback` (los pasos son las operaciones de la ejecución), `createModeSession('medallion')` (marca `dvl:medallion:eval`), `QuestionCard`, `TeacherPanel`, `QuestionList`, `CodeListing`, `Tabs`, `Splitter`, `FitSvg`, glosario, movimiento (`useReducedMotion`, `sanitizeMotion`) |
+| Cambios del núcleo durante la fase (retrocompatibles) | **`shared/random`** (`mulberry32`, `createRng`, `deriveSeed`): extraído de las cuatro copias de ETL vs. ELT, Data Quality, Integración vs. Federación y Batch vs. Stream, con valores dorados que fijan las secuencias previas (`tests/shared-random.test.ts`; `1055693`). **Objetivo en dos líneas** (R3-01): en `src/shared/ui/sim-shell.css`, `.objective` pasa a mostrar como máximo dos líneas (`-webkit-line-clamp: 2`, con `overflow-wrap: anywhere`) y el texto completo queda en `title`; en la maquetación compacta (`.app.compact .objective`) se oculta. Afecta a todos los simuladores que usan `ShellHeader` |
+| Glosario | 62 términos con `medallion` en `modules`, varios compartidos con los demás simuladores |
+| Específico | Dominio, contenidos, almacén y vista, `Diagram`, `NarrativeCard`, `MetricsPanel`, `RecordInspector`, `SidePanel`, `TeacherDrawer`, `ChapterClosing` y las 22 vistas, estilos bajo `.med` |
+
+No se extrajeron `PlanDiagram` de IvF ni la vista de linaje: no hay un segundo consumidor demostrado y los contratos son distintos. El cambio del objetivo se cubre con `e2e/medallion-u.spec.ts` (R3-01) y con la regresión E2E
+de los cinco simuladores (ver [medallion/regresion.md](medallion/regresion.md)).
+
 ## Qué sigue siendo específico de Batch vs. Stream
 
 | Pieza | Motivo |

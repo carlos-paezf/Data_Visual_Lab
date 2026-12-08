@@ -9,10 +9,11 @@ Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisici
 | ETL vs. ELT (extracción, staging y Raw, calidad, JOIN, carga e idempotencia, linaje, costos, gobernanza, fallos) | **Disponible** |
 | Data Quality & Integrity (dimensiones, reglas declarativas, matriz registro × regla, perfilamiento, integridad, índices, causa raíz, remediación, ML, gobernanza, verdad de referencia) | **Disponible** |
 | Integración vs. Federación (fuentes heterogéneas, planificador con delegación por capacidades y semántica, joins distribuidos, vigencia, caché y materialización, costos, disponibilidad, seguridad, linaje, arquitecturas híbridas, laboratorio) | **Disponible** |
-| Arquitectura Medallion · Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
+| Arquitectura Medallion (capas Bronze, Silver y Gold, contratos de datos, Quality Gates, cuarentena, versionado y Time Travel, reproceso y Backfill, idempotencia, linaje entre capas, gobernanza, observabilidad y laboratorio con oráculo independiente) | **Disponible** |
+| Change Data Capture · Data Warehouse vs. Data Lake vs. Lakehouse · Data Lineage · Data Governance · Master Data Management · DataOps y observabilidad | Planificadas: **no implementadas** |
 
 Todo lo que se ve —paquetes o registros, código resaltado, explicaciones, métricas y gráficas— se deriva del motor
-determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT; reglas declarativas evaluadas celda a celda en Data Quality; consulta tipada planificada como DAG de operadores sobre fuentes simuladas, con referencia independiente, en Integración vs. Federación). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
+determinístico de cada simulador (eventos discretos en Batch vs. Stream; operaciones tabulares en ETL vs. ELT; reglas declarativas evaluadas celda a celda en Data Quality; consulta tipada planificada como DAG de operadores sobre fuentes simuladas, con referencia independiente, en Integración vs. Federación; promoción entre capas con contratos, gates, versiones y linaje, también con oráculo independiente, en Medallion). No hay backend, IA ni peticiones a red externa. Resolución recomendada para proyectar:
 1920×1080 o superior; el diagrama es legible desde 1280×720 (maquetación compacta).
 
 ## Requisitos
@@ -49,12 +50,14 @@ npm run preview
 | `npm test` | Pruebas unitarias y de integración (Vitest; 651 al cierre de la Fase 5) |
 | `npm run e2e` | Pruebas de extremo a extremo, resoluciones y accesibilidad (Playwright; al cierre de la Fase 5: 771 en Chromium, 768 + 3 omitidas en WebKit). Incluye Firefox, que no arranca en el equipo de desarrollo |
 | `npx playwright test --project=chromium --project=webkit` | La misma batería en los dos navegadores verificados |
-| `npm run bench` | Benchmarks de los motores (`bench/*.bench.ts`: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación) |
+| `npm run bench` | Benchmarks de los motores (`bench/*.bench.ts`: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion) |
 | `npx vitest run --config vitest.bench.config.ts bench/ivf.bench.ts` | Solo el motor de Integración vs. Federación (análogo para `etl`, `dq`, `engine`) |
 | `node scripts/bench-ivf-ui.mjs <etiqueta>` | Interfaz de IvF (requiere un servidor; ver `docs/integration-vs-federation/benchmarks.md`) |
 | `node scripts/capturas.mjs` | Regenera las capturas de `docs/capturas/` (requiere `npm run dev` activo) |
 
 La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium webkit`.
+
+Las cifras anteriores son las del cierre de la Fase 5. Las de la Fase 6 (Medallion) y su inventario de suites están en [docs/medallion/regresion.md](docs/medallion/regresion.md) y [docs/medallion/pruebas.md](docs/medallion/pruebas.md).
 
 ## Atajos de teclado
 
@@ -90,7 +93,7 @@ La primera vez que se ejecute Playwright en otro equipo: `npx playwright install
 - **Data Quality & Integrity** (`docs/data-quality/`): [arquitectura](docs/data-quality/arquitectura.md), [dominio](docs/data-quality/dominio.md), [dimensiones](docs/data-quality/dimensiones.md), [reglas y métricas](docs/data-quality/reglas-y-metricas.md), [perfilamiento](docs/data-quality/perfilamiento.md), [integridad](docs/data-quality/integridad.md), [remediación](docs/data-quality/remediacion.md), [ML](docs/data-quality/ml.md), [gobernanza](docs/data-quality/gobernanza.md), [generador y verdad de referencia](docs/data-quality/generador-y-verdad.md), [escenarios](docs/data-quality/escenarios.md), [guía docente](docs/data-quality/guia-docente.md), [pruebas](docs/data-quality/pruebas.md), [benchmarks](docs/data-quality/benchmarks.md), [hallazgos](docs/data-quality/hallazgos.md), [limitaciones](docs/data-quality/limitaciones.md) y [bitácora](docs/data-quality/bitacora.md)
 - **Integración vs. Federación** (`docs/integration-vs-federation/`): [arquitectura](docs/integration-vs-federation/arquitectura.md), [dominio](docs/integration-vs-federation/dominio.md), [fuentes y conectores](docs/integration-vs-federation/fuentes-y-conectores.md), [planificador y operadores](docs/integration-vs-federation/planificador-y-operadores.md), [vigencia, caché y materialización](docs/integration-vs-federation/vigencia-cache-y-materializacion.md), [métricas y costos](docs/integration-vs-federation/metricas-y-costos.md), [seguridad, gobernanza y linaje](docs/integration-vs-federation/seguridad-gobernanza-y-linaje.md), [escenarios e incidentes](docs/integration-vs-federation/escenarios-e-incidentes.md), [guía docente](docs/integration-vs-federation/guia-docente.md), [preguntas](docs/integration-vs-federation/preguntas.md), [pruebas](docs/integration-vs-federation/pruebas.md), [benchmarks](docs/integration-vs-federation/benchmarks.md), [hallazgos](docs/integration-vs-federation/hallazgos.md), [limitaciones](docs/integration-vs-federation/limitaciones.md) y [bitácora](docs/integration-vs-federation/bitacora.md)
 - [Preparación para la Arquitectura Medallion](docs/preparacion-medallion.md) (evaluación previa a la Fase 6)
-- **Arquitectura Medallion** (`docs/medallion/`, Fase 6 en curso): [especificación](docs/medallion/especificacion.md) y [bitácora](docs/medallion/bitacora.md)
+- **Arquitectura Medallion** (`docs/medallion/`, Fase 6): [índice](docs/medallion/README.md), [especificación](docs/medallion/especificacion.md), [arquitectura](docs/medallion/arquitectura.md), [dominio](docs/medallion/dominio.md), [contratos](docs/medallion/contratos.md), [gates](docs/medallion/gates.md), [cuarentena](docs/medallion/cuarentena.md), [versionado](docs/medallion/versionado.md), [reprocesamiento](docs/medallion/reprocesamiento.md), [linaje](docs/medallion/linaje.md), [gobernanza](docs/medallion/gobernanza.md), [observabilidad](docs/medallion/observabilidad.md), [escenarios](docs/medallion/escenarios.md), [incidentes](docs/medallion/incidentes.md), [guía docente](docs/medallion/guia-docente.md), [preguntas](docs/medallion/preguntas.md), [pruebas](docs/medallion/pruebas.md), [benchmarks](docs/medallion/benchmarks.md), [regresión](docs/medallion/regresion.md), [limitaciones](docs/medallion/limitaciones.md), [cobertura académica](docs/medallion/cobertura-academica.md), [bitácora](docs/medallion/bitacora.md) y [hallazgos](docs/medallion/hallazgos.md)
 - [Metodología de trabajo con agentes (Opus–Sonnet–Haiku)](docs/metodologia-agentes.md)
 - [Revisiones de la Fase 1](docs/revisiones.md) (histórico)
 - Capturas: `docs/capturas/`

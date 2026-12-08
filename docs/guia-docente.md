@@ -7,8 +7,11 @@ Las guías de los otros simuladores disponibles:
 - «Data Quality & Integrity»: [data-quality/guia-docente.md](data-quality/guia-docente.md).
 - «Integración vs. Federación»: [integration-vs-federation/guia-docente.md](integration-vs-federation/guia-docente.md).
   Se genera desde el código, junto con el [banco de preguntas](integration-vs-federation/preguntas.md).
+- «Arquitectura Medallion»: [medallion/guia-docente.md](medallion/guia-docente.md), con su
+  [banco de preguntas](medallion/preguntas.md) (63 preguntas) y la [secuencia de cinco sesiones](medallion/cobertura-academica.md).
+  La guía se generó desde los módulos de contenido; a diferencia de IvF, no hay una prueba que la mantenga al día.
 
-Común a los cuatro: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
+Común a los cinco: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
 de visualización. La automática sigue la configuración del sistema operativo, y ninguna cambia cifras ni resultados.
 
 ## Antes de la clase
@@ -206,3 +209,9 @@ Se aplican en el instante actual y solo afectan lo que ocurre después.
 - Idempotencia no es deduplicación.
 - El watermark es una estimación de completitud, no una garantía.
 - Lo que se observa es un modelo educativo: no reproduce el protocolo de ningún producto.
+
+## Arquitectura Medallion: diferencias de uso
+
+Los cuatro modos y el candado de Evaluación son los mismos del núcleo compartido. Diferencias frente a esta guía (que describe Batch vs. Stream): Medallion **no tiene modo guiado (`G`) ni niveles de profundidad (`1`–`4`)**;
+la reproducción avanza por operaciones del pipeline (`←` `→`) y el capítulo 16 (laboratorio) tiene su propio formulario, que no depende del modo. Modos, atajos, candado, errores frecuentes, ruta de dos horas y guía
+por capítulo: [medallion/guia-docente.md](medallion/guia-docente.md).

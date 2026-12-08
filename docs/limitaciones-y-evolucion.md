@@ -101,7 +101,7 @@ Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
 
 Limitaciones propias de cada simulador: [ETL vs. ELT](etl-vs-elt/limitaciones.md),
 [Data Quality & Integrity](data-quality/limitaciones.md) e
-[Integración vs. Federación](integration-vs-federation/limitaciones.md).
+[Integración vs. Federación](integration-vs-federation/limitaciones.md) y [Arquitectura Medallion](medallion/limitaciones.md).
 
 Límites del núcleo compartido tras la Fase 3:
 
@@ -124,6 +124,17 @@ Estado del núcleo tras la Fase 5 (vigente; lo anterior es histórico):
 - El candado de evaluación es pedagógico (`sessionStorage`), no un control de seguridad.
 - `mulberry32` estaba copiado en cuatro dominios; se extrajo en la Fase 6 a `shared/random`. `NumberField` sigue en dos
   simuladores: candidato a extraer cuando haya un consumidor más ([preparacion-medallion.md](preparacion-medallion.md)).
+
+Estado del núcleo tras la Fase 6 (vigente):
+
+- Cinco consumidores reales: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación y Medallion, más el fixture. Ver [nucleo-compartido.md](nucleo-compartido.md).
+- `shared/random` (`mulberry32`, `createRng`, `deriveSeed`) es del núcleo; el objetivo de la cabecera ocupa como máximo dos líneas en todos los simuladores (`sim-shell.css`; el texto completo queda en `title`).
+- Medallion no registra un gancho `window.__dvl_medallion`; sus pruebas usan la interfaz.
+- El candado de evaluación de Medallion es pedagógico (`sessionStorage`, clave `dvl:medallion:eval`), igual que en los demás.
+- No se extrajeron `PlanDiagram` (IvF) ni la vista de linaje de Medallion: no hay un segundo consumidor demostrado.
+- Limitaciones propias de Medallion (datos sintéticos, seudonimización simulada, linaje de columna declarado, resultados `technical-error` y `pending` no producidos, sin flujo de aprobación para la revisión, capacidad del laboratorio de 5.000 registros oficial):
+  [medallion/limitaciones.md](medallion/limitaciones.md).
+- Candidatos a evolución específicos de Medallion: una prueba que mantenga al día la guía docente y el banco de preguntas con el código (como `ivf-docs.test.ts` en IvF), medir en el navegador la capacidad de la interfaz del laboratorio con 5.000 y 10.000 filas, y un flujo de aprobación para `require-review`.
 
 ## Recomendaciones de evolución
 

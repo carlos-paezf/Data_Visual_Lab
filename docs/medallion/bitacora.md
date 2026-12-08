@@ -6,9 +6,8 @@ Protocolo: [metodologia-agentes.md](../metodologia-agentes.md). Especificación 
 ## Estado recuperable
 
 - **Último commit estable:** ver `git log` (E integrado tras `f92d120`). `origin/main` sigue en `a07b949`: nada publicado.
-- **Incremento actual:** E integrado (16 capítulos disponibles); siguiente, F (revisiones R1–R4, regresión, benchmarks, documentación, informe).
-- **Siguiente paso exacto:** Incremento F: revisiones independientes R1–R4 (R4 incluye la verificación focalizada de N1
-  y N3), seguidas de correcciones, regresión completa de los cinco simuladores, benchmarks, documentación y informe.
+- **Incremento actual:** F cerrado. Veredicto: GO CONDICIONAL (ver [informe-final.md](informe-final.md)).
+- **Siguiente paso exacto:** el director autoriza (o no) la publicación con push a origin/main. Las condiciones están en la sección 9 del informe.
 
 ## Plan vigente
 
@@ -461,3 +460,10 @@ Pendientes menores:
 - **Commit de dominio `9fa978b`:** lotes D, D2 y D3, más `LineageView.tsx`, sin el cual no compila. La comprobación aislada en un worktree dio `tsc` limpio y 1311 pruebas Vitest en verde.
 - **Capturas de los otros simuladores regeneradas por los specs de layout:** el cambio visible es el objetivo en dos líneas (R3-01, `sim-shell.css`). Se incluyen como evidencia.
 - **Siguiente paso:** commit de contenido e interfaz (lotes C y U), luego la regresión final de la Fase F, el build con CSP, `npm audit`, los benchmarks y la documentación.
+
+## Cierre de la Fase F (8/12/2026)
+
+- **Regresión, build con CSP, audit y benchmarks (Haiku):** todo en verde. Ver [regresion.md](regresion.md) y [benchmarks.md](benchmarks.md).
+- **Documentación (Sonnet):** 18 documentos en docs/medallion y 8 documentos generales ampliados. Las discrepancias DOC-01…DOC-11 están triadas en hallazgos.md.
+- **DOC-01:** corregido por el director con la prueba primero. Tras la corrección: tsc limpio y Vitest 1357/1357.
+- **Informe final:** GO CONDICIONAL. No se hizo push.

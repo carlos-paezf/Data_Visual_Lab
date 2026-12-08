@@ -169,6 +169,26 @@ src/simulations/integration-vs-federation/
 - Bytes y filas los cuenta el motor; la latencia es una estimación del modelo y se rotula así.
 - El dominio no importa React, Zustand ni el núcleo compartido.
 
+## Módulo `medallion` (Fase 6)
+
+Quinto simulador. Documentación propia en [medallion/](medallion/README.md) (arquitectura en [medallion/arquitectura.md](medallion/arquitectura.md)).
+
+```
+src/simulations/medallion/
+  domain/      Ingestión, reglas, contratos, Silver, gates, Gold, versiones, ejecución (`runPipeline`), linaje, métricas,
+               gobernanza, esquemas, incidentes, laboratorio, oráculos independientes (`reference.ts`, `labReference.ts`) y código ilustrativo
+  state/       Almacén, registro de escenarios, ejecución memorizada por escenario, vista derivada y estado del laboratorio
+  content/     16 capítulos (`chapters/chNN.ts`), 63 preguntas, narrativa, formato y listados de código
+  components/  Armazón de la interfaz y 22 vistas del escenario (`components/views/`)
+  styles/      `med.css` y `styles/views/*.css` bajo la raíz `.med`
+```
+
+- Sin motor SQL ni Spark: `runPipeline(state, request)` es una función pura sobre un lago de datos en memoria; el SQL, pandas, PySpark y YAML mostrados son ilustrativos y lo dicen.
+- El dominio solo importa de `shared` el generador con semilla (`shared/random`, en `lab.ts`); no importa React, Zustand ni otros simuladores.
+- La reproducción es por posición lógica (`stateAt(run, position)`): no usa `Kernel` ni reloj de eventos discretos.
+- Los tiempos son instantes simulados; las cifras salen del motor y un oráculo independiente las contrasta.
+- No registra `window.__dvl_medallion`: las pruebas usan la interfaz y los atributos `data-*`.
+
 ## Seguridad
 
 - CSP por `<meta>` inyectada en la compilación de producción (`vite.config.ts`). Sin scripts ni estilos en línea en
@@ -219,7 +239,7 @@ están en `shared` desde la Fase 2.2; el panel del docente sigue en el módulo.
 - Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
 - Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
 - Gancho de inspección para pruebas: `window.__dvl` es el almacén de Batch vs. Stream; los demás usan
-  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf`. Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
+  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf` (Medallion no registra ninguno). Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
   solo en desarrollo o con `VITE_DVL_BENCH=1`; la compilación normal no contiene ninguno.
 
 ## Deuda conocida

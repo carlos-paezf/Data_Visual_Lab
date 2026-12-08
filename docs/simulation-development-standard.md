@@ -241,3 +241,24 @@ Un simulador pasa de `planned` a `available` cuando:
 
 Aprobar las pruebas no demuestra la corrección conceptual: la revisión independiente y las limitaciones documentadas
 forman parte de la aceptación.
+
+## Aplicación del estándar: Medallion (Fase 6)
+
+El quinto simulador, [Arquitectura Medallion](medallion/README.md), es el ejemplo más reciente de cómo se cumplen los veinte puntos con un modelo de ejecución distinto de los anteriores. Su
+[especificación](medallion/especificacion.md) responde a los veinte puntos; este apartado resume lo que aporta como referencia.
+
+| Punto | Cómo lo resuelve Medallion |
+|---|---|
+| §5 y §6 Modelo de dominio y contratos | Dominio puro en `domain/`; cuatro contratos de datos entre capas (versionados 1.0 y 2.0) validados **como dato**, sin ejecutar código del usuario ([contratos](medallion/contratos.md)) |
+| §7 Modelo de ejecución | Sin reloj de eventos discretos ni `Kernel`: `runPipeline(state, request)` es una función pura y la reproducción es por posición lógica sobre las operaciones (`stateAt(run, position)`) |
+| §8 Invariantes | Conservación de registros, publicación atómica, inmutabilidad de versiones y APPEND equivalente a ejecución desde cero salvo una excepción declarada ([dominio](medallion/dominio.md)) |
+| §14 Métricas | Una métrica no disponible es `null` con motivo, nunca 0 ([observabilidad](medallion/observabilidad.md)) |
+| §15 Incidentes | Catálogo declarativo I01–I18 con causa, política y recuperación, cuya consecuencia sale del motor ([incidentes](medallion/incidentes.md)) |
+| §16 Preguntas | 63 preguntas con `evidence` y `reveals` y 85 claves de elementos para el candado de Evaluación; el candado es pedagógico, no de seguridad ([guía docente](medallion/guia-docente.md)) |
+| §19 Pruebas | Oráculo independiente (`reference.ts`, `labReference.ts`) contrastado con el motor, pruebas adversariales de datos hostiles, pruebas de contenido que fijan las cifras de la prosa frente al motor y E2E con axe ([pruebas](medallion/pruebas.md)) |
+| §18 Rendimiento | Benchmark de `labExecute` y de la interfaz ([benchmarks](medallion/benchmarks.md)) |
+| §20 Aceptación | Revisiones independientes R1 a R4 y registro de hallazgos ([hallazgos](medallion/hallazgos.md)); regresión final en [regresion](medallion/regresion.md) |
+
+Lecciones que el estándar recoge de esta fase: (1) un laboratorio que genera datos debe comparar el motor con una referencia independiente y distinguir lo **solicitado**, lo **aceptado** y lo **efectivo**; (2) el
+generador con semilla es compartido (`shared/random`) y no se copia en cada módulo; (3) el objetivo de la cabecera ocupa como máximo dos líneas y el texto completo queda en su atributo `title`; (4) una limitación
+declarada (qué no modela el simulador) forma parte del contenido de cada capítulo y la fija una prueba.

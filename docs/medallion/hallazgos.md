@@ -130,3 +130,19 @@ Lotes de corrección:
     recepción solo se acredite con filas propias.
 - **Decisión declarada (sin cambio):** `RESTRICTED_ATTRIBUTES` = email y documento, coherente con
   `ATTRIBUTE_CLASSIFICATION`. Un atributo no declarado no se depura. Esto se documenta en las limitaciones.
+
+## Discrepancias detectadas al documentar (Fase F)
+
+| # | Discrepancia | Decisión |
+|---|---|---|
+| DOC-01 | `schema.ts` `viewName` usaba `/W/g` en lugar de `/\W/g`: las vistas de migración sobre Bronze conservaban el punto (`v_bronze.ventas_raw_…`). | **Corregido** (prueba primero en `medallion-adversarial`: el nombre de la vista debe ser un identificador simple). |
+| DOC-02 | La spec §14 lista la métrica «contratos satisfechos», que `metrics.ts` no calcula. | Desviación declarada: el estado de los contratos se ve por gate (checks SG-*) y no como métrica agregada. |
+| DOC-03 | La spec §5 menciona un `kind` de regla `type`. | Desviación declarada: los tipos se validan en el contrato (FieldSpec). Las reglas usan `amount-range` y `amount-min`. |
+| DOC-04 | Linaje de tabla y columna (spec §5). | Desviación declarada: el motor calcula el linaje por registro. La vista muestra el linaje de tabla y columna como **declarado**, no calculado. |
+| DOC-05 | La spec D.1 dice que Silver seudonimiza al cliente; Silver conserva `customerId` junto a `customerToken`. | Limitación declarada (capítulo 14): `customerId` es una clave de negocio `internal`. El dato personal es email y documento. |
+| DOC-06 | Hay módulos y campos que la spec §5 no prevé (`authority.ts`, `classification.ts`, `freeze.ts`, `safe.ts`, `scenarios.ts`, `labReference.ts`, `GateDecision.exceptions`). | Aceptado: salieron de las revisiones R1–R4 y están documentados en `dominio.md`. |
+| DOC-07 | El comentario «Decisión a validar por Opus» en `governance.ts` quedó obsoleto. | **Corregido**. |
+| DOC-08 | `authorizedBy = 'steward-ventas'` no figura en `ROLES`. | Sin cambio: es el identificador de la persona responsable, con rol `data-steward`, no un rol. Las concesiones de excepción sí validan el rol. |
+| DOC-09 | La capacidad aparece como provisional en la bitácora y en la spec. | Se resuelve con `benchmarks.md`: 5.000 registros como capacidad oficial y 10.000 como experimental (medidos en Node). |
+| DOC-10 | No hay una prueba que mantenga sincronizados la guía docente y el banco de preguntas con el código (IvF sí la tiene: `ivf-docs.test.ts`). | Limitación declarada. Queda como mejora para una fase posterior. |
+| DOC-11 | Las cifras de benchmark de la bitácora difieren de las de `benchmarks.md`. | Sin cambio: la bitácora conserva el valor de la medición histórica. La cifra vigente es la de `benchmarks.md`. |

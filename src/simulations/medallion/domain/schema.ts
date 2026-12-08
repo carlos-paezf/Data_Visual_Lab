@@ -59,7 +59,7 @@ export const DEFAULT_CONSUMERS: readonly SchemaConsumer[] = Object.freeze([
  * derivada que lee de Bronze y expone la columna corregida; el histórico crudo no cambia.
  */
 const isBronze = (dataset: string): boolean => dataset.startsWith('bronze.');
-const viewName = (dataset: string, suffix: string): string => `v_${dataset.replace(/W/g, '_')}_${suffix}`;
+const viewName = (dataset: string, suffix: string): string => `v_${dataset.replace(/\W/g, '_')}_${suffix}`;
 
 const result = (compatibility: SchemaCompatibility, reasons: string[], affected: string[] = [], migration?: SchemaEvaluation['migration']): SchemaEvaluation =>
   ({ compatibility, reasons, affectedConsumers: affected, ...(migration ? { migration } : {}) });

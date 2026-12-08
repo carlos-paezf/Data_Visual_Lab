@@ -250,6 +250,15 @@ En IvF, «registros» significa cosas distintas según la medición:
 Las latencias que muestra la interfaz son estimaciones del modelo de las arquitecturas, no tiempo de cómputo del
 simulador.
 
+## Fase 6: Medallion
+
+Las mediciones de la Fase 6 están en [medallion/benchmarks.md](medallion/benchmarks.md) (lo mantiene el agente de pruebas de esa fase). Resumen del método, sin repetir cifras:
+
+- `bench/medallion.bench.ts` mide `labExecute` (motor Medallion y referencia independiente `labReference.ts`) con 100, 500, 2.000, 5.000 y 10.000 registros, mediana de 5 ejecuciones, en dos perfiles (un lote con `merge` y cuatro lotes con APPEND).
+  Se ejecuta con `npm run bench -- bench/medallion.bench.ts` y comprueba en cada medición que el motor coincide con la referencia.
+- Mide el motor en Node, **no** el pintado ni la interacción en el navegador; no mide `runPipeline` por separado. La capacidad oficial del laboratorio (5.000 registros) y la experimental (10.000) las fija ese documento.
+- Para la interfaz se usa el mismo método de la Fase 5 (compilación de producción y script de medición en el navegador); ver las condiciones en el documento de Medallion.
+
 ## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
 
 El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se

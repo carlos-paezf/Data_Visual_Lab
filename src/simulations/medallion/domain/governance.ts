@@ -21,7 +21,7 @@ export const RESTRICTED_ATTRIBUTES: readonly string[] = ['email', 'documento'];
 
 /**
  * Clasificación por atributo. Un atributo desconocido se trata como `restricted` (falla cerrado).
- * Decisión a validar por Opus: `cliente`/`customerId` se clasifican `internal` (clave de negocio); el dato personal es `email`/`documento`.
+ * Decisión de Opus (ver bitácora): `cliente`/`customerId` se clasifican `internal` (clave de negocio); el dato personal es `email`/`documento`.
  */
 export const ATTRIBUTE_CLASSIFICATION: Readonly<Record<string, Classification>> = deepFreeze({
   email: 'restricted', documento: 'restricted',

@@ -2238,7 +2238,11 @@ describe('R1-01 y R3-02: migraciones sin tocar Bronze y plural de filas persisti
         const e = evaluateSchemaChange(contract, ch, [{ id: 'c', columns: ['importe', 'fecha'], strictSchema }]);
         const sql = e.migration?.sql ?? '';
         expect(sql, JSON.stringify(ch)).not.toMatch(/(ALTER|UPDATE)\s+(TABLE\s+)?bronze\./i);
-        if (e.compatibility === 'migration') expect(sql).toMatch(/^CREATE VIEW/);
+        if (e.compatibility === 'migration') {
+          expect(sql).toMatch(/^CREATE VIEW/);
+          // El nombre de la vista es un identificador simple: sin puntos ni otros no alfanuméricos.
+          expect(sql).toMatch(/^CREATE VIEW v_\w+ AS /);
+        }
       }
     }
   });
