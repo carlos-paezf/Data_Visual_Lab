@@ -1,0 +1,34 @@
+import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+
+export const ch03: ChapterModule = {
+  chapter: {
+    id: 3, title: 'Bronze', status: 'available', node: 'bronze', segment: ['ingest'],
+    objective: 'Comprobar que la capa Bronze conserva el texto de origen y solo agrega: comparar el valor original de un registro con lo que se calculará después.',
+    guide: '¿Por qué Bronze guarda «100.000» como texto y no como número?',
+    intro: 'Bronze es el archivo fiel del origen: la fila se guarda tal como llegó, con su fuente, lote, evento y fecha de ingestión. Es solo de agregación (append-only): ninguna operación posterior modifica ni elimina una fila de Bronze, lo que permite reconstruir cualquier producto con nuevas reglas.',
+    notes: [
+      'Seleccione R06 y lea su fecha original: sigue siendo «31/11/2026» aunque Silver la rechace.',
+      'Subraye que Bronze conserva el duplicado R03: el origen no se “limpia”.',
+      'Relacione con el reprocesamiento y el Backfill (capítulo 12, en preparación): Bronze es la base para recalcular.',
+    ],
+  },
+  questions: [
+  q('q3-1', 3, '¿Por qué Bronze conserva los datos originales?',
+    'Justificar la conservación del texto de origen comparando el valor original de un registro con su valor transformado.',
+    'Seleccione R06: su fecha de origen es «31/11/2026», una fecha que no existe, y Silver la rechazará.',
+    'Abra el inspector de R06 y compare el valor original con lo que Silver calcula para los registros aceptados (por ejemplo R01).',
+    'Porque Bronze es la evidencia fiel del origen: permite auditar qué llegó, reprocesar con reglas nuevas o con nueva evidencia sin volver a pedir los datos, y demostrar que una cifra proviene de ellos. Solo se agrega: nada se modifica ni se borra, y la interpretación («100.000» → 100000) ocurre aguas abajo.',
+    'Si Bronze transformara, una regla mal escrita destruiría información que no se podría recuperar. Conservar el origen convierte cualquier error posterior en recalculable.',
+    ['Creer que Bronze debe guardar números y fechas ya tipados.', 'Creer que corregir un dato significa editar su fila de Bronze.'],
+    ['record:original', 'narrative:values', 'diagram:fichas'], ['record:transformed', ...ALL_CONCLUSIONS]),
+  q('q3-2', 3, '¿Por qué Bronze guarda el duplicado R03 y el importe «-5.000» si son datos defectuosos?',
+    'Explicar por qué un dato defectuoso o redundante igualmente se conserva en Bronze.',
+    'R03 repite la transacción T002 que ya envió ecommerce, y R05 trae un importe negativo.',
+    'Observe en el diagrama que ambos registros quedan como fichas conservadas en Bronze aunque Silver los bloquee.',
+    'Porque Bronze registra lo que ocurrió en el origen, no lo que debería haber ocurrido. Decidir que R03 es un duplicado excedente o que R05 incumple una regla es trabajo de Silver, con regla y versión. Si esas reglas cambian, Bronze permite volver a evaluar.',
+    'Bronze separa «lo que llegó» de «lo que se acepta». Esa separación es la que hace reproducible y auditable el resto del pipeline.',
+    ['Creer que un duplicado no debería haberse guardado.', 'Creer que guardar un dato defectuoso lo hace parte de Gold.'],
+    ['record:original', 'diagram:fichas'], ['record:transformed', ...ALL_CONCLUSIONS]),
+
+  ],
+};

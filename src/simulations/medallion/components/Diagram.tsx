@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { NODE_IDS, NODE_META, SUBPROCESSES, type NodeId } from '../content/chapters';
 import { fmtCop } from '../content/format';
 import type { Operation } from '../domain/types';
-import { activeSubprocesses, ruleShort, type ConnectorState, type Ficha, type MedView } from '../state/view';
+import { activeSubprocesses, neutralNodesOf, ruleShort, type ConnectorState, type Ficha, type MedView } from '../state/view';
 
 /**
  * Diagrama principal: Fuentes → Ingestión → Bronze → Silver → Gold → Consumo. Cada registro es una ficha que avanza por las
@@ -66,7 +66,7 @@ function onKey(action: () => void) {
   return (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); action(); } };
 }
 
-function nodeLines(view: MedView, node: NodeId): [string, string] {
+function nodeLines(view: MedView, node: NodeId, hidden: ReadonlySet<string>): [string, string] {
   const count = (pred: (f: Ficha) => boolean) => view.fichas.filter(pred).length;
   const m = view.metrics;
   switch (node) {
@@ -78,8 +78,9 @@ function nodeLines(view: MedView, node: NodeId): [string, string] {
       const b = count((f) => f.status === 'rejected' || f.status === 'duplicate' || f.status === 'held');
       return a + b === 0 ? ['sin evaluar', 'reglas y contrato'] : [`${a} promovida${a === 1 ? '' : 's'}`, `${b} en cuarentena`];
     }
-    case 'gold': return m.goldTotal.value !== null ? ['resumen derivado', `total ${fmtCop(m.goldTotal.value)}`] : ['sin calcular', 'producto de datos'];
-    case 'consumption': return view.published ? ['ventas_por_ciudad', 'publicado'] : ['sin publicar', 'versión vigente: ninguna'];
+    // Gold y Consumo dicen si hubo resultado: son conclusión salvo que el total de Gold (`metrics:gold`) o la decisión del gate sean evidencia.
+    case 'gold': if (hidden.has('metrics:gold')) return ['producto de datos', 'resultado no mostrado']; return m.goldTotal.value !== null ? ['resumen derivado', `total ${fmtCop(m.goldTotal.value)}`] : ['sin calcular', 'producto de datos'];
+    case 'consumption': if (hidden.has('diagram:gates')) return ['ventas_por_ciudad', 'estado no mostrado']; return view.published ? ['ventas_por_ciudad', 'publicado'] : ['sin publicar', 'versión vigente: ninguna'];
   }
 }
 
@@ -94,7 +95,8 @@ function Connector({ i, state, gate, hidden }: { i: number; state: ConnectorStat
   const x1 = nodeX(i) + NODE_W + 3;
   const x2 = nodeX(i + 1) - 3;
   const mid = (x1 + x2) / 2;
-  const shown: ConnectorState = hidden.has('diagram:gates') && state === 'blocked' ? 'idle' : state;
+  // VC-01: con el candado ningún conector distingue pasó, bloqueó o falló (ni siquiera «activo», que solo aparece si la compuerta autoriza).
+  const shown: ConnectorState = hidden.has('diagram:gates') ? 'idle' : state;
   const decision = gate && !hidden.has('diagram:gates') ? String(gate.output.decision ?? gate.result) : null;
   return (
     <g className="med-conn" data-state={shown} data-testid={`connector-${i}`}>
@@ -122,6 +124,7 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
   onRecord: (id: string | null) => void;
   reducedMotion: boolean;
 }) {
+  const activeNodes: ReadonlySet<NodeId> = hidden.has('diagram:gates') && view.op ? new Set(neutralNodesOf(view.op)) : view.activeNodes;
   const subActive = layer ? activeSubprocesses(layer, view.op) : new Set<string>();
   const subs = layer ? SUBPROCESSES[layer] : [];
   const gates = view.mr.run.operations.slice(0, view.position).filter((o) => o.kind === 'gate-decision');
@@ -146,8 +149,8 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
       {NODE_IDS.map((node, i) => {
         const x = nodeX(i);
         const meta = NODE_META[node];
-        const [l1, l2] = nodeLines(view, node);
-        const active = view.activeNodes.has(node);
+        const [l1, l2] = nodeLines(view, node, hidden);
+        const active = activeNodes.has(node);
         const selected = layer === node;
         const toggle = () => onLayer(selected ? null : node);
         return (
@@ -174,7 +177,7 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
             <text x={nodeX(1)} y={SLOT_Y + 38} className="med-info-big">{String(ingest.input.eventId)}</text>
             <text x={nodeX(1)} y={SLOT_Y + 58} className="med-info">{`${String(ingest.input.source)} · ${String(ingest.input.records)} reg.`}</text>
             <text x={nodeX(1)} y={SLOT_Y + 76} className="med-info">{String(ingest.input.batchId)}</text>
-            <text x={nodeX(1)} y={SLOT_Y + 100} className="med-info">{ingest.state === 'applied' ? '✓ persistido' : ingest.state === 'skipped' ? '↷ ya persistido' : '✕ no persistido'}</text>
+            <text x={nodeX(1)} y={SLOT_Y + 100} className="med-info">{hidden.has('narrative:result') ? '· recibido' : ingest.state === 'applied' ? '✓ persistido' : ingest.state === 'skipped' ? '↷ ya persistido' : '✕ no persistido'}</text>
           </>
         ) : <text x={nodeX(1)} y={SLOT_Y + 38} className="med-info">sin eventos aún</text>}
       </g>

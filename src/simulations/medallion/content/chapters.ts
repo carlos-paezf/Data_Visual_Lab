@@ -1,120 +1,81 @@
-import type { LayerId, PromotionPolicy } from '../domain/types';
+import type { LayerId } from '../domain/types';
+import { ch01 } from './chapters/ch01';
+import { ch02 } from './chapters/ch02';
+import { ch03 } from './chapters/ch03';
+import { ch04 } from './chapters/ch04';
+import { ch05 } from './chapters/ch05';
+import { ch06 } from './chapters/ch06';
+import { ch07 } from './chapters/ch07';
+import { ch08 } from './chapters/ch08';
+import { ch09 } from './chapters/ch09';
+import { ch10 } from './chapters/ch10';
+import { ch11 } from './chapters/ch11';
+import { ch12 } from './chapters/ch12';
+import { ch13 } from './chapters/ch13';
+import { ch14 } from './chapters/ch14';
+import { ch15 } from './chapters/ch15';
+import { ch16 } from './chapters/ch16';
+import { DIAGRAM_STAGE, V1_BASE, type Chapter, type ChapterModule, type ChapterVariant, type NodeId, type StageViewId } from './chapters/common';
 
-/** Nodos del diagrama principal, en orden de izquierda a derecha. */
-export type NodeId = 'sources' | 'ingest' | 'bronze' | 'silver' | 'gold' | 'consumption';
-export const NODE_IDS: readonly NodeId[] = ['sources', 'ingest', 'bronze', 'silver', 'gold', 'consumption'];
+export { DIAGRAM_STAGE, V1_BASE, V1_STRICT } from './chapters/common';
+export type { Chapter, ChapterModule, ChapterVariant, NodeId, StageViewId } from './chapters/common';
 
-export interface ChapterVariant {
-  readonly id: 'base' | 'strict';
-  readonly label: string;
-  /** Política de promoción con la que el motor ejecuta el escenario v1. */
-  readonly policy: PromotionPolicy;
-  readonly note: string;
-}
+/**
+ * ─── Contrato de un capítulo (léase antes de añadir o completar uno) ─────────────────────────────────────────────────
+ *
+ * Un capítulo vive en `content/chapters/chNN.ts` y exporta `chNN: ChapterModule` = `{ chapter, questions, elementKeys?,
+ * scenarios? }`. Este agregador y `content/questions.ts` solo importan esos módulos (ya están los 16 en `MODULES`): completar un
+ * capítulo solo toca su `chNN.ts` y, si trae una vista nueva, su línea en `components/views/index.ts`.
+ *
+ *  1. Identidad: `id` = NN, `status: 'available'` solo cuando el capítulo es recorrible de principio a fin; mientras tanto
+ *     `pending` (no se abre y se rotula «en preparación»). Objetivo con verbo observable. El orden lo fija `MODULES`.
+ *  2. Escenario: cada variante declara `scenarioId` (registro `state/scenarios.ts`) y, si procede, `options`. La primera
+ *     variante abre el capítulo; sin `variants` rige V1_BASE. Un escenario propio se declara en `scenarios` con id `chNN-…`.
+ *  3. Vistas: `stage` (la que abre) y `stages` (pestañas) nombran vistas registradas en `components/views/index.ts`. Sin
+ *     ellas, el capítulo muestra el diagrama de capas. Toda vista recibe `hidden` y debe respetarlo (véase 4).
+ *  4. Candado de evaluación: cada pregunta declara `evidence` (lo que necesita ver) y `reveals` (lo que contiene su
+ *     conclusión y se oculta con el candado). Los elementos nuevos de la interfaz se registran en `elementKeys` y la vista
+ *     comprueba `hidden.has(clave)`. Un estado bloqueado, fallido o aprobado no puede distinguirse bajo el candado salvo que su
+ *     clave sea `evidence` (VC-01). Las pruebas `medallion-module` y E2E recorren todos los capítulos disponibles, todas sus
+ *     variantes y todas sus vistas sin que el agente tenga que añadirlas.
+ *  5. Preguntas: al menos dos por capítulo disponible, con `chapter` = id, y `evidence` y `reveals` no vacíos y sin solaparse.
+ *  6. Cifras: se derivan del motor (`state/scenario.ts`), nunca se escriben a mano en la interfaz. Un indicador de una
+ *     ejecución bloqueada o fallida se muestra «no disponible», jamás como 0.
+ *  7. Prohibido importar entre módulos `chNN` ni entre vistas: lo común va en `content/chapters/common.ts` o `components/`.
+ */
+const MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16];
 
-export const VARIANTS: readonly ChapterVariant[] = [
-  { id: 'base', label: 'Política por registro (reject-affected)', policy: 'reject-affected', note: 'Los registros que incumplen se excluyen; los válidos avanzan.' },
-  { id: 'strict', label: 'Política estricta (block-all)', policy: 'block-all', note: 'Una regla bloqueante incumplida detiene todo el conjunto: no se promueve ni se publica nada.' },
-];
-
-export interface Chapter {
-  readonly id: number;
-  readonly title: string;
-  /** `pending`: declarado en la especificación y todavía en preparación. No se puede abrir ni se presenta como terminado. */
-  readonly status: 'available' | 'pending';
-  /** Objetivo observable (verbo que se puede comprobar en el simulador). */
-  readonly objective: string;
-  readonly guide?: string;
-  readonly intro?: string;
-  /** Variantes del capítulo (la primera es la que abre). */
-  readonly variantIds?: readonly ChapterVariant['id'][];
-  /** Nodo del diagrama que se expande al abrir el capítulo. */
-  readonly node?: NodeId;
-  /** Capas de las operaciones que componen el tramo del capítulo (se destaca en la línea de progreso). */
-  readonly segment?: readonly LayerId[];
-  readonly notes?: readonly string[];
-}
+/** Módulos de capítulo, en el orden del encargo (el agregador de preguntas y el de escenarios los reutilizan). */
+export const CHAPTER_MODULES: readonly ChapterModule[] = MODULES;
 
 /** Los 16 capítulos del simulador. Los cinco primeros están completos; el resto se anuncia como «en preparación». */
-export const CHAPTERS: readonly Chapter[] = [
-  {
-    id: 1, title: 'Fundamentos', status: 'available', node: undefined,
-    objective: 'Describir la responsabilidad de cada capa de la Arquitectura Medallion (Medallion Architecture) y comprobar qué registros avanzan y cuáles no.',
-    guide: '¿Qué le pasa a cada uno de los ocho registros de ventas desde la fuente hasta el consumo?',
-    intro: 'Una empresa ficticia de comercio electrónico (cifras en COP, datos sintéticos) recibe ocho ventas de dos fuentes. La Arquitectura Medallion refina los datos por capas: Bronze conserva el origen, Silver valida y estandariza, Gold agrega y publica un producto de datos (Data Product). Recorra la ejecución operación por operación.',
-    variantIds: ['base', 'strict'],
-    notes: [
-      'Abra con el diagrama completo y pida predecir cuántos registros llegarán a Gold antes de reproducir.',
-      'Pulse Espacio para reproducir y detenga en el primer registro bloqueado: ¿en qué capa y por qué regla?',
-      'Compare con la variante estricta (block-all): una sola regla bloqueante detiene todo el conjunto.',
-    ],
-  },
-  {
-    id: 2, title: 'Fuentes e ingestión', status: 'available', node: 'ingest', segment: ['ingest'],
-    objective: 'Distinguir ingerir de validar: identificar el evento de ingestión (Ingestion Event) de cada registro y comprobar que la ingestión no rechaza datos sucios.',
-    guide: '¿Qué hace la ingestión con un importe negativo o una fecha que no existe?',
-    intro: 'Cinco fuentes heterogéneas entregan lotes mediante eventos de ingestión con identificador (EV-…). El contrato ingest→bronze solo exige que la carga útil traiga los campos del esquema: el contenido no se interpreta. Las recepciones, también las repetidas, quedan en el registro de recepciones (Receipt Log).',
-    notes: [
-      'Señale que R05 (importe «-5.000») y R06 (fecha «31/11/2026») se ingieren sin objeción.',
-      'Contraste con el capítulo 4: la validación ocurre después, en Silver.',
-      'Pregunte qué identifica a un evento y por qué esa clave sirve para la idempotencia (capítulo 11).',
-    ],
-  },
-  {
-    id: 3, title: 'Bronze', status: 'available', node: 'bronze', segment: ['ingest'],
-    objective: 'Comprobar que la capa Bronze conserva el texto de origen y solo agrega: comparar el valor original de un registro con lo que se calculará después.',
-    guide: '¿Por qué Bronze guarda «100.000» como texto y no como número?',
-    intro: 'Bronze es el archivo fiel del origen: la fila se guarda tal como llegó, con su fuente, lote, evento y fecha de ingestión. Es solo de agregación (append-only): ninguna operación posterior modifica ni elimina una fila de Bronze, lo que permite reconstruir cualquier producto con nuevas reglas.',
-    notes: [
-      'Seleccione R06 y lea su fecha original: sigue siendo «31/11/2026» aunque Silver la rechace.',
-      'Subraye que Bronze conserva el duplicado R03: el origen no se “limpia”.',
-      'Relacione con el reprocesamiento (capítulo 10, en preparación): Bronze es la base para recalcular.',
-    ],
-  },
-  {
-    id: 4, title: 'Silver', status: 'available', node: 'silver', segment: ['silver'],
-    objective: 'Explicar qué garantías introduce Silver: aplicar reglas, estandarizar, deduplicar y enviar a cuarentena (Quarantine), y reconciliar 8 originales = 4 aceptados + 3 rechazados + 1 duplicado.',
-    guide: '¿Qué registros pasan a Silver, cuáles se rechazan y por qué regla?',
-    intro: 'Silver aplica el contrato bronze→silver: normaliza importes, fechas y ciudades, deduplica por clave de negocio (gana ecommerce sobre stores), valida la referencia al catálogo y envía a cuarentena lo que incumple. Cada registro conserva su regla, su versión y su linaje hasta Bronze.',
-    notes: [
-      'Reproduzca paso a paso y pida anticipar el resultado de cada validación.',
-      'R03 es un duplicado excedente de R02 (T002): es válido pero redundante, por eso no cuenta dos veces.',
-      'Cierre con la conservación: 8 = 4 + 3 + 1.',
-    ],
-  },
-  {
-    id: 5, title: 'Gold', status: 'available', node: 'gold', segment: ['gold', 'publish'],
-    objective: 'Rastrear un indicador de Gold hasta sus registros originales y reconciliar el total (280.000) con la suma de los importes aceptados.',
-    guide: '¿De qué registros sale el total de Gold y cuándo queda disponible para el consumo?',
-    intro: 'Gold agrega solo las filas aceptadas de Silver en un producto de datos: ventas_por_ciudad (agregado) y ventas_detalle (restringido). El resultado se calcula como candidato y se publica de forma atómica solo si el gate gold→consumo lo autoriza; cada fila lista los registros que contribuyen.',
-    variantIds: ['base', 'strict'],
-    notes: [
-      'Seleccione un registro aceptado y siga su linaje: Bronze → Silver → Gold.',
-      'Compare 280.000 con la suma de todos los importes recibidos (445.000): la diferencia son los registros bloqueados.',
-      'Con la variante estricta, Gold no se calcula y los indicadores quedan «no disponibles», nunca en cero.',
-    ],
-  },
-  { id: 6, title: 'Contratos de datos', status: 'pending', objective: 'Leer y comparar los contratos entre capas (Data Contract): esquema, reglas, umbrales y condiciones de promoción.' },
-  { id: 7, title: 'Quality Gates y promoción', status: 'pending', objective: 'Comparar las políticas de promoción (Promotion) de un Quality Gate y predecir qué registros avanzan con cada una.' },
-  { id: 8, title: 'Cuarentena y reglas de calidad', status: 'pending', objective: 'Gestionar la cuarentena: motivo, responsable, historial y cierre de un incumplimiento sin borrarlo.' },
-  { id: 9, title: 'Versionado y manifiestos', status: 'pending', objective: 'Consultar una versión publicada (Time Travel) y leer su manifiesto de publicación.' },
-  { id: 10, title: 'Reprocesamiento desde Bronze', status: 'pending', objective: 'Reconstruir un producto desde Bronze (Reprocessing) con nueva evidencia y justificar por qué cambia la cifra sin alterar la versión anterior.' },
-  { id: 11, title: 'Ingestión incremental e idempotencia', status: 'pending', objective: 'Demostrar que reentregar un evento no altera Silver ni Gold (Idempotency) y qué protecciones lo garantizan.' },
-  { id: 12, title: 'Publicación atómica y fallos', status: 'pending', objective: 'Provocar un fallo de publicación y comprobar que la versión vigente permanece intacta y que el reintento reanuda desde un checkpoint.' },
-  { id: 13, title: 'Evolución de esquema', status: 'pending', objective: 'Evaluar si un cambio de esquema (Schema Evolution) es compatible con el contrato y con sus consumidores.' },
-  { id: 14, title: 'Linaje entre capas', status: 'pending', objective: 'Rastrear un indicador hasta sus registros, reglas y versiones en el grafo de linaje.' },
-  { id: 15, title: 'Gobernanza y acceso por capa', status: 'pending', objective: 'Asignar roles, clasificación y minimización de datos a cada capa y verificar quién puede leer qué.' },
-  { id: 16, title: 'Laboratorio de arquitectura', status: 'pending', objective: 'Diseñar un pipeline con semilla propia, predecir su resultado y compararlo con el motor.' },
-];
+export const CHAPTERS: readonly Chapter[] = MODULES.map((m) => m.chapter);
 
 export const AVAILABLE_CHAPTERS: readonly Chapter[] = CHAPTERS.filter((c) => c.status === 'available');
 export const chapterById = (id: number): Chapter => CHAPTERS.find((c) => c.id === id) ?? CHAPTERS[0];
 export const isAvailableChapter = (id: number): boolean => CHAPTERS.some((c) => c.id === id && c.status === 'available');
-export const variantsOf = (c: Chapter): readonly ChapterVariant[] => (c.variantIds ?? ['base']).map((id) => VARIANTS.find((v) => v.id === id)!);
+export const variantsOf = (c: Chapter): readonly ChapterVariant[] => c.variants ?? [V1_BASE];
 export const variantOf = (c: Chapter, id: string | null): ChapterVariant => variantsOf(c).find((v) => v.id === id) ?? variantsOf(c)[0];
+
+/** Vista con la que abre un capítulo y vistas que ofrece (sin `stages`, solo el diagrama). */
+export const stageOf = (c: Chapter): StageViewId => c.stage ?? c.stages?.[0] ?? DIAGRAM_STAGE;
+export const stagesOf = (c: Chapter): readonly StageViewId[] => c.stages ?? [stageOf(c)];
+
+/** Escenarios propios de los capítulos (se suman al registro central de `state/scenarios.ts`). */
+export const CHAPTER_SCENARIOS = Object.freeze(Object.assign({}, ...MODULES.map((m) => m.scenarios ?? {}))) as NonNullable<ChapterModule['scenarios']>;
+
+/** Texto de los capítulos disponibles para los avisos: «1 a 5» si son contiguos, «1, 2 y 4» si no. */
+export function availableText(): string {
+  const ids = AVAILABLE_CHAPTERS.map((c) => c.id);
+  if (ids.length > 1 && ids.every((id, i) => id === ids[0] + i)) return `${ids[0]} a ${ids[ids.length - 1]}`;
+  return ids.length > 1 ? `${ids.slice(0, -1).join(', ')} y ${ids[ids.length - 1]}` : ids.join('');
+}
 
 /** Etiqueta de un capítulo en el selector: los pendientes se rotulan «en preparación». */
 export const chapterOptionLabel = (c: Chapter): string => `Cap. ${c.id} · ${c.title}${c.status === 'pending' ? ' (en preparación)' : ''}`;
+
+/** Nodos del diagrama principal, en orden de izquierda a derecha. */
+export const NODE_IDS: readonly NodeId[] = ['sources', 'ingest', 'bronze', 'silver', 'gold', 'consumption'];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Subprocesos de cada capa (se expanden al seleccionar el nodo)

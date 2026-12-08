@@ -1,18 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { fmtCop, fmtInt } from '../src/simulations/medallion/content/format';
-import { runFor } from '../src/simulations/medallion/state/scenario';
+import { AVAILABLE_CHAPTERS, stagesOf, variantsOf, V1_BASE } from '../src/simulations/medallion/content/chapters';
+import { runVariant } from '../src/simulations/medallion/state/scenario';
 
 /**
- * Simulador «Arquitectura Medallion» (capítulos 1 a 5, escenario base). Las cifras esperadas salen del motor
- * (`runFor`); las del enunciado (4 válidos, 3 rechazados, 1 duplicado, Gold por ciudad y total 280.000) se fijan
+ * Simulador «Arquitectura Medallion». Las pruebas genéricas (candado, vistas, axe) recorren todos los capítulos
+ * disponibles, todas sus variantes y todas sus vistas, así que un capítulo nuevo queda cubierto al declararse. El recorrido
+ * numérico es el de los capítulos del escenario v1 base (hoy 1 a 5). Las cifras esperadas salen del motor
+ * (`runVariant`); las del enunciado (4 válidos, 3 rechazados, 1 duplicado, Gold por ciudad y total 280.000) se fijan
  * además aquí a propósito para que un cambio del dominio no las mueva en silencio.
  */
 
 const ROUTE = '/#/sim/medallion';
 const READY = '.app[data-module="medallion"][data-ready="true"]';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const CHAPTERS = [1, 2, 3, 4, 5] as const;
+/** Todos los capítulos con interfaz (la lista sale del contenido, no se escribe a mano). */
+const AVAILABLE = AVAILABLE_CHAPTERS.map((c) => c.id);
+/** Capítulos que se recorren con el escenario v1 base y sus cifras (4 válidas, 3 rechazadas, 1 duplicada, 280.000). */
+const CHAPTERS = AVAILABLE_CHAPTERS.filter((c) => variantsOf(c)[0].scenarioId === V1_BASE.scenarioId).map((c) => c.id);
 
 async function open(page: Page, setup = ''): Promise<void> {
   await page.goto(ROUTE);
@@ -41,8 +47,8 @@ test.describe('Medallion: biblioteca y carga diferida', () => {
   });
 });
 
-test.describe('Medallion: recorrido de los capítulos 1 a 5', () => {
-  const base = runFor('base');
+test.describe('Medallion: recorrido de los capítulos del escenario v1 base', () => {
+  const base = runVariant(V1_BASE);
   const cityOps = base.run.operations.filter((o) => o.kind === 'aggregate');
 
   test('el motor entrega el escenario del enunciado', () => {
@@ -95,29 +101,60 @@ test.describe('Medallion: recorrido de los capítulos 1 a 5', () => {
 });
 
 test.describe('Medallion: candado de evaluación', () => {
-  test('bajo el candado no se filtran reglas ni motivos en el DOM', async ({ page }) => {
-    await open(page, 's.setChapter(4); m.setMode("evaluation", "clave"); p.seek(p.getSnapshot().max)');
-    const corpus = await page.evaluate(() => {
-      const out: string[] = [document.body.textContent ?? ''];
-      for (const el of document.querySelectorAll('*')) {
-        out.push(el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '');
-        for (const a of el.getAttributeNames()) if (a.startsWith('data-') && a !== 'data-testid') out.push(`${a}=${el.getAttribute(a)}`);
+  const RULES = ['R-IMPORTE-NO-NEGATIVO', 'R-REFERENCIAL-CLIENTE', 'R-FECHA-ESTRICTA', 'R-DEDUP-TXN'];
+  for (const chapter of AVAILABLE_CHAPTERS) for (const variant of variantsOf(chapter)) {
+    test(`capítulo ${chapter.id}, variante ${variant.id}: bajo el candado no se filtran reglas ni motivos y los conectores son neutros`, async ({ page }) => {
+      await open(page, `s.setChapter(${chapter.id}); s.setVariant("${variant.id}"); m.setMode("evaluation", "clave"); p.seek(p.getSnapshot().max)`);
+      const corpus = await page.evaluate(() => {
+        const out: string[] = [document.body.textContent ?? ''];
+        for (const el of document.querySelectorAll('*')) {
+          out.push(el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '');
+          for (const a of el.getAttributeNames()) if (a.startsWith('data-') && a !== 'data-testid') out.push(`${a}=${el.getAttribute(a)}`);
+        }
+        return out.join(' | ');
+      });
+      for (const rule of RULES) {
+        // El listado de código documenta las reglas en comentarios estáticos; el resto del DOM no debe nombrarlas.
+        const outside = await page.evaluate((r) => [...document.querySelectorAll('body *')].filter((el) => !el.closest('.code-body') && el.children.length === 0 && (el.textContent ?? '').includes(r)).length, rule);
+        expect(outside, rule).toBe(0);
       }
-      return out.join(' | ');
+      expect(corpus.length).toBeGreaterThan(0);
+      // VC-01: ningún conector distingue aprobado de bloqueado o fallido (solo hay conectores en la vista del diagrama).
+      const states = await page.evaluate(() => [...document.querySelectorAll('.med-conn')].map((el) => el.getAttribute('data-state')));
+      for (const st of states) expect(st).toBe('idle');
+      await expect(page.locator('.med-conn-block, .med-gate')).toHaveCount(0);
     });
-    for (const rule of ['R-IMPORTE-NO-NEGATIVO', 'R-REFERENCIAL-CLIENTE', 'R-FECHA-ESTRICTA', 'R-DEDUP-TXN']) {
-      // El listado de código documenta las reglas en comentarios estáticos; el resto del DOM no debe nombrarlas.
-      const outside = await page.evaluate((r) => [...document.querySelectorAll('body *')].filter((el) => !el.closest('.code-body') && el.children.length === 0 && (el.textContent ?? '').includes(r)).length, rule);
-      expect(outside, rule).toBe(0);
-    }
-    expect(corpus.length).toBeGreaterThan(0);
-  });
+  }
+});
+
+test.describe('Medallion: vistas del escenario', () => {
+  for (const chapter of AVAILABLE_CHAPTERS) {
+    test(`capítulo ${chapter.id}: cada vista que declara se abre desde su pestaña sin errores`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page, `s.setChapter(${chapter.id}); p.seek(p.getSnapshot().max)`);
+      const stages = stagesOf(chapter);
+      // Una sola vista (el diagrama): sin pestañas. Con varias, una pestaña por vista y la del capítulo abre seleccionada.
+      if (stages.length === 1) await expect(page.getByRole('tablist', { name: 'Vista del escenario' })).toHaveCount(0);
+      else {
+        for (const id of stages) {
+          await page.getByTestId(`view-${id}`).click();
+          await expect(page.getByTestId(`view-${id}`)).toHaveAttribute('aria-selected', 'true');
+          await expect(page.locator('#med-view')).toHaveAttribute('data-view', id);
+        }
+      }
+      if (stages.includes('diagram')) { if (stages.length > 1) await page.getByTestId('view-diagram').click(); await expect(page.getByTestId('diagram')).toBeVisible(); }
+      expect(errors).toEqual([]);
+    });
+  }
 });
 
 test.describe('Medallion: accesibilidad (axe a 1280×720)', () => {
   const VIEWS: Record<string, string> = {
-    ...Object.fromEntries(CHAPTERS.map((c) => [`capítulo ${c}, inicio`, `s.setChapter(${c})`])),
-    ...Object.fromEntries(CHAPTERS.map((c) => [`capítulo ${c}, final`, `s.setChapter(${c}); p.seek(p.getSnapshot().max)`])),
+    ...Object.fromEntries(AVAILABLE.map((c) => [`capítulo ${c}, inicio`, `s.setChapter(${c})`])),
+    ...Object.fromEntries(AVAILABLE.map((c) => [`capítulo ${c}, final`, `s.setChapter(${c}); p.seek(p.getSnapshot().max)`])),
+    ...Object.fromEntries(AVAILABLE_CHAPTERS.flatMap((c) => variantsOf(c).slice(1).map((v) => [`capítulo ${c.id}, final, variante ${v.id}`, `s.setChapter(${c.id}); s.setVariant("${v.id}"); p.seek(p.getSnapshot().max)`]))),
+    ...Object.fromEntries(AVAILABLE_CHAPTERS.flatMap((c) => stagesOf(c).filter((id) => id !== 'diagram').map((id) => [`capítulo ${c.id}, final, vista ${id}`, `s.setChapter(${c.id}); s.set({ stage: "${id}" }); p.seek(p.getSnapshot().max)`]))),
+    ...Object.fromEntries(AVAILABLE_CHAPTERS.flatMap((c) => stagesOf(c).map((id) => [`capítulo ${c.id}, vista ${id}, evaluación`, `s.setChapter(${c.id}); s.set({ stage: "${id}" }); m.setMode("evaluation", "clave"); p.seek(p.getSnapshot().max)`]))),
     'capítulo 4, final, pestaña Registro': 's.setChapter(4); p.seek(p.getSnapshot().max); s.set({ record: "R03", sideTab: "record" })',
     'capítulo 5, final, historial': 's.setChapter(5); p.seek(p.getSnapshot().max); s.set({ sideTab: "history" })',
     'capítulo 2, final, código PySpark': 's.setChapter(2); p.seek(p.getSnapshot().max); s.set({ sideTab: "code", codeKind: "pyspark" })',

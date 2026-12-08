@@ -7,8 +7,12 @@ const OUTCOME_TEXT: Readonly<Record<string, string>> = {
   published: 'publicada', unchanged: 'sin cambios', blocked: 'bloqueada', 'review-required': 'requiere revisión', failed: 'fallida', 'en curso': 'en curso',
 };
 
-function Fact({ id, label, metric, format, note }: { id: string; label: string; metric: Metric; format?: (n: number) => string; note?: string }) {
-  const t = metricText(metric, format);
+/** Motivo que sustituye al del dominio bajo el candado: el del dominio nombra el resultado de la ejecución («blocked», «failed»). */
+const MASKED_REASON = 'motivo no mostrado durante la evaluación';
+
+function Fact({ id, label, metric, format, note, mask }: { id: string; label: string; metric: Metric; format?: (n: number) => string; note?: string; mask: boolean }) {
+  const raw = metricText(metric, format);
+  const t = mask && raw.reason !== null ? { ...raw, reason: MASKED_REASON } : raw;
   return (
     <div data-testid={`m-${id}`} data-available={t.reason === null}>
       <dt>{label}</dt>
@@ -27,6 +31,8 @@ function Fact({ id, label, metric, format, note }: { id: string; label: string; 
  */
 export function MetricsPanel({ view, hidden }: { view: MedView; hidden: ReadonlySet<string> }) {
   const m = view.metrics;
+  // El motivo de un valor no disponible dice cómo terminó la ejecución: es conclusión (`metrics:gates`), no evidencia (VC-01).
+  const mask = hidden.has('metrics:gates');
   return (
     <section className="metrics med-metrics" aria-label="Métricas de la ejecución" tabIndex={-1} data-testid="metrics">
       <div className="metric-wrap" tabIndex={0} role="region" aria-label="Métricas de registros y de Gold">
@@ -34,11 +40,11 @@ export function MetricsPanel({ view, hidden }: { view: MedView; hidden: Readonly
           <section className="metric-block" aria-labelledby="mm-records">
             <h3 id="mm-records"><span className="badge-kind">Registros</span> <small>hasta la operación {view.position} de {view.total}</small></h3>
             <dl className="facts">
-              <Fact id="received" label="Recibidos" metric={m.received} />
-              <Fact id="persisted" label="Persistidos en Bronze" metric={m.persisted} />
-              <Fact id="accepted" label="Aceptados" metric={m.accepted} />
-              <Fact id="rejected" label="Rechazados" metric={m.rejected} />
-              <Fact id="duplicates" label="Duplicados excedentes" metric={m.duplicates} />
+              <Fact id="received" label="Recibidos" metric={m.received} mask={mask} />
+              <Fact id="persisted" label="Persistidos en Bronze" metric={m.persisted} mask={mask} />
+              <Fact id="accepted" label="Aceptados" metric={m.accepted} mask={mask} />
+              <Fact id="rejected" label="Rechazados" metric={m.rejected} mask={mask} />
+              <Fact id="duplicates" label="Duplicados excedentes" metric={m.duplicates} mask={mask} />
             </dl>
           </section>
         )}
@@ -46,11 +52,11 @@ export function MetricsPanel({ view, hidden }: { view: MedView; hidden: Readonly
           <section className="metric-block" aria-labelledby="mm-gold">
             <h3 id="mm-gold"><span className="badge-kind gold">Gold</span> <small>ventas_por_ciudad</small></h3>
             <dl className="facts">
-              <Fact id="gold-rows" label="Filas de ciudad" metric={m.goldRows} />
-              <Fact id="gold-transactions" label="Transacciones" metric={m.goldTransactions} />
-              <Fact id="gold-total" label="Total de Gold, resumen derivado (COP)" metric={m.goldTotal} format={fmtCop} />
-              <Fact id="gold-average" label="Promedio por transacción" metric={m.goldAverage} format={fmtAvg} />
-              <Fact id="coverage" label="Cobertura (aceptados / originales)" metric={m.coverage} format={fmtPct} />
+              <Fact id="gold-rows" label="Filas de ciudad" metric={m.goldRows} mask={mask} />
+              <Fact id="gold-transactions" label="Transacciones" metric={m.goldTransactions} mask={mask} />
+              <Fact id="gold-total" label="Total de Gold, resumen derivado (COP)" metric={m.goldTotal} format={fmtCop} mask={mask} />
+              <Fact id="gold-average" label="Promedio por transacción" metric={m.goldAverage} format={fmtAvg} mask={mask} />
+              <Fact id="coverage" label="Cobertura (aceptados / originales)" metric={m.coverage} format={fmtPct} mask={mask} />
             </dl>
           </section>
         )}

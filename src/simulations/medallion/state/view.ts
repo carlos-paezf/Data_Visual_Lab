@@ -6,7 +6,7 @@ import { describeOp, narrate, type Narrative } from '../content/narrative';
 import { NOT_AVAILABLE } from '../content/format';
 import { stateAt } from '../domain/pipeline';
 import type { Metric, Operation, RunView } from '../domain/types';
-import { RECORDS, runFor, type MedRun } from './scenario';
+import { RECORDS, runVariant, type MedRun } from './scenario';
 import { modes, playback, useMed } from './store';
 
 /** Modo docente del módulo y candado de evaluación. */
@@ -86,6 +86,14 @@ export function nodesOf(op: Operation): NodeId[] {
   }
 }
 
+/**
+ * Nodos que intervienen en una operación sin depender de su resultado: una recepción que falla se dibuja igual que una que
+ * persiste. Es lo que el diagrama muestra bajo el candado (VC-01): el nodo activo no debe delatar si la operación pasó o falló.
+ */
+export function neutralNodesOf(op: Operation): NodeId[] {
+  return op.kind === 'ingest-event' ? ['sources', 'ingest', 'bronze'] : nodesOf(op);
+}
+
 /** Subprocesos de un nodo que la operación activa pone en marcha. */
 export function activeSubprocesses(node: NodeId, op: Operation | null): ReadonlySet<string> {
   if (!op) return new Set();
@@ -147,7 +155,7 @@ function metricsAt(mr: MedRun, applied: readonly Operation[], rv: RunView): Metr
 
 export function viewAt(chapter: Chapter, variantId: string | null, position: number): MedView {
   const variant = variantOf(chapter, variantId);
-  const mr = runFor(variant.id);
+  const mr = runVariant(variant);
   const ops = mr.run.operations;
   const total = ops.length;
   const at = Number.isFinite(position) ? Math.max(0, Math.min(total, Math.round(position))) : 0;

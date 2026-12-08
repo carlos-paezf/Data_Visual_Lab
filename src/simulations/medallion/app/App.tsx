@@ -7,11 +7,10 @@ import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcu
 import { COMPACT_QUERY } from '../../../shared/ui/hooks';
 import { useReducedMotion } from '../../../shared/ui/motion';
 import { Controls } from '../components/Controls';
-import { Diagram } from '../components/Diagram';
 import { Header } from '../components/Header';
 import { MetricsPanel } from '../components/MetricsPanel';
-import { NarrativeCard } from '../components/NarrativeCard';
 import { SidePanel } from '../components/SidePanel';
+import { Stage } from '../components/Stage';
 import { TeacherDrawer } from '../components/TeacherDrawer';
 import { concealedKeys, questionsOf, QUESTIONS } from '../content/questions';
 import { modes, MODULE_ID, playback, useMed } from '../state/store';
@@ -47,10 +46,6 @@ const setPanels = (patch: { side?: boolean; metrics?: boolean; drawer?: boolean 
   ...(patch.drawer !== undefined ? { teacher: patch.drawer } : {}),
 });
 
-const LEGEND: readonly { glyph: string; text: string }[] = [
-  { glyph: '◆', text: 'ficha en Bronze' }, { glyph: '✓', text: 'aceptada o publicada' }, { glyph: '✕', text: 'rechazada' }, { glyph: '⧉', text: 'duplicado' }, { glyph: '⛔', text: 'compuerta bloqueada' },
-];
-
 export function App({ libraryHref, meta }: SimulationProps) {
   const view = useView();
   const mode = useMode();
@@ -60,8 +55,6 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const teacher = useMed((s) => s.teacher);
   const fontScale = useMed((s) => s.fontScale);
   const motion = useMed((s) => s.motion);
-  const layer = useMed((s) => s.layer);
-  const record = useMed((s) => s.record);
   const notice = useMed((s) => s.notice);
   const reducedMotion = useReducedMotion(motion);
   const shown = useMed((s) => s.question);
@@ -87,13 +80,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
               <button type="button" className="med-notice-close" onClick={() => set({ notice: null })} aria-label="Cerrar aviso">Cerrar</button>
             </p>
           )}
-          <ul className="med-legend" aria-label="Leyenda del diagrama">
-            {LEGEND.map((l) => <li key={l.glyph}><span className="glyph" aria-hidden="true">{l.glyph}</span>{l.text}</li>)}
-          </ul>
-          <Diagram view={view} hidden={hidden} layer={layer} record={record} reducedMotion={reducedMotion}
-            onLayer={(node) => set({ layer: node })}
-            onRecord={(id) => set({ record: id, ...(id ? { showSide: true, sideTab: 'record' as const } : {}) })} />
-          <NarrativeCard view={view} chapter={view.chapter} hidden={hidden} locked={mode.locked} />
+          <Stage view={view} hidden={hidden} locked={mode.locked} reducedMotion={reducedMotion} />
           {question && shown && (
             <QuestionCard question={{ ...question, prompt: `${question.context} ${question.prompt}`, why: `${question.why} Cómo comprobarlo: ${question.demo}` }}
               revealed={shown.revealed} locked={mode.locked}

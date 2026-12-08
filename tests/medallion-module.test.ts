@@ -6,20 +6,25 @@ import { MetricsPanel } from '../src/simulations/medallion/components/MetricsPan
 import { NarrativeCard } from '../src/simulations/medallion/components/NarrativeCard';
 import { RecordInspector } from '../src/simulations/medallion/components/RecordInspector';
 import { History, SidePanel } from '../src/simulations/medallion/components/SidePanel';
-import { AVAILABLE_CHAPTERS, CHAPTERS, chapterById, chapterOptionLabel, isAvailableChapter } from '../src/simulations/medallion/content/chapters';
+import { AVAILABLE_CHAPTERS, CHAPTERS, CHAPTER_MODULES, CHAPTER_SCENARIOS, chapterById, chapterOptionLabel, isAvailableChapter, stagesOf, variantOf, variantsOf, V1_BASE, V1_STRICT } from '../src/simulations/medallion/content/chapters';
 import { fmtAvg, fmtCop, fmtInt } from '../src/simulations/medallion/content/format';
-import { concealedKeys, ELEMENT_KEYS, QUESTIONS, questionsOf } from '../src/simulations/medallion/content/questions';
+import { COMMON_ELEMENT_KEYS, concealedKeys, ELEMENT_KEYS, QUESTIONS, questionsOf } from '../src/simulations/medallion/content/questions';
 import { activeLines, CODE_KINDS, coveredKeys, LISTINGS, opKey } from '../src/simulations/medallion/domain/code';
 import * as D from '../src/simulations/medallion/domain';
-import { runFor } from '../src/simulations/medallion/state/scenario';
+import { runKey, runScenario, runVariant } from '../src/simulations/medallion/state/scenario';
+import { CORE_SCENARIOS, scenarioIds, scenarioSpec } from '../src/simulations/medallion/state/scenarios';
+import { resolveStages, Stage } from '../src/simulations/medallion/components/Stage';
+import { STAGE_VIEWS, stageViewById, type StageViewDef } from '../src/simulations/medallion/components/views';
 import { modes, playback, useMed } from '../src/simulations/medallion/state/store';
-import { viewAt } from '../src/simulations/medallion/state/view';
+import { neutralNodesOf, nodesOf, viewAt } from '../src/simulations/medallion/state/view';
 import { medallion } from '../src/simulations/medallion';
 import { termById } from '../src/shared/glossary/glossary';
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const NONE = new Set<string>();
+/** Ejecución de una variante del capítulo 1 por su identificador (`base` o `strict`). */
+const runFor = (variantId: string) => runVariant(variantOf(chapterById(1), variantId));
 /** Búsqueda de palabra completa (con letras Unicode): «aceptado» no coincide con «aceptados». */
 const hasWord = (text: string, word: string) => {
   const literal = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -27,6 +32,15 @@ const hasWord = (text: string, word: string) => {
 };
 
 beforeEach(() => { useMed.getState().setChapter(1); });
+
+/** VC-01: bajo el candado todo conector se dibuja neutro y no hay rótulo de decisión de ningún gate ni marca de bloqueo. */
+function expectNeutralDiagram(markup: string, where: string): void {
+  const connectors = [...markup.matchAll(/<g class="med-conn" data-state="([a-z]+)"/g)].map((m) => m[1]);
+  if (connectors.length > 0) expect(connectors, `${where}: conectores`).toEqual(connectors.map(() => 'idle'));
+  expect(markup, `${where}: marca de bloqueo`).not.toContain('med-conn-block');
+  expect(markup, `${where}: decisión de gate`).not.toContain('med-gate');
+  expect(markup, `${where}: flecha no neutra`).not.toMatch(/marker-end="url[(]#med-arrow-(?!idle)/);
+}
 
 describe('Medallion: módulo y capítulos', () => {
   it('el módulo declara su identidad y se carga de forma diferida', async () => {
@@ -176,9 +190,11 @@ describe('Medallion: preguntas y candado de evaluación', () => {
   });
 
   for (const c of AVAILABLE_CHAPTERS) {
-    it(`capítulo ${c.id}: bajo el candado no se filtran reglas, motivos ni respuestas en la interfaz`, () => {
+    it(`capítulo ${c.id}: bajo el candado no se filtran reglas, motivos ni respuestas en la interfaz (todas las variantes y vistas)`, () => {
       const hidden = concealedKeys(c.id, true);
-      const total = runFor('base').run.operations.length;
+      useMed.getState().setChapter(c.id);
+      for (const variant of variantsOf(c)) {
+      const total = runVariant(variant).run.operations.length;
       const leaks = ['R-IMPORTE-NO-NEGATIVO', 'R-REFERENCIAL-CLIENTE', 'R-FECHA-ESTRICTA', 'R-IMPORTE-FORMATO', 'R-DEDUP-TXN'];
       // El listado de código es texto estático (idéntico en todas las posiciones, con las reglas documentadas en
       // comentarios y literales como 'persisted'): no es una conclusión de la operación, así que se excluye;
@@ -189,7 +205,7 @@ describe('Medallion: preguntas y candado de evaluación', () => {
       // renderToStaticMarkup usa el estado inicial del store: las pestañas Registro e Historial se renderizan directamente.
       const rejected = 'R03';
       for (let p = 1; p <= total; p++) {
-        const v = viewAt(chapterById(c.id), 'base', p);
+        const v = viewAt(chapterById(c.id), variant.id, p);
         const code = html(createElement(SidePanel, { view: v, locked: true, hidden, instant: true }));
         const parts = [
           html(createElement(Diagram, { view: v, hidden, layer: chapterById(c.id).node ?? null, record: null, onLayer: () => {}, onRecord: () => {}, reducedMotion: true })),
@@ -198,6 +214,8 @@ describe('Medallion: preguntas y candado de evaluación', () => {
           code.replace(staticListing, ''),
           html(createElement(RecordInspector, { view: v, recordId: rejected, hidden, onClose: () => {} })),
           html(createElement(History, { view: v, hidden })),
+          // Las vistas propias del capítulo (todo capítulo nuevo queda cubierto al declararlas en `stages`).
+          ...stagesOf(c).filter((id) => id !== 'diagram').map((id) => html(createElement(stageViewById(id)!.Component, { view: v, hidden, locked: true, reducedMotion: true }))),
         ].join(' | ').replace(testIds, '');
         // El resultado es una palabra corta («pass», «persisted») que coincide con clases, estados neutrales del
         // conector y marcadores SVG, y data-status es el estado observable de la ficha; se busca como palabra completa en el texto visible y en los atributos
@@ -219,6 +237,8 @@ describe('Medallion: preguntas y candado de evaluación', () => {
         }
         if (hidden.has('narrative:result') && v.op) expect(hasWord(withoutImpact, esc(v.op.result)), `${c.id}@${p}: resultado «${v.op.result}»`).toBe(false);
         if (hidden.has('narrative:evidence') && v.op) expect(hasWord(neutral, esc(v.op.evidence)), `${c.id}@${p}: evidencia`).toBe(false);
+        if (hidden.has('diagram:gates')) expectNeutralDiagram(parts, `${c.id}/${variant.id}@${p}`);
+      }
       }
     });
   }
@@ -245,5 +265,228 @@ describe('Medallion: glosario y terminología', () => {
       expect(t, id).toBeDefined();
       expect(t!.modules).toContain('medallion');
     }
+  });
+});
+
+describe('Medallion: orden de capítulos y módulos de contenido', () => {
+  const ORDER = ['Fundamentos', 'Fuentes e ingestión', 'Bronze', 'Silver', 'Gold', 'Contratos de datos', 'Quality Gates', 'Cuarentena y remediación', 'Ingestión incremental e idempotencia',
+    'Evolución de esquemas', 'Versionado y Time Travel', 'Reprocesamiento y Backfill', 'Linaje entre capas', 'Gobernanza y seguridad', 'Observabilidad y resiliencia', 'Laboratorio experimental'];
+
+  it('los 16 capítulos siguen el orden del encargo y cada módulo coincide con su posición', () => {
+    expect(CHAPTERS.map((c) => c.title)).toEqual(ORDER);
+    expect(CHAPTERS.map((c) => c.id)).toEqual(ORDER.map((_, i) => i + 1));
+    expect(CHAPTER_MODULES).toHaveLength(16);
+    for (const m of CHAPTER_MODULES) {
+      expect(m.chapter.objective.length, `capítulo ${m.chapter.id}`).toBeGreaterThan(40);
+      for (const q of m.questions) expect(q.chapter, q.id).toBe(m.chapter.id);
+    }
+  });
+
+  it('las claves de elementos de los módulos no repiten las comunes ni entre sí', () => {
+    const own = CHAPTER_MODULES.flatMap((m) => Object.keys(m.elementKeys ?? {}));
+    expect(new Set(own).size, 'claves de capítulo repetidas').toBe(own.length);
+    for (const k of own) expect(Object.hasOwn(COMMON_ELEMENT_KEYS, k), `${k} ya es una clave común`).toBe(false);
+    expect(Object.keys(ELEMENT_KEYS)).toHaveLength(Object.keys(COMMON_ELEMENT_KEYS).length + own.length);
+  });
+
+  it('cada capítulo disponible tiene variantes únicas, vistas registradas y preguntas válidas', () => {
+    for (const c of AVAILABLE_CHAPTERS) {
+      const ids = variantsOf(c).map((v) => v.id);
+      expect(new Set(ids).size, `variantes del capítulo ${c.id}`).toBe(ids.length);
+      expect(ids.length).toBeGreaterThan(0);
+    }
+    for (const c of CHAPTERS) for (const id of [...(c.stages ?? []), ...(c.stage ? [c.stage] : [])]) expect(stageViewById(id), `capítulo ${c.id}: vista ${id}`).toBeDefined();
+    for (const c of CHAPTERS) if (c.stage && c.stages) expect(c.stages, `capítulo ${c.id}: stage debe estar en stages`).toContain(c.stage);
+  });
+});
+
+describe('Medallion: registro de escenarios y variantes declarativas', () => {
+  it('toda variante de todo capítulo nombra un escenario registrado y solo opciones que ese escenario acepta', () => {
+    for (const c of CHAPTERS) for (const v of variantsOf(c)) {
+      const spec = scenarioSpec(v.scenarioId);
+      expect(spec, `capítulo ${c.id}/${v.id}: escenario ${v.scenarioId}`).toBeDefined();
+      for (const k of Object.keys(v.options ?? {})) expect(spec!.accepts, `capítulo ${c.id}/${v.id}: opción ${k}`).toContain(k);
+    }
+  });
+
+  it('los escenarios propios de capítulos llevan el número de su capítulo y no repiten los del dominio', () => {
+    for (const m of CHAPTER_MODULES) for (const id of Object.keys(m.scenarios ?? {})) expect(id.startsWith(`ch${String(m.chapter.id).padStart(2, '0')}-`) || id.startsWith(`ch${m.chapter.id}-`), id).toBe(true);
+    for (const id of Object.keys(CHAPTER_SCENARIOS)) expect(Object.hasOwn(CORE_SCENARIOS, id), id).toBe(false);
+  });
+
+  it('el registro reproduce las cifras de la especificación para cada escenario del dominio', () => {
+    const total = (id: string, options?: Parameters<typeof runScenario>[1]) => runScenario(id, options).metrics.goldTotal.value;
+    expect(total('v1', { policy: 'reject-affected' })).toBe(280000);
+    expect(total('v2')).toBe(400000);
+    expect(total('v3')).toBe(420000);
+    expect(total('v3-retry')).toBe(420000);
+    expect(total('non-idempotent')).toBe(440000);
+    expect(total('only-ingest-unprotected')).toBe(420000);
+    expect(total('only-append-unprotected')).toBe(420000);
+    expect(total('exception')).toBe(320000);
+    expect(runScenario('strict').run.outcome).toBe('blocked');
+    expect(total('strict')).toBeNull();
+    expect(runScenario('publish-failure').run.outcome).toBe('failed');
+    expect(runScenario('publish-recovery').run.outcome).not.toBe('failed');
+    expect(() => runScenario('inexistente')).toThrow();
+  });
+
+  it('las variantes de los capítulos 1 a 5 ejecutan lo mismo que antes (v1 por registro y v1 estricta)', () => {
+    expect(runVariant(V1_BASE).run).toEqual(D.scenarioV1({ policy: 'reject-affected' }).run);
+    expect(runVariant(V1_STRICT).run).toEqual(D.scenarioV1({ policy: 'block-all' }).run);
+    for (const c of AVAILABLE_CHAPTERS) expect(variantsOf(c)[0].id).toBe('base');
+    expect(variantsOf(chapterById(1)).map((v) => v.id)).toEqual(['base', 'strict']);
+    expect(variantsOf(chapterById(5)).map((v) => v.id)).toEqual(['base', 'strict']);
+    for (const id of [2, 3, 4]) expect(variantsOf(chapterById(id)).map((v) => v.id)).toEqual(['base']);
+  });
+
+  it('la caché se indexa por escenario y opciones: mismas opciones comparten ejecución y las opciones ignoradas no la parten', () => {
+    expect(runScenario('v1', { policy: 'reject-affected' })).toBe(runScenario('v1', { policy: 'reject-affected' }));
+    expect(runScenario('v1', { policy: 'block-all' })).not.toBe(runScenario('v1', { policy: 'reject-affected' }));
+    expect(runKey('v1', { policy: 'reject-affected' })).not.toBe(runKey('v1', { policy: 'block-all' }));
+    expect(runKey('v3', { policy: 'reject-affected', idempotentIngest: true })).not.toBe(runKey('v3', { policy: 'reject-affected' }));
+    // `strict` no acepta opciones: una política declarada no crea otra entrada.
+    expect(runScenario('strict', { policy: 'allow-warnings' })).toBe(runScenario('strict'));
+    expect(runKey('strict', { policy: 'allow-warnings' })).toBe(runKey('strict'));
+    // La misma política por dos caminos (v1 con block-all y el escenario estricto) da el mismo resultado, aunque sean entradas distintas.
+    expect(runScenario('v1', { policy: 'block-all' }).run).toEqual(runScenario('strict').run);
+    expect(scenarioIds()).toEqual(expect.arrayContaining(Object.keys(CORE_SCENARIOS)));
+  });
+
+  it('el estado de interfaz arranca en la primera variante de cada capítulo y cambia con el escenario de la variante', () => {
+    useMed.getState().setChapter(5);
+    expect(useMed.getState().variantId).toBe('base');
+    expect(useMed.getState().setVariant('strict')).toBe(true);
+    expect(playback.getSnapshot().max).toBe(runScenario('strict').run.operations.length);
+    expect(useMed.getState().setVariant('inexistente')).toBe(false);
+    useMed.getState().setChapter(2);
+    expect(useMed.getState().variantId).toBe('base');
+  });
+
+  it('el motor y la vista tratan toda ejecución registrada sin lanzar, en cada posición', () => {
+    const base = chapterById(1);
+    for (const id of scenarioIds()) {
+      const variant = { id: 'prueba', label: id, note: '', scenarioId: id as never };
+      const chapter = { ...base, variants: [variant] };
+      const total = runVariant(variant).run.operations.length;
+      for (let p = 0; p <= total; p++) {
+        const v = viewAt(chapter, 'prueba', p);
+        expect(v.position, `${id}@${p}`).toBe(p);
+        expect(v.connectors).toHaveLength(5);
+      }
+    }
+  });
+});
+
+describe('Medallion: enrutado de vistas por capítulo (`stage` y `stages`)', () => {
+  const view = () => viewAt(chapterById(1), 'base', 12);
+  const props = (v = view()) => ({ view: v, hidden: NONE, locked: false, reducedMotion: true });
+
+  it('los capítulos 1 a 5 muestran solo el diagrama y sin pestañas', () => {
+    for (const c of AVAILABLE_CHAPTERS) {
+      useMed.getState().setChapter(c.id);
+      expect(stagesOf(c)).toEqual(['diagram']);
+      const out = html(createElement(Stage, props(viewAt(c, 'base', 12))));
+      expect(out).toContain('data-testid="diagram"');
+      expect(out).not.toContain('role="tablist"');
+    }
+  });
+
+  const withExtraView = (run: () => void) => {
+    const extra: StageViewDef = { id: 'prueba', label: 'Prueba', hint: 'Vista de prueba', Component: () => createElement('p', { 'data-testid': 'vista-prueba' }, 'vista de prueba') };
+    (STAGE_VIEWS as StageViewDef[]).push(extra);
+    try { run(); } finally { (STAGE_VIEWS as StageViewDef[]).pop(); }
+  };
+
+  it('con varias vistas aparecen las pestañas y se muestra la vista del estado', () => {
+    withExtraView(() => {
+      const chapter = { ...chapterById(1), stage: 'prueba', stages: ['prueba', 'diagram'] };
+      // renderToStaticMarkup usa el estado inicial del store (vista «diagram»).
+      const out = html(createElement(Stage, props({ ...view(), chapter })));
+      expect(out).toContain('role="tablist"');
+      expect(out).toContain('data-testid="view-prueba"');
+      expect(out).toContain('data-testid="view-diagram"');
+      expect(out).toContain('data-testid="diagram"');
+      expect(out).not.toContain('data-testid="vista-prueba"');
+    });
+  });
+
+  it('una vista elegida que el capítulo no ofrece cae a la primera, y una vista sin registrar no se ofrece', () => {
+    withExtraView(() => {
+      const chapter = { ...chapterById(1), stage: 'prueba', stages: ['prueba', 'sin-registrar'] };
+      expect(resolveStages(chapter, 'diagram')).toEqual({ stages: ['prueba'], current: 'prueba' });
+      expect(resolveStages(chapter, 'sin-registrar')).toEqual({ stages: ['prueba'], current: 'prueba' });
+      const out = html(createElement(Stage, props({ ...view(), chapter })));
+      expect(out).toContain('data-testid="vista-prueba"');
+      expect(out).not.toContain('role="tablist"');
+      expect(resolveStages({ ...chapter, stages: ['prueba', 'diagram'] }, 'diagram').current).toBe('diagram');
+      expect(resolveStages({ ...chapter, stages: undefined, stage: undefined }, 'x')).toEqual({ stages: ['diagram'], current: 'diagram' });
+    });
+  });
+
+  it('al abrir un capítulo el estado toma su vista inicial', () => {
+    useMed.getState().set({ stage: 'otra' });
+    useMed.getState().setChapter(3);
+    expect(useMed.getState().stage).toBe('diagram');
+  });
+});
+
+describe('Medallion: VC-01, el candado no distingue aprobado de bloqueado o fallido en conectores ni nodos', () => {
+  const diagram = (c: ReturnType<typeof chapterById>, variantId: string, p: number, hidden: ReadonlySet<string>) =>
+    html(createElement(Diagram, { view: viewAt(c, variantId, p), hidden, layer: null, record: null, onLayer: () => {}, onRecord: () => {}, reducedMotion: true }));
+  const states = (markup: string) => [...markup.matchAll(/<g class="med-conn" data-state="([a-z]+)"/g)].map((m) => m[1]);
+  const GATES = new Set(['diagram:gates']);
+  const failing = (id: string) => ({ ...chapterById(1), variants: [{ id: 'x', label: id, note: '', scenarioId: id as never }] });
+
+  it('sin candado la política estricta sí dibuja un conector bloqueado (la prueba no es vacía)', () => {
+    const end = runFor('strict').run.operations.length;
+    expect(states(diagram(chapterById(1), 'strict', end, NONE))).toContain('blocked');
+    expect(states(diagram(chapterById(1), 'base', runFor('base').run.operations.length, NONE))).toContain('passed');
+  });
+
+  it('con el candado, en la ejecución estricta todos los conectores son neutros en cada posición y se dibujan igual que en la base', () => {
+    const strict = runFor('strict').run.operations.length;
+    for (let p = 0; p <= strict; p++) expect(states(diagram(chapterById(1), 'strict', p, GATES)), `estricta@${p}`).toEqual(['idle', 'idle', 'idle', 'idle', 'idle']);
+    const base = runFor('base').run.operations.length;
+    for (let p = 0; p <= base; p++) expect(states(diagram(chapterById(1), 'base', p, GATES)), `base@${p}`).toEqual(['idle', 'idle', 'idle', 'idle', 'idle']);
+  });
+
+  it('con el candado, un fallo de publicación tampoco se distingue (conectores y nodo activo)', () => {
+    const c = failing('publish-failure');
+    const total = runScenario('publish-failure').run.operations.length;
+    for (let p = 0; p <= total; p++) {
+      const markup = diagram(c, 'x', p, GATES);
+      expect(states(markup), `fallo@${p}`).toEqual(['idle', 'idle', 'idle', 'idle', 'idle']);
+      expect(markup).not.toContain('med-conn-block');
+    }
+    expect(states(diagram(c, 'x', total, NONE))).toContain('blocked');
+  });
+
+  it('el nodo activo no depende del resultado de la operación: ninguna operación de ningún escenario cambia sus nodos con su estado', () => {
+    for (const id of scenarioIds()) for (const op of runScenario(id).run.operations) {
+      const reference = neutralNodesOf({ ...op, state: 'applied' });
+      for (const state of ['applied', 'blocked', 'failed', 'skipped'] as const) expect(neutralNodesOf({ ...op, state }), `${id}/${op.opId}/${state}`).toEqual(reference);
+    }
+  });
+
+  it('el diagrama dibuja el mismo nodo activo para una recepción fallida que para una persistida cuando el candado lo exige', () => {
+    const v = viewAt(chapterById(1), 'base', 1);
+    const failed = { ...v.op!, state: 'failed' as const };
+    const synthetic = { ...v, op: failed, activeNodes: new Set(nodesOf(failed)) };
+    const render = (view: typeof v, hidden: ReadonlySet<string>) => html(createElement(Diagram, { view, hidden, layer: null, record: null, onLayer: () => {}, onRecord: () => {}, reducedMotion: true }));
+    const bronzeActive = (markup: string) => /data-node="bronze" data-active="([a-z]+)"/.exec(markup)?.[1];
+    expect(bronzeActive(render(synthetic, NONE)), 'sin candado la recepción fallida no llega a Bronze').toBe('false');
+    expect(bronzeActive(render(synthetic, GATES)), 'con candado se dibuja igual que la persistida').toBe(bronzeActive(render(v, GATES)));
+    expect(bronzeActive(render(v, GATES))).toBe('true');
+  });
+
+  it('el nodo de Consumo y la recepción no declaran el resultado cuando es conclusión', () => {
+    const strictEnd = runFor('strict').run.operations.length;
+    const baseEnd = runFor('base').run.operations.length;
+    const lines = (variant: string, end: number) => diagram(chapterById(1), variant, end, new Set(['diagram:gates', 'narrative:result']));
+    const consumption = (markup: string) => /data-node="consumption".*?<\/g><\/g>/s.exec(markup)?.[0]?.replace(/ (class|data-[a-z]+|style|aria-[a-z]+|role|tabindex|x|y|width|height|rx)="[^"]*"/g, '').replace(/[▶▷▼]/g, '');
+    expect(consumption(lines('strict', strictEnd))).toBeDefined();
+    expect(consumption(lines('strict', strictEnd))).toEqual(consumption(lines('base', baseEnd)));
+    expect(lines('base', baseEnd)).not.toContain('persistido');
   });
 });

@@ -3,9 +3,9 @@ import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { CODE_KINDS, type CodeKind } from '../domain/code';
-import { AVAILABLE_CHAPTERS, chapterById, chapterOptionLabel, CHAPTERS, isAvailableChapter, NODE_IDS, variantsOf, type NodeId } from '../content/chapters';
+import { availableText, AVAILABLE_CHAPTERS, chapterById, chapterOptionLabel, CHAPTERS, isAvailableChapter, NODE_IDS, stageOf, variantOf, variantsOf, type ChapterVariant, type NodeId } from '../content/chapters';
 import { QUESTIONS } from '../content/questions';
-import { RECORD_IDS, runFor } from './scenario';
+import { RECORD_IDS, runVariant } from './scenario';
 
 export const MODULE_ID = 'medallion';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -18,6 +18,8 @@ const TEACHER_TABS: readonly TeacherTab[] = ['questions', 'notes', 'lab'];
 export interface MedState {
   chapterId: number;
   variantId: string;
+  /** Vista del escenario seleccionada (pestaña). Si el capítulo no la ofrece, se muestra la primera de sus vistas. */
+  stage: string;
   /** Capa expandida (muestra sus subprocesos); `null` = ninguna. */
   layer: NodeId | null;
   /** Registro seleccionado para el inspector. */
@@ -36,7 +38,7 @@ export interface MedState {
   notice: string | null;
 
   /** Cambia preferencias de interfaz. Los valores fuera de dominio se descartan en silencio (no alteran el estado). */
-  set: (patch: Partial<Pick<MedState, 'layer' | 'record' | 'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question' | 'notice'>>) => void;
+  set: (patch: Partial<Pick<MedState, 'layer' | 'record' | 'showSide' | 'sideTab' | 'codeKind' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question' | 'notice' | 'stage'>>) => void;
   /** Devuelve false (sin cambiar el capítulo) si no existe o está en preparación; en ese caso deja un aviso. */
   setChapter: (id: number) => boolean;
   /** Devuelve false si la variante no existe en el capítulo actual. */
@@ -51,10 +53,10 @@ export const modes = createModeSession(MODULE_ID);
 
 const first = AVAILABLE_CHAPTERS[0];
 
-export const stepsOf = (variantId: string): number => runFor(variantId).run.operations.length;
+export const stepsOf = (variant: ChapterVariant): number => runVariant(variant).run.operations.length;
 
 export const useMed = create<MedState>((set, get) => ({
-  chapterId: first.id, variantId: variantsOf(first)[0].id, layer: first.node ?? null, record: null,
+  chapterId: first.id, variantId: variantsOf(first)[0].id, stage: stageOf(first), layer: first.node ?? null, record: null,
   showSide: true, sideTab: 'explain', codeKind: 'sql', showMetrics: true, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null,
 
   set: (patch) => {
@@ -73,6 +75,7 @@ export const useMed = create<MedState>((set, get) => ({
     // La tipografía se acota al rango de la interfaz (85–140 %); un valor no numérico se ignora.
     if (own('fontScale') && typeof patch.fontScale === 'number' && Number.isFinite(patch.fontScale)) clean.fontScale = Math.min(1.4, Math.max(0.85, patch.fontScale));
     if (own('motion')) clean.motion = sanitizeMotion(patch.motion);
+    if (own('stage') && typeof patch.stage === 'string' && patch.stage.length > 0 && patch.stage.length <= 40) clean.stage = patch.stage;
     if (own('notice')) clean.notice = typeof patch.notice === 'string' ? patch.notice : null;
     if (own('question')) {
       const q = patch.question;
@@ -85,13 +88,13 @@ export const useMed = create<MedState>((set, get) => ({
   setChapter: (id) => {
     if (!isAvailableChapter(id)) {
       const c = CHAPTERS.find((x) => x.id === id);
-      set({ notice: c ? `${chapterOptionLabel(c)}: todavía no está disponible. Los capítulos 1 a 5 están completos.` : null });
+      set({ notice: c ? `${chapterOptionLabel(c)}: todavía no está disponible. Los capítulos ${availableText()} están completos.` : null });
       return false;
     }
     const chapter = chapterById(id);
     const variant = variantsOf(chapter)[0];
-    set({ chapterId: id, variantId: variant.id, layer: chapter.node ?? null, record: null, question: null, notice: null });
-    playback.setSteps(stepsOf(variant.id));
+    set({ chapterId: id, variantId: variant.id, stage: stageOf(chapter), layer: chapter.node ?? null, record: null, question: null, notice: null });
+    playback.setSteps(stepsOf(variant));
     playback.seek(0);
     return true;
   },
@@ -100,13 +103,13 @@ export const useMed = create<MedState>((set, get) => ({
     const chapter = chapterById(get().chapterId);
     if (typeof id !== 'string' || !variantsOf(chapter).some((v) => v.id === id)) return false;
     set({ variantId: id, question: null, notice: null });
-    playback.setSteps(stepsOf(id));
+    playback.setSteps(stepsOf(variantOf(chapter, id)));
     playback.seek(0);
     return true;
   },
 }));
 
-playback.setSteps(stepsOf(variantsOf(first)[0].id));
+playback.setSteps(stepsOf(variantsOf(first)[0]));
 
 // Acceso para las pruebas E2E, solo en desarrollo: la compilación de producción no lo incluye.
 if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_DVL_BENCH === '1')) {
