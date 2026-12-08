@@ -25,6 +25,7 @@ const BVS = ['batch-vs-streaming'];
 const ETL = ['etl-vs-elt'];
 const DQ = ['data-quality'];
 const IVF = ['integration-vs-federation'];
+const MED = ['medallion'];
 const BOTH = [...BVS, ...ETL];
 
 export const GLOSSARY: GlossaryTerm[] = [
@@ -87,7 +88,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'rebalance', es: 'Rebalanceo', en: 'Rebalance', modules: BVS,
     definition: 'Reasignación de particiones entre los consumidores activos cuando uno se cae, vuelve o se añade.',
     note: 'En esta plataforma es un modelo educativo simplificado: no reproduce el protocolo de ningún producto.' },
-  { id: 'checkpoint', es: 'Punto de control', en: 'Checkpoint', modules: BOTH,
+  { id: 'checkpoint', es: 'Punto de control', en: 'Checkpoint', modules: [...BOTH, ...MED],
     definition: 'Copia durable y consistente del estado de un operador, desde la que puede reanudar tras un fallo.',
     note: 'En una carga incremental es la marca (instante o identificador) hasta la que ya se extrajo. No garantiza que no queden cambios anteriores a ella: una confirmación tardía o un borrado se le escapan.' },
   { id: 'at-most-once', es: 'A lo sumo una vez', en: 'At-most-once', modules: BVS,
@@ -99,7 +100,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'exactly-once', es: 'Exactamente una vez', en: 'Exactly-once', modules: BVS,
     definition: 'El efecto de cada evento se refleja una sola vez en el resultado, aunque internamente se haya reentregado.',
     note: 'Es una garantía sobre los efectos, no sobre las entregas, y solo vale dentro de los límites que participan en la transacción.' },
-  { id: 'idempotence', es: 'Idempotencia', en: 'Idempotence', modules: BOTH,
+  { id: 'idempotence', es: 'Idempotencia', en: 'Idempotence', modules: [...BOTH, ...MED],
     definition: 'Propiedad de una operación que produce el mismo resultado al aplicarse una o varias veces (por ejemplo, un upsert por clave).',
     note: 'No es lo mismo que deduplicar: la idempotencia hace inofensiva la repetición; la deduplicación la detecta y la descarta.' },
   { id: 'deduplication', es: 'Deduplicación', en: 'Deduplication', modules: BVS,
@@ -129,7 +130,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'load', es: 'Carga', en: 'Load', modules: ETL,
     definition: 'Escritura de los datos en el destino. En ETL se carga el resultado ya transformado; en ELT, primero los datos originales.',
     note: 'La estrategia de carga (INSERT, APPEND, OVERWRITE, MERGE) decide qué ocurre si la carga se repite.' },
-  { id: 'raw-zone', es: 'Zona Raw', en: 'Raw Zone', modules: ETL,
+  { id: 'raw-zone', es: 'Zona Raw', en: 'Raw Zone', modules: [...ETL, ...MED],
     definition: 'Capa del destino analítico donde se guardan los datos tal como llegaron de la fuente, sin transformar.',
     note: 'No es una tabla para el negocio y no está exenta de las reglas de protección de datos: lo que entra en claro queda en claro mientras dure la retención.' },
   { id: 'analytical-destination', es: 'Destino analítico', en: 'Analytical Destination', modules: ETL,
@@ -138,7 +139,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'business-key', es: 'Clave de negocio', en: 'Business Key', modules: ETL,
     definition: 'Atributo que identifica un hecho para el negocio, como el número de transacción, con independencia de cuántas veces llegue su registro.',
     note: 'No es el identificador del registro de origen: dos registros distintos pueden traer la misma clave de negocio, y eso es un duplicado.' },
-  { id: 'quarantine', es: 'Cuarentena', en: 'Quarantine', modules: ETL,
+  { id: 'quarantine', es: 'Cuarentena', en: 'Quarantine', modules: [...ETL, ...MED],
     definition: 'Zona donde se apartan los registros que incumplen una regla, con la regla, el campo, el valor encontrado y la operación que los rechazó.',
     note: 'No es una papelera: el registro se conserva y queda pendiente de una corrección o de una decisión.' },
   { id: 'exact-duplicate', es: 'Duplicado exacto', en: 'Exact Duplicate', modules: ETL,
@@ -165,7 +166,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'merge-upsert', es: 'Combinación por clave', en: 'MERGE / UPSERT', modules: ETL,
     definition: 'Estrategia de carga que inserta las filas cuya clave no existe en el destino y actualiza las que ya existen.',
     note: 'Es idempotente solo si la clave es estable y única. Con una clave repetida en el lote, una fila sobrescribe a otra sin aviso.' },
-  { id: 'data-lineage', es: 'Linaje de datos', en: 'Data Lineage', modules: [...ETL, ...IVF],
+  { id: 'data-lineage', es: 'Linaje de datos', en: 'Data Lineage', modules: [...ETL, ...IVF, ...MED],
     definition: 'Registro de la procedencia de cada dato: de qué fuentes, lotes y registros proviene y qué reglas, en qué versión, lo transformaron.',
     note: 'No es el diagrama del pipeline: debe permitir ir de un indicador concreto a los registros de origen que lo componen.' },
   { id: 'data-masking', es: 'Enmascaramiento', en: 'Data Masking', modules: [...ETL, ...IVF],
@@ -305,24 +306,57 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'data-leakage', es: 'Fuga de datos', en: 'Data Leakage', modules: DQ,
     definition: 'Uso, al entrenar o evaluar un modelo, de información que no estaría disponible en el momento de la predicción (por ejemplo, un aviso de cierre de cuenta).',
     note: 'Produce métricas excelentes e inválidas: no es una mejora del modelo sino un error del experimento.' },
+  { id: 'medallion', es: 'Arquitectura Medallion', en: 'Medallion Architecture', modules: MED,
+    definition: 'Organización de los datos en capas sucesivas (Bronze, Silver y Gold) que ganan calidad y valor de negocio a medida que avanzan.',
+    note: 'Es un patrón de organización, no un producto: lo que cambia entre capas son las garantías que ofrece cada una.' },
+  { id: 'bronze-layer', es: 'Capa Bronze', en: 'Bronze Layer', modules: MED,
+    definition: 'Primera capa: conserva los datos tal como llegaron del origen, sin corregirlos, para poder auditarlos y reprocesarlos.' },
+  { id: 'silver-layer', es: 'Capa Silver', en: 'Silver Layer', modules: MED,
+    definition: 'Capa intermedia: aplica tipos, reglas de calidad y deduplicación; solo contiene registros que cumplen el contrato.' },
+  { id: 'gold-layer', es: 'Capa Gold', en: 'Gold Layer', modules: MED,
+    definition: 'Capa final: agrega los datos validados en indicadores listos para el consumo, con definiciones de negocio estables.' },
+  { id: 'lakehouse', es: 'Lakehouse', en: 'Data Lakehouse', modules: MED,
+    definition: 'Almacenamiento de archivos de bajo costo con tablas transaccionales encima, de modo que sirve tanto para conservar datos crudos como para consultas analíticas.' },
+  { id: 'data-product', es: 'Producto de datos', en: 'Data Product', modules: MED,
+    definition: 'Conjunto de datos publicado para su consumo, con dueño, contrato, versión y calidad declarados.' },
+  { id: 'ingestion-event', es: 'Evento de ingestión', en: 'Ingestion Event', modules: MED,
+    definition: 'Entrega identificada de un lote de registros desde un sistema de origen hacia la capa Bronze.' },
+  { id: 'receipt-log', es: 'Registro de recepción', en: 'Receipt Log', modules: MED,
+    definition: 'Bitácora de los eventos de ingestión ya persistidos; permite reconocer una reentrega y no aplicarla otra vez.' },
+  { id: 'append-only', es: 'Solo agregar', en: 'Append-only', modules: MED,
+    definition: 'Regla de escritura que solo añade filas nuevas: nunca modifica ni borra las ya guardadas.',
+    note: 'Una corrección se registra como una fila nueva; la original permanece disponible.' },
+  { id: 'quality-gate', es: 'Compuerta de calidad', en: 'Quality Gate', modules: MED,
+    definition: 'Punto de control entre capas que decide, según las reglas y el contrato, si los datos avanzan, avanzan parcialmente o se bloquean.' },
+  { id: 'promotion', es: 'Promoción', en: 'Promotion', modules: MED,
+    definition: 'Paso de un registro de una capa a la siguiente después de superar sus validaciones.' },
+  { id: 'data-contract', es: 'Contrato de datos', en: 'Data Contract', modules: MED,
+    definition: 'Acuerdo versionado entre productor y consumidor sobre el esquema, las reglas de calidad y las garantías de un conjunto de datos.' },
+  { id: 'publication-manifest', es: 'Manifiesto de publicación', en: 'Publication Manifest', modules: MED,
+    definition: 'Registro versionado de qué versión de un producto de datos está vigente y de qué archivos se compone.' },
+  { id: 'atomic-publication', es: 'Publicación atómica', en: 'Atomic Publication', modules: MED,
+    definition: 'Publicación en la que los consumidores ven la versión anterior completa o la nueva completa, nunca un estado intermedio.',
+    note: 'Se logra cambiando de una sola vez el puntero a la versión vigente.' },
 ];
 
 export const termById = (id: string): GlossaryTerm | undefined => GLOSSARY.find((t) => t.id === id);
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Minúsculas y sin tildes: la búsqueda no distingue mayúsculas ni acentos. */
+const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Búsqueda sin distinción de mayúsculas ni tildes sobre los términos y la definición. */
+/** Busca en ambos idiomas, en la definición y en la nota; `moduleId` limita a los términos de una simulación. */
 export function searchGlossary(query: string, moduleId?: string): GlossaryTerm[] {
   const q = fold(query.trim());
   return GLOSSARY
     .filter((t) => !moduleId || t.modules.includes(moduleId))
-    .filter((t) => !q || fold(`${t.es} ${t.en} ${t.definition}`).includes(q))
+    .filter((t) => !q || fold(`${t.es} ${t.en} ${t.definition} ${t.note ?? ''}`).includes(q))
     .sort((a, b) => a.es.localeCompare(b.es, 'es'));
 }
 
-/** Contenido de docs/glosario.md, generado desde esta misma fuente. */
+/** Contenido de docs/glosario.md, generado desde esta fuente. */
 export function glossaryMarkdown(): string {
-  const rows = searchGlossary('').map((t) => `| ${t.es} | ${t.en} | ${t.definition}${t.note ? ` *${t.note}*` : ''} |`);
+  const rows = [...GLOSSARY].sort((a, b) => a.es.localeCompare(b.es, 'es'))
+    .map((t) => `| ${t.es} | ${t.en} | ${t.definition}${t.note ? ` *${t.note}*` : ''} |`);
   return [
     '# Glosario',
     '',

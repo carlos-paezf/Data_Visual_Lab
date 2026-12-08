@@ -1,0 +1,171 @@
+/* Arquitectura Medallion: estilos propios del módulo, todos bajo su clase raíz. */
+.med {
+  /* Capas: cobre, plata y oro con contraste suficiente sobre el fondo oscuro (≥ 4,5:1). El color nunca es el único canal:
+     cada estado lleva además glifo y texto. */
+  --bronze: #e0975f;
+  --silver: #cfd8e3;
+  --gold: #f6c744;
+
+  .muted { color: var(--text-2); }
+  .locked { color: var(--text-2); font-size: 0.92em; }
+  small { font-size: max(0.85em, 10.5px); }
+  .glyph { font-style: normal; font-family: var(--mono); font-weight: 700; }
+
+  /* ── Escenario ───────────────────────────────────────────────────────── */
+  .med-stage { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px; overflow: auto; }
+  .med-notice { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--batch); border-radius: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--batch) 12%, var(--panel)); font-size: 0.92em; }
+  .med-notice-close { background: transparent; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text); padding: 2px 8px; min-height: 24px; font: inherit; font-size: max(0.85em, 10.5px); cursor: pointer; }
+  .med-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: max(0.82em, 10.5px); color: var(--text-2); flex: none; }
+  .med-legend li { display: inline-flex; align-items: center; gap: 5px; }
+  .med-legend .glyph { width: 1.5em; height: 1.4em; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid currentColor; border-radius: 5px; color: var(--text); }
+
+  /* ── Diagrama ────────────────────────────────────────────────────────── */
+  .med-svg { width: 100%; flex: 1 1 auto; min-height: 120px; max-height: 100%; display: block; overflow: visible; }
+  .med-svg text { font-family: var(--sans, inherit); fill: var(--text); }
+  .med-node-bg { fill: var(--panel); stroke: var(--c); stroke-width: 1.6; }
+  .med-node[data-selected='true'] .med-node-bg { fill: color-mix(in srgb, var(--c) 12%, var(--panel)); stroke-width: 2.6; }
+  .med-node[data-active='true'] .med-node-bg { stroke-width: 3.4; animation: med-pulse 1.6s ease-in-out infinite; }
+  .med-node-hit { cursor: pointer; outline: none; }
+  .med-node-hit-area { fill: transparent; stroke: none; }
+  .med-node-hit:focus-visible .med-node-hit-area, .med-ficha:focus-visible rect { stroke: #fff; stroke-width: 3; stroke-dasharray: 6 3; }
+  .med-node-title { font-size: 19px; font-weight: 700; fill: var(--c); }
+  .med-node-sub { font-size: 13px; fill: var(--text-2); }
+  .med-node-l1 { font-size: 15px; font-weight: 600; }
+  .med-node-l2 { font-size: 13.5px; fill: var(--text-2); }
+  .med-node-flag { font-size: 14px; fill: var(--c); }
+
+  .med-conn-line { stroke: var(--border-strong); stroke-width: 2.4; fill: none; }
+  .med-conn[data-state='passed'] .med-conn-line { stroke: var(--done); }
+  .med-conn[data-state='active'] .med-conn-line { stroke: var(--source); stroke-width: 3.2; stroke-dasharray: 7 5; animation: med-flow 0.9s linear infinite; }
+  .med-conn[data-state='blocked'] .med-conn-line { stroke: var(--error); stroke-width: 3; stroke-dasharray: 3 4; }
+  .med-arrow path { fill: var(--border-strong); }
+  .med-arrow.passed path { fill: var(--done); }
+  .med-arrow.active path { fill: var(--source); }
+  .med-arrow.blocked path { fill: var(--error); }
+  .med-conn-block circle { fill: var(--bg); stroke: var(--error); stroke-width: 2; }
+  .med-conn-block text { fill: var(--error); font-size: 13px; font-weight: 700; }
+  .med-gate-glyph { font-size: 17px; font-weight: 700; }
+  .med-gate-text { font-size: 12.5px; fill: var(--text-2); }
+  .med-gate[data-decision='blocked'] text { fill: var(--error); }
+  .med-gate[data-decision='authorized'] text { fill: var(--done); }
+  .med-gate[data-decision='partial'] text, .med-gate[data-decision='review-required'] text { fill: var(--batch); }
+
+  .med-slot-label { font-size: 12.5px; fill: var(--text-2); letter-spacing: 0.03em; }
+  .med-info-big { font-size: 17px; font-weight: 700; font-family: var(--mono); }
+  .med-info { font-size: 13.5px; fill: var(--text); }
+
+  .med-ghost rect { fill: none; stroke: var(--bronze); stroke-width: 1.4; stroke-dasharray: 4 3; opacity: 0.85; }
+  .med-ghost text { font-size: 12.5px; fill: var(--bronze); }
+  .med-ficha { cursor: pointer; outline: none; transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1); }
+  .med-ficha rect { fill: var(--panel-2); stroke: var(--source); stroke-width: 1.8; }
+  .med-ficha-id { font-size: 14px; font-weight: 700; font-family: var(--mono); }
+  .med-ficha-mark { font-size: 14px; }
+  .med-ficha-sub { font-size: 11.5px; fill: var(--text-2); }
+  .med-ghost .med-ficha-sub { fill: var(--bronze); }
+  .med-ficha[data-status='bronze'] rect { stroke: var(--bronze); }
+  .med-ficha[data-status='accepted'] rect { stroke: var(--silver); fill: color-mix(in srgb, var(--silver) 14%, var(--panel-2)); }
+  .med-ficha[data-status='gold'] rect { stroke: var(--gold); fill: color-mix(in srgb, var(--gold) 14%, var(--panel-2)); }
+  .med-ficha[data-status='published'] rect { stroke: var(--done); fill: color-mix(in srgb, var(--done) 14%, var(--panel-2)); }
+  .med-ficha[data-status='blocked'] rect { stroke: var(--error); stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--error) 14%, var(--panel-2)); }
+  .med-ficha[data-status='blocked'] .med-ficha-sub, .med-ficha[data-status='blocked'] .med-ficha-mark { fill: var(--error); font-weight: 700; }
+  .med-ficha[data-active='true'] rect { stroke-width: 3.2; }
+  .med-ficha[data-selected='true'] rect { stroke: #fff; stroke-width: 3.4; }
+  .med-ficha:hover rect { stroke-width: 3; }
+
+  .med-strip-title { font-size: 14px; font-weight: 700; }
+  .med-strip-hint { font-size: 14px; fill: var(--text-2); }
+  .med-chip rect { fill: var(--panel); stroke: var(--c); stroke-width: 1.2; }
+  .med-chip[data-active='true'] rect { fill: color-mix(in srgb, var(--c) 22%, var(--panel)); stroke-width: 2.8; }
+  .med-chip-label { font-size: 12.5px; font-weight: 600; }
+  .med-chip-sub { font-size: 11px; fill: var(--text-2); font-family: var(--mono); }
+
+  /* ── Narrativa ───────────────────────────────────────────────────────── */
+  .med-narr { flex: none; border: 1px solid var(--border); border-left: 4px solid var(--source); border-radius: 8px; background: var(--panel); padding: 6px 12px 8px; display: grid; gap: 4px; min-width: 0; }
+  .med-narr.idle { border-left-color: var(--border-strong); }
+  .med-narr.idle p { margin: 0; font-size: 0.92em; line-height: 1.4; }
+  .med-narr header { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+  .med-narr h2 { margin: 0; font-size: 1.05em; }
+  .med-op-tag { font-family: var(--mono); font-weight: 700; color: var(--source); border: 1px solid var(--source); border-radius: 5px; padding: 0 6px; }
+  .med-op-layer { font-size: max(0.85em, 10.5px); color: var(--text-2); text-transform: uppercase; letter-spacing: 0.05em; }
+  .med-op-state { margin-left: auto; font-size: max(0.88em, 10.5px); font-weight: 700; border: 1.5px solid var(--text-2); border-radius: 5px; padding: 0 7px; }
+  .n-grid { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px 14px; font-size: max(0.86em, 10.5px); line-height: 1.35; }
+  .n-f { display: grid; gap: 1px; min-width: 0; align-content: start; }
+  .n-f.wide { grid-column: 1 / -1; }
+  .n-f dt { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; }
+  .n-f dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .n-val { display: block; font-family: var(--mono); }
+  .n-val b { font-family: inherit; color: var(--text-2); font-weight: 600; }
+
+  /* ── Panel lateral ───────────────────────────────────────────────────── */
+  .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .code-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .code-kinds { margin: 6px 10px 4px; align-self: flex-start; flex-wrap: wrap; }
+  .explain { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: grid; gap: 12px; align-content: start; }
+  .explain-block { border-left: 3px solid var(--source); padding-left: 10px; display: grid; gap: 6px; }
+  .explain-block h3 { margin: 0; font-size: 1em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .explain-block p { margin: 0; line-height: 1.45; font-size: 0.92em; }
+  .lane-tag { font-family: var(--mono); font-weight: 700; color: var(--source); border: 1px solid var(--source); border-radius: 5px; padding: 0 6px; flex: none; }
+  .eos { margin: 0; display: grid; gap: 4px; font-size: 0.9em; line-height: 1.4; }
+  .eos > div { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 8px; }
+  .eos dt { color: var(--text-2); font-size: max(0.86em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; padding-top: 0.1em; }
+  .eos dd { margin: 0; overflow-wrap: anywhere; }
+  .eos .why dd { color: var(--text-2); }
+  .med-empty { padding: 12px; margin: 0; }
+
+  /* ── Inspector de registro ───────────────────────────────────────────── */
+  .med-insp { display: grid; gap: 8px; padding: 6px 10px 10px; overflow: auto; min-height: 0; }
+  .med-checks, .med-lineage { margin: 0; padding-left: 1.3em; display: grid; gap: 2px; font-size: max(0.86em, 10.5px); line-height: 1.35; }
+  .med-lineage { font-family: var(--mono); }
+
+  /* ── Métricas ────────────────────────────────────────────────────────── */
+  &.roomy .metrics { height: min(var(--metrics-h, calc(236px * var(--scale))), 34vh); }
+  .med-metrics { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
+  &.compact .stage-col .metrics { height: min(var(--metrics-h, 300px), 30%); }
+  &.compact[data-mode='presentation'] .stage-col .metrics { height: auto; max-height: 50%; }
+  &.compact .main:has(> .side-col) .metrics { right: min(480px, 46vw); }
+  &.compact .metric-wrap { padding: 4px 10px 6px; gap: 6px 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  &.compact .facts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 2px 10px; }
+  .metric-wrap { flex: 1; min-height: 0; overflow: auto; padding: 6px 12px 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px 18px; align-content: start; }
+  .metric-wrap:focus-visible { outline: 2px solid var(--source); outline-offset: -2px; }
+  .metric-block h3 { margin: 0 0 4px; font-size: 0.95em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .metric-block h3 small { color: var(--text-2); font-weight: 400; }
+  .badge-kind { border: 1.5px solid var(--source); color: var(--source); border-radius: 5px; padding: 0 7px; font-size: max(0.88em, 10.5px); font-weight: 700; }
+  .badge-kind.gold { border-color: var(--gold); color: var(--gold); }
+  .badge-kind.gate { border-color: var(--transform); color: var(--transform); }
+  .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 14px; font-size: max(0.86em, 10.5px); }
+  .facts > div { display: grid; gap: 1px; align-content: start; }
+  .facts dt { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; }
+  .facts dd { margin: 0; font-family: var(--mono); font-size: 1.1em; }
+  .facts dd.na { font-family: inherit; font-size: 0.98em; color: var(--text-2); }
+  .facts dd.na small { display: block; font-size: max(0.85em, 10.5px); }
+  .gate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: max(0.86em, 10.5px); }
+
+  /* ── Panel del docente ───────────────────────────────────────────────── */
+  .med-radio { display: flex; gap: 8px; align-items: flex-start; font-size: 0.92em; }
+  .med-radio span { display: grid; gap: 2px; }
+  .med-radio small { color: var(--text-2); }
+  .notes { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.92em; line-height: 1.4; }
+  .shortcuts { margin: 0; display: grid; gap: 3px; font-size: 0.9em; }
+  .shortcuts > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; }
+  .shortcuts dt { font-family: var(--mono); color: var(--text-2); }
+  .shortcuts dd { margin: 0; }
+
+  /* ── Presentación y compacto ─────────────────────────────────────────── */
+  &.compact .med-stage { padding: 4px 8px 6px; gap: 4px; }
+  &.compact .n-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  &.compact .n-f dd { -webkit-line-clamp: 2; }
+  &.presentation { font-size: calc(14px * var(--scale) * 1.2); }
+  &.presentation .med-legend, &.presentation .n-f[data-k='impact'], &.presentation .n-f[data-k='code'] { display: none; }
+  .segmented button, .kind, .editor-foot { font-size: max(10.5px, 0.82em); }
+
+  /* Con movimiento reducido el estado se distingue por borde, glifo y texto; las animaciones se retiran. */
+  &.reduced .med-ficha { transition: none; }
+  &.reduced .med-node[data-active='true'] .med-node-bg, &.reduced .med-conn[data-state='active'] .med-conn-line { animation: none; }
+}
+
+
+@keyframes med-pulse {
+  0%, 100% { filter: drop-shadow(0 0 0 transparent); }
+  50% { filter: drop-shadow(0 0 5px var(--c)); }
+}
+@keyframes med-flow { to { stroke-dashoffset: -24; } }
