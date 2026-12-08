@@ -1,7 +1,7 @@
 import { buildLineage, contributorsOf, nodeId } from './lineage';
 import { cityRowsOf } from './gold';
 import { publishedOf } from './versions';
-import type { LakeState, Metric, PipelineRun } from './types';
+import type { LakeState, Metric, PipelineRun, ProductId } from './types';
 
 /**
  * Observabilidad derivada del estado. Las métricas de resultado de una ejecución fallida o bloqueada son `null` con
@@ -77,7 +77,10 @@ export interface LakeMetrics {
   readonly duplicateDeliveries: number;
   readonly versions: { readonly bronze: number; readonly silver: number; readonly gold: number };
   readonly publishedProducts: number;
+  /** R2-09: productos CON publicación vigente cuya cobertura declarada es incompleta (fuentes o registros). */
   readonly incompleteProducts: number;
+  /** R2-09: productos SIN publicación vigente (lo que antes contaba `incompleteProducts`). */
+  readonly unpublishedProducts: number;
   readonly failedRuns: number;
   readonly retries: number;
   readonly checkpoints: number;
@@ -115,7 +118,8 @@ export function lakeMetrics(state: LakeState): LakeMetrics {
     bronzeRows: state.bronze.length, receipts: state.receipts.length, duplicateDeliveries: state.receipts.filter((r) => r.outcome === 'duplicate-delivery').length,
     versions: { bronze: state.bronzeVersions.length, silver: state.silverVersions.length, gold: state.goldVersions.length },
     publishedProducts: Object.values(state.published).filter((v) => v !== null).length,
-    incompleteProducts: Object.values(state.published).filter((v) => v === null).length,
+    incompleteProducts: (Object.keys(state.published) as ProductId[]).filter((p) => publishedOf(state, p)?.completeness?.complete === false).length,
+    unpublishedProducts: Object.values(state.published).filter((v) => v === null).length,
     failedRuns: state.runs.filter((r) => r.outcome === 'failed').length, retries: state.runs.filter((r) => r.kind === 'retry').length, checkpoints: state.checkpoints.length,
     publicationAgeMinutes: pub && pub.manifest.publishedAt !== null ? { value: state.clock - pub.manifest.publishedAt, reason: 'Estimación pedagógica en minutos simulados' } : { value: null, reason: 'Sin publicación vigente' },
     lineageAvailable: lineage,

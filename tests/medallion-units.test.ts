@@ -46,7 +46,7 @@ describe('gate: decisión agregada por política', () => {
     const noGrant = decideGate('bronze→silver', 'authorized-exception', checks, ids);
     expect(noGrant).toMatchObject({ decision: 'partial', promoted: ['A'], held: ['B', 'C', 'D'], exceptions: [] });
     expect(noGrant.reasons.join(' ')).toContain('excepción sin concesión');
-    const grant = (recordId: string | undefined, ruleId: string, gate = 'bronze→silver' as const) => ({ grantId: `G-${ruleId}-${recordId}`, gate, ruleId, recordId, authorizedBy: 'x', reason: 'y' });
+    const grant = (recordId: string | undefined, ruleId: string, gate = 'bronze→silver' as const) => ({ grantId: `G-${ruleId}-${recordId}`, gate, ruleId, recordId, authorizedBy: 'data-steward', reason: 'y' });
     const withGrants = decideGate('bronze→silver', 'authorized-exception', checks, ids, { grants: [grant('B', 'R'), grant('D', 'R')] });
     expect(withGrants).toMatchObject({ decision: 'partial', promoted: ['A', 'B', 'D'], held: ['C'], exceptions: ['B', 'D'] });
     expect(withGrants.checks.filter((c) => c.exceptionRef).map((c) => c.recordId)).toEqual(['B', 'D']);
@@ -58,7 +58,7 @@ describe('gate: decisión agregada por política', () => {
     for (const p of ['reject-affected', 'allow-warnings', 'block-all'] as const) expect(decideGate('silver→gold', p, c, ['A']).decision, p).toBe('blocked');
     expect(decideGate('silver→gold', 'require-review', c, ['A']).decision).toBe('review-required');
     expect(decideGate('silver→gold', 'authorized-exception', c, ['A']).decision).toBe('blocked');
-    const g = { grantId: 'G1', gate: 'silver→gold' as const, ruleId: 'COND', authorizedBy: 'x', reason: 'y' };
+    const g = { grantId: 'G1', gate: 'silver→gold' as const, ruleId: 'COND', authorizedBy: 'data-steward', reason: 'y' };
     expect(decideGate('silver→gold', 'authorized-exception', c, ['A'], { grants: [{ ...g, gate: 'bronze→silver' }] }).decision).toBe('blocked');
     const ex = decideGate('silver→gold', 'authorized-exception', c, ['A'], { grants: [g] });
     expect(ex.decision).toBe('authorized');

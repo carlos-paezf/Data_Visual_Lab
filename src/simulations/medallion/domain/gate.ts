@@ -1,5 +1,6 @@
 import { classificationRank } from './classification';
 import { clip, own } from './safe';
+import { THRESHOLD_CHECKS } from './types';
 import type { CheckResult, Classification, Condition, DataContract, ExceptionGrant, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
 
 /**
@@ -27,6 +28,8 @@ export interface GateContext {
   readonly coverage?: number | null;
   /** Fracción de fuentes esperadas que entregaron (1 = todas); `null` = sin evidencia. */
   readonly sourceCoverage?: number | null;
+  /** Fuentes esperadas de las que NO hay ninguna recepción: no es un incumplimiento comprobado sino ausencia de evidencia (R2-01). */
+  readonly silentSources?: readonly string[];
   /** Clasificación más alta entre las columnas que expondrán los productos y los atributos que la superan. */
   readonly exposure?: { readonly highest: Classification; readonly offenders: readonly string[] };
 }
@@ -37,6 +40,14 @@ export function evaluateConditions(conditions: readonly Condition[], contract: D
     const rawLimit = c.threshold ? own(contract.thresholds, c.threshold) : undefined;
     const limit = typeof rawLimit === 'number' ? rawLimit : undefined;
     let status: CheckResult['status']; let observed: string | null; let expected: string;
+    if (THRESHOLD_CHECKS.includes(c.check) && limit === undefined) {
+      // Sin umbral declarado no hay criterio: la comprobación NO se da por cumplida (R2-13).
+      // R2-13: antes un umbral omitido caía a un valor por defecto permisivo (fail-open); ahora la falta de umbral es ausencia de criterio.
+      return {
+        checkId: `${c.id}:${contract.id}`, ruleId: c.id, ruleVersion: contract.version, observed: null,
+        expected: `umbral declarado en el contrato (${c.threshold ? clip(c.threshold) : 'la condición no declara threshold'})`, severity: c.severity, status: 'insufficient-evidence',
+      };
+    }
     switch (c.check) {
       case 'catalog-evidence':
         observed = ctx.catalogRowCount == null ? null : String(ctx.catalogRowCount); expected = 'catálogo con al menos una fila';
@@ -63,7 +74,12 @@ export function evaluateConditions(conditions: readonly Condition[], contract: D
         status = ctx.coverage == null ? 'insufficient-evidence' : ctx.coverage >= (limit ?? 0) ? 'pass' : 'fail'; break;
       case 'source-coverage':
         expected = `fuentes que entregaron ≥ ${limit ?? 1}`; observed = ctx.sourceCoverage == null ? null : ctx.sourceCoverage.toFixed(3);
-        status = ctx.sourceCoverage == null ? 'insufficient-evidence' : ctx.sourceCoverage >= (limit ?? 1) ? 'pass' : 'fail'; break;
+        status = ctx.sourceCoverage == null ? 'insufficient-evidence' : ctx.sourceCoverage >= (limit ?? 1) ? 'pass' : 'fail';
+        if (status === 'fail' && (ctx.silentSources?.length ?? 0) > 0) {
+          // R2-01: una fuente esperada sin ninguna recepción no es un incumplimiento comprobado sino ausencia de evidencia; nunca se da por cumplida.
+          observed = `${observed ?? '—'} (sin recepción de ${ctx.silentSources!.map((x) => clip(x)).join(', ')})`; status = 'insufficient-evidence';
+        }
+        break;
       case 'classification': {
         const authorized = contract.classification;
         expected = `columnas expuestas ≤ ${authorized}`;

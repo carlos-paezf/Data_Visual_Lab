@@ -3,7 +3,7 @@ import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate'
 import { own } from './safe';
 import { catalogByCustomer, evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
 import type {
-  BronzeRow, CatalogVersion, CheckResult, CrossBatchDuplicate, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
+  BronzeRow, CatalogVersion, CheckResult, CrossBatchDuplicate, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, QuarantineViolation, RuleSet, Severity, SilverRow, SilverVersion,
 } from './types';
 
 /**
@@ -12,6 +12,8 @@ import type {
  */
 
 export const UNMATCHED_CITY = 'Sin correspondencia';
+/** Comprobación técnica (no de negocio) que retiene un importe no interpretable aunque el conjunto de reglas no lo valide (R2-04). */
+export const TECHNICAL_AMOUNT_RULE = 'T-IMPORTE-INTERPRETABLE';
 const STEWARD = 'steward-ventas';
 const SOURCE_RANK: Readonly<Record<string, number>> = { ecommerce: 0, stores: 1 };
 const SEV_RANK: Readonly<Record<Severity, number>> = { blocking: 0, error: 1, warning: 2 };
@@ -45,6 +47,8 @@ export interface SilverBase {
   readonly unpromotable: ReadonlySet<string>;
   /** Registros de Bronze (ventas) ya evaluados en la base. */
   readonly originals: number;
+  /** R4-01b: ganador de cada clave de negocio de la base (en cualquier categoría: aceptado, rechazado, retenido o duplicado). Vacío si no se deduplica. */
+  readonly winnerByKey: ReadonlyMap<string, BronzeRow>;
 }
 
 export interface SilverBuild {
@@ -129,11 +133,33 @@ const isUnpromotable = (p: Prepared): boolean => parseAmount(p.fields.importe) =
 export function describeBase(baseRows: readonly BronzeRow[], corrections: readonly Correction[], rules: RuleSet, prevChecks: readonly CheckResult[]): SilverBase {
   const byTarget = correctionsByTarget(corrections);
   const prepared = baseRows.map((r) => prepare(r, byTarget));
-  const { survivors } = splitDuplicates(prepared, rules.rules.some((r) => r.kind === 'dedupe-business-key'));
+  const dedupe = rules.rules.some((r) => r.kind === 'dedupe-business-key');
+  const { survivors } = splitDuplicates(prepared, dedupe);
+  const winnerByKey = new Map<string, BronzeRow>();
+  if (dedupe) for (const p of survivors) { const k = (p.fields.txn ?? '').trim(); if (k !== '') winnerByKey.set(k, p.row); }
   return {
     checks: prevChecks.filter((c) => c.recordId !== undefined), survivorIds: survivors.map((p) => p.row.recordId),
-    unpromotable: new Set(survivors.filter(isUnpromotable).map((p) => p.row.recordId)), originals: baseRows.length,
+    unpromotable: new Set(survivors.filter(isUnpromotable).map((p) => p.row.recordId)), originals: baseRows.length, winnerByKey,
   };
+}
+
+/**
+ * R4-01b: ¿el delta de un APPEND disputa alguna clave de negocio de la base? Para cada fila del delta cuya clave coincide con la de un ganador de la base
+ * (en cualquier categoría), la ejecución desde cero cambiaría la suerte de la base si ese ganador NO llegó a Silver (rechazado o retenido) o si la fila
+ * del delta tiene MEJOR precedencia que él (el ganador pasaría a duplicado): `rebuild`. Si la base conserva el ganador y el delta queda como excedente,
+ * la fila va a `excess` (rowId): solo ahí rige la excepción deliberada de APPEND, y solo si el excedente termina aceptado en Silver (lo comprueba el llamador).
+ */
+export function contestOfBase(delta: readonly BronzeRow[], base: SilverBase, inSilver: ReadonlySet<string>, corrections: readonly Correction[]): { rebuild: boolean; excess: readonly string[] } {
+  const byTarget = correctionsByTarget(corrections);
+  const excess: string[] = [];
+  for (const d of delta) {
+    const key = (prepare(d, byTarget).fields.txn ?? '').trim();
+    const w = key === '' ? undefined : base.winnerByKey.get(key);
+    if (!w) continue;
+    if (!inSilver.has(w.recordId) || compareByPrecedence(d, w) < 0) return { rebuild: true, excess: [] };
+    excess.push(d.rowId);
+  }
+  return { rebuild: false, excess };
 }
 
 /**
@@ -207,6 +233,14 @@ export function buildSilver(input: SilverInput): SilverBuild {
   const byRecord = new Map<string, CheckResult[]>();
   for (const p of survivors) {
     const cs = rules.rules.map((r) => evaluateRule(r, { recordId: p.row.recordId, fields: p.fields, catalog, correctedFields: p.correctedFields })).filter((c): c is CheckResult => c !== null);
+    // R2-04: un importe no interpretable no puede entrar a Silver con NINGÚN conjunto de reglas (ni siquiera uno que no lo valide o que solo lo avise):
+    // retención técnica, independiente de las reglas de negocio. Si una regla ya lo incumple con severidad error o bloqueante, esa comprobación basta.
+    if (parseAmount(p.fields.importe) === null && !cs.some((c) => isProblem(c) && c.severity !== 'warning')) {
+      cs.push({
+        checkId: `${TECHNICAL_AMOUNT_RULE}:${p.row.recordId}`, ruleId: TECHNICAL_AMOUNT_RULE, ruleVersion: '1', recordId: p.row.recordId, field: 'importe', observed: p.fields.importe ?? null,
+        expected: 'importe interpretable (entero con «.» como separador de miles): retención técnica independiente de las reglas', severity: 'error', status: 'fail',
+      });
+    }
     recordChecks.push(...cs); byRecord.set(p.row.recordId, cs);
     const bad = cs.filter(isProblem);
     ops.push(op({
@@ -230,6 +264,7 @@ export function buildSilver(input: SilverInput): SilverBuild {
 
   // 5. Promoción a Silver, cuarentena y retenidos.
   const rows: SilverRow[] = []; const quarantine: QuarantineEntry[] = []; let heldValid = 0;
+  const usedEntryIds = new Set<string>();
   const advances = gateAdvances(gate);
   // N5: índices del resultado del gate y del catálogo, en lugar de `includes`, `filter` y `find` por registro.
   const promotedIds = new Set(gate.promoted); const exceptionIds = new Set(gate.exceptions);
@@ -265,14 +300,16 @@ export function buildSilver(input: SilverInput): SilverBuild {
       }));
     } else if (bad.length) {
       const c = worst(bad);
+      const entryId = uniqueEntryId(`Q-${id}-${c.ruleId}`, p.row.rowId, usedEntryIds);
+      const violations: QuarantineViolation[] = bad.map((b) => ({ ruleId: b.ruleId, ruleVersion: b.ruleVersion, field: b.field ?? '', observed: b.observed, expected: b.expected, severity: b.severity, status: b.status }));
       const reason = c.status === 'insufficient-evidence' ? `Evidencia insuficiente para ${c.ruleId}: no equivale a cumplimiento` : `${c.ruleId}: observado ${c.observed ?? '—'}, esperado ${c.expected}`;
       quarantine.push({
-        entryId: `Q-${id}-${c.ruleId}`, recordId: id, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'rejected', ruleId: c.ruleId, ruleVersion: c.ruleVersion, field: c.field ?? '',
-        observed: c.observed, expected: c.expected, severity: c.severity, reason, status: 'open', owner: STEWARD, history: [],
+        entryId, recordId: id, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'rejected', ruleId: c.ruleId, ruleVersion: c.ruleVersion, field: c.field ?? '',
+        observed: c.observed, expected: c.expected, severity: c.severity, reason, violations, status: 'open', owner: STEWARD, history: [],
       });
       ops.push(op({
         kind: 'quarantine', ruleId: c.ruleId, ruleVersion: c.ruleVersion, input: { recordId: id, field: c.field ?? null, observed: c.observed }, output: { category: 'rejected' },
-        result: 'rejected', evidence: reason, state: 'held', lineage: { from: [p.row.rowId], to: [`Q-${id}-${c.ruleId}`] }, effect: { recordIds: [id], location: 'quarantine', counters: { rejected: 1 } },
+        result: 'rejected', evidence: reason, state: 'held', lineage: { from: [p.row.rowId], to: [entryId] }, effect: { recordIds: [id], location: 'quarantine', counters: { rejected: 1 } },
       }));
     } else {
       heldValid++;
@@ -284,9 +321,10 @@ export function buildSilver(input: SilverInput): SilverBuild {
     }
   }
   for (const { p, winner } of losers) quarantine.push({
-    entryId: `Q-${p.row.recordId}-${dedupe!.id}`, recordId: p.row.recordId, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'duplicate-excess', ruleId: dedupe!.id, ruleVersion: dedupe!.version,
+    entryId: uniqueEntryId(`Q-${p.row.recordId}-${dedupe!.id}`, p.row.rowId, usedEntryIds), recordId: p.row.recordId, rowId: p.row.rowId, sourceId: p.row.sourceId, category: 'duplicate-excess', ruleId: dedupe!.id, ruleVersion: dedupe!.version,
     field: 'txn', observed: p.fields.txn ?? null, expected: 'una fila por clave de negocio', severity: dedupe!.severity,
-    reason: `Duplicado excedente de ${winner.row.recordId}: gana ${winner.row.sourceId} y, a igualdad, el menor recordId`, duplicateOf: winner.row.recordId, status: 'open', owner: STEWARD, history: [],
+    reason: `Duplicado excedente de ${winner.row.recordId}: gana ${winner.row.sourceId} y, a igualdad, el menor recordId`,
+    violations: [{ ruleId: dedupe!.id, ruleVersion: dedupe!.version, field: 'txn', observed: p.fields.txn ?? null, expected: 'una fila por clave de negocio', severity: dedupe!.severity, status: 'fail' }], duplicateOf: winner.row.recordId, status: 'open', owner: STEWARD, history: [],
   });
   ops.push(op({
     kind: 'gate-decision', input: { gate: gate.gate, policy, candidates: (base?.survivorIds.length ?? 0) + survivors.length }, output: { decision: gate.decision, promoted: gate.promoted.length, held: gate.held.length },
@@ -308,20 +346,43 @@ export const silverTotal = (rows: readonly SilverRow[]): number => rows.reduce((
  * Concilia el libro de cuarentena: los incumplimientos se cierran con historial, nunca se borran. `scope` limita qué
  * registros pueden cerrarse (en modo append solo los procesados en esta escritura).
  */
+/** R4-10: identificador de entrada único y estable. `Q-<registro>-<regla>`; si ya existe (mismo registro y regla en otra fila de Bronze) se añade la fila de Bronze. */
+export function uniqueEntryId(base: string, rowId: string, used: Set<string>): string {
+  const id = used.has(base) ? `${base}@${rowId}` : base;
+  used.add(id);
+  return id;
+}
+
 export function reconcileQuarantine(
-  ledger: readonly QuarantineEntry[], current: readonly QuarantineEntry[], ctx: { runId: string; at: number; corrections: readonly Correction[]; catalogVersion: string | null; scope: ReadonlySet<string> },
+  ledger: readonly QuarantineEntry[], current: readonly QuarantineEntry[],
+  ctx: { runId: string; at: number; corrections: readonly Correction[]; catalogVersion: string | null; scope: ReadonlySet<string>; excepted?: ReadonlyMap<string, string> },
 ): QuarantineEntry[] {
   const out = new Map(ledger.map((e) => [e.entryId, e]));
+  const seenIds: string[] = [];
   let byTarget: Map<string, Correction[]> | undefined;
   const h = (event: string, note: string) => ({ runId: ctx.runId, at: ctx.at, event, note });
-  for (const e of current) {
+  for (const e0 of current) {
+    // R4-10: si el libro ya tiene ese id para OTRA fila de Bronze, la entrada nueva toma un id distinto (no se fusionan dos incumplimientos).
+    const clash = out.get(e0.entryId);
+    const e = clash && clash.rowId !== e0.rowId ? { ...e0, entryId: `${e0.entryId}@${e0.rowId}` } : e0;
+    seenIds.push(e.entryId);
     const prev = out.get(e.entryId);
     if (!prev) out.set(e.entryId, { ...e, history: [h('abierto', e.reason)] });
-    else if (prev.status === 'resolved') out.set(e.entryId, { ...prev, ...e, status: 'open', history: [...prev.history, h('reabierto', e.reason)] });
+    else if (prev.status === 'resolved' || prev.status === 'excepted') {
+      const { exceptionRef: _closed, ...rest } = prev;
+      out.set(e.entryId, { ...rest, ...e, status: 'open', history: [...prev.history, h('reabierto', prev.status === 'excepted' ? `${e.reason} (ya no avanza por excepción)` : e.reason)] });
+    }
   }
-  const currentIds = new Set(current.map((e) => e.entryId));
+  const currentIds = new Set(seenIds);
   for (const e of ledger) {
-    if (e.status !== 'open' || currentIds.has(e.entryId) || !ctx.scope.has(e.recordId)) continue;
+    if (e.status === 'resolved' || currentIds.has(e.entryId) || !ctx.scope.has(e.recordId)) continue;
+    // R2-05: si el registro AVANZÓ por una excepción autorizada, el incumplimiento sigue vigente: se exceptúa (con el grantId), no se resuelve.
+    const ref = ctx.excepted?.get(e.recordId);
+    if (ref !== undefined) {
+      if (e.status === 'excepted' && e.exceptionRef === ref) continue;
+      out.set(e.entryId, { ...e, status: 'excepted', exceptionRef: ref, history: [...e.history, h('exceptuado', `Promovido por excepción ${ref}: el incumplimiento de ${e.ruleId} sigue vigente (conserva el fail original); no se resuelve`)] });
+      continue;
+    }
     byTarget ??= correctionsByTarget(ctx.corrections);
     const cors = (byTarget.get(e.recordId) ?? []).map((c) => c.correctionId);
     const note = cors.length ? `Corregido por ${cors.join(', ')} (información complementaria vinculada; la fila de Bronze no cambia)` : `Ya no incumple con la nueva evidencia (catálogo ${ctx.catalogVersion ?? '—'})`;

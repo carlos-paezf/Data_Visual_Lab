@@ -54,6 +54,13 @@ export const DEFAULT_CONSUMERS: readonly SchemaConsumer[] = Object.freeze([
   Object.freeze({ id: 'ventas_por_ciudad', columns: Object.freeze(['txn', 'cliente', 'importe']) }),
 ]);
 
+/**
+ * R1-01: Bronze es append-only e inmutable: una migración sobre un dataset `bronze.*` NUNCA emite `ALTER` ni `UPDATE` sobre él. Se define una vista
+ * derivada que lee de Bronze y expone la columna corregida; el histórico crudo no cambia.
+ */
+const isBronze = (dataset: string): boolean => dataset.startsWith('bronze.');
+const viewName = (dataset: string, suffix: string): string => `v_${dataset.replace(/W/g, '_')}_${suffix}`;
+
 const result = (compatibility: SchemaCompatibility, reasons: string[], affected: string[] = [], migration?: SchemaEvaluation['migration']): SchemaEvaluation =>
   ({ compatibility, reasons, affectedConsumers: affected, ...(migration ? { migration } : {}) });
 
@@ -83,6 +90,10 @@ export function evaluateSchemaChange(contract: DataContract, change: SchemaChang
       const reasons = [change.hasDefault ? `Columna obligatoria ${column} con valor por defecto, pero ${mode === 'none' ? 'el contrato no garantiza compatibilidad' : `hay consumidores estrictos (${ids(strict).join(', ')})`}`
         : `Columna obligatoria ${column} sin valor por defecto: los datos anteriores no la traen (modo ${mode})`];
       if (mode === 'forward' && strict.length === 0 && !change.hasDefault) reasons.push('En modo forward los lectores antiguos la ignoran, pero el histórico sigue sin valor: hace falta rellenarlo');
+      if (isBronze(contract.dataset)) return result('migration', reasons, ids(strict.length ? strict : consumers), {
+        steps: [`Bronze es append-only: no se altera ${contract.dataset}`, `Rellenar el histórico (backfill de ${column}) en una vista derivada, con el valor por defecto`, `Exigir ${column} en la vista derivada y en las entregas nuevas`],
+        sql: `CREATE VIEW ${viewName(contract.dataset, column)} AS SELECT *, COALESCE(NULL, '<valor-por-defecto>') AS ${column} FROM ${contract.dataset};`,
+      });
       return result('migration', reasons, ids(strict.length ? strict : consumers), {
         steps: [`Añadir ${column} como opcional`, `Rellenar el histórico (backfill de ${column})`, `Marcar ${column} como obligatoria`],
         sql: `ALTER TABLE ${contract.dataset} ADD COLUMN ${column} STRING; UPDATE ${contract.dataset} SET ${column} = '<valor-por-defecto>' WHERE ${column} IS NULL;`,
@@ -95,7 +106,12 @@ export function evaluateSchemaChange(contract: DataContract, change: SchemaChang
       if (spec.type === to) return result('compatible', [`${column} ya es ${to}: sin cambio efectivo`]);
       const cast = `CAST(${column} AS ${to === 'decimal' ? 'DECIMAL(18,2)' : to === 'integer' ? 'BIGINT' : to === 'date' ? 'DATE' : to === 'boolean' ? 'BOOLEAN' : 'STRING'})`;
       if (mode === 'full' && uses.length) return result('blocking', [`Modo full: ${column} (${spec.type} → ${to}) debe poder leerse en ambos sentidos y lo usan ${ids(uses).join(', ')}`], ids(uses));
-      return result('migration', [`${column}: ${spec.type} → ${to} no se lee igual: migrar con ${cast}${uses.length ? ` (lo usan ${ids(uses).join(', ')})` : ''}`], ids(uses), {
+      const typeReasons = [`${column}: ${spec.type} → ${to} no se lee igual: migrar con ${cast}${uses.length ? ` (lo usan ${ids(uses).join(', ')})` : ''}`];
+      if (isBronze(contract.dataset)) return result('migration', typeReasons, ids(uses), {
+        steps: [`Bronze es append-only: no se altera ${contract.dataset}`, `Exponer ${column}_nuevo en una vista derivada con ${cast}`, 'Verificar filas no convertibles (cuarentena)', `Migrar los consumidores a ${column}_nuevo`],
+        sql: `CREATE VIEW ${viewName(contract.dataset, column + '_nuevo')} AS SELECT *, ${cast} AS ${column}_nuevo FROM ${contract.dataset};`,
+      });
+      return result('migration', typeReasons, ids(uses), {
         steps: [`Añadir ${column}_nuevo`, `Poblar con ${cast}`, 'Verificar filas no convertibles (cuarentena)', `Sustituir ${column}`],
         sql: `ALTER TABLE ${contract.dataset} ADD COLUMN ${column}_nuevo ${to === 'decimal' ? 'DECIMAL(18,2)' : to}; UPDATE ${contract.dataset} SET ${column}_nuevo = ${cast};`,
       });

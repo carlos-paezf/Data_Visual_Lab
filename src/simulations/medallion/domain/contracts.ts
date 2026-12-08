@@ -1,7 +1,8 @@
 import { deepFreeze } from './freeze';
+import { canPerform } from './authority';
 import { clip, guard, hasOwn, own, setOwn } from './safe';
 import { isRecord } from './rules';
-import { CONDITION_CHECKS } from './types';
+import { CONDITION_CHECKS, THRESHOLD_CHECKS } from './types';
 import type { Condition, ConditionType, ConfigError, DataContract, ExceptionGrant, DatasetId, FieldSpec, FieldType, GateId, RuleSet, Validated } from './types';
 
 /**
@@ -54,6 +55,7 @@ const CONTRACT_DEFS: DataContract[] = [
     promotionCondition: [
       cond('SG-FILAS', 'quality-expectation', 'blocking', 'Silver aporta al menos las filas mínimas', 'min-rows', 'minRows'),
       cond('SG-CONSERVACION', 'technical-contract', 'blocking', 'Originales = aceptados + rechazados + duplicados + retenidos', 'conservation'),
+      cond('SG-ESQUEMA', 'technical-contract', 'blocking', 'Las filas de Silver cumplen el esquema del contrato (SILVER_SCHEMA)', 'schema-valid'),
       cond('SG-RECHAZO', 'quality-expectation', 'warning', 'La tasa de rechazo no supera el umbral', 'max-reject-rate', 'maxRejectRate'),
     ],
     publicationCondition: [],
@@ -246,12 +248,19 @@ function validateContractSetUnsafe(input: unknown, rules?: RuleSet): Validated<r
         if (typeof cseverity !== 'string' || !SEVS.includes(cseverity)) return err('invalid-value', `${q}.severity`, 'Severidad no válida');
         if (typeof ctype !== 'string' || !COND_TYPES.includes(ctype)) return err('invalid-value', `${q}.type`, 'Tipo de condición no válido');
         if (cthreshold !== undefined && (typeof cthreshold !== 'string' || !hasOwn(thresholds, cthreshold))) return err('unknown-reference', `${q}.threshold`, `Umbral inexistente: ${clip(cthreshold)}`);
+        // R2-13: una comprobación con umbral sin `threshold` declarado no tiene criterio (antes caía a un valor por defecto permisivo).
+        if ((THRESHOLD_CHECKS as readonly string[]).includes(ccheck) && typeof cthreshold !== 'string') return err('missing-field', `${q}.threshold`, `La comprobación ${ccheck} exige declarar su threshold`);
         const cdesc = own(c, 'description');
         list.push({ id: cid, type: ctype as ConditionType, severity: cseverity as Condition['severity'], description: typeof cdesc === 'string' ? cdesc : '', check: ccheck as Condition['check'], ...(typeof cthreshold === 'string' ? { threshold: cthreshold } : {}) });
       });
       return list;
     };
     const promotionCondition = conds('promotionCondition'); const publicationCondition = conds('publicationCondition');
+    if (gate === 'gold→consumo') {
+      // R2-02: las condiciones de gobernanza no se retiran ni se degradan por contrato.
+      if (!publicationCondition.some((x) => x.check === 'classification' && x.severity === 'blocking')) err('invalid-value', `${p}.publicationCondition`, 'El contrato gold→consumo debe conservar la condición de clasificación (check «classification», severidad «blocking»): GC-CLASIFICACION no se retira ni se degrada');
+      if (classification === 'restricted') err('invalid-value', `${p}.classification`, 'El contrato gold→consumo no puede autorizar la clasificación «restricted» a sus consumidores: anularía la condición de clasificación');
+    }
     out.push({
       id, version, gate: gate as GateId, producer: String(own(raw, 'producer')), consumer: String(own(raw, 'consumer')), owner: String(own(raw, 'owner')), dataset: String(own(raw, 'dataset')),
       schema, keys, rules: ruleRefs, thresholds, validFrom: String(own(raw, 'validFrom')), ...(typeof own(raw, 'validTo') === 'string' ? { validTo: own(raw, 'validTo') as string } : {}),
@@ -288,6 +297,8 @@ function validateExceptionGrantsUnsafe(input: unknown, rules: RuleSet, contracts
     const gate = own(raw, 'gate'); const recordId = own(raw, 'recordId'); const expires = own(raw, 'expires');
     if (typeof gate !== 'string' || !(GATES as readonly string[]).includes(gate)) err('invalid-value', `${p}.gate`, `Gate no válido: ${clip(gate)}`);
     if (ruleId && !known.has(ruleId)) err('unknown-reference', `${p}.ruleId`, `Regla o condición inexistente: ${clip(ruleId)}`);
+    // R2-02: quien autoriza una excepción es un rol conocido con autoridad para ello (no un texto libre).
+    if (authorizedBy) { const d = canPerform(authorizedBy, 'authorize-exception'); if (!d.allowed) err('invalid-value', `${p}.authorizedBy`, d.reason); }
     if (recordId !== undefined && (typeof recordId !== 'string' || recordId === '')) err('invalid-type', `${p}.recordId`, 'recordId debe ser texto no vacío');
     if (expires !== undefined && (typeof expires !== 'number' || !Number.isFinite(expires))) err('invalid-type', `${p}.expires`, 'expires debe ser un tick numérico');
     out.push({ grantId, gate: gate as GateId, ruleId, ...(typeof recordId === 'string' ? { recordId } : {}), authorizedBy, reason, ...(typeof expires === 'number' ? { expires } : {}) });

@@ -81,7 +81,7 @@ describe('cada incidente cambia el resultado del motor (outcome, recuentos, publ
     const r = runPipeline(emptyLake(), applyIncident('I03', V1));
     expect(quarantined(r.state, r.run, 'rejected')).toEqual(['R05', 'R06', 'R07', 'R08']); expect(total(r.state)).toBe(225000);
     expect(cities(r.state)).toEqual({ Bogotá: 175000, Medellín: 50000 });
-    const grant = { grantId: 'G-I03', gate: 'bronze→silver', ruleId: 'R-OBLIGATORIOS', recordId: 'R08', authorizedBy: 'steward', reason: 'prueba' };
+    const grant = { grantId: 'G-I03', gate: 'bronze→silver', ruleId: 'R-OBLIGATORIOS', recordId: 'R08', authorizedBy: 'data-steward', reason: 'prueba' };
     const ex = runPipeline(emptyLake(), applyIncident('I03', { ...V1, exceptions: [grant] }, { policy: 'authorized-exception' }));
     expect(ids(ex.state, ex.run)).not.toContain('R08'); expect(total(ex.state)).toBe(225000);
   });

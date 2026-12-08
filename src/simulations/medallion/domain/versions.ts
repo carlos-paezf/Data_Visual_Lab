@@ -1,5 +1,7 @@
 import { deepFreeze } from './freeze';
 import { nullIndicators } from './gold';
+import { TICK_ERROR, canPerform, isValidTick } from './authority';
+import type { PrivilegedAction } from './authority';
 import { hashText } from './safe';
 import type { BronzeRow, CatalogVersion, GoldCityRow, GoldDetailRow, LakeAction, LakeState, ProductId, ProductVersion, SilverRow, SilverVersion } from './types';
 
@@ -136,14 +138,20 @@ export interface VersionActor { readonly by: string; readonly reason: string; re
 export interface VersionActionResult { readonly state: LakeState; readonly action: LakeAction | null; readonly version?: ProductVersion; readonly error?: string }
 
 const nextActionId = (s: LakeState): string => `ACT-${String((s.actions?.length ?? 0) + 1).padStart(3, '0')}`;
-const actorError = (a: VersionActor): string | null =>
-  typeof a?.by !== 'string' || a.by.trim() === '' ? 'Falta el responsable' : typeof a.reason !== 'string' || a.reason.trim() === '' ? 'Falta el motivo' : null;
+/** R2-11 / R4-05: responsable con autoridad para la acción, motivo y un instante válido. */
+const actorError = (a: VersionActor, action: Extract<PrivilegedAction, 'rollback' | 'restore'>): string | null => {
+  if (typeof a?.by !== 'string' || a.by.trim() === '') return 'Falta el responsable';
+  if (typeof a.reason !== 'string' || a.reason.trim() === '') return 'Falta el motivo';
+  if (!isValidTick(a.at)) return TICK_ERROR;
+  const d = canPerform(a.by, action);
+  return d.allowed ? null : d.reason;
+};
 const setPublication = (gv: readonly ProductVersion[], productId: ProductId, version: number, publication: ProductVersion['publication']): ProductVersion[] =>
   gv.map((g) => (g.productId === productId && g.version === version ? Object.freeze({ ...g, publication }) : g));
 
 /** Rollback: mueve el puntero a una versión que ya estuvo publicada (`superseded`) y conserva su contenido. No crea versiones. */
 export function rollbackPublication(state: LakeState, productId: ProductId, toVersion: number, actor: VersionActor): VersionActionResult {
-  const bad = actorError(actor);
+  const bad = actorError(actor, 'rollback');
   if (bad) return { state, action: null, error: bad };
   const target = goldAt(state, productId, toVersion);
   const current = state.published[productId];
@@ -162,7 +170,7 @@ export function rollbackPublication(state: LakeState, productId: ProductId, toVe
 
 /** Restauración: copia el contenido de una versión antigua como versión NUEVA, la publica y deja la copiada intacta. */
 export function restoreVersion(state: LakeState, productId: ProductId, fromVersion: number, actor: VersionActor): VersionActionResult {
-  const bad = actorError(actor);
+  const bad = actorError(actor, 'restore');
   if (bad) return { state, action: null, error: bad };
   const src = goldAt(state, productId, fromVersion);
   if (!src) return { state, action: null, error: `No existe ${productId}@${fromVersion}` };

@@ -382,7 +382,7 @@ describe('31–32: configuraciones inválidas y métricas', () => {
     expect(contractFor(CONTRACTS_V1, 'silver→gold').thresholds.minRows).toBe(1);
   });
   it('31c: concesiones inválidas se rechazan con error tipado y sin tocar el estado', () => {
-    const g = { grantId: 'G', gate: 'bronze→silver', ruleId: 'R-FECHA-ESTRICTA', recordId: 'R06', authorizedBy: 'x', reason: 'y' };
+    const g = { grantId: 'G', gate: 'bronze→silver', ruleId: 'R-FECHA-ESTRICTA', recordId: 'R06', authorizedBy: 'data-steward', reason: 'y' };
     const bad: [unknown, string][] = [['x', 'not-an-object'], [[{ ...g, reason: '' }], 'missing-field'], [[{ ...g, gate: 'nada' }], 'invalid-value'], [[{ ...g, ruleId: 'NO-EXISTE' }], 'unknown-reference'], [[g, g], 'duplicate-id'], [[{ ...g, expires: 'mañana' }], 'invalid-type']];
     for (const [exceptions, code] of bad) {
       const r = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception', exceptions });

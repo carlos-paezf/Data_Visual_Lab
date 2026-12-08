@@ -207,6 +207,8 @@ export function labAccept(input: unknown): LabAcceptance {
     const fallback = (kind: LabAdjustmentKind, reason: string) => { out[spec.key] = spec.default; adjust(spec.key, kind, raw, accText(spec, spec.default), reason); };
     if (raw === undefined) { out[spec.key] = spec.default; continue; }
     if (raw === THROWN) { fallback('type', 'No se pudo leer el valor: se usa el valor por defecto'); continue; }
+    // R4-08: un valor hostil (un Proxy cuyo `includes`, `filter` o `length` lanza) no puede romper la aceptación: se registra el ajuste y se usa el valor por defecto.
+    try {
     switch (spec.kind) {
       case 'number': {
         if (typeof raw !== 'number') { fallback('type', `Se esperaba un número y llegó ${typeof raw === 'object' && raw !== null ? 'un objeto' : `un ${typeof raw}`}: se usa el valor por defecto`); break; }
@@ -239,6 +241,7 @@ export function labAccept(input: unknown): LabAcceptance {
         break;
       }
     }
+    } catch { fallback('type', 'No se pudo leer el valor (acceso que lanza una excepción): se usa el valor por defecto'); }
   }
   for (const key of ownKeys(src)) {
     if (LAB_KEYS.includes(key as LabParamKey)) continue;
@@ -498,9 +501,11 @@ function contractsFor(p: LabParams): unknown {
 export function labPlan(accepted: LabParams, data: LabData): readonly LabPlannedRun[] {
   const p = labAccept(accepted).accepted;
   const contracts = contractsFor(p);
+  // R2-01: las fuentes de ventas que el experimento declara (las que generan sus datos) se esperan desde la primera ejecución, entreguen o no.
+  const declared = [...new Set(data.batches.flat().filter((d) => d.dataset === 'bronze.ventas_raw').map((d) => d.sourceId))];
   const common = {
     policy: p.policy, idempotentIngest: p.idempotent, silverWriteMode: p.writeMode, rulesVersion: p.rulesVersion, contractVersion: p.contractVersion,
-    confirmPartial: p.publication === 'confirm-incomplete', ...(contracts !== undefined ? { contracts } : {}),
+    confirmPartial: p.publication === 'confirm-incomplete', ...(contracts !== undefined ? { contracts } : {}), ...(declared.length > 0 ? { expectedSources: declared } : {}),
   } as const;
   const storesDown = p.incidents.includes('I02');
   const prepare = (list: readonly Delivery[]): Delivery[] => list.map((d) => (storesDown && d.dataset === 'bronze.ventas_raw' && d.sourceId === 'stores' ? { ...d, failure: 'transport-error' as const } : d));
@@ -596,7 +601,7 @@ function engineFacts(state: LakeState, runs: readonly PipelineRun[]): RefFacts {
     };
   });
   const pub = publishedOf(state, 'ventas_por_ciudad');
-  const byCity: Record<string, { n: number; total: number }> = {};
+  const byCity: Record<string, { n: number; total: number }> = Object.create(null); // R4-09: sin prototipo (una ciudad «__proto__» es una clave más)
   if (pub) for (const c of cityRowsOf(pub)) byCity[c.city] = { n: c.transactions, total: c.total };
   const sales = state.receipts.filter((r) => r.dataset === 'bronze.ventas_raw');
   const received = runs.reduce((t, r) => t + r.operations.filter((o) => o.kind === 'ingest-event').reduce((s, o) => s + (o.effect.counters.received ?? 0), 0), 0);

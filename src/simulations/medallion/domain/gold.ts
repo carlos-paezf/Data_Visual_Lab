@@ -1,7 +1,7 @@
 import { deepFreeze } from './freeze';
 import { pseudonymize } from './classification';
 import type {
-  Completeness, DataProduct, GoldCityRow, GoldDetailRow, GoldRow, GoldSummary, Indicator, Manifest, ProductId, ProductVersion, PublicationState, SilverRow, SilverVersion,
+  Completeness, DataProduct, GoldCityRow, GoldDetailRow, GoldRow, GoldSummary, Indicator, Manifest, ProductId, ProductVersion, PublicationState, ReviewInfo, SilverRow, SilverVersion,
 } from './types';
 
 /**
@@ -108,8 +108,9 @@ function manifestOf(i: CandidateInput, ids: readonly string[], rows: readonly Si
 }
 
 /** Versión que no llega a publicarse (`blocked` o `failed`): sin filas y con indicadores `null` y motivo. */
-export function nonPublishable(i: CandidateInput, state: 'blocked' | 'failed', reason: string): ProductVersion {
+export function nonPublishable(i: CandidateInput, state: 'blocked' | 'failed', reason: string, review?: ReviewInfo): ProductVersion {
   return deepFreeze({
+    ...(review ? { review } : {}),
     productId: i.productId, version: i.version, rows: [], summary: null, indicators: i.productId === 'ventas_por_ciudad' ? nullIndicators(reason) : [],
     coverage: null, qualityStatus: state, publication: state, purged: false, contentKey: `${state}:${reason}`, manifest: manifestOf(i, []),
     ...(i.completeness ? { completeness: i.completeness } : {}),

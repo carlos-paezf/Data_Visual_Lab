@@ -6,7 +6,7 @@ import { ruleShort } from '../../state/view';
 import type { StageViewDef, StageViewProps } from './types';
 import '../../styles/views/lineage.css';
 
-type KindId = 'bronze' | 'silver' | 'column' | 'rule' | 'transformation' | 'gold' | 'indicator' | 'version' | 'run' | 'table';
+type KindId = 'bronze' | 'silver' | 'column' | 'rule' | 'transformation' | 'gold' | 'indicator' | 'version' | 'run' | 'table' | 'quarantine' | 'held';
 type LineageType = 'tabla' | 'columna' | 'registro' | 'ejecucion' | 'version';
 type Direction = 'back' | 'forward';
 type Status = 'confirmado' | 'inferido' | 'declarado';
@@ -20,6 +20,8 @@ const KINDS: readonly KindDef[] = [
   { id: 'transformation', label: 'Transformación', graph: 'transformation', type: 'registro' },
   { id: 'gold', label: 'Fila Gold', graph: 'gold-row', type: 'registro' },
   { id: 'indicator', label: 'Indicador', graph: 'indicator', type: 'registro' },
+  { id: 'quarantine', label: 'Entrada de cuarentena (rechazado)', graph: 'quarantine-entry', type: 'registro' },
+  { id: 'held', label: 'Registro retenido por un gate', graph: 'held', type: 'registro' },
   { id: 'version', label: 'Versión', graph: 'version', type: 'version' },
   { id: 'run', label: 'Ejecución', graph: 'run', type: 'ejecucion' },
   { id: 'table', label: 'Tabla (dataset)', type: 'tabla' },
@@ -27,11 +29,13 @@ const KINDS: readonly KindDef[] = [
 
 const NODE_KIND_TEXT: Readonly<Record<LineageNodeKind, string>> = {
   'bronze-record': 'Registro Bronze', 'silver-row': 'Fila Silver', 'gold-row': 'Fila Gold', indicator: 'Indicador', rule: 'Regla', transformation: 'Transformación', run: 'Ejecución', version: 'Versión',
+  'quarantine-entry': 'Entrada de cuarentena', held: 'Registro retenido', action: 'Acción de gobernanza',
 };
-const NODE_GLYPH: Readonly<Record<LineageNodeKind, string>> = { 'bronze-record': 'B', 'silver-row': 'S', 'gold-row': 'G', indicator: 'Σ', rule: 'R', transformation: 'T', run: '▶', version: 'v' };
+const NODE_GLYPH: Readonly<Record<LineageNodeKind, string>> = { 'bronze-record': 'B', 'silver-row': 'S', 'gold-row': 'G', indicator: 'Σ', rule: 'R', transformation: 'T', run: '▶', version: 'v', 'quarantine-entry': 'Q', held: 'H', action: 'A' };
 const RELATION_TEXT: Readonly<Record<string, string>> = {
   'derived-from': 'derivación', 'aggregated-into': 'agregación', 'validated-by': 'validación', 'transformed-by': 'transformación', 'produced-by': 'producción',
   'corrected-by': 'corrección', 'duplicate-of': 'duplicado de', 'version-of': 'pertenece a la versión',
+  'rejected-by': 'rechazo o retención por regla', 'restored-from': 'restauración desde', 'rolled-back-to': 'rollback a',
 };
 const STATUS_GLYPH: Readonly<Record<Status, string>> = { confirmado: '✓', inferido: '≈', declarado: '✎' };
 const STATUS_HELP: Readonly<Record<Status, string>> = {
@@ -89,6 +93,8 @@ const productOf = (state: LakeState, product: string, version: number): ProductV
 
 /** Texto legible de un nodo del grafo con las cifras del motor. Las reglas se rotulan por su nombre corto salvo que el candado esté inactivo. */
 function describe(n: LineageNode, state: LakeState, locked: boolean): string {
+  // R2-08: el motivo (rechazo, duplicado, decisión del gate) es conclusión; bajo el candado solo se nombra el registro.
+  if (locked && (n.kind === 'quarantine-entry' || n.kind === 'held')) return n.label.replace(/ \([^)]*\)$/, '');
   if (n.kind === 'rule') {
     const rid = n.id.slice('rule:'.length).split('@')[0];
     return locked ? ruleShort(rid) : `${ruleShort(rid)} (${n.label})`;
@@ -313,7 +319,7 @@ export function LineageView({ view, hidden, locked }: StageViewProps) {
                   return (
                     <li key={`${e.from}|${e.to}|${e.relation}`}>
                       {a ? describe(a, state, locked) : e.from} <span aria-hidden="true">→</span><span className="sr-only"> hacia </span> {b ? describe(b, state, locked) : e.to}
-                      {' · '}{RELATION_TEXT[e.relation] ?? e.relation} ({e.cardinality}) <StatusTag status={e.confirmed ? 'confirmado' : 'inferido'} />
+                      {' · '}{RELATION_TEXT[e.relation] ?? e.relation}{e.role === 'related' ? ' · relacionado (no contribuyente)' : ''} ({e.cardinality}) <StatusTag status={e.confirmed ? 'confirmado' : 'inferido'} />
                     </li>
                   );
                 })}

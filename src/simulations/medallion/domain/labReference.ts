@@ -274,15 +274,37 @@ function tally(survivors: readonly Surv[], promoted: readonly boolean[], advance
 function computeSilver(sales: readonly Row[], prev: SilverState | null, kind: RefRun['kind'], catalog: Catalog | null, cfg: RefConfig): SilverState {
   const catalogOk = catalog !== null && catalog.cities.size > 0;
   const minAmount = cfg.minAmount;
+  // R4-01 / R4-01b: si el delta disputa una clave de negocio ya conocida en la base (en cualquier categoría), se reconstruye cuando la ejecución desde cero
+  // cambiaría la suerte de la base: el ganador de la base NO llegó a Silver, o una fila del delta tiene mejor precedencia que él. Si la base conserva el
+  // ganador y el delta queda como excedente rige la excepción deliberada de APPEND, y solo si el excedente termina aceptado (se comprueba tras el gate).
+  const keyOf = (r: Row): string => (fieldOf(r.rec, 'txn') ?? '').trim();
+  const precedes = (c: Row, w: Row): boolean => { const rc = sourceRank(c.rec.sourceId); const rw = sourceRank(w.rec.sourceId); return rc !== rw ? rc < rw : c.rec.recordId !== w.rec.recordId ? c.rec.recordId < w.rec.recordId : c.no < w.no; };
+  let contested = false; const excess = new Set<number>();
+  if (prev !== null) {
+    const inSilver = new Set(prev.accepted.map((a) => a.row.no));
+    const winner = new Map<string, Row>();
+    for (const r of sales.slice(0, prev.processed)) { const k = keyOf(r); if (k === '') continue; const w = winner.get(k); if (!w || precedes(r, w)) winner.set(k, r); }
+    for (const d of sales.slice(prev.processed)) {
+      const w = winner.get(keyOf(d));
+      if (!w) continue;
+      if (!inSilver.has(w.no) || precedes(d, w)) { contested = true; break; }
+      excess.add(d.no);
+    }
+  }
   const legit = cfg.writeMode === 'append' && (kind === 'incremental' || kind === 'retry') && prev !== null && prev.writeMode === 'append' && prev.advances
-    && prev.catalog === (catalog?.version ?? null);
+    && prev.catalog === (catalog?.version ?? null) && !contested;
   if (legit && prev) {
     const delta = sales.slice(prev.processed);
     const b = build(delta, catalog, minAmount);
     const all = [...prev.survivors, ...b.survivors];
     const g = decide(cfg.policy, all, catalogOk);
-    if (advances(g.decision)) {
-      const t = tally(b.survivors, g.promoted.slice(prev.survivors.length), true);
+    const t = advances(g.decision) ? tally(b.survivors, g.promoted.slice(prev.survivors.length), true) : null;
+    const survivorNos = new Set(b.survivors.map((x) => x.row.no));
+    const landed = t === null ? new Set<number>() : new Set([...t.accepted.map((a) => a.row.no), ...delta.filter((r) => !survivorNos.has(r.no)).map((r) => r.no)]);
+    // Misma comprobación que el motor: el conjunto acumulado no puede cambiar la suerte de ningún registro de la base.
+    const accNos = new Set(prev.accepted.map((a) => a.row.no));
+    const baseStable = prev.survivors.every((sv, i) => g.promoted[i] === accNos.has(sv.row.no));
+    if (t !== null && baseStable && [...excess].every((no) => landed.has(no))) {
       return {
         writeMode: 'append', advances: true, decision: g.decision, catalog: catalog?.version ?? null, processed: sales.length, originals: prev.originals + delta.length,
         accepted: [...prev.accepted, ...t.accepted], rejected: prev.rejected + t.rejected, duplicates: prev.duplicates + b.duplicates, held: prev.held + t.held, survivors: all,
@@ -308,13 +330,21 @@ const CRM = 'bronze.clientes_raw';
 const SALES_REQUIRED = ['txn', 'cliente', 'importe', 'fecha'];
 const CRM_REQUIRED = ['customerId', 'cityRaw', 'catalogVersion'];
 
-interface Receipt { readonly eventId: string; readonly sourceId: string; readonly dataset: string; readonly outcome: 'persisted' | 'duplicate' | 'failed' }
+/**
+ * `rejected`: la ingestión rechazó todas las filas por `record-id-conflict`. `rows`: filas que de hecho se persistieron.
+ * D2: una fuente cuenta como entregada solo si alguna de sus filas persiste; si todas se rechazan (o la entrega llega vacía) es ausencia de evidencia.
+ */
+interface Receipt { readonly eventId: string; readonly sourceId: string; readonly dataset: string; readonly outcome: 'persisted' | 'duplicate' | 'failed' | 'rejected'; readonly rows: number }
 
 export function labReference(runs: readonly RefRun[], cfg: RefConfig): RefFacts {
   const sales: Row[] = [];
   const catalogs: Catalog[] = [];
   const receipts: Receipt[] = [];
   const persisted = new Set<string>();
+  const delivered = new Set<string>();
+  // R2-01: las fuentes de ventas esperadas son las que el experimento declara (todas las que entregan ventas en alguna ejecución), no solo las ya vistas.
+  const declared = new Set<string>();
+  for (const run of runs) for (const d of run.deliveries) if (d.dataset === SALES) declared.add(d.sourceId);
   const salesPayloads = new Map<string, string>(); const crmPayloads = new Map<string, string>();
   let prev: SilverState | null = null;
   let pointer: RefPublished | null = null;
@@ -325,25 +355,27 @@ export function labReference(runs: readonly RefRun[], cfg: RefConfig): RefFacts 
     // 1. Ingestión.
     for (const d of run.deliveries) {
       if (d.dataset === SALES) receivedRecords += d.records.length;
-      const note = (outcome: Receipt['outcome']) => receipts.push({ eventId: d.eventId, sourceId: d.sourceId, dataset: d.dataset, outcome });
+      const note = (outcome: Receipt['outcome'], rows = 0) => receipts.push({ eventId: d.eventId, sourceId: d.sourceId, dataset: d.dataset, outcome, rows });
       if (d.failure) { note('failed'); continue; }
       if (cfg.idempotent && persisted.has(d.eventId)) { note('duplicate'); continue; }
       const required = d.dataset === SALES ? SALES_REQUIRED : d.dataset === CRM ? CRM_REQUIRED : null;
       if (required === null) { note('failed'); continue; }
       const incomplete = d.records.some((r) => required.some((f) => !Object.prototype.hasOwnProperty.call(r.payload, f)));
       if (incomplete) { note('failed'); continue; }
-      // N3: una fila cuyo recordId ya existe (en este dataset) con OTRO payload es un rechazo técnico: no entra; si todas se rechazan, la entrega falla.
+      // N3 / D3-b: una fila cuyo recordId ya existe (en este dataset) con OTRO payload es un rechazo técnico: no entra; si todas se rechazan, la entrega falla.
       const seen = d.dataset === SALES ? salesPayloads : crmPayloads;
       const fresh: RefRecord[] = [];
       for (const r of d.records) {
+        // D3-b: una fila de otra fuente que la de su entrega es un rechazo técnico: no entra ni acredita la recepción.
+        if (r.sourceId !== d.sourceId) continue;
         const text = payloadText(r.payload);
         const prior = seen.get(r.recordId);
         if (prior === undefined) seen.set(r.recordId, text);
         else if (prior !== text) continue;
         fresh.push(r);
       }
-      if (fresh.length === 0 && d.records.length > 0) { note('failed'); continue; }
-      note('persisted'); persisted.add(d.eventId);
+      if (fresh.length === 0 && d.records.length > 0) { note('rejected'); continue; }
+      note('persisted', fresh.length); persisted.add(d.eventId); if (fresh.length > 0) delivered.add(d.eventId);
       if (d.dataset === SALES) for (const r of fresh) sales.push({ no: sales.length + 1, rec: r });
       else {
         const versions = [...new Set(fresh.map((r) => fieldOf(r, 'catalogVersion') ?? ''))];
@@ -386,20 +418,24 @@ export function labReference(runs: readonly RefRun[], cfg: RefConfig): RefFacts 
 
     // 4. Cobertura de fuentes y gate gold→consumo.
     const salesReceipts = receipts.filter((r) => r.dataset === SALES);
-    const expected = [...new Set(salesReceipts.map((r) => r.sourceId))];
-    const missing = [...new Set(salesReceipts.filter((r) => !persisted.has(r.eventId)).map((r) => r.sourceId))];
+    const expected = [...declared];
+    const inconclusive = (r: Receipt) => r.outcome === 'rejected' || (r.outcome === 'persisted' && r.rows === 0);
+    const missing = expected.filter((src) => !salesReceipts.some((r) => r.sourceId === src && r.rows > 0)
+      || salesReceipts.some((r) => r.sourceId === src && !delivered.has(r.eventId) && !inconclusive(r)));
     const sourceCoverage = expected.length === 0 ? 1 : (expected.length - missing.length) / expected.length;
     const complete = missing.length === 0;
     if (strict && sourceCoverage < cfg.minSourceCoverage) { facts.push(blocked(blockedLabel)); continue; }
     const coverageWarn = silver.originals === 0 || accepted / silver.originals < cfg.minCoverage;
-    const quality: 'ok' | 'warnings' = coverageWarn || sourceCoverage < cfg.minSourceCoverage ? 'warnings' : 'ok';
+    // R2-03: el rótulo de calidad recoge los avisos de los tres gates; aquí, la tasa de rechazo sobre el umbral (aviso de silver→gold), la cobertura y las fuentes.
+    const rejectWarn = silver.originals === 0 || silver.rejected / silver.originals > cfg.maxRejectRate;
+    const quality: 'ok' | 'warnings' = coverageWarn || rejectWarn || sourceCoverage < cfg.minSourceCoverage ? 'warnings' : 'ok';
 
     // 5. Una publicación incompleta no reemplaza a una completa sin confirmación.
     if (!complete && pointer !== null && pointer.complete && !cfg.confirmPartial) { facts.push(blocked('review-required')); continue; }
     if (fail.publish) { facts.push(failed(silver.decision)); continue; }
 
     // 6. Agregación por ciudad y publicación.
-    const byCity: Record<string, { n: number; total: number }> = {};
+    const byCity: Record<string, { n: number; total: number }> = Object.create(null); // R4-09
     let n = 0; let total = 0;
     for (const s of silver.accepted) {
       const cell = byCity[s.city] ?? (byCity[s.city] = { n: 0, total: 0 });
@@ -414,7 +450,7 @@ export function labReference(runs: readonly RefRun[], cfg: RefConfig): RefFacts 
     runs: facts, last: facts[facts.length - 1], published: pointer,
     ingest: {
       deliveries: salesReceipts.length, persisted: salesReceipts.filter((r) => r.outcome === 'persisted').length, duplicateDeliveries: salesReceipts.filter((r) => r.outcome === 'duplicate').length,
-      failed: salesReceipts.filter((r) => r.outcome === 'failed').length, receivedRecords, salesRows: sales.length,
+      failed: salesReceipts.filter((r) => r.outcome === 'failed' || r.outcome === 'rejected').length, receivedRecords, salesRows: sales.length,
     },
   };
 }

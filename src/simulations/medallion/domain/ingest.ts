@@ -62,7 +62,7 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
   // Una reentrega con el mismo payload (otro evento, o sin idempotencia) sigue persistiéndose como siempre. La fila original manda.
   const { accepted, rejections } = splitConflicts(state, delivery);
   if (accepted.length === 0 && rejections.length > 0) {
-    return reject(mk('technical-reject', `Rechazo técnico (record-id-conflict): ${rejections.length} de ${delivery.records.length} filas repiten un recordId ya existente con otro payload; nada persistido`, rejections));
+    return reject(mk('technical-reject', `Rechazo técnico (${rejectionCodes(rejections)}): ${rejections.length} de ${delivery.records.length} filas rechazadas (recordId ya existente con otro payload, o fuente de la fila distinta de la de la entrega); nada persistido`, rejections));
   }
 
   const rows: BronzeRow[] = accepted.map((r, i) => deepFreeze({
@@ -72,8 +72,11 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
 
   let catalogs = state.catalogs;
   let corrections = state.corrections;
+  // R4-07: un catálogo o una corrección que ya existe NO se vuelve a aplicar; queda como evidencia informativa en la recepción.
+  const ignored: string[] = [];
   if (delivery.dataset === 'bronze.clientes_raw') {
     const versions = [...new Set(accepted.map((r) => r.payload.catalogVersion))];
+    for (const v of versions) if (catalogs.some((c) => c.version === v)) ignored.push(`catálogo ${v}`);
     const added: CatalogVersion[] = versions.filter((v) => !catalogs.some((c) => c.version === v)).map((v) => deepFreeze({
       version: v, publishedAt: delivery.receivedAt,
       rows: accepted.filter((r) => r.payload.catalogVersion === v).map((r) => ({
@@ -85,15 +88,19 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
   }
   if (delivery.dataset === 'bronze.correcciones') {
     const known = new Set(corrections.map((c) => c.correctionId));
+    for (const id of new Set(accepted.map((r) => r.payload.correctionId))) if (known.has(id)) ignored.push(`corrección ${id}`);
     const added: Correction[] = accepted.filter((r) => !known.has(r.payload.correctionId)).map((r) => deepFreeze({
       correctionId: r.payload.correctionId, targetRecordId: r.payload.targetRecordId, field: r.payload.field as Correction['field'], value: r.payload.value,
       evidence: r.payload.evidence, authorizedBy: r.payload.authorizedBy, eventId: delivery.eventId,
     }));
     corrections = [...corrections, ...added];
   }
-  const event = mk('persisted', `${rows.length} filas persistidas en ${delivery.dataset}${rejections.length > 0 ? `; ${rejections.length} rechazadas técnicamente (record-id-conflict: ${rejections.map((x) => x.recordId).join(', ')})` : ''}`, rejections);
-  return { state: { ...state, bronze: [...state.bronze, ...rows], receipts: [...state.receipts, event], catalogs, corrections }, event, rows };
+  const event = mk('persisted', `${rows.length} ${rows.length === 1 ? 'fila persistida' : 'filas persistidas'} en ${delivery.dataset}${rejections.length > 0 ? `; ${rejections.length} rechazadas técnicamente (${rejectionCodes(rejections)}: ${rejections.map((x) => x.recordId).join(', ')})` : ''}`, rejections);
+  const recorded: IngestionEvent = ignored.length > 0 ? { ...event, ignored } : event;
+  return { state: { ...state, bronze: [...state.bronze, ...rows], receipts: [...state.receipts, recorded], catalogs, corrections }, event: recorded, rows };
 }
+
+const rejectionCodes = (rejections: readonly RecordRejection[]): string => [...new Set(rejections.map((x) => x.code))].join(', ');
 
 /** Identidad del contenido de un payload (el de una fila depurada por retención conserva el hash del original). */
 const payloadKey = (payload: Readonly<Record<string, string>>): string => canonicalJson(payload);
@@ -113,6 +120,11 @@ function splitConflicts(state: LakeState, delivery: Delivery): { accepted: Sourc
   const accepted: SourceRecord[] = []; const rejections: RecordRejection[] = [];
   let next = state.bronze.length;
   for (const r of delivery.records) {
+    // D3-b: la fila declara otra fuente que la de su entrega: no se persiste ni acredita la recepción de la fuente de la entrega.
+    if (r.sourceId !== delivery.sourceId) {
+      rejections.push({ recordId: r.recordId, code: 'source-mismatch', detail: `La fila ${r.recordId} declara la fuente ${String(r.sourceId)} pero llega en una entrega de ${delivery.sourceId}: no se persiste y no acredita la recepción de ${delivery.sourceId}` });
+      continue;
+    }
     const prior = first.get(r.recordId);
     if (prior && !prior.same(r.payload)) {
       rejections.push({ recordId: r.recordId, code: 'record-id-conflict', existingRowId: prior.rowId, detail: `El recordId ${r.recordId} ya existe en Bronze (${prior.rowId}) con otro payload: la fila conflictiva no se persiste` });

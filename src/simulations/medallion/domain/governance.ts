@@ -1,8 +1,10 @@
 import { deepFreeze } from './freeze';
 import { classificationRank, PSEUDONYM_SALT, PSEUDONYMIZATION_NOTE, pseudonymize } from './classification';
+import { ACTION_LABEL, PRIVILEGED_ACTIONS, ROLES, ROLE_LABEL, TICK_ERROR, canPerform, isValidTick, resolveRole } from './authority';
+import type { PrivilegedAction, Role } from './authority';
 import { canonicalJson, hashText, hasOwn } from './safe';
 import { applyRetentionLayers } from './versions';
-import type { BronzeRow, CatalogVersion, Classification, LakeAction, LakeState, LayerId, ProductId } from './types';
+import type { BronzeRow, CatalogVersion, Classification, LakeAction, LakeState, LayerId, PipelineRun, ProductId } from './types';
 
 /**
  * Gobernanza (Anexo D.1): clasificación de atributos, minimización y seudonimización SIMULADA en Silver, roles y acceso por
@@ -77,12 +79,9 @@ export function minimize<T extends Readonly<Record<string, string>>>(payload: T)
 // Roles y acceso
 // ---------------------------------------------------------------------------------------------------------------
 
-export const ROLES = ['data-owner', 'data-steward', 'data-engineer', 'data-custodian', 'data-quality-analyst', 'data-scientist', 'auditor', 'consumidor'] as const;
-export type Role = (typeof ROLES)[number];
-export const ROLE_LABEL: Readonly<Record<Role, string>> = {
-  'data-owner': 'Data Owner', 'data-steward': 'Data Steward', 'data-engineer': 'Data Engineer', 'data-custodian': 'Data Custodian',
-  'data-quality-analyst': 'Data Quality Analyst', 'data-scientist': 'Data Scientist', auditor: 'Auditor', consumidor: 'Consumidor',
-};
+// Los roles y la autoridad para las acciones privilegiadas viven en `authority.ts` (sin ciclos de importación); se re-exportan aquí.
+export { ACTION_LABEL, PRIVILEGED_ACTIONS, ROLES, ROLE_LABEL, canPerform, resolveRole };
+export type { PrivilegedAction, Role };
 export type AccessLevel = 'allow' | 'masked' | 'deny';
 export interface AccessDecision { readonly access: AccessLevel; readonly reason: string }
 type PayloadLayer = 'bronze' | 'silver' | 'gold';
@@ -151,8 +150,14 @@ export interface GovernanceActor { readonly by: string; readonly reason: string;
 export interface GovernanceResult { readonly state: LakeState; readonly action: LakeAction | null; readonly error?: string }
 
 const nextActionId = (s: LakeState): string => `ACT-${String((s.actions?.length ?? 0) + 1).padStart(3, '0')}`;
-const invalidActor = (a: GovernanceActor): string | null =>
-  typeof a.by !== 'string' || a.by.trim() === '' ? 'Falta el responsable de la operación' : typeof a.reason !== 'string' || a.reason.trim() === '' ? 'Falta el motivo de la operación' : null;
+/** R2-11 / R4-05: el responsable debe ser un rol con autoridad para la acción, hay motivo y el instante es válido. */
+const invalidActor = (a: GovernanceActor, action: PrivilegedAction): string | null => {
+  if (typeof a?.by !== 'string' || a.by.trim() === '') return 'Falta el responsable de la operación';
+  if (typeof a.reason !== 'string' || a.reason.trim() === '') return 'Falta el motivo de la operación';
+  if (!isValidTick(a.at)) return TICK_ERROR;
+  const d = canPerform(a.by, action);
+  return d.allowed ? null : d.reason;
+};
 
 /**
  * Bronze conserva los payloads durante `keepVersions` versiones; después **elimina de forma controlada** los atributos restringidos.
@@ -160,7 +165,7 @@ const invalidActor = (a: GovernanceActor): string | null =>
  * como evidencia; no se borra ninguna fila ni se toca ninguna cifra de Silver/Gold. La copia del catálogo se depura igual.
  */
 export function applyBronzeRetention(state: LakeState, keepVersions: number, actor: GovernanceActor): GovernanceResult {
-  const bad = invalidActor(actor);
+  const bad = invalidActor(actor, 'retention-delete-attributes');
   if (bad) return { state, action: null, error: bad };
   if (!Number.isInteger(keepVersions) || keepVersions < 0) return { state, action: null, error: 'keepVersions debe ser un entero no negativo' };
   const maxV = Math.max(0, ...state.bronzeVersions.map((v) => v.version));
@@ -169,29 +174,63 @@ export function applyBronzeRetention(state: LakeState, keepVersions: number, act
   const actionId = nextActionId(state);
   const evidence: { id: string; hash: string; attributes: string[] }[] = [];
   const redactedVersions = new Set<string>();
+  // R2-06 / D3-a: por clave `evento|registro`, los payloads restringidos que SIGUEN vigentes en Bronze (dentro de `keepVersions`): solo se conservan las copias
+  // de las peticiones cuyos atributos restringidos coinciden con alguno de ellos (una reentrega con otro email no está respaldada por la fila vigente).
+  const restrictedKey = (payload: Readonly<Record<string, unknown>>): string => canonicalJson(Object.fromEntries(RESTRICTED_ATTRIBUTES.filter((a) => hasOwn(payload, a)).map((a) => [a, payload[a]])));
+  const keptKeys = new Map<string, Set<string>>();
   const bronze = state.bronze.map((row, i): BronzeRow => {
     const attrs = RESTRICTED_ATTRIBUTES.filter((a) => hasOwn(row.payload, a));
-    if (attrs.length === 0 || row.redaction || versionOfIndex(i) > cutoff) return row;
+    if (attrs.length === 0 || row.redaction) return row;
+    if (versionOfIndex(i) > cutoff) {
+      const key = `${row.eventId}|${row.recordId}`;
+      const set = keptKeys.get(key) ?? new Set<string>(); set.add(restrictedKey(row.payload)); keptKeys.set(key, set);
+      return row;
+    }
     const payloadHash = hashText(canonicalJson(row.payload));
     const payload = Object.fromEntries(Object.entries(row.payload).filter(([k]) => !attrs.includes(k)));
     evidence.push({ id: row.rowId, hash: payloadHash, attributes: attrs });
     if (typeof row.payload.catalogVersion === 'string') redactedVersions.add(row.payload.catalogVersion);
     return deepFreeze({ ...row, payload, redaction: { attributes: attrs, payloadHash, actionId } });
   });
-  if (evidence.length === 0) return { state, action: null };
+  // R2-06: las peticiones de TODAS las ejecuciones (también las fallidas por configuración y las entregas que nunca llegaron a Bronze: transport-error,
+  // technical-reject, parse-error, record-id-conflict) conservan copias de los registros entregados con email y documento. La eliminación controlada depura los
+  // atributos restringidos de todas esas copias, salvo las de filas cuyo payload sigue vigente en Bronze por `keepVersions` (la copia no sobrevive a la política
+  // del dato original). La huella de la ejecución se calculó antes y no cambia. El número de copias depuradas queda como evidencia de la acción.
+  const restricted = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && RESTRICTED_ATTRIBUTES.some((a) => hasOwn(v, a));
+  let requestCopiesRedacted = 0;
+  const runs = state.runs.map((run): PipelineRun => {
+    const ds: unknown = run.request?.deliveries;
+    if (!Array.isArray(ds)) return run;
+    let touched = false;
+    const deliveries = ds.map((d: unknown) => {
+      if (typeof d !== 'object' || d === null || !Array.isArray((d as { records?: unknown }).records)) return d;
+      const del = d as { eventId?: unknown; records: unknown[] };
+      let dTouched = false;
+      const records = del.records.map((r: unknown) => {
+        const payload = (r as { payload?: unknown } | null)?.payload;
+        if (!restricted(payload) || keptKeys.get(`${String(del.eventId)}|${String((r as { recordId?: unknown }).recordId)}`)?.has(restrictedKey(payload))) return r;
+        dTouched = true; requestCopiesRedacted++;
+        return { ...(r as object), payload: Object.fromEntries(Object.entries(payload).filter(([k]) => !RESTRICTED_ATTRIBUTES.includes(k))) };
+      });
+      if (dTouched) touched = true;
+      return dTouched ? { ...del, records } : d;
+    });
+    return touched ? deepFreeze({ ...run, request: { ...run.request, deliveries } as PipelineRun['request'] }) : run;
+  });
+  if (evidence.length === 0 && requestCopiesRedacted === 0) return { state, action: null };
   const catalogs = state.catalogs.map((c): CatalogVersion => (redactedVersions.has(c.version)
     ? deepFreeze({ ...c, rows: c.rows.map(({ customerId, cityRaw }) => ({ customerId, cityRaw })) }) : c));
   const at = actor.at ?? state.clock;
   const action: LakeAction = deepFreeze({
     actionId, kind: 'retention-delete-attributes', at, by: actor.by, reason: actor.reason, layer: 'bronze',
-    details: { keepVersions, rows: evidence.length, attributes: RESTRICTED_ATTRIBUTES.join(',') }, evidence,
+    details: { keepVersions, rows: evidence.length, attributes: RESTRICTED_ATTRIBUTES.join(','), requestCopiesRedacted }, evidence,
   });
-  return { state: { ...state, bronze, catalogs, actions: [...(state.actions ?? []), action] }, action };
+  return { state: { ...state, bronze, catalogs, runs, actions: [...(state.actions ?? []), action] }, action };
 }
 
 /** Retención de Silver y Gold por `keepLast` (por capa); registrada como acción. La publicación vigente nunca se purga. */
 export function applyLayerRetention(state: LakeState, keep: { readonly silverKeepLast: number | null; readonly goldKeepLast: number | null }, actor: GovernanceActor): GovernanceResult {
-  const bad = invalidActor(actor);
+  const bad = invalidActor(actor, 'retention-purge');
   if (bad) return { state, action: null, error: bad };
   const next = applyRetentionLayers(state, keep.silverKeepLast, keep.goldKeepLast);
   const evidence = [

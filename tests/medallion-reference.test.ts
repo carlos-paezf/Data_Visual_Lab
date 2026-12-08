@@ -44,7 +44,7 @@ describe('33: motor y oráculo equivalentes', () => {
     expect(referenceScenario('v1', 'block-all').total).toBeNull();
   });
   it('con concesiones (GR-001 y variantes) motor y oráculo coinciden', () => {
-    const g = (ruleId: string, recordId?: string) => ({ grantId: `G-${ruleId}-${recordId}`, gate: 'bronze→silver' as const, ruleId, recordId, authorizedBy: 'x', reason: 'y' });
+    const g = (ruleId: string, recordId?: string) => ({ grantId: `G-${ruleId}-${recordId}`, gate: 'bronze→silver' as const, ruleId, recordId, authorizedBy: 'data-steward', reason: 'y' });
     const sets = [[], [GRANT_GR_001], [g('R-FECHA-ESTRICTA', 'R06'), g('R-REFERENCIAL-CLIENTE', 'R07')], [g('R-IMPORTE-NO-NEGATIVO', 'R05')], [g('R-REFERENCIAL-CLIENTE', 'R07')]];
     for (const grants of sets) {
       const e = scenarioException(grants as never);
@@ -82,10 +82,11 @@ describe('propiedades: motor = oráculo e invariantes con datos aleatorios', () 
       const catalogRows = r() < 0.1 ? [] : [['C01', ' bogotá '], ['C02', 'MEDELLÍN'], ['C03', 'cali  norte']].filter(() => r() < 0.9);
       const policy = pick(POLICIES);
       const deliveries: Delivery[] = [
-        { eventId: 'EV-A', sourceId: 'ecommerce', batchId: 'B', dataset: 'bronze.ventas_raw', receivedAt: 1, records: sales },
+        // D3-b: la ingestión rechaza la fila cuyo sourceId no coincide con el de su entrega: un evento por fuente.
+        ...[...new Set(sales.map((s) => s.sourceId))].map((src, i): Delivery => ({ eventId: i === 0 ? 'EV-A' : `EV-A-${src}`, sourceId: src, batchId: 'B', dataset: 'bronze.ventas_raw', receivedAt: 1, records: sales.filter((s) => s.sourceId === src) })),
         ...(catalogRows.length ? [{ eventId: 'EV-C', sourceId: 'crm' as const, batchId: 'K', dataset: 'bronze.clientes_raw' as const, receivedAt: 2, records: catalogRows.map(([c, t]) => ({ recordId: `K-${c}`, sourceId: 'crm' as const, format: 'SQL' as const, payload: { customerId: c, cityRaw: t, catalogVersion: 'cat-x' } })) }] : []),
       ];
-      const { state, run } = runPipeline(emptyLake(), { kind: 'initial', deliveries, policy });
+      const { state, run } = runPipeline(emptyLake(), { kind: 'initial', deliveries, policy, expectedSources: [...new Set(sales.map((s) => s.sourceId))] }); // R2-01: lo esperado son las fuentes que este generador entrega (un evento por fuente, D3-b); el oráculo no modela la cobertura de fuentes
       const e = engineSummary(state, run);
       const o = sorted(reference({ sales, catalog: catalogRows.map(([customerId, cityRaw]) => ({ customerId, cityRaw })), corrections: [], policy }));
       expect(e, `semilla ${seed}`).toEqual(o);
@@ -136,7 +137,7 @@ describe('28–29: determinismo y retroceso', () => {
 describe('casos límite', () => {
   const sale = (recordId: string, sourceId: 'ecommerce' | 'stores', txn: string, cliente: string, importe: string, fecha = '01/12/2026'): SourceRecord =>
     ({ recordId, sourceId, format: 'JSON', payload: { txn, cliente, importe, fecha } });
-  const del = (sales: SourceRecord[], id = 'EV-1'): Delivery => ({ eventId: id, sourceId: 'ecommerce', batchId: 'B', dataset: 'bronze.ventas_raw', receivedAt: 5, records: sales });
+  const del = (sales: SourceRecord[], id = 'EV-1', sourceId: 'ecommerce' | 'stores' = 'ecommerce'): Delivery => ({ eventId: id, sourceId, batchId: 'B', dataset: 'bronze.ventas_raw', receivedAt: 5, records: sales });
   const catalog = EVENTS_V1.find((d) => d.dataset === 'bronze.clientes_raw')!;
   const go = (deliveries: Delivery[], extra = {}) => runPipeline(emptyLake(), { kind: 'initial', deliveries, ...extra });
 
@@ -156,7 +157,7 @@ describe('casos límite', () => {
     expect(g.indicators.map((i) => i.value)).toEqual([null, null, null]);
   });
   it('todo rechazado: Gold sin filas, indicadores null con motivo, promedio no calculable, nunca NaN ni 0', () => {
-    const r = go([catalog, del([sale('R1', 'ecommerce', 'T1', 'C01', '-1.000'), sale('R2', 'stores', 'T2', 'C02', 'abc')])]);
+    const r = go([catalog, del([sale('R1', 'ecommerce', 'T1', 'C01', '-1.000')]), del([sale('R2', 'stores', 'T2', 'C02', 'abc')], 'EV-2', 'stores')]);
     expect(r.run.outcome).toBe('blocked');
     expect(silverAt(r.state, 1)!.rows).toEqual([]);
     expect(conservation(silverAt(r.state, 1)!)).toMatchObject({ originals: 2, accepted: 0, rejected: 2, ok: true });
@@ -182,7 +183,7 @@ describe('casos límite', () => {
     expect(sv.quarantine.filter((q) => q.ruleId === 'R-IMPORTE-FORMATO')).toHaveLength(bad.length);
   });
   it('duplicados triples: gana ecommerce con el menor recordId; los otros dos son excedentes', () => {
-    const r = go([catalog, del([sale('R30', 'stores', 'T9', 'C01', '10.000'), sale('R20', 'ecommerce', 'T9', 'C01', '10.000'), sale('R10', 'ecommerce', 'T9', 'C01', '10.000')])]);
+    const r = go([catalog, del([sale('R30', 'stores', 'T9', 'C01', '10.000')], 'EV-1', 'stores'), del([sale('R20', 'ecommerce', 'T9', 'C01', '10.000'), sale('R10', 'ecommerce', 'T9', 'C01', '10.000')], 'EV-2')]);
     const sv = silverAt(r.state, 1)!;
     expect(sv.rows.map((x) => x.recordId)).toEqual(['R10']);
     expect(sv.quarantine.filter((q) => q.category === 'duplicate-excess').map((q) => [q.recordId, q.duplicateOf]).sort()).toEqual([['R20', 'R10'], ['R30', 'R10']]);

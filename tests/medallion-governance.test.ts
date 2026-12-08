@@ -334,8 +334,8 @@ describe('D.4 Backfill, restauración, rollback y tiempos', () => {
     const t1 = state.goldVersions.find((g) => g.productId === 'ventas_por_ciudad' && g.version === 1)!.manifest.publishedAt!;
     const t2 = state.goldVersions.find((g) => g.productId === 'ventas_por_ciudad' && g.version === 2)!.manifest.publishedAt!;
     expect(t2).toBeGreaterThan(t1);
-    const rb = rollbackPublication(state, 'ventas_por_ciudad', 1, { by: 'o', reason: 'r', at: t2 + 100 });
-    const rs = restoreVersion(rb.state, 'ventas_por_ciudad', 2, { by: 'o', reason: 'r', at: t2 + 200 });
+    const rb = rollbackPublication(state, 'ventas_por_ciudad', 1, { by: 'data-owner', reason: 'r', at: t2 + 100 });
+    const rs = restoreVersion(rb.state, 'ventas_por_ciudad', 2, { by: 'data-owner', reason: 'r', at: t2 + 200 });
     expect(publicationTimeline(rs.state, 'ventas_por_ciudad').map((e) => `${e.kind}@${e.version}`)).toEqual(['publish@1', 'publish@2', 'rollback@1', 'restore@3']);
     expect(publishedAtTime(rs.state, 'ventas_por_ciudad', t1 - 1)).toBeNull();
     expect(publishedAtTime(rs.state, 'ventas_por_ciudad', t1)).toBe(1); expect(publishedAtTime(rs.state, 'ventas_por_ciudad', t2)).toBe(2);

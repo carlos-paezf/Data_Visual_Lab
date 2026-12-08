@@ -37,14 +37,15 @@ export interface SourceRecord {
 export type IngestOutcome = 'persisted' | 'duplicate-delivery' | 'transport-error' | 'parse-error' | 'technical-reject';
 
 /**
- * Fila rechazada técnicamente por la ingestión (N3): su `recordId` ya existe en Bronze (o antes en la misma entrega) con otro payload.
- * Bronze es append-only y conserva la fila original; la conflictiva no entra al conjunto de filas y deja esta evidencia en la recepción.
+ * Fila rechazada técnicamente por la ingestión. `record-id-conflict` (N3): su `recordId` ya existe en Bronze (o antes en la misma entrega) con otro payload;
+ * Bronze es append-only y conserva la fila original. `source-mismatch` (D3-b): el `sourceId` de la fila no coincide con el de su entrega, así que no
+ * acredita la recepción de la fuente de la entrega. En ambos casos la fila no entra a Bronze y deja esta evidencia en la recepción.
  */
 export interface RecordRejection {
   readonly recordId: string;
-  readonly code: 'record-id-conflict';
-  /** Fila de Bronze (la original) con la que choca. */
-  readonly existingRowId: string;
+  readonly code: 'record-id-conflict' | 'source-mismatch';
+  /** Fila de Bronze (la original) con la que choca; solo en `record-id-conflict`. */
+  readonly existingRowId?: string;
   readonly detail: string;
 }
 
@@ -60,8 +61,10 @@ export interface IngestionEvent {
   readonly recordIds: readonly string[];
   readonly outcome: IngestOutcome;
   readonly detail: string;
-  /** Filas de la entrega rechazadas técnicamente (`record-id-conflict`); ausente si no hubo ninguna. Si todas se rechazan, `outcome` es `technical-reject`. */
+  /** Filas de la entrega rechazadas técnicamente (`record-id-conflict` o `source-mismatch`); ausente si no hubo ninguna. Si todas se rechazan, `outcome` es `technical-reject`. */
   readonly rejectedRecords?: readonly RecordRejection[];
+  /** R4-07: catálogos o correcciones ya existentes que esta recepción repitió y que NO se volvieron a aplicar (p. ej. «catálogo cat-v1»). */
+  readonly ignored?: readonly string[];
 }
 
 /** Registro de recepciones: todas las recepciones, incluidas las repetidas y las fallidas. */
@@ -178,6 +181,8 @@ export const CONDITION_CHECKS = [
   'catalog-evidence', 'min-rows', 'conservation', 'max-reject-rate', 'reconciliation', 'schema-valid', 'min-coverage', 'source-coverage', 'classification',
 ] as const;
 export type ConditionCheckKind = (typeof CONDITION_CHECKS)[number];
+/** Comprobaciones parametrizadas por un umbral del contrato: sin `threshold` no hay criterio (R2-13). */
+export const THRESHOLD_CHECKS: readonly ConditionCheckKind[] = ['min-rows', 'max-reject-rate', 'min-coverage', 'source-coverage'];
 
 export interface Condition {
   readonly id: string;
@@ -279,6 +284,15 @@ export interface SilverRow {
 }
 
 export type QuarantineCategory = 'rejected' | 'duplicate-excess';
+export interface QuarantineViolation {
+  readonly ruleId: string;
+  readonly ruleVersion: string;
+  readonly field: string;
+  readonly observed: string | null;
+  readonly expected: string;
+  readonly severity: Severity;
+  readonly status: CheckStatus;
+}
 export interface QuarantineHistory { readonly runId: string; readonly at: number; readonly event: string; readonly note: string }
 export interface QuarantineEntry {
   readonly entryId: string;
@@ -293,9 +307,17 @@ export interface QuarantineEntry {
   readonly expected: string;
   readonly severity: Severity;
   readonly reason: string;
+  /** R2-15: TODAS las reglas incumplidas por el registro (la entrada se identifica con la más grave: `ruleId`). Una entrada de duplicado excedente lista la deduplicación. */
+  readonly violations: readonly QuarantineViolation[];
   /** recordId del registro ganador (solo en duplicados excedentes). */
   readonly duplicateOf?: string;
-  readonly status: 'open' | 'resolved';
+  /**
+   * `open`: incumple y sigue retenido. `resolved`: ya no incumple (corrección o evidencia nueva). `excepted` (R2-05): el registro AVANZÓ por una excepción
+   * autorizada y el incumplimiento sigue vigente (conserva el `fail` original); no se resuelve, solo se exceptúa.
+   */
+  readonly status: 'open' | 'resolved' | 'excepted';
+  /** R2-05: concesión (`grantId`) que dejó avanzar al registro; presente solo con `status === 'excepted'`. */
+  readonly exceptionRef?: string;
   readonly owner: string;
   readonly history: readonly QuarantineHistory[];
 }
@@ -323,6 +345,8 @@ export interface SilverVersion {
   readonly crossBatchDuplicates?: readonly CrossBatchDuplicate[];
   readonly purged: boolean;
   readonly contentKey: string;
+  /** R2-12: versión de cada regla con la que se produjo este Silver (incluye las que no emiten comprobaciones, como la deduplicación). Ausente en versiones anteriores. */
+  readonly ruleVersions?: readonly { readonly ruleId: string; readonly version: string }[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -397,15 +421,33 @@ export interface ManifestTimes {
 }
 /** Cobertura declarada de un producto: qué fuentes y qué filas cubre; una versión incompleta se rotula, nunca se oculta. */
 export interface Completeness {
+  /** Completitud de FUENTES y de Bronze: todas las fuentes esperadas entregaron y Silver cubre todo Bronze (`sourcesComplete && notCovered === 0`). No dice nada de la calidad de los registros: ver `recordCoverage`. */
   readonly complete: boolean;
   readonly scope: 'full' | 'backfill';
+  /** Fuentes esperadas: las declaradas para las ventas (o las de la petición) más las que de hecho enviaron ventas; nunca solo las observadas (R2-01). */
   readonly expectedSources: readonly SourceId[];
+  /** D2: fuentes declaradas por contrato que la petición (`expectedSources`) excluyó de lo esperado, por declaración del llamador; ausente si no hubo recorte. */
+  readonly excludedSources?: readonly SourceId[];
+  /** Fuentes esperadas sin entrega completa: sin filas persistidas en Bronze, o con algún evento sin persistir. */
   readonly missingSources: readonly SourceId[];
+  /** Subconjunto de `missingSources` sin ninguna fila persistida y sin un fallo comprobado: sin ninguna recepción, con todas sus filas rechazadas técnicamente o con una entrega vacía (ausencia de evidencia, no un fallo comprobado). */
+  readonly noReceiptSources: readonly SourceId[];
   readonly sourceCoverage: number | null;
+  /** R2-09: completitud de fuentes por sí sola (separada de la cobertura de registros). */
+  readonly sourcesComplete: boolean;
+  /** R2-09: aceptados / originales de la versión de Silver (`null` si no hay originales). Un producto puede tener las fuentes completas y cubrir solo parte de los registros. */
+  readonly recordCoverage: number | null;
+  readonly acceptedRecords: number;
+  readonly evaluatedRecords: number;
+  /** R2-09: `true` si algún registro evaluado no llegó al producto (rechazado, duplicado o retenido). */
+  readonly partialRecords: boolean;
   readonly reprocessed: number;
   readonly carriedOver: number;
   readonly notCovered: number;
+  /** Rótulo de la completitud de fuentes y de Bronze. */
   readonly note: string;
+  /** R2-09: rótulo de la cobertura de registros («4 de 8 registros evaluados llegan al producto»). */
+  readonly recordNote: string;
 }
 export interface BackfillInfo {
   readonly interval: BackfillInterval;
@@ -413,6 +455,20 @@ export interface BackfillInfo {
   readonly baseSilverVersion: number | null;
   readonly reprocessedRecordIds: readonly string[];
   readonly staleKeptRecordIds: readonly string[];
+}
+
+/**
+ * R2-10: una decisión `require-review` deja el candidato inspeccionable y con responsable. LIMITACIÓN DECLARADA: el motor no modela un flujo de
+ * aprobación; la revisión queda `pending` hasta que una ejecución posterior (con los datos o políticas corregidos) publique.
+ */
+export interface ReviewInfo {
+  readonly status: 'pending';
+  readonly responsible: string;
+  readonly gate: GateId;
+  readonly reason: string;
+  /** Registros que conforman el candidato retenido (o, en bronze→silver, los registros retenidos por el gate). */
+  readonly candidateRecordIds: readonly string[];
+  readonly limitation: string;
 }
 
 export interface ProductVersion {
@@ -430,6 +486,8 @@ export interface ProductVersion {
   readonly contentKey: string;
   /** Cobertura declarada (D.4). Ausente en versiones anteriores al Incremento D. */
   readonly completeness?: Completeness;
+  /** R2-10: presente cuando un gate pidió revisión humana. */
+  readonly review?: ReviewInfo;
 }
 
 export interface DataProduct {
@@ -537,6 +595,11 @@ export interface RunRequest {
   readonly productColumns?: Readonly<Partial<Record<ProductId, readonly string[]>>>;
   /** Confirma publicar una versión incompleta sobre una publicación completa (nunca ocurre en silencio). */
   readonly confirmPartial?: boolean;
+  /**
+   * Fuentes de ventas que el experimento declara como esperadas (R2-01). Por defecto, las que `SOURCES` declara para `bronze.ventas_raw`. En ambos casos
+   * se suman las que de hecho enviaron ventas: lo observado nunca REDUCE lo esperado.
+   */
+  readonly expectedSources?: readonly SourceId[];
   /** Incidentes del catálogo aplicados a la petición (informativo; los registra `applyIncident`). */
   readonly incidents?: readonly string[];
   /** Concesiones de excepción (se validan como dato); solo las usa la política authorized-exception. */
@@ -640,10 +703,24 @@ export interface RunView {
 // ---------------------------------------------------------------------------------------------------------------
 
 export type LineageNodeKind =
-  | 'bronze-record' | 'silver-row' | 'gold-row' | 'indicator' | 'rule' | 'transformation' | 'run' | 'version';
+  | 'bronze-record' | 'silver-row' | 'gold-row' | 'indicator' | 'rule' | 'transformation' | 'run' | 'version'
+  /** R2-08: entrada del libro de cuarentena (rechazo o duplicado excedente) de una versión de Silver. */
+  | 'quarantine-entry'
+  /** R2-08: registro válido retenido por la decisión de un gate (no llegó a Silver ni a cuarentena). */
+  | 'held'
+  /** R2-12: acción de gobernanza que crea o cambia una versión publicada (restauración, rollback). */
+  | 'action';
 export interface LineageNode { readonly id: string; readonly kind: LineageNodeKind; readonly label: string }
 export type LineageRelation =
-  | 'derived-from' | 'aggregated-into' | 'validated-by' | 'transformed-by' | 'produced-by' | 'corrected-by' | 'duplicate-of' | 'version-of';
+  | 'derived-from' | 'aggregated-into' | 'validated-by' | 'transformed-by' | 'produced-by' | 'corrected-by' | 'duplicate-of' | 'version-of'
+  /** R2-08: la entrada de cuarentena (o el registro retenido) va hacia la regla o condición que lo rechazó o retuvo. */
+  | 'rejected-by'
+  /** R2-12: versión de origen → acción de restauración. */
+  | 'restored-from'
+  /** R2-12: acción de rollback → versión a la que se movió el puntero. */
+  | 'rolled-back-to';
+/** Relaciones que NO aportan valor al resultado: se muestran como «relacionado» y quedan fuera de los contribuyentes y del impacto por defecto (R2-07/R2-08). */
+export const RELATED_RELATIONS: readonly LineageRelation[] = ['duplicate-of', 'corrected-by', 'rejected-by', 'rolled-back-to'];
 export interface LineageEdge {
   readonly from: string;
   readonly to: string;
@@ -651,6 +728,8 @@ export interface LineageEdge {
   readonly cardinality: '1:1' | '1:N' | 'N:1';
   /** `true` si la arista está respaldada por evidencia registrada; `false` si es una reconstrucción (p. ej. versión purgada). */
   readonly confirmed: boolean;
+  /** `contributor`: aporta valor al resultado. `related`: relación informativa (duplicado, corrección, rechazo); se rotula «relacionado». */
+  readonly role: 'contributor' | 'related';
 }
 export interface LineageGraph { readonly nodes: readonly LineageNode[]; readonly edges: readonly LineageEdge[] }
 
