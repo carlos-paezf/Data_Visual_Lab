@@ -1,5 +1,7 @@
+import { deepFreeze } from './freeze';
 import { nullIndicators } from './gold';
-import type { BronzeRow, CatalogVersion, GoldCityRow, GoldDetailRow, LakeState, ProductId, ProductVersion, SilverRow, SilverVersion } from './types';
+import { hashText } from './safe';
+import type { BronzeRow, CatalogVersion, GoldCityRow, GoldDetailRow, LakeAction, LakeState, ProductId, ProductVersion, SilverRow, SilverVersion } from './types';
 
 /**
  * Almacén inmutable de versiones (Bronze, catálogo, Silver y Gold con Manifest): consulta histórica (Time Travel),
@@ -94,18 +96,107 @@ export function diffProducts(a: ProductVersion, b: ProductVersion): ProductDiff 
  * vigente nunca se purga. Bronze no se toca: su eliminación es una operación de gobernanza explícita.
  */
 export function applyRetention(state: LakeState, keepLast: number | null): LakeState {
-  const retention = { keepLast };
-  if (keepLast === null) return { ...state, retention };
+  return { ...applyRetentionLayers(state, keepLast, keepLast), retention: { keepLast } };
+}
+
+/** Retención por capa: `silverKeepLast` para Silver y `goldKeepLast` para Gold (`null` = sin purga en esa capa). */
+export function applyRetentionLayers(state: LakeState, silverKeepLast: number | null, goldKeepLast: number | null): LakeState {
+  const silverOnly = silverKeepLast === null ? state : purgeSilver(state, silverKeepLast);
+  return goldKeepLast === null ? silverOnly : purgeGold(silverOnly, goldKeepLast);
+}
+
+function purgeSilver(state: LakeState, keepLast: number): LakeState {
   const maxS = Math.max(0, ...state.silverVersions.map((s) => s.version));
   const keepSilver = new Set(state.silverVersions.filter((s) => s.version > maxS - keepLast).map((s) => s.version));
   const liveSilver = new Set(PUBLISHED_IDS.map((p) => publishedOf(state, p)?.manifest.silverVersion).filter((v): v is number => v !== undefined));
   const silverVersions = state.silverVersions.map((s): SilverVersion => keepSilver.has(s.version) || liveSilver.has(s.version) || s.purged ? s
     : { ...s, rows: [], quarantine: [], checks: [], purged: true });
+  return { ...state, silverVersions };
+}
+
+function purgeGold(state: LakeState, keepLast: number): LakeState {
   const goldVersions = state.goldVersions.map((g): ProductVersion => {
     const max = Math.max(0, ...state.goldVersions.filter((x) => x.productId === g.productId).map((x) => x.version));
     if (g.version > max - keepLast || state.published[g.productId] === g.version || g.purged) return g;
     return { ...g, rows: [], summary: null, indicators: g.productId === 'ventas_por_ciudad' ? nullIndicators('Contenido purgado por la política de retención') : [], purged: true };
   });
-  return { ...state, retention, silverVersions, goldVersions };
+  return { ...state, goldVersions };
 }
 const PUBLISHED_IDS: readonly ProductId[] = ['ventas_por_ciudad', 'ventas_detalle'];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Consulta histórica, restauración y rollback (D.4): tres operaciones distintas sobre las versiones publicadas.
+//  - consulta histórica (`goldAt`): solo lectura, no cambia nada;
+//  - restauración: copia una versión antigua COMO VERSIÓN NUEVA y la publica (la versión copiada no se toca);
+//  - rollback: mueve el puntero de publicación vigente a una versión anterior, sin crear versión, con motivo y responsable.
+// Ninguna borra versiones; la retención decide qué contenido se purga.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface VersionActor { readonly by: string; readonly reason: string; readonly at?: number }
+export interface VersionActionResult { readonly state: LakeState; readonly action: LakeAction | null; readonly version?: ProductVersion; readonly error?: string }
+
+const nextActionId = (s: LakeState): string => `ACT-${String((s.actions?.length ?? 0) + 1).padStart(3, '0')}`;
+const actorError = (a: VersionActor): string | null =>
+  typeof a?.by !== 'string' || a.by.trim() === '' ? 'Falta el responsable' : typeof a.reason !== 'string' || a.reason.trim() === '' ? 'Falta el motivo' : null;
+const setPublication = (gv: readonly ProductVersion[], productId: ProductId, version: number, publication: ProductVersion['publication']): ProductVersion[] =>
+  gv.map((g) => (g.productId === productId && g.version === version ? Object.freeze({ ...g, publication }) : g));
+
+/** Rollback: mueve el puntero a una versión que ya estuvo publicada (`superseded`) y conserva su contenido. No crea versiones. */
+export function rollbackPublication(state: LakeState, productId: ProductId, toVersion: number, actor: VersionActor): VersionActionResult {
+  const bad = actorError(actor);
+  if (bad) return { state, action: null, error: bad };
+  const target = goldAt(state, productId, toVersion);
+  const current = state.published[productId];
+  if (!target) return { state, action: null, error: `No existe ${productId}@${toVersion}` };
+  if (current === toVersion) return { state, action: null, error: `${productId}@${toVersion} ya es la versión vigente` };
+  if (target.purged) return { state, action: null, error: `${productId}@${toVersion} fue purgada por la retención: no se puede servir su contenido` };
+  if (target.publication !== 'superseded') return { state, action: null, error: `${productId}@${toVersion} nunca se publicó (${target.publication}): no es un destino de rollback` };
+  let gv = setPublication(state.goldVersions, productId, toVersion, 'published');
+  if (current !== null) gv = setPublication(gv, productId, current, 'superseded');
+  const action: LakeAction = deepFreeze({
+    actionId: nextActionId(state), kind: 'rollback', at: actor.at ?? state.clock, by: actor.by, reason: actor.reason, layer: 'publish', productId,
+    details: { from: current, to: toVersion }, evidence: [{ id: `gold:${productId}@${toVersion}`, hash: hashText(target.contentKey) }],
+  });
+  return { state: { ...state, goldVersions: gv, published: { ...state.published, [productId]: toVersion }, actions: [...(state.actions ?? []), action] }, action };
+}
+
+/** Restauración: copia el contenido de una versión antigua como versión NUEVA, la publica y deja la copiada intacta. */
+export function restoreVersion(state: LakeState, productId: ProductId, fromVersion: number, actor: VersionActor): VersionActionResult {
+  const bad = actorError(actor);
+  if (bad) return { state, action: null, error: bad };
+  const src = goldAt(state, productId, fromVersion);
+  if (!src) return { state, action: null, error: `No existe ${productId}@${fromVersion}` };
+  if (src.purged) return { state, action: null, error: `${productId}@${fromVersion} fue purgada: no hay contenido que restaurar` };
+  if (src.publication !== 'superseded' && src.publication !== 'published') return { state, action: null, error: `${productId}@${fromVersion} nunca se publicó (${src.publication})` };
+  const at = actor.at ?? state.clock;
+  const n = Math.max(0, ...state.goldVersions.filter((g) => g.productId === productId).map((g) => g.version)) + 1;
+  const current = state.published[productId];
+  const copy: ProductVersion = deepFreeze({
+    ...src, version: n, publication: 'published' as const,
+    manifest: { ...src.manifest, productVersion: n, publishedAt: at, restoredFrom: { productId, version: fromVersion }, ...(src.manifest.times ? { times: { ...src.manifest.times, publishedAt: at } } : {}) },
+  });
+  let gv: readonly ProductVersion[] = state.goldVersions;
+  if (current !== null) gv = setPublication(gv, productId, current, 'superseded');
+  const action: LakeAction = deepFreeze({
+    actionId: nextActionId(state), kind: 'restore', at, by: actor.by, reason: actor.reason, layer: 'publish', productId,
+    details: { from: fromVersion, to: n, supersedes: current }, evidence: [{ id: `gold:${productId}@${fromVersion}` }],
+  });
+  return { state: { ...state, goldVersions: [...gv, copy], published: { ...state.published, [productId]: n }, actions: [...(state.actions ?? []), action] }, action, version: copy };
+}
+
+export interface PublicationEvent { readonly at: number; readonly kind: 'publish' | 'restore' | 'rollback'; readonly version: number; readonly by?: string; readonly reason?: string }
+
+/** Línea de tiempo del puntero de publicación de un producto (publicaciones, restauraciones y rollbacks), ordenada por instante. */
+export function publicationTimeline(state: LakeState, productId: ProductId): readonly PublicationEvent[] {
+  const published = state.goldVersions.filter((g) => g.productId === productId && g.manifest.publishedAt !== null)
+    .map((g): PublicationEvent => ({ at: g.manifest.publishedAt!, kind: g.manifest.restoredFrom ? 'restore' : 'publish', version: g.version }));
+  const rollbacks = (state.actions ?? []).filter((a) => a.kind === 'rollback' && a.productId === productId)
+    .map((a): PublicationEvent => ({ at: a.at, kind: 'rollback', version: Number(a.details.to), by: a.by, reason: a.reason }));
+  return [...published, ...rollbacks].map((e, i) => ({ e, i })).sort((x, y) => x.e.at - y.e.at || x.i - y.i).map((x) => x.e);
+}
+
+/** Versión que estaba vigente en un instante (consulta histórica del puntero; solo lectura). */
+export function publishedAtTime(state: LakeState, productId: ProductId, tick: number): number | null {
+  const evs = publicationTimeline(state, productId).filter((e) => e.at <= tick);
+  return evs.length ? evs[evs.length - 1].version : null;
+}

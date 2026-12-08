@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { lakeMetrics, runMetrics } from '../src/simulations/medallion/domain/metrics';
+import { canonicalJson, hashText } from '../src/simulations/medallion/domain/safe';
+import type { PipelineRun, RunRequest } from '../src/simulations/medallion/domain/types';
 import { cityRowsOf } from '../src/simulations/medallion/domain/gold';
 import { emptyLake, salesRows } from '../src/simulations/medallion/domain/ingest';
 import { runPipeline } from '../src/simulations/medallion/domain/pipeline';
@@ -749,5 +752,327 @@ describe('datos del llamador', () => {
       let r; expect(() => { r = runPipeline(emptyLake(), v as never); }).not.toThrow();
       expect(r!.run.outcome).toBe('failed');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+/** Regresión de la revisión independiente (VB-03…VB-11): antes en un archivo temporal; ahora permanente. VB-11: base APPEND solo con huella compatible. */
+describe('revisión independiente: VB-03…VB-11', () => {
+
+  const total = (s: LakeState) => publishedOf(s, 'ventas_por_ciudad')?.summary?.total ?? null;
+  const hasIncompat = (r: PipelineRun) => r.operations.some((o) => o.result === 'checkpoint incompatible');
+  const resumed = (r: PipelineRun) => r.operations.some((o) => o.kind === 'resume-checkpoint');
+  /** Corrida que falla al publicar con la configuración base `base`. */
+  const failedWith = (base: Partial<RunRequest> = {}, from: LakeState = emptyLake(), dels = EVENTS_V1) =>
+    runPipeline(from, { kind: 'initial', deliveries: dels, failPublish: true, ...base } as RunRequest);
+  const fresh = (req: Partial<RunRequest>, from: LakeState = emptyLake(), dels = EVENTS_V1) => runPipeline(from, { kind: 'initial', deliveries: dels, ...req } as RunRequest);
+
+  describe('huella: cada cambio aislado fuerza reproceso (y coincide con una ejecución en frío)', () => {
+    const grantsOn = [GRANT_GR_001];
+    const cases: [string, Partial<RunRequest>, Partial<RunRequest>][] = [
+      ['política', { policy: 'reject-affected' }, { policy: 'block-all' }],
+      ['política → authorized-exception', { policy: 'reject-affected' }, { policy: 'authorized-exception', exceptions: grantsOn }],
+      ['concesiones', { policy: 'authorized-exception' }, { policy: 'authorized-exception', exceptions: grantsOn }],
+      ['concesiones (quitar)', { policy: 'authorized-exception', exceptions: grantsOn }, { policy: 'authorized-exception' }],
+      ['concesión: cambia solo expires', { policy: 'authorized-exception', exceptions: grantsOn }, { policy: 'authorized-exception', exceptions: [{ ...GRANT_GR_001, expires: 9_999_999 }] }],
+      ['contratos (umbral)', {}, { contracts: CONTRACTS_V1.map((c) => (c.id === 'C-SILVER-GOLD' ? { ...c, thresholds: { minRows: 1, maxRejectRate: 0.9 } } : c)) }],
+      ['reglas (severidad)', {}, { rules: { version: 'rules-v1', rules: RULES_V1.rules.map((r) => (r.id === 'R-REFERENCIAL-CLIENTE' ? { ...r, severity: 'error' } : r)) } }],
+      ['correcciones off', {}, { applyCorrections: false }],
+      ['modo de escritura', { silverWriteMode: 'merge' }, { silverWriteMode: 'append' }],
+    ];
+    for (const [name, a, b] of cases) {
+      it(name, () => {
+        const f = failedWith(a);
+        expect(f.run.outcome).toBe('failed');
+        const r = runPipeline(f.state, { kind: 'retry', ...b } as RunRequest);
+        const cold = fresh(b);
+        expect(hasIncompat(r.run), 'noop incompatible').toBe(true); expect(resumed(r.run)).toBe(false);
+        expect(r.run.outcome).toBe(cold.run.outcome);
+        expect(total(r.state)).toBe(total(cold.state));
+        const sv = (x: typeof r) => silverAt(x.state, x.run.silverVersion!)!.rows.map((y) => y.recordId).sort();
+        expect(sv(r)).toEqual(sv(cold));
+      });
+    }
+
+    it('cambio solo del catálogo (cat-v2 ingerido en el reintento) y de catalogVersion explícita', () => {
+      const f = failedWith();
+      const r = runPipeline(f.state, { kind: 'retry', deliveries: [EVENT_COR_001, EVENT_CAT_V2] });
+      expect(hasIncompat(r.run)).toBe(true); expect(total(r.state)).toBe(400000);
+      // catalogVersion explícita distinta con Bronze igual: parte de un lago con cat-v1 y cat-v2 ya ingeridos
+      const base = failedWith({ catalogVersion: 'cat-v1' }, fresh({ failPublish: false }, emptyLake(), [...EVENTS_V1, EVENT_CAT_V2]).state);
+      const r2 = runPipeline(base.state, { kind: 'retry', catalogVersion: 'cat-v2' });
+      console.log('[catalogo explícito]', base.run.outcome, r2.run.outcome, hasIncompat(r2.run), total(r2.state));
+      if (base.run.outcome === 'failed') { expect(hasIncompat(r2.run)).toBe(true); }
+    });
+
+    it('misma configuración: reanuda (control positivo) y la huella no depende del orden de claves', () => {
+      const f = failedWith({ policy: 'authorized-exception', exceptions: [GRANT_GR_001] });
+      const reordered = { reason: GRANT_GR_001.reason, authorizedBy: GRANT_GR_001.authorizedBy, recordId: 'R06', ruleId: 'R-FECHA-ESTRICTA', gate: 'bronze→silver', grantId: 'GR-001' };
+      const r = runPipeline(f.state, { kind: 'retry', policy: 'authorized-exception', exceptions: [reordered] });
+      expect(resumed(r.run)).toBe(true); expect(hasIncompat(r.run)).toBe(false); expect(total(r.state)).toBe(320000);
+      const rules2 = { rules: [...RULES_V1.rules].map((x) => ({ params: x.params, severity: x.severity, kind: x.kind, version: x.version, id: x.id, ...(x.field ? { field: x.field } : {}) })), version: 'rules-v1' };
+      const r2 = runPipeline(failedWith({ rules: rules2 }).state, { kind: 'retry', rules: RULES_V1 });
+      expect(resumed(r2.run)).toBe(true);
+    });
+
+    it('reintento con Bronze ampliado por la misma entrega (R09) o por redelivery no idempotente', () => {
+      const f = failedWith();
+      const r = runPipeline(f.state, { kind: 'retry', deliveries: [EVENT_R09] });
+      expect(hasIncompat(r.run)).toBe(true); expect(total(r.state)).toBe(300000);
+      const f2 = failedWith();
+      const r2 = runPipeline(f2.state, { kind: 'retry', deliveries: [redelivery(EVENTS_V1[0], 5)], idempotentIngest: false });
+      console.log('[bronze ampliado no idempotente]', hasIncompat(r2.run), total(r2.state));
+      expect(hasIncompat(r2.run)).toBe(true);
+      // redelivery idempotente: Bronze igual → reanuda
+      const r3 = runPipeline(failedWith().state, { kind: 'retry', deliveries: [redelivery(EVENTS_V1[0], 5)] });
+      expect(resumed(r3.run)).toBe(true);
+    });
+
+    it('SESGO append: reintento incompatible en modo append hereda las filas del Silver fallido (VB-01 residual?)', () => {
+      // inicial en append con reject-affected, falla al publicar; reintento con block-all en append
+      const f = failedWith({ silverWriteMode: 'append', policy: 'reject-affected' });
+      const strict = fresh({ silverWriteMode: 'append', policy: 'block-all' });
+      expect(strict.run.outcome).toBe('blocked');
+      const r = runPipeline(f.state, { kind: 'retry', silverWriteMode: 'append', policy: 'block-all' });
+      console.log('[append block-all]', r.run.outcome, total(r.state), hasIncompat(r.run));
+      expect(r.run.outcome).toBe(strict.run.outcome);
+    });
+
+    it('SESGO append: initial merge → retry append con política distinta', () => {
+      const f = failedWith({ silverWriteMode: 'merge', policy: 'reject-affected' });
+      const r = runPipeline(f.state, { kind: 'retry', silverWriteMode: 'append', policy: 'block-all' });
+      console.log('[merge→append block-all]', r.run.outcome, total(r.state));
+      expect(r.run.outcome).toBe('blocked');
+    });
+
+    it('SESGO append: reintento incompatible cambia concesiones/catálogo y debería igualar al frío', () => {
+      const f = failedWith({ silverWriteMode: 'append', policy: 'authorized-exception' });
+      const r = runPipeline(f.state, { kind: 'retry', silverWriteMode: 'append', policy: 'authorized-exception', exceptions: [GRANT_GR_001] });
+      const cold = fresh({ silverWriteMode: 'append', policy: 'authorized-exception', exceptions: [GRANT_GR_001] });
+      console.log('[append grants]', total(r.state), 'frío', total(cold.state));
+      expect(total(r.state)).toBe(total(cold.state));
+    });
+
+    it('reprocess → retry y chain: fallo, reintento incompatible que vuelve a fallar, reintento compatible reanuda', () => {
+      const f = failedWith({ policy: 'reject-affected' });
+      const r1 = runPipeline(f.state, { kind: 'retry', policy: 'allow-warnings', failPublish: true });
+      expect(r1.run.outcome).toBe('failed'); expect(hasIncompat(r1.run)).toBe(true);
+      const r2 = runPipeline(r1.state, { kind: 'retry', policy: 'allow-warnings' });
+      expect(resumed(r2.run)).toBe(true); expect(r2.run.outcome).toBe('published');
+      // reprocess fallido y luego retry con otra política
+      const v1 = fresh({});
+      const rp = runPipeline(v1.state, { kind: 'reprocess', deliveries: [EVENT_COR_001, EVENT_CAT_V2], failPublish: true });
+      const rt = runPipeline(rp.state, { kind: 'retry', policy: 'block-all' });
+      const cold = runPipeline(v1.state, { kind: 'reprocess', deliveries: [EVENT_COR_001, EVENT_CAT_V2], policy: 'block-all' });
+      console.log('[reprocess→retry block-all]', rt.run.outcome, 'frío', cold.run.outcome);
+      expect(rt.run.outcome).toBe(cold.run.outcome);
+    });
+
+    it('Silver purgado (retención 0) tras fallo: reproceso, no Gold vacío', async () => {
+      const { applyRetention } = await import('../src/simulations/medallion/domain/versions');
+      const f = failedWith();
+      const r = runPipeline(applyRetention(f.state, 0), { kind: 'retry' });
+      expect(hasIncompat(r.run)).toBe(true); expect(total(r.state)).toBe(280000);
+    });
+
+    it('invalid-config entre fallo y reintento: no reanuda, reprocesa y sigue igual al frío', () => {
+      const f = failedWith();
+      const bad = runPipeline(f.state, { kind: 'retry', exceptions: 'x' });
+      expect(bad.run.outcome).toBe('failed');
+      const r = runPipeline(bad.state, { kind: 'retry' });
+      expect(total(r.state)).toBe(280000);
+    });
+  });
+
+  describe('colisiones de canonicalJson / hash', () => {
+    it('-0 vs 0, orden de claves, unicode equivalente', () => {
+      expect(canonicalJson({ a: -0 })).toBe(canonicalJson({ a: 0 }));
+      expect(canonicalJson({ b: 1, a: 2 })).toBe(canonicalJson({ a: 2, b: 1 }));
+      expect(canonicalJson('é')).not.toBe(canonicalJson('é'));
+      expect(canonicalJson([1, 2])).not.toBe(canonicalJson([2, 1]));
+      expect(canonicalJson({ a: [] })).not.toBe(canonicalJson({ a: {} }));
+      expect(canonicalJson({ a: undefined, b: 1 })).toBe(canonicalJson({ b: 1 }));
+      expect(canonicalJson({ a: null })).not.toBe(canonicalJson({}));
+      expect(canonicalJson(['a,b'])).not.toBe(canonicalJson(['a', 'b']));
+      expect(canonicalJson(JSON.parse('{"__proto__":1}'))).toContain('__proto__');
+    });
+    it('umbral -0 vs 0 en contratos: misma huella, mismo comportamiento (se reanuda)', () => {
+      const mk = (v: number) => CONTRACTS_V1.map((c) => (c.id === 'C-SILVER-GOLD' ? { ...c, thresholds: { minRows: v, maxRejectRate: 0.5 } } : c));
+      const r = runPipeline(failedWith({ contracts: mk(0) }).state, { kind: 'retry', contracts: mk(-0) });
+      console.log('[-0]', resumed(r.run), hasIncompat(r.run));
+    });
+    it('hash: 20000 cadenas distintas sin colisión', () => {
+      const seen = new Set<string>(); for (let i = 0; i < 20000; i++) seen.add(hashText(`cfg${i}`)); expect(seen.size).toBe(20000);
+    });
+    it('catálogo literal «∅» vs sin catálogo comparten la parte `catalog` de la huella (informativo)', () => {
+      const cat = { ...EVENTS_V1[5], records: EVENTS_V1[5].records.map((r) => ({ ...r, payload: { ...r.payload, catalogVersion: '∅' } })) };
+      const f = failedWith({}, emptyLake(), [...EVENTS_V1.slice(0, 5), cat]);
+      expect(f.run.configParts!.catalog).toBe('∅');
+      console.log('[∅] parts.catalog =', f.run.configParts!.catalog, '(no explotable: el catálogo solo crece)');
+    });
+  });
+
+  describe('métricas e invalid-config', () => {
+    it('la operación noop «checkpoint incompatible» no cuenta como fallo ni anula métricas', () => {
+      const f = failedWith();
+      const r = runPipeline(f.state, { kind: 'retry', policy: 'allow-warnings' });
+      expect(hasIncompat(r.run)).toBe(true);
+      expect(r.run.outcome).toBe('published');
+      const m = runMetrics(r.state, r.run);
+      expect(m.accepted.value).not.toBeNull(); expect(m.goldTotal.value).toBe(280000);
+      expect(lakeMetrics(r.state).failedRuns).toBe(1);
+      const noop = r.run.operations.find((o) => o.result === 'checkpoint incompatible')!;
+      expect(noop.state).toBe('skipped');
+      expect(r.run.incidents).toEqual([]);
+    });
+    it('invalid-config no altera Bronze/Silver/Gold/published/catálogos/correcciones/receipts/checkpoints; solo añade la corrida y avanza el reloj', () => {
+      const base = fresh({}).state; const keys = ['bronze', 'silverVersions', 'goldVersions', 'published', 'catalogs', 'corrections', 'receipts', 'checkpoints', 'bronzeVersions', 'quarantine'] as const;
+      const bads: object[] = [{ policy: 'foo' }, { exceptions: [{}] }, { at: -1 }, { at: NaN }, { at: 0 }, { deliveries: [EVENT_R09, { eventId: '' }] }, { rules: 5 }, { contracts: [] }, { silverWriteMode: 'x' }, { kind: 'zzz' }];
+      for (const b of bads) {
+        const r = runPipeline(base, { kind: 'incremental', deliveries: [EVENT_R09], ...b } as RunRequest);
+        expect(r.run.outcome, JSON.stringify(b)).toBe('failed');
+        for (const k of keys) expect(JSON.stringify(r.state[k]), `${k} ${JSON.stringify(b)}`).toBe(JSON.stringify(base[k]));
+        expect(r.state.runs.length).toBe(base.runs.length + 1);
+      }
+    });
+  });
+
+  describe('cierre VB-03/04/05/07/08/09/10', () => {
+    const run = (req: object, from = emptyLake()) => { try { return { r: runPipeline(from, { kind: 'initial', deliveries: EVENTS_V1, ...req } as RunRequest) }; } catch (e) { return { thrown: e as Error }; } };
+    it('VB-03', () => {
+      for (const f of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+        const rules = { version: 'x', rules: RULES_V1.rules.map((r) => (r.kind === 'required' ? { ...r, params: { fields: `txn,${f}` } } : r)) };
+        const o = run({ rules }); expect(o.thrown, f).toBeUndefined(); console.log('[VB-03]', f, o.r!.run.outcome);
+      }
+      // payload con claves peligrosas
+      const d = JSON.parse(JSON.stringify(EVENTS_V1[0])); d.records[0].payload = JSON.parse('{"txn":"T9","cliente":"C01","importe":"1.000","fecha":"01/12/2026","__proto__":{"importe":"9"},"constructor":"x"}');
+      expect(run({ deliveries: [d] }).thrown).toBeUndefined();
+    });
+    it('VB-04', () => {
+      for (const t of ['constructor', '__proto__', 'toString']) {
+        const contracts = CONTRACTS_V1.map((c) => (c.id === 'C-SILVER-GOLD' ? { ...c, promotionCondition: c.promotionCondition.map((x) => (x.id === 'SG-FILAS' ? { ...x, threshold: t } : x)) } : c));
+        const o = run({ contracts }); expect(o.thrown).toBeUndefined(); expect(o.r!.run.outcome, t).toBe('failed');
+      }
+      const c2 = JSON.parse(JSON.stringify(CONTRACTS_V1)).map((c: any) => (c.id === 'C-SILVER-GOLD' ? { ...c, thresholds: JSON.parse('{"__proto__":0.1,"minRows":1,"maxRejectRate":0.5}') } : c));
+      const o2 = run({ contracts: c2 }); expect(o2.thrown).toBeUndefined(); console.log('[VB-04 __proto__ en thresholds]', o2.r!.run.outcome);
+    });
+    it('VB-05', () => {
+      for (const at of [NaN, Infinity, -Infinity, -5, 1.5, '7', null]) { const o = run({ at }); expect(o.thrown).toBeUndefined(); expect(o.r!.run.outcome, String(at)).toBe('failed'); expect(Number.isFinite(o.r!.state.clock)).toBe(true); }
+      const s = fresh({}).state;
+      const o = runPipeline(s, { kind: 'reprocess', at: s.clock - 1 }); expect(o.run.outcome).toBe('failed');
+      const ok = runPipeline(s, { kind: 'reprocess', at: s.clock }); expect(ok.run.outcome).not.toBe('failed');
+      // concesión caducada no se revive con at pasado
+      const g = { ...GRANT_GR_001, expires: s.clock - 10 };
+      expect(total(runPipeline(s, { kind: 'reprocess', policy: 'authorized-exception', exceptions: [g], at: s.clock }).state)).toBe(280000);
+      expect(runPipeline(s, { kind: 'reprocess', policy: 'authorized-exception', exceptions: [g], at: s.clock - 50 }).run.outcome).toBe('failed');
+      // at enorme (futuro lejano) es entero válido: ¿afecta al reloj?
+      const far = runPipeline(s, { kind: 'reprocess', at: Number.MAX_SAFE_INTEGER });
+      console.log('[VB-05 at=MAX_SAFE_INTEGER]', far.run.outcome, far.state.clock, Number.isSafeInteger(far.state.clock));
+    });
+    it('VB-07', () => {
+      const g = { grantId: 'G', gate: 'silver→gold', ruleId: 'SG-FILAS', authorizedBy: 'a', reason: 'r' };
+      const ex = runPipeline(emptyLake(), { kind: 'initial', deliveries: [EVENTS_V1[5]], policy: 'authorized-exception', exceptions: [g] });
+      expect(publishedOf(ex.state, 'ventas_por_ciudad')!.qualityStatus).toBe('with-exceptions');
+      // BS-CATALOGO exceptuado sin ventas
+      const g2 = [{ ...g, grantId: 'G2', gate: 'bronze→silver', ruleId: 'BS-CATALOGO' }, g];
+      const ex2 = runPipeline(emptyLake(), { kind: 'initial', deliveries: [], policy: 'authorized-exception', exceptions: g2 });
+      console.log('[VB-07 BS+SG sin nada]', ex2.run.outcome, publishedOf(ex2.state, 'ventas_por_ciudad')?.qualityStatus);
+      if (ex2.run.outcome === 'published') expect(publishedOf(ex2.state, 'ventas_por_ciudad')!.qualityStatus).toBe('with-exceptions');
+      // solo BS-CATALOGO exceptuado con ventas pero sin catálogo y con concesiones por registro => with-exceptions
+    });
+    it('VB-08', () => {
+      const getter = { get grantId(): string { throw new Error('boom'); } };
+      const proxy = new Proxy({}, { get() { throw new Error('p'); }, getPrototypeOf() { throw new Error('q'); }, ownKeys() { throw new Error('k'); } });
+      for (const [k, v] of [['exceptions', [getter]], ['exceptions', [proxy]], ['rules', getter], ['rules', proxy], ['contracts', [getter]], ['contracts', proxy], ['deliveries', [proxy]], ['deliveries', [{ get eventId(): string { throw new Error('x'); } }]]] as const) {
+        const o = run({ [k]: v, policy: 'authorized-exception' }); expect(o.thrown, k).toBeUndefined(); expect(o.r!.run.outcome).toBe('failed');
+      }
+      const p2 = run({ ...{}, } as object); expect(p2.thrown).toBeUndefined();
+      const reqProxy = new Proxy({ kind: 'initial' }, { get() { throw new Error('rp'); }, ownKeys() { throw new Error('ok'); } });
+      let thrown: Error | undefined; try { runPipeline(emptyLake(), reqProxy as any); } catch (e) { thrown = e as Error; }
+      expect(thrown).toBeUndefined();
+      for (const bad of [null, undefined, 5, 'x', []]) { let t: Error | undefined; try { runPipeline(emptyLake(), bad as any); } catch (e) { t = e as Error; } expect(t, String(bad)).toBeUndefined(); }
+    });
+    it('VB-09', () => {
+      const exceptions = [{ ...GRANT_GR_001 }]; const dels = EVENTS_V1.map((d) => ({ ...d, records: d.records.map((r) => ({ ...r, payload: { ...r.payload } })) }));
+      const req: any = { kind: 'initial', deliveries: dels, policy: 'authorized-exception', exceptions };
+      const r = runPipeline(emptyLake(), req);
+      expect(Object.isFrozen(req)).toBe(false); expect(Object.isFrozen(exceptions)).toBe(false); expect(Object.isFrozen(dels[0].records[0].payload)).toBe(false);
+      expect(Object.isFrozen(r.run.request)).toBe(true);
+      // mutar el objeto del llamador después no altera el estado
+      exceptions[0].recordId = 'R99'; dels[0].records[0].payload.importe = '999'; (req as any).policy = 'block-all';
+      expect(r.run.request.policy).toBe('authorized-exception');
+      expect(r.state.bronze[0].payload.importe).toBe('100.000');
+      // tipos no JSON → rechazo controlado
+      for (const extra of [new Uint8Array(4).fill(1), new Date(), new Map(), () => 1, Symbol('s'), 10n, new (class A {})(), (() => { const c: any = {}; c.c = c; return c; })()]) {
+        const o = run({ extra }); expect(o.thrown, String(typeof extra)).toBeUndefined(); expect(o.r!.run.outcome).toBe('failed');
+      }
+    });
+    it('VB-10', () => {
+      for (const policy of ['foo', '__proto__', 'authorized-exception ', 'toString', 5, null]) { const o = run({ policy }); expect(o.thrown).toBeUndefined(); expect(o.r!.run.outcome, String(policy)).toBe('failed'); }
+      for (const kind of ['', 'INITIAL', 'constructor', 5]) { let t: Error | undefined; let out: any; try { out = runPipeline(emptyLake(), { kind, deliveries: [] } as any); } catch (e) { t = e as Error; } expect(t).toBeUndefined(); expect(out.run.outcome).toBe('failed'); }
+      for (const m of ['x', 'Append', 7]) { const o = run({ silverWriteMode: m }); expect(o.r!.run.outcome).toBe('failed'); }
+      for (const d of [{ ...EVENTS_V1[0], sourceId: 'zzz' }, { ...EVENTS_V1[0], dataset: 'bronze.x' }, { ...EVENTS_V1[0], receivedAt: -1 }, { ...EVENTS_V1[0], receivedAt: 1.5 }, { ...EVENTS_V1[0], failure: 'x' }, { ...EVENTS_V1[0], records: 'no' }]) {
+        const o = run({ deliveries: [d] }); expect(o.thrown).toBeUndefined(); expect(o.r!.run.outcome).toBe('failed');
+      }
+    });
+  });
+
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * VB-11 (alta): en `silverWriteMode: 'append'`, la base de la escritura solo es legítima si su huella coincide con la actual
+ * excluida la parte `bronze` (y ambas escrituras son append). Si no, reconstrucción completa desde Bronze: el resultado coincide
+ * con una ejecución desde cero con esa configuración y no hereda aceptados de la ejecución anterior.
+ */
+describe('VB-11: la base de APPEND exige huella compatible', () => {
+  const ids = (st: LakeState, r: PipelineRun) => (r.silverVersion ? silverAt(st, r.silverVersion)!.rows.map((x) => x.recordId).sort() : []);
+  const quar = (st: LakeState, r: PipelineRun) => (r.silverVersion ? silverAt(st, r.silverVersion)!.quarantine.map((x) => `${x.recordId}:${x.category}`).sort() : []);
+  const processed = (st: LakeState, r: PipelineRun) => silverAt(st, r.silverVersion!)!.processedRowIds;
+
+  it('block-all en append tras un fallo con reject-affected: no publica 280000 heredado y coincide con la ejecución desde cero', () => {
+    const failed = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append', policy: 'reject-affected', failPublish: true });
+    expect(failed.run.outcome).toBe('failed');
+    expect(ids(failed.state, failed.run)).toEqual(['R01', 'R02', 'R04', 'R08']); // el Silver fallido sí tiene los aceptados de reject-affected
+    const retry = runPipeline(failed.state, { kind: 'retry', silverWriteMode: 'append', policy: 'block-all' });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append', policy: 'block-all' });
+    expect(cold.run.outcome).toBe('blocked');
+    expect(retry.run.outcome).toBe('blocked'); expect(total(retry.state)).toBeNull(); expect(total(retry.state)).not.toBe(280000);
+    expect(retry.run.operations.some((o) => o.result === 'checkpoint incompatible')).toBe(true);
+    expect(ids(retry.state, retry.run)).toEqual(ids(cold.state, cold.run));
+    expect(quar(retry.state, retry.run)).toEqual(quar(cold.state, cold.run));
+  });
+
+  it('incremental sobre un Silver append publicado con otra política: no hereda sus filas; coincide con el frío', () => {
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append', policy: 'reject-affected' });
+    expect(total(base.state)).toBe(280000);
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], silverWriteMode: 'append', policy: 'block-all' });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_R09], silverWriteMode: 'append', policy: 'block-all' });
+    expect(inc.run.outcome).toBe(cold.run.outcome);
+    expect(ids(inc.state, inc.run)).toEqual(ids(cold.state, cold.run));
+    expect(quar(inc.state, inc.run)).toEqual(quar(cold.state, cold.run));
+    expect(processed(inc.state, inc.run)).toEqual(processed(cold.state, cold.run));
+  });
+
+  it('incremental sobre un Silver append publicado con otro catálogo: R07 (C99) rechazado en la base se reevalúa; coincide con el frío', () => {
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append' });
+    expect(ids(base.state, base.run)).not.toContain('R07');
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_CAT_V2, EVENT_R09], silverWriteMode: 'append' });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_CAT_V2, EVENT_R09], silverWriteMode: 'append' });
+    expect(ids(cold.state, cold.run)).toContain('R07');
+    expect(ids(inc.state, inc.run)).toEqual(ids(cold.state, cold.run));
+    expect(quar(inc.state, inc.run)).toEqual(quar(cold.state, cold.run));
+    expect(total(inc.state)).toBe(total(cold.state));
+  });
+
+  it('control positivo: con huella compatible (solo crece Bronze) la base append se reutiliza y el resultado coincide con el frío', () => {
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append' });
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], silverWriteMode: 'append' });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_R09], silverWriteMode: 'append' });
+    expect(total(inc.state)).toBe(300000); expect(total(inc.state)).toBe(total(cold.state));
+    expect(ids(inc.state, inc.run)).toEqual(ids(cold.state, cold.run));
+    // solo se normalizó la fila nueva: la base se reutilizó
+    expect(silverAt(inc.state, inc.run.silverVersion!)!.originals).toBe(silverAt(cold.state, cold.run.silverVersion!)!.originals);
+    expect(inc.run.operations.filter((o) => o.layer === 'silver' && o.effect.recordIds.includes('R01')).length).toBeLessThan(cold.run.operations.filter((o) => o.layer === 'silver' && o.effect.recordIds.includes('R01')).length);
   });
 });

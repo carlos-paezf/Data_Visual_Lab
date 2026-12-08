@@ -11,6 +11,10 @@ export type ProductId = 'ventas_por_ciudad' | 'ventas_detalle';
 export type PromotionPolicy = 'reject-affected' | 'block-all' | 'allow-warnings' | 'require-review' | 'authorized-exception';
 export type Severity = 'blocking' | 'error' | 'warning';
 export type SilverWriteMode = 'merge' | 'append';
+export type Classification = 'public' | 'internal' | 'restricted';
+/** Política de escritura de un Backfill: reemplazar la partición reprocesada o fusionar por clave de negocio. */
+export type WritePolicy = 'replace-partition' | 'merge';
+export const WRITE_POLICIES: readonly WritePolicy[] = ['replace-partition', 'merge'];
 
 /** Enumerados cerrados de configuración externa (se comparan sin normalizar: sin `trim` ni cambio de mayúsculas). */
 export const PROMOTION_POLICIES: readonly PromotionPolicy[] = ['reject-affected', 'block-all', 'allow-warnings', 'require-review', 'authorized-exception'];
@@ -72,6 +76,8 @@ export interface BronzeRow {
   readonly payload: Readonly<Record<string, string>>;
   readonly ingestedAt: number;
   readonly schemaVersion: string;
+  /** Presente si una eliminación controlada retiró atributos restringidos: conserva el hash del payload original. */
+  readonly redaction?: { readonly attributes: readonly string[]; readonly payloadHash: string; readonly actionId: string };
 }
 
 export interface BronzeVersion {
@@ -82,7 +88,13 @@ export interface BronzeVersion {
   readonly takenAt: number;
 }
 
-export interface CatalogRow { readonly customerId: string; readonly cityRaw: string }
+export interface CatalogRow {
+  readonly customerId: string;
+  readonly cityRaw: string;
+  /** Atributos ficticios restringidos del CRM (clasificación `restricted`); Silver los descarta (minimización). */
+  readonly email?: string;
+  readonly documento?: string;
+}
 export interface CatalogVersion {
   readonly version: string;
   readonly rows: readonly CatalogRow[];
@@ -104,7 +116,7 @@ export interface Correction {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const RULE_KINDS = [
-  'required', 'parse-amount', 'non-negative', 'amount-range', 'strict-date', 'normalize-city', 'referential', 'dedupe-business-key',
+  'required', 'parse-amount', 'non-negative', 'amount-range', 'strict-date', 'normalize-city', 'referential', 'dedupe-business-key', 'amount-min',
 ] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
@@ -149,7 +161,7 @@ export interface FieldSpec {
 
 export type ConditionType = 'technical-contract' | 'business-rule' | 'quality-expectation' | 'sla' | 'acceptance';
 export const CONDITION_CHECKS = [
-  'catalog-evidence', 'min-rows', 'conservation', 'max-reject-rate', 'reconciliation', 'schema-valid', 'min-coverage',
+  'catalog-evidence', 'min-rows', 'conservation', 'max-reject-rate', 'reconciliation', 'schema-valid', 'min-coverage', 'source-coverage', 'classification',
 ] as const;
 export type ConditionCheckKind = (typeof CONDITION_CHECKS)[number];
 
@@ -182,7 +194,7 @@ export interface DataContract {
   readonly validTo?: string;
   readonly frequency: string;
   readonly compatibility: 'backward' | 'forward' | 'full' | 'none';
-  readonly classification: 'public' | 'internal' | 'restricted';
+  readonly classification: Classification;
   readonly treatment: string;
   readonly promotionCondition: readonly Condition[];
   readonly publicationCondition: readonly Condition[];
@@ -244,6 +256,10 @@ export interface SilverRow {
   readonly appliedRules: readonly string[];
   readonly correctionIds: readonly string[];
   readonly sourceRowIds: readonly string[];
+  /** Seudónimo determinista del cliente (seudonimización SIMULADA, no anonimización). `customerId` queda como clave interna de integración. */
+  readonly customerToken?: string;
+  /** Columna opcional `canal` propagada desde Bronze (I14). */
+  readonly canal?: string;
   /** Presente solo si la fila avanzó por una excepción autorizada. */
   readonly exceptionRef?: string;
 }
@@ -287,6 +303,8 @@ export interface SilverVersion {
   /** Registros válidos retenidos por una decisión de gate (bloqueo, revisión). */
   readonly heldValid: number;
   readonly processedRowIds: readonly string[];
+  /** Presente solo en versiones producidas por un Backfill. */
+  readonly backfill?: BackfillInfo;
   readonly purged: boolean;
   readonly contentKey: string;
 }
@@ -310,7 +328,10 @@ export interface GoldDetailRow {
   readonly txnId: string;
   readonly recordId: string;
   readonly silverRowId: string;
-  readonly customerId: string;
+  /** Obsoleto desde D.1: el detalle expone `customerToken`; el identificador de cliente ya no se publica. */
+  readonly customerId?: string;
+  /** Seudónimo del cliente (seudonimización simulada). */
+  readonly customerToken?: string;
   readonly city: string;
   readonly amountCop: number;
   readonly saleDate: string | null;
@@ -344,6 +365,38 @@ export interface Manifest {
   readonly contractVersions: Readonly<Record<string, string>>;
   readonly contributingRecordIds: readonly string[];
   readonly publishedAt: number | null;
+  /** Tiempos separados: del dato, de ingestión, de procesamiento y de publicación (D.4). */
+  readonly times?: ManifestTimes;
+  /** Versiones de dataset separadas de las versiones de contrato (D.4). */
+  readonly datasetVersions?: { readonly bronze: number; readonly catalog: string | null; readonly silver: number };
+  /** Si la versión se creó por restauración: de qué versión se copió. */
+  readonly restoredFrom?: { readonly productId: ProductId; readonly version: number };
+}
+export interface ManifestTimes {
+  /** Rango de fechas de venta (ISO) de los registros contribuyentes; `null` si no hay fechas. */
+  readonly dataTime: { readonly from: string | null; readonly to: string | null };
+  readonly ingestedAt: number | null;
+  readonly processedAt: number;
+  readonly publishedAt: number | null;
+}
+/** Cobertura declarada de un producto: qué fuentes y qué filas cubre; una versión incompleta se rotula, nunca se oculta. */
+export interface Completeness {
+  readonly complete: boolean;
+  readonly scope: 'full' | 'backfill';
+  readonly expectedSources: readonly SourceId[];
+  readonly missingSources: readonly SourceId[];
+  readonly sourceCoverage: number | null;
+  readonly reprocessed: number;
+  readonly carriedOver: number;
+  readonly notCovered: number;
+  readonly note: string;
+}
+export interface BackfillInfo {
+  readonly interval: BackfillInterval;
+  readonly writePolicy: WritePolicy;
+  readonly baseSilverVersion: number | null;
+  readonly reprocessedRecordIds: readonly string[];
+  readonly staleKeptRecordIds: readonly string[];
 }
 
 export interface ProductVersion {
@@ -359,6 +412,8 @@ export interface ProductVersion {
   readonly manifest: Manifest;
   readonly purged: boolean;
   readonly contentKey: string;
+  /** Cobertura declarada (D.4). Ausente en versiones anteriores al Incremento D. */
+  readonly completeness?: Completeness;
 }
 
 export interface DataProduct {
@@ -418,8 +473,14 @@ export interface Checkpoint {
   readonly configFingerprint?: string;
 }
 
-export type RunKind = 'initial' | 'reprocess' | 'incremental' | 'retry';
-export const RUN_KINDS: readonly RunKind[] = ['initial', 'reprocess', 'incremental', 'retry'];
+export type RunKind = 'initial' | 'reprocess' | 'incremental' | 'retry' | 'backfill';
+export const RUN_KINDS: readonly RunKind[] = ['initial', 'reprocess', 'incremental', 'retry', 'backfill'];
+/** Intervalo de un Backfill: lotes concretos o un rango de fechas de venta (aaaa-mm-dd, inclusive). Nunca ambos. */
+export interface BackfillInterval {
+  readonly batches?: readonly string[];
+  readonly from?: string;
+  readonly to?: string;
+}
 export type RunOutcome = 'published' | 'unchanged' | 'blocked' | 'review-required' | 'failed';
 
 export interface RunRequest {
@@ -438,8 +499,30 @@ export interface RunRequest {
   readonly silverWriteMode?: SilverWriteMode;
   /** Aplicar las correcciones ingeridas (por defecto true). */
   readonly applyCorrections?: boolean;
-  /** Simula un error al escribir/publicar Gold. */
+  /** Simula un error al escribir/publicar Gold (I12). */
   readonly failPublish?: boolean;
+  /** Error técnico en una operación de Silver (I10): la ejecución falla con el checkpoint de Bronze válido. */
+  readonly failOperation?: 'normalize';
+  /** Fallo de escritura de Silver (I11): el Silver anterior y la publicación vigente quedan intactos. */
+  readonly failSilverWrite?: boolean;
+  /** Checkpoint perdido o inconsistente (I13): se descarta y se reprocesa desde Bronze. */
+  readonly checkpointFault?: 'lost' | 'inconsistent';
+  /** Backfill: intervalo reprocesado (obligatorio con kind 'backfill'; también lo admite 'retry' para reintentar un Backfill). */
+  readonly interval?: BackfillInterval;
+  /** Versión del conjunto de reglas a usar (si no se pasan `rules`): 'rules-v1' | 'rules-v2'. */
+  readonly rulesVersion?: string;
+  /** Versión del conjunto de contratos a usar (si no se pasan `contracts`): '1.0' | '2.0'. */
+  readonly contractVersion?: string;
+  /** Política de escritura del Backfill (por defecto 'replace-partition'). */
+  readonly writePolicy?: WritePolicy;
+  /** Productos que recalcula un Backfill (por defecto, todos). */
+  readonly products?: readonly ProductId[];
+  /** Columnas expuestas por producto (por defecto las del catálogo de gobernanza); lo evalúa GC-CLASIFICACION. */
+  readonly productColumns?: Readonly<Partial<Record<ProductId, readonly string[]>>>;
+  /** Confirma publicar una versión incompleta sobre una publicación completa (nunca ocurre en silencio). */
+  readonly confirmPartial?: boolean;
+  /** Incidentes del catálogo aplicados a la petición (informativo; los registra `applyIncident`). */
+  readonly incidents?: readonly string[];
   /** Concesiones de excepción (se validan como dato); solo las usa la política authorized-exception. */
   readonly exceptions?: unknown;
   readonly at?: number;
@@ -470,6 +553,20 @@ export interface PipelineRun {
 
 export interface RetentionPolicy { readonly keepLast: number | null }
 
+/** Acción de gobernanza registrada (nunca silenciosa): eliminación controlada, purga, rollback o restauración. */
+export interface LakeAction {
+  readonly actionId: string;
+  readonly kind: 'retention-delete-attributes' | 'retention-purge' | 'rollback' | 'restore';
+  readonly at: number;
+  readonly by: string;
+  readonly reason: string;
+  readonly layer: LayerId;
+  readonly productId?: ProductId;
+  readonly details: Readonly<Record<string, string | number | boolean | null>>;
+  /** Evidencia conservada: identidad y hash del payload original (sin los atributos eliminados). */
+  readonly evidence: readonly { readonly id: string; readonly hash?: string; readonly attributes?: readonly string[] }[];
+}
+
 export interface LakeState {
   readonly bronze: readonly BronzeRow[];
   readonly receipts: ReceiptLog;
@@ -486,6 +583,8 @@ export interface LakeState {
   readonly checkpoints: readonly Checkpoint[];
   readonly retention: RetentionPolicy;
   readonly clock: number;
+  /** Acciones de gobernanza registradas (D.1/D.4); ausente = ninguna. */
+  readonly actions?: readonly LakeAction[];
 }
 
 /** Vista reconstruida de una ejecución tras aplicar `position` operaciones. */

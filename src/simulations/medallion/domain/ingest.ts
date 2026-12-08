@@ -47,6 +47,13 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
   const badCorrection = delivery.dataset === 'bronze.correcciones' && delivery.records.some((r) => !CORRECTION_FIELDS.includes(r.payload.field ?? ''));
   if (violations.length > 0 || badCorrection) {
     const first = violations[0];
+    // Un productor que renombra o añade campos no declarados Y deja sin enviar un campo obligatorio rompe el contrato ingest→bronze (I09).
+    const declared = new Set(DATASET_SCHEMAS[delivery.dataset].map((f) => f.name));
+    const undeclared = [...new Set(delivery.records.flatMap((r) => Object.keys(r.payload).filter((k) => !declared.has(k))))];
+    const missing = [...new Set(violations.map((v) => v.message.replace('falta el campo ', '')))];
+    if (violations.length > 0 && undeclared.length > 0) {
+      return reject(mk('technical-reject', `Contrato ingest→bronze incompatible: faltan ${missing.join(', ')} y llegan campos no declarados (${undeclared.join(', ')}); posible renombramiento del productor`));
+    }
     return reject(mk('parse-error', first ? `Registro ${delivery.records[first.index].recordId}: ${first.message}` : 'Campo de corrección no permitido'));
   }
 
@@ -61,7 +68,10 @@ export function ingestDelivery(state: LakeState, delivery: Delivery, opts: { ide
     const versions = [...new Set(delivery.records.map((r) => r.payload.catalogVersion))];
     const added: CatalogVersion[] = versions.filter((v) => !catalogs.some((c) => c.version === v)).map((v) => deepFreeze({
       version: v, publishedAt: delivery.receivedAt,
-      rows: delivery.records.filter((r) => r.payload.catalogVersion === v).map((r) => ({ customerId: r.payload.customerId, cityRaw: r.payload.cityRaw })),
+      rows: delivery.records.filter((r) => r.payload.catalogVersion === v).map((r) => ({
+        customerId: r.payload.customerId, cityRaw: r.payload.cityRaw,
+        ...(typeof r.payload.email === 'string' ? { email: r.payload.email } : {}), ...(typeof r.payload.documento === 'string' ? { documento: r.payload.documento } : {}),
+      })),
     }));
     catalogs = [...catalogs, ...added];
   }

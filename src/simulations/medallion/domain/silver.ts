@@ -1,3 +1,4 @@
+import { pseudonymize } from './classification';
 import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate';
 import { own } from './safe';
 import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
@@ -71,6 +72,7 @@ function prepare(row: BronzeRow, corrections: readonly Correction[]): Prepared {
   return { row, fields, correctionIds, correctedFields };
 }
 
+const present = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const worst = (cs: readonly CheckResult[]): CheckResult => [...cs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0];
 
 export function buildSilver(input: SilverInput): SilverBuild {
@@ -155,6 +157,8 @@ export function buildSilver(input: SilverInput): SilverBuild {
         silverRowId: `S-${p.row.rowId}`, txnId: (p.fields.txn ?? '').trim(), recordId: id, customerId: (p.fields.cliente ?? '').trim(), amountCop: parseAmount(p.fields.importe)!,
         saleDate: p.correctedFields.includes('fecha') ? parseCorrectionDate(p.fields.fecha) : parseStrictDate(p.fields.fecha), city: norm === '' ? UNMATCHED_CITY : norm, cityRaw,
         appliedRules: [...cs.filter((c) => c.status === 'pass').map((c) => c.ruleId), ...(dedupe && dupWinners.has(p.row.rowId) ? [dedupe.id] : [])],
+        // Minimización (D.1): email y documento nunca llegan a Silver; el cliente se seudonimiza (simulado). La columna opcional `canal` se propaga (I14).
+        customerToken: pseudonymize((p.fields.cliente ?? '').trim()), ...(present(own(p.fields, 'canal')) ? { canal: String(own(p.fields, 'canal')).trim() } : {}),
         correctionIds: p.correctionIds, sourceRowIds: [p.row.rowId], ...(exception ? { exceptionRef: refs.join(',') } : {}),
       };
       rows.push(row);

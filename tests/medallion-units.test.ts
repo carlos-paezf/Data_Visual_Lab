@@ -67,7 +67,7 @@ describe('gate: decisión agregada por política', () => {
   it('evaluateConditions: sin evidencia no es cumplimiento', () => {
     const cC = contractFor(CONTRACTS_V1, 'gold→consumo');
     const r = evaluateConditions(cC.publicationCondition, cC, { originals: 8, accepted: 4, rejected: 3, duplicates: 1, held: 0 });
-    expect(r.map((x) => [x.ruleId, x.status])).toEqual([['GC-RECONCILIACION', 'insufficient-evidence'], ['GC-ESQUEMA', 'insufficient-evidence'], ['GC-COBERTURA', 'insufficient-evidence']]);
+    expect(r.map((x) => [x.ruleId, x.status])).toEqual([['GC-RECONCILIACION', 'insufficient-evidence'], ['GC-ESQUEMA', 'insufficient-evidence'], ['GC-COBERTURA', 'insufficient-evidence'], ['GC-COBERTURA-FUENTES', 'insufficient-evidence'], ['GC-CLASIFICACION', 'insufficient-evidence']]);
   });
 });
 

@@ -15,6 +15,8 @@ export interface OracleInput {
   readonly policy: PromotionPolicy;
   /** Concesiones de excepción del gate bronze→silver (recordId ausente = condición de conjunto). */
   readonly grants?: readonly { readonly grantId: string; readonly ruleId: string; readonly recordId?: string }[];
+  /** `rules-v2`: importe mínimo de negocio (inclusive). Ausente = `rules-v1` (sin mínimo). Los negativos no se evalúan aquí. */
+  readonly minAmount?: number;
 }
 export interface OracleOutput {
   readonly decision: 'authorized' | 'partial' | 'blocked' | 'review-required';
@@ -100,6 +102,7 @@ export function reference(input: OracleInput): OracleOutput {
     if (e.f.importe !== undefined && e.f.importe.trim() !== '') {
       if (amount === null) list.push('R-IMPORTE-FORMATO'); else if (amount < 0) list.push('R-IMPORTE-NO-NEGATIVO');
     }
+    if (input.minAmount !== undefined && amount !== null && amount >= 0 && amount < input.minAmount) list.push('R-IMPORTE-MINIMO');
     if ((e.f.fecha ?? '').trim() !== '' && !dateOk(e.f.fecha, e.corrected.includes('fecha'))) list.push('R-FECHA-ESTRICTA');
     const cli = (e.f.cliente ?? '').trim();
     const row = input.catalog.find((c) => c.customerId === cli);
@@ -160,10 +163,10 @@ const catalogRows = (records: readonly SourceRecord[]) => records.map((r) => ({ 
 const cor = { targetRecordId: COR_001.targetRecordId, field: COR_001.field, value: COR_001.value };
 
 /** Oráculo de v1, v2 y v3 a partir de las cadenas de origen. */
-export function referenceScenario(version: 'v1' | 'v2' | 'v3', policy: PromotionPolicy = 'reject-affected', grants: OracleInput['grants'] = []): OracleOutput {
+export function referenceScenario(version: 'v1' | 'v2' | 'v3', policy: PromotionPolicy = 'reject-affected', grants: OracleInput['grants'] = [], rules: 'rules-v1' | 'rules-v2' = 'rules-v1'): OracleOutput {
   return reference({
     sales: version === 'v3' ? [...SALES_V1, SALE_R09] : SALES_V1,
     catalog: catalogRows(version === 'v1' ? CATALOG_V1_RECORDS : CATALOG_V2_RECORDS),
-    corrections: version === 'v1' ? [] : [cor], policy, grants,
+    corrections: version === 'v1' ? [] : [cor], policy, grants, ...(rules === 'rules-v2' ? { minAmount: 50_000 } : {}),
   });
 }

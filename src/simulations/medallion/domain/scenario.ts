@@ -33,9 +33,15 @@ export const SALES_V1: readonly SourceRecord[] = deepFreeze([
 /** Registro incremental de v3 (evento EV-0009). */
 export const SALE_R09: SourceRecord = deepFreeze(sale('R09', 'ecommerce', 'T008', 'C01', '20.000', '04/12/2026'));
 
+/** Atributos restringidos FICTICIOS del CRM (D.1): `cliente01@ejemplo.test`, `CC-0000001`. No intervienen en ninguna cifra. */
+const restrictedOf = (customerId: string): { email: string; documento: string } => {
+  const n = customerId.replace(/\D/g, '').padStart(2, '0');
+  return { email: `cliente${n}@ejemplo.test`, documento: `CC-${n.padStart(7, '0')}` };
+};
+
 const catalogRecords = (version: string, rows: readonly (readonly [string, string])[]): readonly SourceRecord[] =>
   rows.map(([customerId, cityRaw]) => ({
-    recordId: `K-${customerId}@${version}`, sourceId: 'crm', format: 'SQL', payload: { customerId, cityRaw, catalogVersion: version },
+    recordId: `K-${customerId}@${version}`, sourceId: 'crm', format: 'SQL', payload: { customerId, cityRaw, catalogVersion: version, ...restrictedOf(customerId) },
   }));
 
 /** Catálogo v1: C01 → « bogotá », C02 → «MEDELLÍN», C03 → «Cali» (suciedad intencional de formato). */

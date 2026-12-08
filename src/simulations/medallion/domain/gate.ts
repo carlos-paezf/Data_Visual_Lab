@@ -1,5 +1,6 @@
+import { classificationRank } from './classification';
 import { clip, own } from './safe';
-import type { CheckResult, Condition, DataContract, ExceptionGrant, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
+import type { CheckResult, Classification, Condition, DataContract, ExceptionGrant, GateDecision, GateId, GateOutcome, PromotionPolicy } from './types';
 
 /**
  * Quality Gates: resultados por comprobación y decisión agregada según la política de promoción (especificación §6).
@@ -24,6 +25,10 @@ export interface GateContext {
   readonly goldTotal?: number | null;
   readonly schemaViolations?: number;
   readonly coverage?: number | null;
+  /** Fracción de fuentes esperadas que entregaron (1 = todas); `null` = sin evidencia. */
+  readonly sourceCoverage?: number | null;
+  /** Clasificación más alta entre las columnas que expondrán los productos y los atributos que la superan. */
+  readonly exposure?: { readonly highest: Classification; readonly offenders: readonly string[] };
 }
 
 /** Evalúa las condiciones declarativas de un contrato (a nivel de conjunto: sin `recordId`). */
@@ -56,6 +61,16 @@ export function evaluateConditions(conditions: readonly Condition[], contract: D
       case 'min-coverage':
         expected = `cobertura ≥ ${limit ?? 0}`; observed = ctx.coverage == null ? null : ctx.coverage.toFixed(3);
         status = ctx.coverage == null ? 'insufficient-evidence' : ctx.coverage >= (limit ?? 0) ? 'pass' : 'fail'; break;
+      case 'source-coverage':
+        expected = `fuentes que entregaron ≥ ${limit ?? 1}`; observed = ctx.sourceCoverage == null ? null : ctx.sourceCoverage.toFixed(3);
+        status = ctx.sourceCoverage == null ? 'insufficient-evidence' : ctx.sourceCoverage >= (limit ?? 1) ? 'pass' : 'fail'; break;
+      case 'classification': {
+        const authorized = contract.classification;
+        expected = `columnas expuestas ≤ ${authorized}`;
+        if (!ctx.exposure) { observed = null; status = 'insufficient-evidence'; break; }
+        observed = ctx.exposure.offenders.length ? `${ctx.exposure.highest} (${ctx.exposure.offenders.join(', ')})` : ctx.exposure.highest;
+        status = classificationRank(ctx.exposure.highest) <= classificationRank(authorized) ? 'pass' : 'fail'; break;
+      }
     }
     return { checkId: `${c.id}:${contract.id}`, ruleId: c.id, ruleVersion: contract.version, observed, expected, severity: c.severity, status };
   });
@@ -72,6 +87,8 @@ export interface GateOptions {
   readonly expiredGrants?: readonly ExceptionGrant[];
   /** Instante de la ejecución (para el rastro de concesiones caducadas). */
   readonly at?: number;
+  /** Condiciones de conjunto (por id) que, con `block-all`/`require-review`, bloquean aunque su severidad sea `error` (p. ej. cobertura de fuentes). */
+  readonly escalateSetErrors?: ReadonlySet<string>;
 }
 
 /**
@@ -85,11 +102,12 @@ export interface GateOptions {
  */
 export function decideGate(gate: GateId, policy: PromotionPolicy, checks: readonly CheckResult[], candidateIds: readonly string[], opts: GateOptions = {}): GateDecision {
   const problems = checks.filter(isProblem);
-  const setBlocking = problems.filter((c) => c.recordId === undefined && c.severity === 'blocking');
+  const strict = policy === 'block-all' || policy === 'require-review';
+  const setBlocking = problems.filter((c) => c.recordId === undefined && (c.severity === 'blocking' || (strict && c.severity === 'error' && (opts.escalateSetErrors?.has(c.ruleId) ?? false))));
   const recordProblems = new Map<string, CheckResult[]>();
   for (const c of problems) if (c.recordId !== undefined) recordProblems.set(c.recordId, [...(recordProblems.get(c.recordId) ?? []), c]);
   const reasons: string[] = [];
-  const setWarnings = problems.filter((c) => c.recordId === undefined && c.severity !== 'blocking');
+  const setWarnings = problems.filter((c) => c.recordId === undefined && !setBlocking.includes(c) && c.severity !== 'blocking');
   for (const c of setWarnings) reasons.push(`Aviso de conjunto ${clip(c.ruleId)}: ${c.status} (observado ${clip(c.observed ?? '—')}, esperado ${clip(c.expected)})`);
   const unpromotable = opts.unpromotable ?? new Set<string>();
   const done = (decision: GateOutcome, promoted: readonly string[], held: readonly string[], exceptions: readonly string[] = [], out: readonly CheckResult[] = checks): GateDecision =>

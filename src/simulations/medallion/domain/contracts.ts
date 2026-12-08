@@ -17,14 +17,14 @@ const cond = (id: string, type: ConditionType, severity: Condition['severity'], 
 
 /** Esquemas de las cargas útiles de Bronze por dataset (todo texto: el origen no se interpreta al ingerir). */
 export const DATASET_SCHEMAS: Readonly<Record<DatasetId, readonly FieldSpec[]>> = deepFreeze({
-  'bronze.ventas_raw': [field('txn', 'string'), field('cliente', 'string'), field('importe', 'string'), field('fecha', 'string')],
-  'bronze.clientes_raw': [field('customerId', 'string'), field('cityRaw', 'string'), field('catalogVersion', 'string')],
+  'bronze.ventas_raw': [field('txn', 'string'), field('cliente', 'string'), field('importe', 'string'), field('fecha', 'string'), field('canal', 'string', false)],
+  'bronze.clientes_raw': [field('customerId', 'string'), field('cityRaw', 'string'), field('catalogVersion', 'string'), field('email', 'string', false), field('documento', 'string', false)],
   'bronze.correcciones': [field('correctionId', 'string'), field('targetRecordId', 'string'), field('field', 'string'), field('value', 'string'), field('evidence', 'string'), field('authorizedBy', 'string')],
 });
 
 export const SILVER_SCHEMA: readonly FieldSpec[] = deepFreeze([
   field('silverRowId', 'string'), field('txnId', 'string'), field('recordId', 'string'), field('customerId', 'string'),
-  field('amountCop', 'integer'), field('saleDate', 'date', true, true), field('city', 'string'),
+  field('amountCop', 'integer'), field('saleDate', 'date', true, true), field('city', 'string'), field('customerToken', 'string', false),
 ]);
 export const GOLD_CITY_SCHEMA: readonly FieldSpec[] = deepFreeze([field('city', 'string'), field('transactions', 'integer'), field('total', 'integer')]);
 
@@ -61,17 +61,75 @@ const CONTRACT_DEFS: DataContract[] = [
   {
     id: 'C-GOLD-CONSUMO', version: '1.0', gate: 'gold→consumo', producer: 'gold', consumer: 'consumidores-autorizados', owner: 'analitica',
     dataset: 'gold.ventas_por_ciudad', schema: GOLD_CITY_SCHEMA, keys: ['city'], rules: [],
-    thresholds: { minCoverage: 0.5 }, validFrom: '2026-12-01', frequency: 'por publicación', compatibility: 'backward', classification: 'internal',
+    thresholds: { minCoverage: 0.5, minSourceCoverage: 1 }, validFrom: '2026-12-01', frequency: 'por publicación', compatibility: 'backward', classification: 'internal',
     treatment: 'publicar de forma atómica; versión anterior intacta ante cualquier fallo',
     promotionCondition: [],
     publicationCondition: [
       cond('GC-RECONCILIACION', 'technical-contract', 'blocking', 'Total de Gold = suma de los importes que contribuyen', 'reconciliation'),
       cond('GC-ESQUEMA', 'technical-contract', 'blocking', 'Las filas cumplen el esquema del contrato', 'schema-valid'),
       cond('GC-COBERTURA', 'sla', 'warning', 'La cobertura (aceptados / originales) alcanza el mínimo', 'min-coverage', 'minCoverage'),
+      cond('GC-COBERTURA-FUENTES', 'sla', 'error', 'Todas las fuentes esperadas entregaron: si no, la publicación se rotula incompleta (o se bloquea con block-all)', 'source-coverage', 'minSourceCoverage'),
+      cond('GC-CLASIFICACION', 'acceptance', 'blocking', 'Ningún producto publica columnas por encima de la clasificación autorizada para sus consumidores', 'classification'),
     ],
   },
 ];
 export const CONTRACTS_V1: readonly DataContract[] = deepFreeze(CONTRACT_DEFS);
+
+/**
+ * `contracts-v2` (D.5): declarativos como v1. Ingestión admite la columna opcional `canal` (compatible); Bronze→Silver exige además la regla de
+ * importe mínimo de `rules-v2` y declara el token; Silver→Gold y Gold→consumo suben de versión sin cambiar umbrales.
+ */
+const SILVER_SCHEMA_V2: readonly FieldSpec[] = [...SILVER_SCHEMA.filter((f) => f.name !== 'customerToken'), field('customerToken', 'string'), field('canal', 'string', false)];
+const upTo2 = (c: DataContract): DataContract => ({ ...c, version: '2.0', validFrom: '2026-12-05' });
+export const CONTRACTS_V2: readonly DataContract[] = deepFreeze(CONTRACTS_V1.map((c): DataContract => {
+  switch (c.gate) {
+    case 'bronze→silver': return { ...upTo2(c), schema: SILVER_SCHEMA_V2, rules: [...c.rules, 'R-IMPORTE-MINIMO'], treatment: `${c.treatment}; importe mínimo de negocio (rules-v2)` };
+    case 'silver→gold': return { ...upTo2(c), schema: SILVER_SCHEMA_V2 };
+    default: return upTo2(c);
+  }
+}));
+/** Conjuntos de contratos conocidos por versión (para `RunRequest.contractVersion`). */
+export const CONTRACT_SETS: Readonly<Record<string, readonly DataContract[]>> = deepFreeze({ '1.0': CONTRACTS_V1, '2.0': CONTRACTS_V2 });
+
+export interface ContractChange { readonly what: string; readonly from: string; readonly to: string }
+export interface ContractDiff {
+  readonly contractId: string;
+  readonly gate: GateId;
+  readonly fromVersion: string | null;
+  readonly toVersion: string | null;
+  readonly status: 'added' | 'removed' | 'changed';
+  readonly changes: readonly ContractChange[];
+}
+
+/** Diferencias declarativas entre dos conjuntos de contratos: esquema, reglas, umbrales, condiciones, clasificación y compatibilidad. */
+export function diffContracts(a: readonly DataContract[], b: readonly DataContract[]): ContractDiff[] {
+  const out: ContractDiff[] = [];
+  const list = (xs: readonly string[]) => [...xs].sort().join(',');
+  for (const y of b) {
+    const x = a.find((c) => c.id === y.id);
+    if (!x) { out.push({ contractId: y.id, gate: y.gate, fromVersion: null, toVersion: y.version, status: 'added', changes: [] }); continue; }
+    const changes: ContractChange[] = [];
+    const add = (what: string, from: string, to: string) => { if (from !== to) changes.push({ what, from, to }); };
+    add('version', x.version, y.version); add('compatibility', x.compatibility, y.compatibility); add('classification', x.classification, y.classification);
+    add('owner', x.owner, y.owner); add('dataset', x.dataset, y.dataset); add('keys', list(x.keys), list(y.keys)); add('rules', list(x.rules), list(y.rules));
+    for (const k of new Set([...Object.keys(x.thresholds), ...Object.keys(y.thresholds)])) add(`threshold:${k}`, String(own(x.thresholds, k) ?? '—'), String(own(y.thresholds, k) ?? '—'));
+    for (const n of new Set([...x.schema.map((f) => f.name), ...y.schema.map((f) => f.name)])) {
+      const fx = x.schema.find((f) => f.name === n); const fy = y.schema.find((f) => f.name === n);
+      const show = (f?: FieldSpec) => (f ? `${f.type}${f.required ? '' : '?'}` : '—');
+      add(`schema:${n}`, show(fx), show(fy));
+    }
+    for (const [k, cx, cy] of [['promotion', x.promotionCondition, y.promotionCondition], ['publication', x.publicationCondition, y.publicationCondition]] as const) {
+      for (const id of new Set([...cx.map((c) => c.id), ...cy.map((c) => c.id)])) {
+        const px = cx.find((c) => c.id === id); const py = cy.find((c) => c.id === id);
+        const show = (c?: Condition) => (c ? `${c.severity}/${c.check}${c.threshold ? `(${c.threshold})` : ''}` : '—');
+        add(`${k}:${id}`, show(px), show(py));
+      }
+    }
+    if (changes.length) out.push({ contractId: y.id, gate: y.gate, fromVersion: x.version, toVersion: y.version, status: 'changed', changes });
+  }
+  for (const x of a) if (!b.some((c) => c.id === x.id)) out.push({ contractId: x.id, gate: x.gate, fromVersion: x.version, toVersion: null, status: 'removed', changes: [] });
+  return out;
+}
 
 export function contractFor(contracts: readonly DataContract[], gate: GateId): DataContract {
   const c = contracts.find((x) => x.gate === gate);
@@ -173,7 +231,7 @@ function validateContractSetUnsafe(input: unknown, rules?: RuleSet): Validated<r
     if (!isRecord(rawThresholds)) err('missing-field', `${p}.thresholds`, 'Faltan los umbrales');
     else for (const [k, v] of Object.entries(rawThresholds)) {
       if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) err('invalid-value', `${p}.thresholds.${k}`, 'El umbral debe ser un número finito no negativo');
-      else if ((k === 'minCoverage' || k === 'maxRejectRate') && v > 1) err('invalid-value', `${p}.thresholds.${k}`, 'La proporción debe estar entre 0 y 1');
+      else if ((k === 'minCoverage' || k === 'maxRejectRate' || k === 'minSourceCoverage') && v > 1) err('invalid-value', `${p}.thresholds.${k}`, 'La proporción debe estar entre 0 y 1');
       else setOwn(thresholds, k, v);
     }
     const conds = (k: string): Condition[] => {

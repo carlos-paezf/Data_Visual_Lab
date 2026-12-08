@@ -11,3 +11,6 @@ export * from './versions';
 export * from './pipeline';
 export * from './lineage';
 export * from './metrics';
+export * from './governance';
+export * from './schema';
+export * from './incidents';

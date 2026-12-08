@@ -1,16 +1,18 @@
-import { CONTRACTS_V1, GOLD_CITY_SCHEMA, contractFor, contractVersions, validateContractSet, validateExceptionGrants, validateRows } from './contracts';
+import { CONTRACTS_V1, CONTRACT_SETS, GOLD_CITY_SCHEMA, contractFor, contractVersions, validateContractSet, validateExceptionGrants, validateRows } from './contracts';
 import { deepFreeze } from './freeze';
 import { decideGate, evaluateConditions, gateAdvances } from './gate';
-import { PRODUCT_IDS, buildCandidate, cityRowsOf, nonPublishable, publishVersion, supersede } from './gold';
+import { exposedClassification } from './governance';
+import { PRODUCT_IDS, aggregateByCity, buildCandidate, cityRowsOf, nonPublishable, publishVersion, supersede } from './gold';
 import { ingestDelivery, salesRows } from './ingest';
 import { DataError, canonicalJson, clip, cloneData, hashText, own } from './safe';
-import { RULES_V1, isRecord, validateRuleSet } from './rules';
-import { buildSilver, reconcileQuarantine, silverTotal } from './silver';
+import { RULESETS, RULES_V1, isRecord, parseCorrectionDate, parseStrictDate, validateRuleSet } from './rules';
+import { buildSilver, compareByPrecedence, reconcileQuarantine, silverTotal } from './silver';
 import { catalogAt, goldAt, publishedOf, silverAt } from './versions';
-import { DATASET_IDS, PROMOTION_POLICIES, RUN_KINDS, SILVER_WRITE_MODES, SOURCE_IDS } from './types';
+import { DATASET_IDS, PROMOTION_POLICIES, RUN_KINDS, SILVER_WRITE_MODES, SOURCE_IDS, WRITE_POLICIES } from './types';
 import type {
-  BronzeRow, BronzeVersion, CatalogVersion, Checkpoint, ConfigError, Counters, CounterKey, DataContract, DraftOperation, GateDecision, GoldRow, LakeState, Operation, PipelineRun,
-  ProductId, ProductVersion, PromotionPolicy, RunIncident, RunKind, RunOutcome, RunRequest, RunView, RuleSet, SilverVersion, SilverWriteMode, ExceptionGrant, Delivery,
+  BackfillInfo, BackfillInterval, BronzeRow, BronzeVersion, CatalogVersion, Checkpoint, Completeness, ConfigError, Correction, Counters, CounterKey, DataContract, DraftOperation, GateDecision, GoldRow,
+  LakeState, Operation, PipelineRun, ProductId, ProductVersion, PromotionPolicy, QuarantineEntry, RunIncident, RunKind, RunOutcome, RunRequest, RunView, RuleSet, SilverRow, SilverVersion, SilverWriteMode,
+  ExceptionGrant, Delivery, WritePolicy, CheckResult,
 } from './types';
 
 /**
@@ -40,10 +42,30 @@ function validateRequest(req: RunRequest, clock: number): ConfigError[] {
     if (typeof at !== 'number' || !Number.isFinite(at) || !Number.isInteger(at) || at < 0) err('invalid-value', '$.at', 'El instante de la ejecución (at) debe ser un entero finito no negativo');
     else if (at < clock) err('invalid-value', '$.at', `El instante de la ejecución (at = ${at}) no puede ser anterior al reloj del lago (${clock})`);
   }
-  for (const k of ['idempotentIngest', 'applyCorrections', 'failPublish'] as const) {
+  for (const k of ['idempotentIngest', 'applyCorrections', 'failPublish', 'failSilverWrite', 'confirmPartial'] as const) {
     const v = own(req, k);
     if (v !== undefined && typeof v !== 'boolean') err('invalid-type', `$.${k}`, `${k} debe ser booleano`);
   }
+  const fo = own(req, 'failOperation'); const cfault = own(req, 'checkpointFault'); const wpol = own(req, 'writePolicy');
+  if (fo !== undefined && fo !== 'normalize') err('invalid-value', '$.failOperation', `Operación de fallo no válida: ${clip(fo)}`);
+  if (cfault !== undefined && cfault !== 'lost' && cfault !== 'inconsistent') err('invalid-value', '$.checkpointFault', `Fallo de checkpoint no válido: ${clip(cfault)}`);
+  if (wpol !== undefined && (typeof wpol !== 'string' || !(WRITE_POLICIES as readonly string[]).includes(wpol))) err('invalid-value', '$.writePolicy', `Política de escritura no válida: ${clip(wpol)}`);
+  for (const k of ['rulesVersion', 'contractVersion'] as const) { const v = own(req, k); if (v !== undefined && (typeof v !== 'string' || v === '')) err('invalid-type', `$.${k}`, `${k} debe ser texto no vacío`); }
+  const prods = own(req, 'products');
+  if (prods !== undefined && (!Array.isArray(prods) || prods.length === 0 || prods.some((x) => typeof x !== 'string' || !(PRODUCT_IDS as readonly string[]).includes(x)))) err('invalid-value', '$.products', 'products debe ser una lista no vacía de productos conocidos');
+  const pcols = own(req, 'productColumns');
+  if (pcols !== undefined) {
+    if (!isRecord(pcols)) err('invalid-type', '$.productColumns', 'productColumns debe ser un objeto');
+    else for (const [k, v] of Object.entries(pcols)) if (!(PRODUCT_IDS as readonly string[]).includes(k) || !Array.isArray(v) || v.some((x) => typeof x !== 'string' || x === '')) err('invalid-value', `$.productColumns.${clip(k, 60)}`, 'Cada producto conocido admite una lista de nombres de columna');
+  }
+  const incs = own(req, 'incidents');
+  if (incs !== undefined && (!Array.isArray(incs) || incs.some((x) => typeof x !== 'string'))) err('invalid-type', '$.incidents', 'incidents debe ser una lista de textos');
+  const interval = own(req, 'interval');
+  if (interval !== undefined) {
+    if (kind !== 'backfill' && kind !== 'retry') err('invalid-value', '$.interval', 'El intervalo solo se admite en ejecuciones backfill (o retry de un backfill)');
+    err2(validateInterval(interval), errors);
+  } else if (kind === 'backfill') err('missing-field', '$.interval', 'Un Backfill exige el intervalo reprocesado');
+  if (kind === 'backfill' && mode !== undefined) err('invalid-value', '$.silverWriteMode', 'Un Backfill usa writePolicy, no silverWriteMode');
   const cv = own(req, 'catalogVersion');
   if (cv !== undefined && typeof cv !== 'string') err('invalid-type', '$.catalogVersion', 'catalogVersion debe ser texto');
   const deliveries = own(req, 'deliveries');
@@ -76,6 +98,129 @@ function validateRequest(req: RunRequest, clock: number): ConfigError[] {
 /** Normaliza las concesiones vigentes para la huella: ordenadas por grantId y contenido. */
 const normalizeGrants = (grants: readonly ExceptionGrant[]): string =>
   canonicalJson([...grants].map((g) => canonicalJson(g)).sort());
+
+/** ¿Puede `prev` servir de base para una escritura APPEND con la configuración actual? Huella idéntica salvo `bronze`; `writeMode` append en ambas. */
+function appendBaseCompatible(s: LakeState, prev: SilverVersion, parts: Readonly<Record<string, string>>, writeMode: SilverWriteMode): boolean {
+  if (prev.purged || prev.writeMode !== 'append' || writeMode !== 'append') return false;
+  const prevParts = s.runs.find((r) => r.runId === prev.runId)?.configParts;
+  if (!prevParts) return false;
+  const keys = new Set([...Object.keys(prevParts), ...Object.keys(parts)]);
+  for (const k of keys) if (k !== 'bronze' && prevParts[k] !== parts[k]) return false;
+  return true;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** Valida el intervalo de un Backfill: lotes concretos o rango de fechas de venta (aaaa-mm-dd existentes, desde ≤ hasta); nunca ambos. */
+function validateInterval(v: unknown): ConfigError[] {
+  const errors: ConfigError[] = [];
+  const err = (path: string, message: string) => errors.push({ code: 'invalid-value', path, message: clip(message, 400) });
+  if (!isRecord(v)) return [{ code: 'not-an-object', path: '$.interval', message: 'El intervalo debe ser un objeto' }];
+  const batches = own(v, 'batches'); const from = own(v, 'from'); const to = own(v, 'to');
+  if (batches !== undefined && (from !== undefined || to !== undefined)) err('$.interval', 'El intervalo es por lotes o por fechas, no ambos');
+  else if (batches !== undefined) {
+    if (!Array.isArray(batches) || batches.length === 0 || batches.some((b) => typeof b !== 'string' || b === '')) err('$.interval.batches', 'batches debe ser una lista no vacía de lotes');
+  } else {
+    const ok = (x: unknown) => typeof x === 'string' && ISO.test(x) && parseCorrectionDate(x) !== null;
+    if (!ok(from) || !ok(to)) err('$.interval', 'Un intervalo por fechas exige from y to (aaaa-mm-dd existentes)');
+    else if ((from as string) > (to as string)) err('$.interval', 'from no puede ser posterior a to');
+  }
+  return errors;
+}
+const err2 = (list: ConfigError[], target: ConfigError[]) => { target.push(...list); };
+
+const inInterval = (row: BronzeRow, interval: BackfillInterval, corrections: readonly Correction[]): boolean => {
+  if (interval.batches) return interval.batches.includes(row.batchId);
+  const fix = corrections.filter((c) => c.targetRecordId === row.recordId && c.field === 'fecha').pop();
+  const date = fix ? parseCorrectionDate(fix.value) : parseStrictDate(own<string>(row.payload, 'fecha'));
+  return date !== null && date >= interval.from! && date <= interval.to!;
+};
+
+interface BackfillBuild {
+  readonly rows: readonly SilverRow[]; readonly quarantine: readonly QuarantineEntry[]; readonly partQuarantine: readonly QuarantineEntry[]; readonly checks: readonly CheckResult[]; readonly gate: GateDecision;
+  readonly operations: readonly DraftOperation[]; readonly originals: number; readonly heldValid: number; readonly processedRowIds: readonly string[]; readonly info: BackfillInfo; readonly partRecordIds: ReadonlySet<string>;
+}
+
+/**
+ * Backfill (D.4): reprocesa solo el intervalo y lo combina con el Silver vigente fuera de él. El candidato resultante es un Silver COMPLETO
+ * (partición reprocesada + resto vigente). `replace-partition` sustituye la partición; `merge` fusiona por clave de negocio (txnId) y conserva
+ * las filas de la partición que el reproceso ya no produce (quedan rotuladas como obsoletas en `staleKeptRecordIds`).
+ */
+function backfillSilver(s: LakeState, a: {
+  interval: BackfillInterval; writePolicy: WritePolicy; catalog: CatalogVersion | null; corrections: readonly Correction[]; rules: RuleSet; contract: DataContract; policy: PromotionPolicy;
+  grants: readonly ExceptionGrant[]; expiredGrants: readonly ExceptionGrant[]; at: number;
+}): BackfillBuild | { readonly error: string } {
+  const sales = salesRows(s);
+  const part = sales.filter((r) => inInterval(r, a.interval, a.corrections));
+  if (part.length === 0) return { error: 'El intervalo no contiene registros de Bronze: no hay nada que reprocesar' };
+  const baseVersion = publishedOf(s, 'ventas_por_ciudad')?.manifest.silverVersion;
+  const base = baseVersion === undefined ? undefined : silverAt(s, baseVersion);
+  if (!base || base.purged) return { error: 'No hay un Silver vigente utilizable como base: un Backfill parcial no puede publicarse como si fuera completo; ejecute un reprocesamiento completo' };
+  const partIds = new Set(part.map((r) => r.rowId)); const partRec = new Set(part.map((r) => r.recordId));
+  const b = buildSilver({ rows: part, catalog: a.catalog, corrections: a.corrections, rules: a.rules, contract: a.contract, policy: a.policy, grants: a.grants, expiredGrants: a.expiredGrants, at: a.at });
+  const inside = (r: SilverRow) => r.sourceRowIds.some((id) => partIds.has(id));
+  const outside = base.rows.filter((r) => !inside(r));
+  let rows: SilverRow[]; let stale: string[] = [];
+  if (a.writePolicy === 'replace-partition') rows = [...outside, ...b.rows];
+  else {
+    const newTxn = new Set(b.rows.map((r) => r.txnId));
+    const kept = base.rows.filter((r) => inside(r) && !newTxn.has(r.txnId));
+    stale = kept.map((r) => r.recordId);
+    rows = [...outside, ...kept, ...b.rows];
+  }
+  const partQuarantine: QuarantineEntry[] = b.quarantine.filter((q) => !stale.includes(q.recordId));
+  // Duplicados entre la partición y el resto vigente: gana la precedencia habitual; el perdedor pasa a cuarentena como duplicado excedente.
+  const dedupe = a.rules.rules.find((r) => r.kind === 'dedupe-business-key');
+  if (dedupe) {
+    const byTxn = new Map<string, SilverRow[]>();
+    for (const r of rows) byTxn.set(r.txnId, [...(byTxn.get(r.txnId) ?? []), r]);
+    const bronzeOf = (r: SilverRow) => s.bronze.find((x) => x.rowId === r.sourceRowIds[0])!;
+    const losers = new Set<string>();
+    for (const g of byTxn.values()) {
+      if (g.length < 2) continue;
+      const sorted = [...g].sort((x, y) => compareByPrecedence(bronzeOf(x), bronzeOf(y)));
+      for (const l of sorted.slice(1)) {
+        losers.add(l.silverRowId);
+        partQuarantine.push({
+          entryId: `Q-${l.recordId}-${dedupe.id}`, recordId: l.recordId, rowId: bronzeOf(l).rowId, sourceId: bronzeOf(l).sourceId, category: 'duplicate-excess', ruleId: dedupe.id, ruleVersion: dedupe.version,
+          field: 'txn', observed: l.txnId, expected: 'una fila por clave de negocio', severity: dedupe.severity, reason: `Duplicado excedente de ${sorted[0].recordId} al combinar la partición con el resto vigente`,
+          duplicateOf: sorted[0].recordId, status: 'open', owner: 'steward-ventas', history: [],
+        });
+      }
+    }
+    rows = rows.filter((r) => !losers.has(r.silverRowId));
+  }
+  rows.sort((x, y) => (x.silverRowId < y.silverRowId ? -1 : x.silverRowId > y.silverRowId ? 1 : 0));
+  const quarantine = [...base.quarantine.filter((q) => !partIds.has(q.rowId) && !partQuarantine.some((p) => p.entryId === q.entryId)), ...partQuarantine];
+  const insideProcessed = base.processedRowIds.filter((id) => partIds.has(id)).length;
+  const info: BackfillInfo = { interval: a.interval, writePolicy: a.writePolicy, baseSilverVersion: base.version, reprocessedRecordIds: part.map((r) => r.recordId), staleKeptRecordIds: stale };
+  const plan: DraftOperation = {
+    layer: 'silver', kind: 'noop', input: { interval: canonicalJson(a.interval), writePolicy: a.writePolicy, baseSilver: base.version }, output: { reprocessed: part.length, carriedOver: outside.length },
+    result: 'backfill: candidato', state: 'applied', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+    evidence: `Backfill (${a.writePolicy}): ${part.length} registros reprocesados desde Bronze; ${outside.length} filas del Silver@${base.version} vigente se conservan fuera del intervalo; el candidato es un Silver completo${stale.length ? `; ${stale.length} filas obsoletas conservadas por merge` : ''}`,
+  };
+  return {
+    rows, quarantine, partQuarantine, checks: [...base.checks.filter((c) => c.recordId !== undefined && !partRec.has(c.recordId)), ...b.checks], gate: b.gate, operations: [plan, ...b.operations],
+    originals: base.originals - insideProcessed + b.originals, heldValid: b.heldValid,
+    processedRowIds: [...base.processedRowIds.filter((id) => !partIds.has(id)), ...part.map((r) => r.rowId)], info, partRecordIds: partRec,
+  };
+}
+
+/** Cobertura declarada: fuentes esperadas/entregadas (por eventos de ventas sin resolver) y filas de Bronze no cubiertas por el Silver. */
+function completenessOf(s: LakeState, silver: SilverVersion): Completeness {
+  const sales = salesRows(s);
+  const processed = new Set(silver.processedRowIds);
+  const notCovered = sales.filter((r) => !processed.has(r.rowId)).length;
+  const persisted = new Set(s.receipts.filter((r) => r.outcome === 'persisted').map((r) => r.eventId));
+  const salesReceipts = s.receipts.filter((r) => r.dataset === 'bronze.ventas_raw');
+  const expectedSources = [...new Set(salesReceipts.map((r) => r.sourceId))].sort();
+  const missingSources = [...new Set(salesReceipts.filter((r) => !persisted.has(r.eventId)).map((r) => r.sourceId))].sort();
+  const sourceCoverage = expectedSources.length === 0 ? 1 : (expectedSources.length - missingSources.length) / expectedSources.length;
+  const reprocessed = silver.backfill ? silver.backfill.reprocessedRecordIds.length : silver.originals;
+  const complete = notCovered === 0 && missingSources.length === 0;
+  const note = complete ? 'Cobertura completa: todas las fuentes esperadas entregaron y Silver cubre todo Bronze'
+    : `Cobertura INCOMPLETA${missingSources.length ? `: sin entrega completa de ${missingSources.join(', ')}` : ''}${notCovered ? `; ${notCovered} filas de Bronze sin cubrir` : ''}`;
+  return { complete, scope: silver.backfill ? 'backfill' : 'full', expectedSources, missingSources, sourceCoverage, reprocessed, carriedOver: Math.max(0, silver.processedRowIds.length - reprocessed), notCovered, note };
+}
 
 export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: LakeState; run: PipelineRun } {
   const runId = `RUN-${pad(state.runs.length + 1, 3)}`;
@@ -125,12 +270,33 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
   if (!requestOk) return fail('invalid-config', 'bronze', `Petición inválida: ${describe(requestErrors)}`, requestErrors);
 
   // 0. Configuración: se valida como dato (nunca se ejecuta). Una configuración inválida se rechaza sin tocar nada.
-  const rv = request.rules === undefined ? ({ ok: true, value: RULES_V1 } as const) : validateRuleSet(request.rules);
+  const knownRules = request.rulesVersion !== undefined ? own<RuleSet>(RULESETS, request.rulesVersion) : undefined;
+  if (request.rules === undefined && request.rulesVersion !== undefined && !knownRules) {
+    const e: ConfigError[] = [{ code: 'invalid-value', path: '$.rulesVersion', message: `Versión de reglas desconocida: ${clip(request.rulesVersion)}` }];
+    return fail('invalid-config', 'bronze', `Conjunto de reglas inválido: ${describe(e)}`, e);
+  }
+  const rv = request.rules === undefined ? ({ ok: true, value: knownRules ?? RULES_V1 } as const) : validateRuleSet(request.rules);
   if (!rv.ok) return fail('invalid-config', 'bronze', `Conjunto de reglas inválido: ${describe(rv.errors)}`, rv.errors);
   const rules: RuleSet = rv.value;
-  const cv = request.contracts === undefined ? ({ ok: true, value: CONTRACTS_V1 } as const) : validateContractSet(request.contracts, rules);
+  if (request.rulesVersion !== undefined && rules.version !== request.rulesVersion) {
+    const e: ConfigError[] = [{ code: 'invalid-value', path: '$.rulesVersion', message: `rulesVersion ${clip(request.rulesVersion)} no coincide con la versión de las reglas aportadas (${clip(rules.version)})` }];
+    return fail('invalid-config', 'bronze', `Conjunto de reglas inválido: ${describe(e)}`, e);
+  }
+  const knownContracts = request.contractVersion !== undefined ? own<readonly DataContract[]>(CONTRACT_SETS, request.contractVersion) : undefined;
+  if (request.contracts === undefined && request.contractVersion !== undefined && !knownContracts) {
+    const e: ConfigError[] = [{ code: 'invalid-value', path: '$.contractVersion', message: `Versión de contratos desconocida: ${clip(request.contractVersion)}` }];
+    return fail('invalid-config', 'bronze', `Contratos inválidos: ${describe(e)}`, e);
+  }
+  const cv = request.contracts === undefined ? validateContractSet(knownContracts ?? CONTRACTS_V1, rules) : validateContractSet(request.contracts, rules);
   if (!cv.ok) return fail('invalid-config', 'bronze', `Contratos inválidos: ${describe(cv.errors)}`, cv.errors);
   const contracts: readonly DataContract[] = cv.value;
+  if (request.contractVersion !== undefined && contracts.some((c) => c.version !== request.contractVersion)) {
+    const e: ConfigError[] = [{ code: 'invalid-value', path: '$.contractVersion', message: `contractVersion ${clip(request.contractVersion)} no coincide con las versiones de los contratos aportados` }];
+    return fail('invalid-config', 'bronze', `Contratos inválidos: ${describe(e)}`, e);
+  }
+  const isBackfill = request.interval !== undefined && (kind === 'backfill' || kind === 'retry');
+  const writePolicy: WritePolicy = request.writePolicy ?? 'replace-partition';
+  const wanted: readonly ProductId[] = isBackfill ? request.products ?? PRODUCT_IDS : PRODUCT_IDS;
   const gv0 = request.exceptions === undefined ? ({ ok: true, value: [] } as const) : validateExceptionGrants(request.exceptions, rules, contracts);
   if (!gv0.ok) return fail('invalid-config', 'bronze', `Concesiones inválidas: ${describe(gv0.errors)}`, gv0.errors);
   const grants = gv0.value.filter((g) => g.expires === undefined || g.expires >= at);
@@ -173,20 +339,35 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     bronze: String(bronzeVersion), catalog: catalog?.version ?? '∅', rules: hashText(canonicalJson(rules)), contracts: hashText(canonicalJson(contracts)),
     policy, grants: hashText(normalizeGrants(grants)), writeMode, corrections: request.applyCorrections === false ? 'off' : 'on',
   };
+  if (isBackfill) {
+    // Un Backfill añade a la huella el intervalo, la política de escritura, los productos y el Silver vigente que sirve de base.
+    const baseSilver = publishedOf(s, 'ventas_por_ciudad')?.manifest.silverVersion;
+    fingerprintParts = { ...fingerprintParts, backfill: hashText(canonicalJson({ interval: request.interval, writePolicy, products: wanted })), base: String(baseSilver ?? '∅') };
+  }
   fingerprint = `cfg-${hashText(canonicalJson(fingerprintParts))}`;
   const prevRun = s.runs[s.runs.length - 1];
   const retryAfterFailure = request.kind === 'retry' && prevRun?.outcome === 'failed' && prevRun.silverVersion !== null;
   let resumeFrom: SilverVersion | null = null;
+  let incompatibleCheckpoint = false;
   if (retryAfterFailure) {
     const prevSilver = silverAt(s, prevRun.silverVersion!);
     const cp = s.checkpoints.find((c) => c.runId === prevRun.runId && c.layer === 'silver' && c.valid);
     const differs = Object.keys(fingerprintParts).filter((k) => prevRun.configParts?.[k] !== fingerprintParts![k]);
     let why: string | null = null;
-    if (!cp) why = 'no hay un checkpoint válido de Silver';
+    if (request.checkpointFault) why = `checkpoint de Silver ${request.checkpointFault === 'lost' ? 'perdido' : 'inconsistente'} (I13): se descarta`;
+    else if (!cp) why = 'no hay un checkpoint válido de Silver';
     else if (!prevSilver || prevSilver.purged) why = 'el Silver del checkpoint fue purgado o no existe';
     else if (cp.configFingerprint === undefined || cp.configFingerprint !== fingerprint) why = `checkpoint incompatible con la configuración (difieren: ${differs.length ? differs.join(', ') : 'huella sin registrar'})`;
     if (why === null) resumeFrom = prevSilver!;
-    else ops.push({
+    else incompatibleCheckpoint = true;
+    if (why !== null && request.checkpointFault) {
+      // I13: el checkpoint se invalida (queda registrado como no válido) y se reprocesa desde Bronze; la idempotencia garantiza el mismo resultado.
+      checkpoints.push({ runId, layer: 'silver', version: prevRun.silverVersion!, at, valid: false });
+      ops.push({
+        layer: 'silver', kind: 'noop', input: { fromRun: prevRun.runId, layer: 'silver', fault: request.checkpointFault }, output: { resumed: 'no', discarded: 'sí' }, result: 'checkpoint descartado',
+        evidence: `Checkpoint descartado: reproceso desde Bronze (${why}); el resultado es el mismo por idempotencia`, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+      });
+    } else if (why !== null) ops.push({
       layer: 'silver', kind: 'noop', input: { fromRun: prevRun.runId, layer: 'silver' }, output: { resumed: 'no', differs: differs.join(',') }, result: 'checkpoint incompatible',
       evidence: `Checkpoint incompatible con la configuración: reproceso desde Bronze (${why})`, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
     });
@@ -199,10 +380,36 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
       evidence: `Reanuda desde el checkpoint válido de Silver@${silver.version} de ${prevRun!.runId} (huella de configuración idéntica); no se recalcula Silver`, state: 'applied', lineage: { from: [], to: [] },
       effect: { recordIds: [], location: null, counters: {} },
     });
+  } else if (request.failOperation) {
+    // I10: error técnico en una operación de Silver: la ejecución falla con el checkpoint de Bronze válido y la publicación vigente intacta.
+    return fail('technical-error', 'silver', `Error técnico simulado en la operación ${request.failOperation === 'normalize' ? 'normalizar-ciudad' : request.failOperation} de Silver: la ejecución falla; el checkpoint de Bronze@${bronzeVersion} sigue válido y la publicación vigente no cambia`);
+  } else if (isBackfill) {
+    const corrections = request.applyCorrections === false ? [] : s.corrections;
+    const bf = backfillSilver(s, { interval: request.interval!, writePolicy, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants, expiredGrants, at });
+    if ('error' in bf) return fail('backfill-invalid', 'silver', bf.error);
+    ops.push(...bf.operations);
+    gates.push(bf.gate);
+    const contentKey = JSON.stringify(['backfill', bf.info.interval, writePolicy, bf.info.baseSilverVersion, bf.processedRowIds, catalog?.version ?? null, rules.version, corrections.map((c) => c.correctionId), policy, bf.rows, bf.quarantine.map((q) => q.entryId), bf.gate.decision]);
+    const latest = s.silverVersions[s.silverVersions.length - 1];
+    if (latest && latest.contentKey === contentKey && !latest.purged) silver = latest;
+    else {
+      if (request.failSilverWrite) return fail('silver-write-failure', 'silver', 'Fallo simulado al escribir Silver (I11): el Silver anterior y la publicación vigente no cambian; un reintento reanuda desde el checkpoint de Bronze');
+      silver = deepFreeze({
+        version: nextVersion(s.silverVersions), runId, bronzeVersion, catalogVersion: catalog?.version ?? null, rulesVersion: rules.version, policy, writeMode: 'merge' as const, rows: bf.rows, quarantine: bf.quarantine,
+        checks: bf.checks, gate: bf.gate, originals: bf.originals, heldValid: bf.heldValid, processedRowIds: bf.processedRowIds, backfill: bf.info, purged: false, contentKey,
+      } satisfies SilverVersion);
+      s = {
+        ...s, silverVersions: [...s.silverVersions, silver],
+        quarantine: reconcileQuarantine(s.quarantine, bf.partQuarantine, { runId, at, corrections, catalogVersion: catalog?.version ?? null, scope: bf.partRecordIds }),
+      };
+    }
   } else {
     const corrections = request.applyCorrections === false ? [] : s.corrections;
     const prev = s.silverVersions[s.silverVersions.length - 1];
-    const incremental = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined;
+    // Una base para APPEND solo es legítima si su configuración coincide con la actual salvo la parte `bronze` y ambas escrituras son append;
+    // con un checkpoint incompatible o una base distinta se reconstruye por completo desde Bronze (VB-11).
+    const incremental = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined && !incompatibleCheckpoint
+      && appendBaseCompatible(s, prev, fingerprintParts, writeMode);
     const sales = salesRows(s);
     const rowsIn: readonly BronzeRow[] = incremental ? sales.filter((r) => !prev.processedRowIds.includes(r.rowId)) : sales;
     const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants, expiredGrants, at });
@@ -215,6 +422,7 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     const latest = s.silverVersions[s.silverVersions.length - 1];
     if (latest && latest.contentKey === contentKey && !latest.purged) silver = latest;
     else {
+      if (request.failSilverWrite) return fail('silver-write-failure', 'silver', 'Fallo simulado al escribir Silver (I11): el Silver anterior y la publicación vigente no cambian; un reintento reanuda desde el checkpoint de Bronze');
       silver = deepFreeze({
         version: nextVersion(s.silverVersions), runId, bronzeVersion, catalogVersion: catalog?.version ?? null, rulesVersion: rules.version, policy, writeMode, rows, quarantine,
         checks: incremental ? [...prev.checks, ...b.checks] : b.checks, gate: b.gate, originals: (incremental ? prev.originals : 0) + b.originals,
@@ -231,14 +439,18 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
 
   // 4. Gold como candidato (área separada). Cada producto consume un número de versión, también si queda bloqueado o falla.
   const bsDecision = silver.gate;
+  const completeness = completenessOf(s, silver);
+  const ingestedAtByRow = new Map(s.bronze.map((r) => [r.rowId, r.ingestedAt] as const));
   const verOf = (p: ProductId) => nextVersion(s.goldVersions.filter((g) => g.productId === p));
-  const base = (p: ProductId) => ({ productId: p, version: verOf(p), runId, silver, contractVersions: versionsOfContracts, publication: 'candidate' as const });
+  const base = (p: ProductId) => ({
+    productId: p, version: verOf(p), runId, silver, contractVersions: versionsOfContracts, publication: 'candidate' as const, processedAt: at, ingestedAtByRow, completeness,
+  });
   const store = (versions: readonly ProductVersion[]) => {
     s = { ...s, goldVersions: [...s.goldVersions, ...versions] };
     for (const v of versions) goldVersions[v.productId] = v.version;
   };
   const blockedAll = (decision: GateDecision, why: string): { state: LakeState; run: PipelineRun } => {
-    store(PRODUCT_IDS.map((p) => nonPublishable(base(p), 'blocked', why)));
+    store(wanted.map((p) => nonPublishable(base(p), 'blocked', why)));
     return finish(decision.decision === 'review-required' ? 'review-required' : 'blocked');
   };
   if (!gateAdvances(bsDecision)) return blockedAll(bsDecision, `Silver no promovido (${bsDecision.decision}): ${bsDecision.reasons[0] ?? 'gate bronze→silver'}`);
@@ -253,36 +465,46 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
   ops.push(gateOp(sg, 'gold'));
   if (!gateAdvances(sg)) return blockedAll(sg, `Gold no calculado (${sg.decision}): ${sg.reasons[0] ?? 'gate silver→gold'}`);
 
-  const candidates = PRODUCT_IDS.map((p) => buildCandidate(base(p)));
-  const city = candidates.find((c) => c.productId === 'ventas_por_ciudad')!;
-  for (const r of cityRowsOf(city)) ops.push({
-    layer: 'gold', kind: 'aggregate', input: { city: r.city, silverRows: r.contributingSilverRowIds.length }, output: { transactions: r.transactions, total: r.total },
-    ruleId: 'C-GOLD-CONSUMO', ruleVersion: cG.version, result: 'fila de ciudad', evidence: `Σ importes de ${r.contributingRecordIds.join(', ')} = ${r.total}`, state: 'applied',
-    lineage: { from: r.contributingSilverRowIds, to: [`gold:ventas_por_ciudad@${city.version}:${r.city}`] }, effect: { recordIds: r.contributingRecordIds, location: 'gold', counters: { goldRows: 1 } },
-  });
-  for (const i of city.indicators) ops.push({
-    layer: 'gold', kind: 'compute-indicator', input: { indicator: i.id }, output: { value: i.value, reason: i.reason ?? null }, result: i.value === null ? 'no calculable' : 'calculado',
-    evidence: i.value === null ? i.reason ?? 'sin valor' : `Indicador ${i.id} = ${i.value} sobre ${i.contributingRecordIds.length} registros`, state: i.value === null ? 'held' : 'applied',
-    lineage: { from: i.contributingRecordIds, to: [`indicator:ventas_por_ciudad@${city.version}:${i.id}`] }, effect: { recordIds: [], location: null, counters: {} },
-  });
-  const detail = candidates.find((c) => c.productId === 'ventas_detalle')!;
-  ops.push({
+  const candidates = wanted.map((p) => buildCandidate(base(p)));
+  const city = candidates.find((c) => c.productId === 'ventas_por_ciudad');
+  const detail = candidates.find((c) => c.productId === 'ventas_detalle');
+  const cityRows = city ? cityRowsOf(city) : aggregateByCity(silver.rows);
+  if (city) {
+    for (const r of cityRows) ops.push({
+      layer: 'gold', kind: 'aggregate', input: { city: r.city, silverRows: r.contributingSilverRowIds.length }, output: { transactions: r.transactions, total: r.total },
+      ruleId: 'C-GOLD-CONSUMO', ruleVersion: cG.version, result: 'fila de ciudad', evidence: `Σ importes de ${r.contributingRecordIds.join(', ')} = ${r.total}`, state: 'applied',
+      lineage: { from: r.contributingSilverRowIds, to: [`gold:ventas_por_ciudad@${city.version}:${r.city}`] }, effect: { recordIds: r.contributingRecordIds, location: 'gold', counters: { goldRows: 1 } },
+    });
+    for (const i of city.indicators) ops.push({
+      layer: 'gold', kind: 'compute-indicator', input: { indicator: i.id }, output: { value: i.value, reason: i.reason ?? null }, result: i.value === null ? 'no calculable' : 'calculado',
+      evidence: i.value === null ? i.reason ?? 'sin valor' : `Indicador ${i.id} = ${i.value} sobre ${i.contributingRecordIds.length} registros`, state: i.value === null ? 'held' : 'applied',
+      lineage: { from: i.contributingRecordIds, to: [`indicator:ventas_por_ciudad@${city.version}:${i.id}`] }, effect: { recordIds: [], location: null, counters: {} },
+    });
+  }
+  if (detail) ops.push({
     layer: 'gold', kind: 'build-detail', input: { product: 'ventas_detalle', consumer: 'analista-autorizado' }, output: { rows: detail.rows.length }, result: 'detalle por transacción',
-    evidence: 'Detalle restringido a un consumidor autorizado', state: 'applied', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+    evidence: 'Detalle restringido a un consumidor autorizado; expone el seudónimo del cliente (seudonimización simulada), no su identificador ni atributos restringidos', state: 'applied', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
   });
-  checkpoints.push({ runId, layer: 'gold', version: city.version, at, valid: true });
+  checkpoints.push({ runId, layer: 'gold', version: (city ?? detail)!.version, at, valid: true });
+  const primary = (city ?? detail)!;
+  if (isBackfill) ops.push({
+    layer: 'gold', kind: 'noop', input: { products: wanted.join(','), coverage: completeness.complete ? 'completa' : 'incompleta' }, output: { candidate: primary.version }, result: 'backfill: validación',
+    evidence: `Candidato sobre el Silver completo (${completeness.reprocessed} reprocesados + ${completeness.carriedOver} conservados); ${completeness.note}`, state: 'applied', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+  });
 
-  // 5. Gate gold→consumo.
+  // 5. Gate gold→consumo (incluye GC-CLASIFICACION y la cobertura de fuentes).
   const cC = contractFor(contracts, 'gold→consumo');
-  const cityRows = cityRowsOf(city);
+  const exposure = exposedClassification(request.productColumns ?? {}, wanted);
+  const escalate = new Set(cC.publicationCondition.filter((c) => c.check === 'source-coverage').map((c) => c.id));
   const gc = decideGate('gold→consumo', policy, evaluateConditions(cC.publicationCondition, cC, {
     originals: silver.originals, accepted: silver.rows.length, rejected: qRej, duplicates: qDup, held: silver.heldValid, silverTotal: silverTotal(silver.rows),
-    goldTotal: cityRows.reduce((t, r) => t + r.total, 0), schemaViolations: validateRows(GOLD_CITY_SCHEMA, cityRows).length, coverage: city.coverage,
-  }), silver.rows.map((r) => r.recordId), { grants, expiredGrants, at });
+    goldTotal: cityRows.reduce((t, r) => t + r.total, 0), schemaViolations: validateRows(GOLD_CITY_SCHEMA, cityRows).length,
+    coverage: silver.originals > 0 ? silver.rows.length / silver.originals : null, sourceCoverage: completeness.sourceCoverage, exposure,
+  }), silver.rows.map((r) => r.recordId), { grants, expiredGrants, at, escalateSetErrors: escalate });
   gates.push(gc);
   ops.push(gateOp(gc, 'gold'));
   if (!gateAdvances(gc)) {
-    store(PRODUCT_IDS.map((p) => nonPublishable(base(p), 'blocked', `Publicación no autorizada (${gc.decision}): ${gc.reasons[0] ?? 'gate gold→consumo'}`)));
+    store(wanted.map((p) => nonPublishable(base(p), 'blocked', `Publicación no autorizada (${gc.decision}): ${gc.reasons[0] ?? 'gate gold→consumo'}`)));
     return finish(gc.decision === 'review-required' ? 'review-required' : 'blocked');
   }
   const warned = gc.checks.some((c) => c.status !== 'pass' && c.status !== 'not-applicable');
@@ -290,29 +512,48 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     || sg.checks.some((c) => c.exceptionRef !== undefined) || gc.checks.some((c) => c.exceptionRef !== undefined);
   const withQuality = (v: ProductVersion): ProductVersion => (withExceptions ? deepFreeze({ ...v, qualityStatus: 'with-exceptions' as const }) : warned ? deepFreeze({ ...v, qualityStatus: 'warnings' as const }) : v);
 
+  // Una versión incompleta nunca sustituye en silencio a una completa: sin confirmación explícita queda como candidato a la espera de revisión.
+  const currentOf = (p: ProductId) => publishedOf(s, p);
+  if (!completeness.complete && wanted.some((p) => { const c = currentOf(p); return c !== null && c.completeness?.complete !== false; }) && request.confirmPartial !== true) {
+    incidents.push({ code: 'incomplete-publication', layer: 'publish', message: `Candidato incompleto (${completeness.note}): no sustituye a la publicación completa vigente sin confirmación` });
+    store(candidates.map((c) => c));
+    ops.push({
+      layer: 'publish', kind: 'noop', input: { candidate: primary.version, confirm: false }, output: { published: false }, result: isBackfill ? 'backfill: confirmación requerida' : 'confirmación requerida',
+      evidence: `La publicación vigente es completa y el candidato no (${completeness.note}): requiere confirmPartial; la versión vigente no cambia`, state: 'blocked', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+    });
+    return finish('review-required');
+  }
+
   // 6. Publicación atómica.
   if (request.failPublish) {
     incidents.push({ code: 'publish-failure', layer: 'publish', message: 'Error simulado al escribir Gold: la publicación vigente no cambia' });
-    store(PRODUCT_IDS.map((p) => nonPublishable(base(p), 'failed', 'Fallo al escribir Gold; la publicación vigente sigue intacta')));
+    store(wanted.map((p) => nonPublishable(base(p), 'failed', 'Fallo al escribir Gold; la publicación vigente sigue intacta')));
     ops.push({
-      layer: 'publish', kind: 'publish-failed', input: { products: PRODUCT_IDS.join(',') }, output: { published: false }, result: 'failed',
+      layer: 'publish', kind: 'publish-failed', input: { products: wanted.join(',') }, output: { published: false }, result: 'failed',
       evidence: 'Error de escritura: el candidato no reemplaza a la versión vigente (publicación atómica)', state: 'failed', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
     });
     return finish('failed');
   }
-  const current = publishedOf(s, 'ventas_por_ciudad');
-  const currentDetail = publishedOf(s, 'ventas_detalle');
-  if (current && currentDetail && current.contentKey === city.contentKey && currentDetail.contentKey === detail.contentKey) {
+  const sameAsCurrent = candidates.every((c) => { const cur = currentOf(c.productId); return cur !== null && cur.contentKey === c.contentKey && (cur.completeness?.complete ?? true) === completeness.complete; });
+  if (sameAsCurrent) {
+    const cur = currentOf(primary.productId)!;
     ops.push({
-      layer: 'publish', kind: 'noop', input: { candidate: city.version }, output: { publishedVersion: current.version }, result: 'sin cambios',
-      evidence: `El candidato es idéntico a ventas_por_ciudad@${current.version}: no se crea una versión nueva`, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+      layer: 'publish', kind: 'noop', input: { candidate: primary.version }, output: { publishedVersion: cur.version }, result: 'sin cambios',
+      evidence: `El candidato es idéntico a ${primary.productId}@${cur.version}: no se crea una versión nueva`, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
     });
-    for (const p of PRODUCT_IDS) goldVersions[p] = publishedOf(s, p)!.version;
+    for (const p of wanted) goldVersions[p] = currentOf(p)!.version;
     const gi = checkpoints.findIndex((c) => c.layer === 'gold');
-    checkpoints[gi] = { ...checkpoints[gi], version: current.version };
-    checkpoints.push({ runId, layer: 'publish', version: current.version, at, valid: true });
-    return finish('unchanged', { publishedVersion: current.version });
+    checkpoints[gi] = { ...checkpoints[gi], version: cur.version };
+    checkpoints.push({ runId, layer: 'publish', version: cur.version, at, valid: true });
+    return finish('unchanged', { publishedVersion: cur.version });
   }
+  if (!completeness.complete) {
+    incidents.push({ code: 'incomplete-publication', layer: 'publish', message: `Publicación rotulada incompleta: ${completeness.note}` });
+  }
+  if (isBackfill) ops.push({
+    layer: 'publish', kind: 'noop', input: { candidate: primary.version }, output: { confirmed: true }, result: 'backfill: confirmación',
+    evidence: 'Validación superada y confirmación recibida: se publica el candidato de forma atómica', state: 'applied', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+  });
   const published = candidates.map((c) => publishVersion(withQuality(c), at));
   let gv: readonly ProductVersion[] = s.goldVersions;
   const pointers: Record<ProductId, number | null> = { ...s.published };
@@ -323,12 +564,12 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     goldVersions[p.productId] = p.version;
     ops.push({
       layer: 'publish', kind: 'publish', input: { product: p.productId, candidate: p.version }, output: { published: p.version, previous: old }, ruleId: 'C-GOLD-CONSUMO', ruleVersion: cC.version, result: 'published',
-      evidence: `${p.productId}@${p.version} publicado de forma atómica${old !== null ? `; @${old} queda superseded y consultable` : ''}`, state: 'applied',
+      evidence: `${p.productId}@${p.version} publicado de forma atómica${completeness.complete ? '' : ' (rotulado INCOMPLETO)'}${old !== null ? `; @${old} queda superseded y consultable` : ''}`, state: 'applied',
       lineage: { from: [`silver@${silver.version}`], to: [`gold:${p.productId}@${p.version}`] }, effect: { recordIds: [], location: null, counters: { published: 1 } },
     });
   }
   s = { ...s, goldVersions: [...gv, ...published], published: pointers };
-  const pv = published.find((p) => p.productId === 'ventas_por_ciudad')!.version;
+  const pv = published.find((p) => p.productId === primary.productId)!.version;
   checkpoints.push({ runId, layer: 'publish', version: pv, at, valid: true });
   return finish('published', { publishedVersion: pv });
 }

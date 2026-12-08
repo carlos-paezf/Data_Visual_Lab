@@ -1,5 +1,5 @@
 import { deepFreeze } from './freeze';
-import { clip, guard, own, setOwn } from './safe';
+import { canonicalJson, clip, guard, own, setOwn } from './safe';
 import { RULE_KINDS } from './types';
 import type { CatalogVersion, CheckResult, ConfigError, RuleDef, RuleSet, Severity, Validated } from './types';
 
@@ -92,6 +92,11 @@ export function evaluateRule(rule: RuleDef, ctx: RecordContext): CheckResult | n
       const max = Number(own(rule.params, 'max'));
       return res('importe', importe ?? null, `importe ≤ ${max}`, amount === null ? 'not-applicable' : amount <= max ? 'pass' : 'fail');
     }
+    case 'amount-min': {
+      // Importe mínimo de negocio (rules-v2): los negativos los gobierna R-IMPORTE-NO-NEGATIVO, no esta regla.
+      const min = Number(own(rule.params, 'min'));
+      return res('importe', importe ?? null, `importe ≥ ${min}`, amount === null || amount < 0 ? 'not-applicable' : amount >= min ? 'pass' : 'fail');
+    }
     case 'strict-date': {
       if (!present(fecha)) return res('fecha', null, 'fecha dd/mm/aaaa existente', 'not-applicable');
       // El valor de origen debe ser dd/mm/aaaa; una corrección vinculada puede venir también en ISO.
@@ -134,6 +139,45 @@ export const RULES_V1: RuleSet = deepFreeze({
   ],
 });
 
+/**
+ * `rules-v2` (I15): añade la regla de negocio «importe mínimo 50.000» (inclusive). Las demás reglas conservan su versión y su definición.
+ * Datos declarativos, igual que `rules-v1`.
+ */
+export const RULES_V2: RuleSet = deepFreeze({
+  version: 'rules-v2',
+  rules: [
+    ...RULES_V1.rules.slice(0, 3),
+    { id: 'R-IMPORTE-MINIMO', version: '2', kind: 'amount-min', field: 'importe', severity: 'error', params: { min: 50000 } },
+    ...RULES_V1.rules.slice(3),
+  ],
+});
+
+/** Conjuntos de reglas conocidos por versión (para `RunRequest.rulesVersion`). */
+export const RULESETS: Readonly<Record<string, RuleSet>> = deepFreeze({ 'rules-v1': RULES_V1, 'rules-v2': RULES_V2 });
+
+export interface RuleChange { readonly field: string; readonly from: string; readonly to: string }
+export interface RuleDiff {
+  readonly fromVersion: string;
+  readonly toVersion: string;
+  readonly added: readonly RuleDef[];
+  readonly removed: readonly RuleDef[];
+  readonly changed: readonly { readonly id: string; readonly changes: readonly RuleChange[] }[];
+}
+
+/** Diferencias declarativas entre dos conjuntos de reglas: reglas añadidas, retiradas y modificadas (versión, tipo, severidad, parámetros). */
+export function diffRules(a: RuleSet, b: RuleSet): RuleDiff {
+  const ma = new Map(a.rules.map((r) => [r.id, r])); const mb = new Map(b.rules.map((r) => [r.id, r]));
+  const attrs = (r: RuleDef): Record<string, string> => ({ version: r.version, kind: r.kind, field: r.field ?? '', severity: r.severity, params: canonicalJson(r.params) });
+  return {
+    fromVersion: a.version, toVersion: b.version,
+    added: b.rules.filter((r) => !ma.has(r.id)), removed: a.rules.filter((r) => !mb.has(r.id)),
+    changed: b.rules.filter((r) => ma.has(r.id)).map((r) => {
+      const x = attrs(ma.get(r.id)!); const y = attrs(r);
+      return { id: r.id, changes: Object.keys(x).filter((k) => x[k] !== y[k]).map((field) => ({ field, from: x[field], to: y[field] })) };
+    }).filter((c) => c.changes.length > 0),
+  };
+}
+
 const SEVERITIES: readonly string[] = ['blocking', 'error', 'warning'];
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -166,6 +210,8 @@ function validateRuleSetUnsafe(input: unknown): Validated<RuleSet> {
     if (!isRecord(params) || Object.keys(params).some((k) => !['string', 'number', 'boolean'].includes(typeof (params as Record<string, unknown>)[k]))) return err('invalid-type', `${p}.params`, 'Los parámetros deben ser un objeto de valores simples (sin código)');
     const pmax = own(params, 'max'); const pfields = own(params, 'fields');
     if (kind === 'amount-range' && !(typeof pmax === 'number' && Number.isFinite(pmax) && pmax > 0)) err('invalid-value', `${p}.params.max`, 'amount-range exige un máximo numérico positivo');
+    const pmin = own(params, 'min');
+    if (kind === 'amount-min' && !(typeof pmin === 'number' && Number.isFinite(pmin) && pmin > 0)) err('invalid-value', `${p}.params.min`, 'amount-min exige un mínimo numérico positivo');
     if (kind === 'required' && !(typeof pfields === 'string' && pfields.trim() !== '')) err('invalid-value', `${p}.params.fields`, 'required exige la lista de campos');
     const copy: Record<string, string | number | boolean> = {};
     for (const k of Object.keys(params)) setOwn(copy, k, (params as Record<string, unknown>)[k]);
