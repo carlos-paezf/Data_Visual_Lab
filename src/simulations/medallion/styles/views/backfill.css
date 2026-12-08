@@ -1,0 +1,5 @@
+/* Capítulo 12: reprocesamiento, Backfill y publicación atómica. */
+.med {
+  .bf-view .kit-steps > li { align-items: start; }
+  .bf-view .kit-steps b { font-size: 0.95em; }
+}

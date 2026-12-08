@@ -1,0 +1,49 @@
+/* Vista de contratos del capítulo 6. Todo bajo la raíz `.med`; el color nunca es el único canal (glifo y texto en cada estado). */
+.med {
+  .cv { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .cv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .cv-seg { flex-wrap: wrap; }
+  .cv-run { margin: 0; font-size: max(0.86em, 10.5px); color: var(--text-2); }
+  .cv-run b { color: var(--text); font-family: var(--mono); }
+  .cv-tabs button { padding: 0.4em 0.8em; }
+  .cv-panel { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 10px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+  .cv-panel:focus-visible { outline: 2px solid var(--source); outline-offset: -2px; }
+  .cv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; align-items: start; }
+  .cv-stack { display: grid; gap: 10px; min-width: 0; }
+  .cv-card { border: 1px solid var(--border-soft); border-radius: 8px; background: var(--panel-2); padding: 8px 10px; display: grid; gap: 6px; min-width: 0; align-content: start; }
+  .cv-card h3 { margin: 0; font-size: 0.98em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .cv-card h3 small { color: var(--text-2); font-weight: 500; font-family: var(--mono); }
+  .cv-card .kv > div { grid-template-columns: 38% 1fr; }
+  .cv-card .kv dd { font-family: var(--sans, inherit); }
+  .cv-note, .cv-hidden { margin: 0; font-size: 0.9em; line-height: 1.4; }
+  .cv-hidden { border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 10px; }
+
+  .cv-table-wrap { overflow-x: auto; }
+  .cv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 10.5px); line-height: 1.35; }
+  .cv-table th, .cv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+  .cv-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
+  .cv-table tbody th { font-weight: 600; }
+  .cv-mono { font-family: var(--mono); }
+  .cv-wrap { word-break: break-word; }
+  .cv-link { background: none; border: 0; padding: 4px 2px; min-height: 24px; min-width: 24px; color: var(--source); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+  .cv-link:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; border-radius: 3px; }
+
+  .cv-sev { white-space: nowrap; font-weight: 600; }
+  .cv-sev-blocking { color: var(--error); }
+  .cv-sev-error { color: var(--batch); }
+  .cv-sev-warning { color: var(--text-2); }
+
+  .cv-types { margin: 0; display: grid; gap: 4px; font-size: max(0.88em, 10.5px); }
+  .cv-types > div { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 8px; }
+  .cv-types dt { font-weight: 700; color: var(--transform); }
+  .cv-types dd { margin: 0; color: var(--text); }
+
+  .cv-code { display: grid; gap: 6px; min-width: 0; }
+  .cv-code-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+  .cv-code .editor { min-height: 12em; max-height: 22em; border: 1px solid var(--border-soft); border-radius: 8px; }
+
+  @media (max-width: 980px) {
+    .cv-grid { grid-template-columns: minmax(0, 1fr); }
+    .cv-types > div { grid-template-columns: minmax(0, 1fr); }
+  }
+}

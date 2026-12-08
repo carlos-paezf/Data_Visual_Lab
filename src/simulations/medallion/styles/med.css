@@ -114,6 +114,9 @@
   .eos dt { color: var(--text-2); font-size: max(0.86em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; padding-top: 0.1em; }
   .eos dd { margin: 0; overflow-wrap: anywhere; }
   .eos .why dd { color: var(--text-2); }
+  /* Conceptos del capítulo: el término (a veces largo, con su equivalente en inglés) va sobre su definición, no en una columna angosta. */
+  .eos-terms > div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .eos-terms { gap: 8px; }
   .med-empty { padding: 12px; margin: 0; }
 
   /* ── Inspector de registro ───────────────────────────────────────────── */

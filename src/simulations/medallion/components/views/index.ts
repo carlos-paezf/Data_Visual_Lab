@@ -1,4 +1,16 @@
 import { diagramView } from './DiagramView';
+import { governanceView } from './GovernanceView';
+import { lineageView } from './LineageView';
+import { observabilityView } from './ObservabilityView';
+import { schemaView } from './SchemaView';
+import { incrementalViews } from './IncrementalViews';
+import { versionViews } from './VersionViews';
+import { backfillViews } from './BackfillViews';
+import { productViews } from './ProductView';
+import { contractView } from './ContractView';
+import { gateView } from './GateView';
+import { quarantineView } from './QuarantineView';
+import { labView } from './LabView';
 import type { StageViewDef } from './types';
 
 export type { StageViewDef, StageViewProps } from './types';
@@ -11,6 +23,18 @@ export type { StageViewDef, StageViewProps } from './types';
  */
 export const STAGE_VIEWS: readonly StageViewDef[] = [
   diagramView,
+  schemaView,
+  lineageView,
+  governanceView,
+  observabilityView,
+  ...incrementalViews,
+  ...versionViews,
+  ...backfillViews,
+  ...productViews,
+  contractView,
+  gateView,
+  quarantineView,
+  labView,
 ];
 
 export const stageViewById = (id: string): StageViewDef | undefined => STAGE_VIEWS.find((v) => v.id === id);

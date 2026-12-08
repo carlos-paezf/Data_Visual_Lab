@@ -1,0 +1,72 @@
+/* Vista de Quality Gates del capítulo 7. Todo bajo la raíz `.med`; cada estado lleva glifo y texto además del color. */
+.med {
+  .gv { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .gv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .gv-seg { flex-wrap: wrap; }
+  .gv-policy { margin: 0; font-size: max(0.86em, 10.5px); color: var(--text-2); }
+  .gv-policy b { color: var(--text); font-weight: 600; }
+  .gv-tabs button { padding: 0.4em 0.8em; }
+  .gv-panel { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 10px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+  .gv-panel:focus-visible { outline: 2px solid var(--source); outline-offset: -2px; }
+  .gv-stack { display: grid; gap: 8px; min-width: 0; }
+  .gv-card { border: 1px solid var(--border-soft); border-radius: 8px; background: var(--panel-2); padding: 8px 10px; display: grid; gap: 6px; min-width: 0; align-content: start; }
+  .gv-card h3, .gv-card h4 { margin: 0; font-size: 0.98em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .gv-card h4 { font-size: 0.92em; color: var(--text-2); }
+  .gv-card h3 small { color: var(--text-2); font-weight: 400; }
+  .gv-note { margin: 0; font-size: 0.9em; line-height: 1.4; }
+  .gv-hidden { margin: 0; border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 0.9em; line-height: 1.4; }
+  .gv-mono { font-family: var(--mono); }
+  .gv-na { color: var(--text-2); }
+
+  .gv-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: max(0.86em, 10.5px); }
+  .gv-legend li { display: inline-flex; align-items: baseline; gap: 6px; }
+  .gv-count { font-family: var(--mono); color: var(--text); }
+
+  .gv-table-wrap { overflow-x: auto; }
+  .gv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 10.5px); line-height: 1.35; }
+  .gv-table th, .gv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+  .gv-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
+  .gv-table tbody th { font-weight: 600; min-width: 11em; }
+  .gv-table small { font-weight: 400; color: var(--text-2); }
+  .gv-num { font-family: var(--mono); text-align: right; }
+  .gv-raw td { font-family: var(--mono); color: var(--text-2); }
+  .gv-cell { text-align: center; white-space: nowrap; }
+  .gv-verdict th, .gv-verdict td { border-top: 2px solid var(--border-strong); font-weight: 600; }
+  .gv-exc { color: var(--batch); }
+
+  .gv-sev { white-space: nowrap; font-weight: 600; }
+  .gv-sev-blocking { color: var(--error); }
+  .gv-sev-error { color: var(--batch); }
+  .gv-sev-warning { color: var(--text-2); }
+  .gv-st { white-space: nowrap; }
+  .gv-st-pass .glyph, .gv-cell[data-status='pass'] .glyph { color: var(--done); }
+  .gv-st-fail .glyph, .gv-cell[data-status='fail'] .glyph { color: var(--error); }
+  .gv-st-insufficient-evidence .glyph, .gv-cell[data-status='insufficient-evidence'] .glyph { color: var(--batch); }
+  .gv-st-technical-error .glyph, .gv-cell[data-status='technical-error'] .glyph { color: var(--error); }
+  .gv-st-pending .glyph, .gv-st-not-applicable .glyph, .gv-cell[data-status='pending'] .glyph, .gv-cell[data-status='not-applicable'] .glyph { color: var(--text-2); }
+  .gv-cell[data-status='fail'], .gv-cell[data-status='insufficient-evidence'], .gv-cell[data-status='technical-error'] { background: color-mix(in srgb, var(--error) 10%, transparent); }
+
+  .gv-decision { border-left: 4px solid var(--border-strong); }
+  .gv-decision-authorized { border-left-color: var(--done); }
+  .gv-decision-partial, .gv-decision-review-required { border-left-color: var(--batch); }
+  .gv-decision-blocked { border-left-color: var(--error); }
+  .gv-verdict-big { margin: 0; font-size: 1.25em; font-weight: 700; }
+  .gv-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 14px; font-size: max(0.88em, 10.5px); }
+  .gv-facts dt { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; }
+  .gv-facts dd { margin: 0; overflow-wrap: anywhere; }
+  .gv-reasons { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: max(0.88em, 10.5px); }
+
+  .gv-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .gv-stage { flex: 1 1 200px; border: 1.5px solid var(--border-strong); border-radius: 8px; background: var(--panel-2); padding: 8px 10px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .gv-stage h4 { margin: 0; font-size: 1em; }
+  .gv-stage p { margin: 0; font-size: max(0.88em, 10.5px); }
+  .gv-stage-done { border-color: var(--done); }
+  .gv-stage-waiting { border-color: var(--batch); border-style: dashed; }
+  .gv-stage-absent, .gv-stage-pending { border-style: dotted; }
+  .gv-stage-state { color: var(--text-2); font-weight: 600; }
+  .gv-arrow { align-self: center; font-size: 1.4em; color: var(--text-2); }
+
+  .gv-code .editor { min-height: 12em; max-height: 24em; border: 1px solid var(--border-soft); border-radius: 8px; }
+
+  @media (max-width: 760px) { .gv-arrow { display: none; } }
+}

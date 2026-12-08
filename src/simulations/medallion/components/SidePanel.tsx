@@ -16,13 +16,32 @@ const SQL_KEYWORDS: ReadonlySet<string> = new Set([
 const PY_KEYWORDS: ReadonlySet<string> = new Set(['import', 'from', 'def', 'return', 'if', 'in', 'and', 'or', 'not', 'assert', 'as', 'True', 'False', 'None']);
 
 /** Términos del glosario que introduce cada capítulo (la primera aparición usa «español (inglés)»). */
-const CHAPTER_TERMS: Readonly<Record<number, readonly string[]>> = {
+export const CHAPTER_TERMS: Readonly<Record<number, readonly string[]>> = {
   1: ['medallion', 'bronze-layer', 'silver-layer', 'gold-layer', 'lakehouse', 'data-product'],
   2: ['ingestion-event', 'idempotence', 'receipt-log', 'checkpoint'],
   3: ['bronze-layer', 'raw-zone', 'append-only'],
   4: ['silver-layer', 'quality-gate', 'promotion', 'quarantine', 'data-contract'],
   5: ['gold-layer', 'data-product', 'publication-manifest', 'atomic-publication', 'data-lineage'],
+  6: ['data-contract', 'sla', 'severity', 'acceptance-condition', 'business-rule', 'quality-expectation'],
+  7: ['quality-gate', 'severity', 'counterfactual', 'authorized-exception', 'product-states'],
+  8: ['quarantine', 'quarantine-ledger', 'excess-duplicate', 'authorized-exception', 'revalidation', 'versioned-correction'],
+  9: ['idempotence', 'delivery-vs-business-duplicate', 'receipt-log', 'checkpoint', 'incident-vs-warning'],
+  10: ['schema-evolution', 'compatibility-modes', 'strict-schema-consumer', 'column-alias'],
+  11: ['snapshot', 'time-travel', 'rollback', 'restore', 'retention'],
+  12: ['backfill', 'reprocessing', 'product-states', 'atomic-publication', 'incomplete-publication'],
+  13: ['data-lineage', 'column-lineage', 'record-lineage', 'impact-analysis', 'link-status'],
+  14: ['data-classification', 'data-minimization', 'data-masking', 'pseudonymization', 'controlled-deletion', 'retention', 'data-owner', 'data-steward', 'data-custodian'],
+  15: ['observability', 'incident-vs-warning', 'incomplete-publication', 'atomic-publication'],
+  16: ['seed', 'prior-hypothesis', 'requested-accepted-effective', 'independent-reference'],
 };
+
+/**
+ * Líneas del visor por formato, calculadas una vez. Con un arreglo nuevo en cada render, `CodeListing` (que depende de
+ * `lines` para desplazarse a la línea activa y para no volver a resaltar) repetía ese trabajo en cada actualización.
+ */
+const LISTING_LINES: Readonly<Record<CodeKind, readonly { text: string }[]>> = Object.fromEntries(
+  CODE_KINDS.map((k) => [k, LISTINGS[k].lines.map((l) => ({ text: l.text }))]),
+) as unknown as Record<CodeKind, readonly { text: string }[]>;
 
 function CodePane({ view, hidden, instant }: { view: MedView; hidden: ReadonlySet<string>; instant: boolean }) {
   const kind = useMed((s) => s.codeKind);
@@ -39,7 +58,7 @@ function CodePane({ view, hidden, instant }: { view: MedView; hidden: ReadonlySe
       </div>
       <div className="editors">
         <CodeListing file={def.file} kind={def.dialect} kindTitle={def.disclaimer} status={op ? `▶ operación ${view.position}` : '○ sin iniciar'} variables={vars}
-          lines={def.lines.map((l) => ({ text: l.text }))} activeIndex={lines[0] ?? -1} annotation={op && !concealed ? OP_LABEL[op.kind] : undefined}
+          lines={LISTING_LINES[kind]} activeIndex={lines[0] ?? -1} annotation={op && !concealed ? OP_LABEL[op.kind] : undefined}
           notice={op && !concealed && lines.length === 0 ? 'Esta operación no tiene una línea propia en este formato.' : concealed ? 'La línea activa se oculta en evaluación.' : undefined}
           footer={def.disclaimer} instant={instant} keywords={kind === 'yaml' ? undefined : kind === 'sql' ? SQL_KEYWORDS : PY_KEYWORDS} comment={def.comment} />
       </div>
@@ -76,7 +95,7 @@ function Explain({ view, hidden }: { view: MedView; hidden: ReadonlySet<string> 
       {terms.length > 0 && (
         <section className="explain-block">
           <h3>Conceptos del capítulo</h3>
-          <dl className="eos">{terms.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
+          <dl className="eos eos-terms">{terms.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
         </section>
       )}
     </div>

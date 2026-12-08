@@ -1,13 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { fmtCop, fmtInt } from '../src/simulations/medallion/content/format';
-import { AVAILABLE_CHAPTERS, stagesOf, variantsOf, V1_BASE } from '../src/simulations/medallion/content/chapters';
+import { AVAILABLE_CHAPTERS, stageOf, stagesOf, variantsOf, V1_BASE } from '../src/simulations/medallion/content/chapters';
 import { runVariant } from '../src/simulations/medallion/state/scenario';
 
 /**
  * Simulador «Arquitectura Medallion». Las pruebas genéricas (candado, vistas, axe) recorren todos los capítulos
  * disponibles, todas sus variantes y todas sus vistas, así que un capítulo nuevo queda cubierto al declararse. El recorrido
- * numérico es el de los capítulos del escenario v1 base (hoy 1 a 5). Las cifras esperadas salen del motor
+ * numérico (8/4/3/1, 280.000, Bogotá en Gold) es el de los capítulos 1 a 5, que se listan explícitamente: los capítulos
+ * posteriores tienen vistas y escenarios propios y sus cifras se prueban en sus propias pruebas. Las cifras esperadas salen del motor
  * (`runVariant`); las del enunciado (4 válidos, 3 rechazados, 1 duplicado, Gold por ciudad y total 280.000) se fijan
  * además aquí a propósito para que un cambio del dominio no las mueva en silencio.
  */
@@ -17,8 +18,8 @@ const READY = '.app[data-module="medallion"][data-ready="true"]';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 /** Todos los capítulos con interfaz (la lista sale del contenido, no se escribe a mano). */
 const AVAILABLE = AVAILABLE_CHAPTERS.map((c) => c.id);
-/** Capítulos que se recorren con el escenario v1 base y sus cifras (4 válidas, 3 rechazadas, 1 duplicada, 280.000). */
-const CHAPTERS = AVAILABLE_CHAPTERS.filter((c) => variantsOf(c)[0].scenarioId === V1_BASE.scenarioId).map((c) => c.id);
+/** Capítulos 1 a 5: se recorren con el escenario v1 base y sus cifras (4 válidas, 3 rechazadas, 1 duplicada, 280.000). */
+const CHAPTERS = [1, 2, 3, 4, 5] as const;
 
 async function open(page: Page, setup = ''): Promise<void> {
   await page.goto(ROUTE);
@@ -47,8 +48,13 @@ test.describe('Medallion: biblioteca y carga diferida', () => {
   });
 });
 
-test.describe('Medallion: recorrido de los capítulos del escenario v1 base', () => {
+test.describe('Medallion: recorrido de los capítulos 1 a 5 (escenario v1 base)', () => {
   const base = runVariant(V1_BASE);
+
+  test('los 16 capítulos están disponibles y los cinco primeros abren el escenario v1 base', () => {
+    expect(AVAILABLE).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    for (const id of CHAPTERS) expect(variantsOf(AVAILABLE_CHAPTERS[id - 1])[0].scenarioId).toBe(V1_BASE.scenarioId);
+  });
   const cityOps = base.run.operations.filter((o) => o.kind === 'aggregate');
 
   test('el motor entrega el escenario del enunciado', () => {
@@ -133,6 +139,10 @@ test.describe('Medallion: vistas del escenario', () => {
       const errors = watchErrors(page);
       await open(page, `s.setChapter(${chapter.id}); p.seek(p.getSnapshot().max)`);
       const stages = stagesOf(chapter);
+      // La vista con la que abre el capítulo es la declarada y se muestra (el diagrama o una vista propia).
+      if (stageOf(chapter) === 'diagram') await expect(page.getByTestId('diagram')).toBeVisible();
+      else if (stagesOf(chapter).length > 1) await expect(page.locator('#med-view')).toHaveAttribute('data-view', stageOf(chapter));
+      await expect(page.locator('.med-stage > :not(.med-notice)').first()).toBeVisible();
       // Una sola vista (el diagrama): sin pestañas. Con varias, una pestaña por vista y la del capítulo abre seleccionada.
       if (stages.length === 1) await expect(page.getByRole('tablist', { name: 'Vista del escenario' })).toHaveCount(0);
       else {

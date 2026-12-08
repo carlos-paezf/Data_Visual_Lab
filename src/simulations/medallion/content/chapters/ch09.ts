@@ -1,8 +1,69 @@
-import { pendingChapter } from './common';
+import { q, type ChapterModule } from './common';
 
-/** Capítulo 9 en preparación: el agente que lo complete reemplaza este módulo (véase el contrato en `../chapters.ts`). */
-export const ch09 = pendingChapter(
-  9,
-  'Ingestión incremental e idempotencia',
-  'Demostrar que reentregar un evento no altera Silver ni Gold (Idempotency): comprobar que el total se mantiene en 420.000 y qué ocurre con 440.000 cuando se retiran las protecciones.',
-);
+const CONCLUSIONS = ['inc:verdict', 'history:results', 'metrics:gates', 'code:active'] as const;
+
+export const ch09: ChapterModule = {
+  chapter: {
+    id: 9, title: 'Ingestión incremental e idempotencia', status: 'available', node: 'ingest', segment: ['ingest', 'bronze', 'silver', 'gold', 'publish'],
+    objective: 'Demostrar que reentregar un evento no altera Silver ni Gold (idempotencia): comprobar que el total se mantiene en 420.000, qué protección actúa en cada configuración y por qué sin protecciones el total llega a 440.000.',
+    guide: 'Si la fuente reenvía un evento ya procesado, ¿qué impide que se cuente dos veces y cómo se sabe qué protección actuó?',
+    intro: 'Decisión del escenario: partiendo de la versión v2 (400.000), entra la venta T008 del cliente C01 por 20.000 como evento EV-0009 y el total pasa a 420.000 con siete ventas válidas. Después la fuente reentrega EV-0009. Principio general: una ingestión incremental debe poder repetirse sin efectos. Dos protecciones independientes lo consiguen: la clave de idempotencia (eventId) en la ingestión y la escritura de Silver por clave de negocio (MERGE). Bronze conserva todas las recepciones, también las repetidas.',
+    variants: [
+      { id: 'base', label: 'Evento nuevo EV-0009 (ingestión incremental)', note: 'Desde v2 (400.000) entra la venta T008 como un evento nuevo: primera recepción.', scenarioId: 'v3' },
+      { id: 'retry', label: 'Reentrega de EV-0009 · ingestión idempotente y escritura MERGE', note: 'Configuración por defecto del motor: clave de idempotencia por eventId y Silver por clave de negocio.', scenarioId: 'v3-retry' },
+      { id: 'append', label: 'Reentrega · ingestión idempotente y escritura APPEND', note: 'Se retira la protección de Silver y se conserva la de la ingestión.', scenarioId: 'only-append-unprotected' },
+      { id: 'no-key', label: 'Reentrega · ingestión sin clave y escritura MERGE', note: 'Se retira la protección de la ingestión y se conserva la de Silver.', scenarioId: 'only-ingest-unprotected' },
+      { id: 'none', label: 'Reentrega · ingestión sin clave y escritura APPEND', note: 'Se retiran las dos protecciones. Variante pedagógica del escenario, no una recomendación.', scenarioId: 'non-idempotent' },
+    ],
+    stage: 'inc-flow', stages: ['inc-flow', 'inc-protections', 'inc-identity', 'inc-code'],
+    notes: [
+      'Empiece por la variante base: una sola recepción y T008 entra una vez (420.000). Luego abra «retry» y avance hasta la primera operación.',
+      'En la vista Protecciones compare las cuatro configuraciones antes de abrir ninguna: pida una hipótesis sobre el total de cada una.',
+      'Distinga advertencia de fallo: abra la configuración sin protecciones y lea el incidente con su severidad; la ejecución termina publicada.',
+      'En Identidades separe duplicado de entrega (mismo eventId) de duplicado de negocio (misma txn, otra fuente) y el identificador técnico de la clave de negocio.',
+      'Limitación: es un escenario sintético de un solo evento reentregado; en producción la clave de idempotencia debe elegirse y conservarse con cuidado (ventana de retención, orden de llegada).',
+    ],
+  },
+  elementKeys: {
+    'inc:flow': 'Evidencia · recorrido del evento: intentos, filas en Bronze y en Silver, total de Gold y versión vigente',
+    'inc:receipts': 'Evidencia · registro de recepciones del evento (intento y resultado de cada una)',
+    'inc:matrix': 'Evidencia · cifras de cada configuración de protecciones (ingestión idempotente y modo de escritura de Silver)',
+    'inc:incident': 'Evidencia · incidentes registrados por la ejecución (código, severidad, registros, regla y pares de filas)',
+    'inc:identity': 'Evidencia · identificadores de las filas de Bronze (fila, registro técnico, clave de negocio, evento y lote)',
+    'inc:verdict': 'Conclusión · textos que interpretan el caso (lectura, protección que actuó, clasificación de duplicados)',
+  },
+  questions: [
+    q('q9-1', 9, '¿Qué mecanismo evitó que el total pasara de 420.000 a 440.000 y qué prueba hay de que actuó?',
+      'Demostrar con el registro de recepciones y las filas de cada capa que la reentrega no alteró Silver ni Gold.',
+      'Tras publicar la versión @3 (420.000), la fuente reenvía el evento EV-0009 treinta minutos después y el total vigente sigue en 420.000.',
+      'Abra la variante «Reentrega · ingestión idempotente y escritura MERGE», avance hasta la primera operación y lea el recorrido y el registro de recepciones.',
+      'La idempotencia de la ingestión: el eventId EV-0009 ya constaba como persistido, así que la segunda recepción se registra como entrega duplicada y no se escribe en Bronze. Prueba: dos recepciones (intentos 1 y 2), una sola fila del evento en Bronze, una sola fila de Silver con la clave T008 y ninguna versión nueva (sigue la @3).',
+      'La clave de idempotencia permite reintentar sin efectos: el reintento queda como evidencia en el registro de recepciones, pero no modifica Silver ni Gold.',
+      ['Creer que un reintento no deja rastro.', 'Creer que Silver evitó el duplicado cuando fue la recepción quien lo descartó.'],
+      ['inc:flow', 'inc:receipts', 'metrics:gold'], [...CONCLUSIONS]),
+    q('q9-2', 9, 'Si se retira una sola protección, ¿cambia el total publicado y cuál de las dos protecciones actúa en cada caso?',
+      'Comparar configuraciones de protección y atribuir cada resultado a la protección que lo produce.',
+      'Una persona desactiva la clave de idempotencia de la ingestión pero deja la escritura de Silver como MERGE por clave de negocio; otra prueba lo contrario: ingestión idempotente y escritura APPEND.',
+      'En la vista Protecciones compare las configuraciones C2 y C3 y abra las dos variantes para ver las filas del evento en Bronze y en Silver.',
+      'En ninguno de los dos casos cambia: el total sigue en 420.000. Con la ingestión sin clave y MERGE, la reentrega se escribe otra vez en Bronze (dos filas del evento) pero MERGE deja una sola fila con la clave T008 en Silver: actúa la escritura. Con la ingestión idempotente y APPEND, la reentrega ni siquiera llega a Bronze: actúa la ingestión. Solo sin ninguna de las dos el total sube a 440.000.',
+      'Las protecciones son capas independientes de defensa: basta una para conservar el resultado, y por eso conviene mantener las dos.',
+      ['Creer que la idempotencia de la ingestión es la única protección posible.', 'Creer que MERGE evita que la reentrega llegue a Bronze.'],
+      ['inc:matrix', 'inc:receipts', 'inc:identity'], [...CONCLUSIONS]),
+    q('q9-3', 9, '¿Es un fallo que la ejecución sin protecciones termine con 440.000 y un incidente registrado? ¿Cómo se detecta el duplicado sin comparar totales?',
+      'Distinguir una advertencia (warning) de un fallo de ejecución y localizar el duplicado de negocio entre lotes con la evidencia del motor.',
+      'La ejecución sin ninguna protección termina publicada con 440.000 y el motor registra un incidente de severidad warning sobre la clave T008.',
+      'Abra la variante sin clave y con APPEND, avance hasta el final y lea el incidente y su par de filas en la vista Protecciones.',
+      'No es un fallo: es una advertencia. La ejecución publicó y la decisión del gate no cambió. El incidente de duplicado de negocio entre lotes documenta que la regla de deduplicación no se aplicó entre lotes en APPEND y señala el par de filas con la misma clave T008 (su evento, su lote y la fila de la base). El indicador de duplicados entre lotes vale 1. Un fallo habría dejado los indicadores «no disponibles» y la publicación vigente intacta.',
+      'Una advertencia es evidencia que no cambia el resultado: por eso hay que leerla además del total; un total plausible puede esconder un duplicado.',
+      ['Creer que toda ejecución con incidentes ha fallado.', 'Creer que, si el total es plausible, no hay nada que revisar.'],
+      ['inc:incident', 'inc:matrix', 'inc:identity'], [...CONCLUSIONS]),
+    q('q9-4', 9, '¿Cuál de los dos pares de filas es un duplicado de entrega y cuál un duplicado de negocio, y qué identificador sirve de clave de idempotencia?',
+      'Clasificar duplicados y asignar a cada uno su identificador: eventId para la entrega, clave de negocio para la venta.',
+      'En Bronze hay dos filas con el mismo recordId R09 y el mismo eventId EV-0009, y dos filas con la clave de negocio T002 (R02 de ecommerce y R03 de stores).',
+      'Abra la variante sin clave y con APPEND y lea la tabla de identificadores y los tipos de duplicado.',
+      'Las dos filas de R09 son un duplicado de entrega (mismo evento recibido dos veces); lo previene la clave de idempotencia, el eventId. R02 y R03 comparten la clave de negocio T002 pero son registros técnicos distintos de fuentes distintas: es un duplicado de negocio, que Silver resuelve con la regla de deduplicación y la precedencia entre fuentes (gana ecommerce). recordId y rowId son identificadores técnicos y no sirven para deduplicar ventas.',
+      'Cada tipo de duplicado se previene en un punto distinto: la entrega en la recepción, el negocio en la integración de Silver.',
+      ['Creer que dos filas con el mismo recordId siempre son un duplicado de negocio.', 'Creer que el identificador técnico sirve como clave de negocio.'],
+      ['inc:identity', 'inc:receipts'], [...CONCLUSIONS]),
+  ],
+};

@@ -5,10 +5,10 @@ Protocolo: [metodologia-agentes.md](../metodologia-agentes.md). Especificación 
 
 ## Estado recuperable
 
-- **Último commit estable:** commit de interfaz del Incremento C (ver historial; dominio D en `1410801`). `origin/main` sigue en `a07b949`: nada publicado.
-- **Incremento actual:** C y D integrados; pendiente verificación independiente de VB-11, después Incremento E.
-- **Siguiente paso exacto:** verificación independiente de VB-11 (revisor Sonnet que no participó en D) y plan del
-  Incremento E (capítulos 6–16, VC-01, vistas especializadas, laboratorio, preguntas).
+- **Último commit estable:** ver `git log` (E integrado tras `f92d120`). `origin/main` sigue en `a07b949`: nada publicado.
+- **Incremento actual:** E integrado (16 capítulos disponibles); siguiente, F (revisiones R1–R4, regresión, benchmarks, documentación, informe).
+- **Siguiente paso exacto:** Incremento F: revisiones independientes R1–R4 (R4 incluye la verificación focalizada de N1
+  y N3), seguidas de correcciones, regresión completa de los cinco simuladores, benchmarks, documentación y informe.
 
 ## Plan vigente
 
@@ -19,7 +19,7 @@ Protocolo: [metodologia-agentes.md](../metodologia-agentes.md). Especificación 
 | B | Motor de dominio (v1–v3, reintento, versiones, linaje, métricas, oráculo) y pruebas | Sonnet | Completado (`3328c1a`); corrección de excepciones en curso |
 | C | Experiencia vertical con `SimulationShell` (capítulos 1–5 recorribles) | Sonnet; valida Opus | Completado |
 | D | Esquemas, gobernanza, incidentes, Backfill, rollback, reglas v2 (dominio) | Sonnet; diseño Opus | Completado (`1410801`); VB-11 pendiente de verificación independiente |
-| E | Capítulos 6–16, vistas especializadas, laboratorio, preguntas | Sonnet; cobertura Haiku | Pendiente |
+| E | Capítulos 6–16, vistas especializadas, laboratorio, preguntas | Sonnet; cobertura Haiku | Completado |
 | F | Revisiones R1–R4, correcciones, regresión, benchmarks, documentación, informe | Revisores, Sonnet, Haiku, Opus | Pendiente |
 
 ## Registro
@@ -313,3 +313,140 @@ VB-12–14 sigue sin commit hasta el veredicto del revisor independiente.
 - Mutaciones supervivientes: defensas redundantes sin contraejemplo. Se registran.
 - N1, N2 y N3 quedan pendientes hasta que terminen E1–E4, porque tocan `pipeline`, `silver` e `ingest`, que esos
   agentes consumen.
+
+### E1 (caps. 6–8) entregado, pendiente de validación integrada
+
+- Capítulos 6 (contratos, v1/v2), 7 (gates: 6 variantes, contrafactual «sin evidencia ≠ cumplido») y 8 (cuarentena con
+  5 variantes: 280.000 / 320.000 / 360.000 / 400.000). 12 preguntas. Strict muestra Gold «no disponible», nunca 0.
+- Según el agente: `tsc` limpio; `medallion-e1` 15/15; `e2e/medallion-e1.spec.ts` 54/54 en Chromium y WebKit.
+- **Integración pendiente (Opus):** `medallion-module.test.ts` y el recorrido de `medallion.spec.ts` asumen los
+  capítulos 1–5 y el diagrama. Hay que generalizarlos a capítulos con vista propia sin debilitar las comprobaciones.
+  Además, timeout del candado del capítulo 15 y glosario de los términos que listan E1–E4.
+- **N4 (baja, dominio):** con la concesión GR-001, los gates Silver→Gold y Gold→consumo dejan el motivo «sin
+  concesión». Se añade al lote N1–N3.
+- Prosa con cifras escritas a mano en el capítulo 8: las pruebas las fijan contra el motor (aceptado).
+
+### E4 (cap. 16, laboratorio) entregado, pendiente de validación integrada
+
+- `domain/lab.ts`: `labAccept` (nunca lanza; registra los ajustes con su motivo), `labGenerate` (determinista con
+  `createRng` y `deriveSeed`; los datos dependen solo de los parámetros de datos), `labExecute`, `labTable`
+  (solicitado / aceptado / efectivo), `labCompareStrategies` y `labCheckHypothesis` (hipótesis bloqueada antes de
+  ejecutar).
+- `labReference.ts` sin importaciones del motor, comprobado por prueba. Coincide en 4.000 configuraciones aleatorias.
+  `medallion-lab` 54/54; `medallion-e4.spec` en verde en Chromium y WebKit, con axe.
+- Tiempos de `labExecute` (mediana): 100 → 6 ms · 500 → 51 ms · 2.000 → 338 ms · 5.000 → 1,15 s · 10.000 → 3,0 s.
+  El crecimiento es superlineal por `gate.checks.filter` y `promoted.includes`.
+
+Decisiones de Opus:
+
+- **N5 (media, rendimiento):** índices (`Map` o `Set`) en lugar de las búsquedas O(n²) de `silver.ts` y el gate. Se
+  suma al lote N1–N4.
+- **Límites del laboratorio:** se fijarán con los benchmarks del Incremento F, después de N5. De forma provisional,
+  5.000 es la capacidad oficial y 10.000 es experimental.
+- Política de cuarentena derivada de la promoción, preset base con los 8 registros fijos y solo I02/I10/I11/I12 en el
+  laboratorio: aceptados, siempre que se declaren en el capítulo.
+- `LabViewWith`, exportado solo para pruebas: aceptado, porque evita introducir un entorno DOM sin autorización.
+- **Integración:** `extensibility` (ARQ-F3-06) falla porque `contract.css` (E1) tiene el selector `.med .cv` fuera de
+  la raíz. Se corrige en la integración.
+
+### E2 (caps. 9, 11, 12) entregado, pendiente de validación integrada
+
+- Cap. 9: 4 vistas y 5 variantes. Cap. 11: comparador de versiones, acciones (consulta, restauración, rollback) y
+  tiempos. Cap. 12: Backfill por lote y por fechas, ciclo de vida de publicación atómica y explorador de productos.
+  En total, 14 preguntas.
+- Según el agente: `medallion-e2` 15/15; Playwright de los capítulos 9, 11 y 12 124/124 en Chromium y WebKit, con axe.
+  Durante la verificación corrigió fugas del candado en `bf-changes` y en la tabla de incidentes de `inc-protections`.
+- Diseño: se quitó el borde de acento lateral de `product.css` (hallazgo del hook de diseño); el paso actual se marca
+  con borde completo, contorno y glifo.
+
+Decisiones de Opus:
+
+- **VC-02 (baja):** en la posición 0, `inc-flow` muestra «Vigente al terminar» con el resultado final (@3, 420.000) y
+  adelanta la conclusión de la animación. Debe mostrarse solo al llegar al final, y nunca bajo el candado. Se corrige en
+  la integración.
+- La severidad de los incidentes en `inc-protections` es evidencia declarada y es aceptable.
+- Los escenarios `ch12-*` locales son aceptables según el contrato de capítulo. Que un Backfill `unchanged` no cree
+  versión de Gold es coherente con publicar solo cuando hay cambios; el capítulo debe explicarlo.
+- **Integración:** `CHAPTER_TERMS` de `SidePanel` para los capítulos 6–16, glosario consolidado de E1–E4 y limpieza de
+  archivos `*-scratch`, si quedan.
+
+### E3 (caps. 10, 13–15) entregado; integración lanzada
+
+- Cap. 10: los 8 casos de esquema (renombramiento en dos variantes), evaluados contra el contrato anterior al cambio.
+  Cap. 13: linaje (Bogotá → R01, R04). Cap. 14: gobernanza, retención e I18. Cap. 15: observabilidad y catálogo
+  I01–I18. En total, 21 preguntas.
+- Según el agente: `medallion-e3` 27/27. Sin spec E2E propio; queda cubierto por las pruebas genéricas.
+
+Decisiones de Opus:
+
+- E3 redujo variantes (cap. 10 de 8 a 3; cap. 15 de 9 a 4) para que la prueba del candado no superara su timeout.
+  Recortar contenido por el coste de una prueba es la dirección equivocada. Se acepta solo porque todo el contenido
+  sigue accesible desde la propia vista (los 8 casos y el catálogo I01–I18). La causa se corrige en la prueba: un `it`
+  por capítulo × variante y la investigación del coste de `SidePanel` (900–2300 ms por capítulo).
+- **N6 (media, dominio):** `runMetrics` devuelve 0 en recibidos y persistidos de una ejecución fallida. E3 lo enmascara
+  en la interfaz, pero la regla «no disponible ≠ 0» debe cumplirse en el dominio.
+
+Lanzados en paralelo, con archivos disjuntos:
+
+- **Integración de la interfaz:** pruebas genéricas generalizadas a capítulos con vista propia; prueba del candado
+  dividida; coste de `SidePanel`; CSS fuera de la raíz (ARQ-F3-06); VC-02; glosario y `CHAPTER_TERMS`; cobertura E2E de
+  los capítulos de E3; capturas a 720p y 1080p.
+- **Dominio:** N1–N6 (evidencia persistente de duplicados entre lotes, orden de correcciones, conflicto de `recordId`,
+  motivo de concesión, índices O(n) y métricas no disponibles).
+
+### Lote de dominio N1–N6 (Sonnet), validado por Opus
+
+- **N1:** los pares duplicados entre lotes se derivan del Silver acumulado (`crossBatchDuplicatesOf`), se persisten en
+  `SilverVersion` y los vuelve a emitir toda ejecución que use ese Silver. La reproducción del revisor da
+  290.000 → 290.000 → 310.000, las tres con incidente.
+- **N2:** la identidad de correcciones conserva el orden de llegada por objetivo. Opus acepta esta semántica porque el
+  orden entre objetivos distintos no altera el resultado.
+- **N3:** `record-id-conflict`: la ingestión rechaza técnicamente un `recordId` existente con otro payload y registra
+  la evidencia en `rejectedRecords`. El oráculo y `labReference` aplican la misma regla.
+- **N4:** con GR-001, el motivo de los gates indica que las concesiones vigentes no aplican a ese gate.
+- **N5:** índices en Silver, gate, catálogo, Gold, Backfill, linaje y métricas. `lakeMetrics` pasa de 23 s con 1.000
+  registros a 36 ms con 2.000.
+- **N6:** `received` y `persisted` son `null` con motivo si la ejecución falla antes de ingerir; si falla después,
+  conservan el conteo real.
+- 12 mutaciones, todas detectadas. Vitest 39 archivos y 1227/1227 según el agente; cifras normativas intactas.
+
+`labExecute` (mediana de 5; 1 lote merge / 4 lotes APPEND):
+
+| Registros | Antes | Después | Antes APPEND | Después APPEND |
+|---|---:|---:|---:|---:|
+| 2.000 | 216 ms | 71 ms | 251 ms | 113 ms |
+| 5.000 | 1.116 ms | 197 ms | 850 ms | 226 ms |
+| 10.000 | 2.818 ms | 397 ms | 2.414 ms | 499 ms |
+
+Benchmark en `bench/medallion.bench.ts`. Coste lineal. Pendiente: verificación independiente focalizada de N1 y N3,
+que se incluirá en R4.
+
+### Integración de E1–E4 (Sonnet) y verificación de Opus
+
+- Las pruebas genéricas comprueban los 16 capítulos disponibles. Las comprobaciones 8/4/3/1, 280.000 y Bogotá se
+  aplican a la lista explícita [1..5]. Cada capítulo abre una vista registrada.
+- La prueba del candado se dividió en 49 casos `it.each` (capítulo × variante, todas las posiciones), sin subir
+  timeouts. El peor caso pasa de más de 5 s a 3,2 s con la suite en paralelo.
+- **Coste de `SidePanel`:** unos 8 ms por posición, dominados por `CodeListing` (renderizado de React en modo
+  desarrollo), sin causa en el dominio. Se estabilizó el arreglo `lines`.
+- CSS de E1 anidado bajo la raíz `.med` (ARQ-F3-06). **VC-02 cerrado**, con 6 pruebas. Glosario: 43 términos nuevos y
+  `CHAPTER_TERMS` de los capítulos 6–16.
+- Capturas de los capítulos 6–16 a 720p y 1080p (fuera del repositorio): se corrigieron tablas que no envolvían
+  (capítulos 9 y 11) y los conceptos del panel lateral.
+
+**Verificación ejecutada por Opus** (árbol completo, dominio quieto):
+- `tsc` limpio.
+- Vitest: 39 archivos y 1227/1227.
+- Playwright (`medallion`, `medallion-e1`, `medallion-e4`, `library`; Chromium y WebKit; workers por defecto):
+  **462/462**, sin fallos ni pruebas inestables.
+
+La inestabilidad que observó el integrador (16 fallos con 6 workers) no se reproduce con el dominio quieto. Se atribuye
+a las recargas de Vite por las ediciones simultáneas del dominio y se clasifica como fallo del entorno, no defecto del
+producto.
+
+Commit de dominio N1–N6 `f92d120`, verificado de forma aislada: `tsc` limpio y 1050/1050.
+
+Pendientes menores:
+- El «Objetivo:» del cabecero se trunca a 1920 (armazón compartido; lo evaluará R3).
+- Pluralización «1 filas persistidas» (dominio).
+- Margen de 3,2 s del candado del capítulo 1.

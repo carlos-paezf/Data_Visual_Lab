@@ -1,0 +1,76 @@
+import { create } from 'zustand';
+import {
+  labAccept, labCheckHypothesis, labCompareStrategies, labExecute, LAB_PRESETS, LAB_STRATEGY_PAIRS, type LabAcceptance, type LabComparison, type LabExecution, type LabHypothesis, type LabHypothesisCheck,
+} from '../domain/lab';
+
+/**
+ * Estado del laboratorio (capítulo 16): local a la vista, sin relación con el armazón del módulo (`store.ts`).
+ *
+ * Flujo: (1) se piden parámetros (`draft`, tal como los escribe quien experimenta); (2) se REGISTRA la hipótesis, lo que congela los
+ * parámetros y la hipótesis hasta «Nuevo experimento»; (3) se ejecuta; (4) se compara. Ejecutar sin hipótesis registrada no se permite.
+ * No hay historial de resultados: un experimento reemplaza al anterior.
+ */
+export interface LabState {
+  /** Lo solicitado, tal cual (valores sin sanear; la interfaz muestra `labAccept(draft)` como vista previa). */
+  draft: Record<string, unknown>;
+  /** Hipótesis registrada antes de ejecutar; `null` hasta que se registra. Una vez registrada no se puede cambiar. */
+  hypothesis: LabHypothesis | null;
+  /** Aceptación (solicitado → aceptado) congelada al registrar la hipótesis. */
+  acceptance: LabAcceptance | null;
+  execution: LabExecution | null;
+  check: LabHypothesisCheck | null;
+  running: boolean;
+  comparison: LabComparison | null;
+  pairId: string;
+
+  setParam: (key: string, value: unknown) => void;
+  applyPreset: (id: string) => void;
+  registerHypothesis: (h: LabHypothesis) => boolean;
+  execute: () => void;
+  compare: (pairId: string) => void;
+  reset: () => void;
+}
+
+const initial = () => ({ draft: {} as Record<string, unknown>, hypothesis: null, acceptance: null, execution: null, check: null, running: false, comparison: null, pairId: LAB_STRATEGY_PAIRS[0].id });
+
+const validHypothesis = (h: LabHypothesis): boolean =>
+  Number.isInteger(h.accepted) && h.accepted >= 0 && (h.total === null || (Number.isInteger(h.total) && h.total >= 0))
+  && (h.gate === 'authorized' || h.gate === 'partial' || h.gate === 'blocked' || h.gate === 'review-required');
+
+export const useLab = create<LabState>((set, get) => ({
+  ...initial(),
+  setParam: (key, value) => { if (get().hypothesis === null) set((s) => ({ draft: { ...s.draft, [key]: value } })); },
+  applyPreset: (id) => {
+    const preset = LAB_PRESETS.find((p) => p.id === id);
+    if (preset && get().hypothesis === null) set({ draft: { ...preset.params } });
+  },
+  registerHypothesis: (h) => {
+    const s = get();
+    if (s.hypothesis !== null || !validHypothesis(h)) return false;
+    set({ hypothesis: Object.freeze({ ...h }), acceptance: labAccept(s.draft), execution: null, check: null, comparison: null });
+    return true;
+  },
+  execute: () => {
+    const s = get();
+    if (s.hypothesis === null || s.acceptance === null || s.execution !== null || s.running) return;
+    set({ running: true });
+    // Se cede el hilo un instante para que la interfaz pinte «Ejecutando…» antes de un cálculo que puede tardar varios segundos.
+    setTimeout(() => {
+      const current = get();
+      if (current.hypothesis === null || current.acceptance === null) return set({ running: false });
+      const execution = labExecute(current.acceptance.accepted);
+      set({ execution, check: labCheckHypothesis(current.hypothesis, execution.result), running: false });
+    }, 0);
+  },
+  compare: (pairId) => {
+    const s = get();
+    const pair = LAB_STRATEGY_PAIRS.find((p) => p.id === pairId);
+    if (!pair || s.acceptance === null || s.execution === null) return;
+    set({ pairId, comparison: labCompareStrategies(s.acceptance.accepted, pair) });
+  },
+  reset: () => set(initial()),
+}));
+
+if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_DVL_BENCH === '1')) {
+  (window as unknown as { __dvl_lab: unknown }).__dvl_lab = { store: useLab };
+}
