@@ -191,3 +191,125 @@ Decisiones de Opus:
 
 Firefox bloqueado en el entorno local; lectores de pantalla sin validación manual; proyector físico no evaluado;
 deuda baja de IvF; imports dinámicos de pruebas sin inestabilidad reproducida.
+
+## Plan del Incremento E (Opus, 2026-12-07)
+
+Inventario Haiku (HEAD `3c286ff`):
+- Capítulos: 5/16 disponibles; los capítulos 6–16 son esqueletos.
+- Preguntas: 13, todas con `evidence` y `reveals`.
+- La interfaz solo usa `scenarioV1` con la política como única variante.
+- No tienen interfaz: versiones, gate, esquemas, gobernanza, incidentes, oráculo y escenarios v2/v3.
+- Vistas que no existen: comparador de versiones, inspector de contratos, explorador de productos, gobernanza,
+  observabilidad y laboratorio con predicción.
+- El dominio no tiene generador paramétrico para el laboratorio.
+
+**Decisión:** el orden de capítulos del esqueleto difiere del encargo del director (§29) y omite «Observabilidad y
+resiliencia». Prevalece el encargo: 6 Contratos · 7 Quality Gates · 8 Cuarentena · 9 Ingestión incremental ·
+10 Evolución de esquemas · 11 Versionado y Time Travel · 12 Reprocesamiento y Backfill · 13 Linaje · 14 Gobernanza ·
+15 Observabilidad y resiliencia (incluye publicación atómica e incidentes) · 16 Laboratorio.
+
+Subincrementos:
+
+| Id | Alcance | Propietario de archivos | Dependencia |
+|---|---|---|---|
+| E0 | Base: orden de capítulos según el encargo; variante → escenario declarativo (registro de escenarios, no solo política); enrutado de vistas por `stage`; contenido y preguntas en módulos por capítulo; corrección de VC-01 | Sonnet E0: `content/`, `state/`, `app/`, `components/` comunes | — |
+| E1 | Caps. 6–8: inspector de contratos, visualizador de gates (estricta/parcial/excepción), cuarentena y remediación | Sonnet E1: `components/views/{Contract,Gate,Quarantine}*`, `content/chapters/ch06–08`, preguntas de esos capítulos | E0 |
+| E2 | Caps. 9, 11 y 12: idempotencia (420.000, no 440.000), comparador de versiones, Time Travel/rollback/restauración, Backfill, explorador de productos (incluye `ventas_detalle`) | Sonnet E2: `views/{Version,Product,Incremental,Backfill}*`, `ch09`, `ch11`, `ch12` | E0 |
+| E3 | Caps. 10, 13, 14 y 15: esquemas, linaje (5 tipos, inferido/confirmado), gobernanza por rol, observabilidad e incidentes I01–I18 | Sonnet E3: `views/{Schema,Lineage,Governance,Observability}*`, `ch10`, `ch13`–`ch15` | E0 |
+| E4 | Cap. 16: generador paramétrico con semilla (`domain/lab.ts`, `shared/random`), solicitado/aceptado/efectivo, hipótesis previa, comparación con el oráculo | Sonnet E4: `domain/lab.ts`, `views/Lab*`, `ch16` | E0 |
+
+Criterios transversales de E:
+- Cifras derivadas del motor.
+- Candado sin fugas (prueba de cada capítulo en `medallion-module`).
+- E2E de cada capítulo en Chromium y WebKit con axe a 1280×720.
+- Sin importaciones cruzadas.
+- Ningún indicador bloqueado o fallido se muestra como 0.
+
+### Verificación independiente de VB-11 (revisor Sonnet sin participación en D)
+
+**VB-11 cerrado en su forma original:** unos 11.300 ataques diferenciales (APPEND contra ejecución desde cero) sin
+herencia de aceptados ante configuración incompatible. La idempotencia de v3 se mantiene en 420.000, nunca 440.000.
+La mutación de la guarda rompe 2 de 98 pruebas.
+
+**VB-12 (alta, abierto):** con la **misma** configuración, una base `block-all` bloqueada seguida de un incremental
+con R09 en APPEND publica 20.000, mientras que la ejecución desde cero queda bloqueada. Pasa lo mismo con
+`require-review`. Variante inversa: con `reject-affected` y `rules-v2`, el incremental se bloquea y la ejecución
+desde cero publica 360.000. También divergen `gate.decision` (authorized/partial) y `qualityStatus`.
+
+- **Causa raíz (Opus):** en APPEND, las condiciones agregadas del gate se evalúan sobre el delta y no sobre el
+  conjunto acumulado; además, se acepta como base un Silver cuya promoción quedó retenida.
+- **Corrección decidida:**
+  1. Base APPEND legítima = huella compatible + gate Silver `authorized`/`partial` con escritura confirmada; en otro
+     caso, reconstrucción completa.
+  2. En APPEND, la validación por registro se aplica solo al delta, pero la decisión del gate y `qualityStatus` se
+     calculan sobre base más delta.
+- Asignada a Sonnet. Requiere una nueva verificación independiente.
+
+### Corrección de VB-12 (Sonnet)
+
+- `silver.ts`: `describeBase` y `SilverBase`; el gate Bronze→Silver usa `decideGate` y `evaluateConditions` sobre lo
+  acumulado.
+- `pipeline.ts`: la base APPEND exige `gateAdvances(prev.gate)` y un checkpoint de Silver válido. Si el conjunto
+  acumulado cambia la suerte de un registro de la base, hay reconstrucción completa; Opus acepta este cierre adicional
+  porque está justificado. `sameAsCurrent` también compara `qualityStatus`.
+- Regresión: prueba diferencial de 40 casos, los 3 casos del hallazgo y la comparación con el oráculo, que no se
+  modificó. Al revertir la parte 1 falla 1 prueba; al revertir la parte 2 fallan 6.
+- Cifras 280.000 / 400.000 / 420.000 / 420.000 intactas.
+
+Decisiones de Opus sobre las observaciones:
+
+- **Excepción deliberada al invariante APPEND = ejecución desde cero:** los duplicados de negocio entre lotes en
+  APPEND, en los escenarios pedagógicos `scenarioNonIdempotent` y `scenarioOnlyAppendUnprotected` (440.000). Enseñan la
+  diferencia append/merge.
+- **VB-13 (media):** esa excepción no puede ser silenciosa. El motor debe registrar como evidencia el duplicado de
+  negocio entre lotes no detectado, sin cambiar la cifra.
+- **VB-14 (alta):** la huella solo registra si las correcciones están activas. Una corrección nueva sobre un registro de
+  la base no se reaplica en APPEND. Solución: la huella incluye la identidad versionada de correcciones y del resto de
+  insumos versionados; cualquier cambio obliga a reconstruir.
+- VB-13 y VB-14 asignados a Sonnet. Después, verificación independiente conjunta de VB-12, VB-13 y VB-14.
+
+### Corrección de VB-13 y VB-14 (Sonnet)
+
+- **VB-14:** la huella incluye la identidad de las correcciones (hash del contenido), el catálogo (versión y hash), las
+  concesiones vigentes y caducadas, y la depuración de Bronze por retención. Regresión: diferencial de 20 casos; COR-001
+  añadida entre lotes da 340.000 en APPEND, igual que desde cero (antes daba 300.000). Las mutaciones rompen entre 1 y
+  11 pruebas cada una.
+- **VB-13:** incidente `cross-batch-business-duplicate` (severidad warning, registros, regla y motivo) y métrica
+  `crossBatchDuplicates`, `null` en ejecución fallida. No cambia las cifras ni `gate.decision`.
+- Corrección de Opus a su propio encargo: `scenarioOnlyAppendUnprotected` da 420.000 (la ingestión idempotente lo
+  protege). Solo `scenarioNonIdempotent` da 440.000.
+- Aviso para la interfaz: `run.incidents` ya no contiene solo errores; hay que distinguir `severity: 'warning'`.
+- Verificación independiente conjunta de VB-12, VB-13 y VB-14 lanzada (revisor Sonnet nuevo).
+
+### E0 integrado (`fad1413`)
+
+- Verificado de forma aislada sobre el dominio commiteado (sin VB-12–14): `tsc` limpio y 944/944. En el árbol completo,
+  según el agente: Vitest 1029/1029 y E2E (medallion + library) 96/96 en Chromium y WebKit.
+- VC-01 cerrado en interfaz: conectores y nodos neutros bajo el candado, con mutación comprobada. Se encontró y corrigió
+  una fuga adicional: el motivo de las métricas decía «blocked».
+- Contrato de capítulo y de vista documentado en `content/chapters.ts` y `components/views/index.ts`.
+- Opus acepta la dependencia `content → state/scenarios` porque es solo de tipos.
+
+### E1–E4 lanzados en paralelo (modelo solicitado: sonnet)
+
+E1 caps. 6–8 · E2 caps. 9, 11, 12 · E3 caps. 10, 13–15 · E4 cap. 16 con `domain/lab.ts` y `labReference.ts`.
+Archivo compartido: solo `components/views/index.ts`, con una edición atómica al final de cada agente. El dominio de
+VB-12–14 sigue sin commit hasta el veredicto del revisor independiente.
+
+### Verificación independiente conjunta de VB-12, VB-13 y VB-14 (revisor Sonnet nuevo)
+
+- Batería: 5000 cadenas aleatorias (19.998 ejecuciones; 15.959 comparaciones con la ejecución desde cero), 15.829
+  comparaciones con el oráculo, 200.000 conjuntos de correcciones sin colisiones y 15 mutaciones. Contra el HEAD
+  anterior, la misma batería detecta 1605 divergencias en 2000 cadenas; contra el código corregido, 0 sin explicar.
+- **VB-12: CERRADO. VB-14: CERRADO.**
+- **VB-13: RESIDUO N1 (media).** La evidencia del duplicado entre lotes es de ejecución, no de estado: el Silver
+  inflado persiste y las ejecuciones posteriores no muestran incidente ni métrica. Corrección prevista: persistir
+  `crossBatchDuplicates` en la versión de Silver y derivarlo de `prev.rows`.
+- **N2 (baja):** la identidad del conjunto de correcciones no depende del orden, pero su efecto sí. Solo se alcanza
+  construyendo el estado a mano. La huella debe usar el orden de llegada.
+- **N3 (baja, preexistente):** un `recordId` repetido entre entregas hace que el gate rechace las dos filas. La ingesta
+  debe rechazar técnicamente, con evidencia, un `recordId` ya existente con otro payload.
+- Rendimiento: incremental +100 sobre una base de 5000 tarda 94–166 ms (desde cero, unos 2,1 s), con coste lineal.
+- Mutaciones supervivientes: defensas redundantes sin contraejemplo. Se registran.
+- N1, N2 y N3 quedan pendientes hasta que terminen E1–E4, porque tocan `pipeline`, `silver` e `ingest`, que esos
+  agentes consumen.

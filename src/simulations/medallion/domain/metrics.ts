@@ -21,6 +21,8 @@ export interface RunMetrics {
   readonly coverage: Metric;
   readonly gatesBlocked: Metric;
   readonly checkpoints: Metric;
+  /** VB-13: registros del delta repetidos contra la base en APPEND (advertencia; no altera el resultado). 0 = sin evidencia. */
+  readonly crossBatchDuplicates: Metric;
 }
 
 const ok = (value: number | null, reason?: string): Metric => (value === null ? { value, reason: reason ?? 'no calculable' } : { value });
@@ -46,6 +48,7 @@ export function runMetrics(state: LakeState, run: PipelineRun): RunMetrics {
     coverage: result(() => ok(city?.coverage ?? null, 'Cobertura no calculable')),
     gatesBlocked: run.outcome === 'failed' ? { value: null, reason: why } : ok(run.gates.filter((g) => g.decision === 'blocked' || g.decision === 'review-required').length),
     checkpoints: ok(run.checkpoints.length),
+    crossBatchDuplicates: run.outcome === 'failed' ? { value: null, reason: why } : ok(run.incidents.filter((i) => i.code === 'cross-batch-business-duplicate').reduce((t, i) => t + (i.crossBatchDuplicates?.length ?? 0), 0)),
   };
 }
 

@@ -5,14 +5,15 @@ import type { PipelineRun, RunRequest } from '../src/simulations/medallion/domai
 import { cityRowsOf } from '../src/simulations/medallion/domain/gold';
 import { emptyLake, salesRows } from '../src/simulations/medallion/domain/ingest';
 import { runPipeline } from '../src/simulations/medallion/domain/pipeline';
-import { reference } from '../src/simulations/medallion/domain/reference';
+import { reference, referenceScenario } from '../src/simulations/medallion/domain/reference';
 import type { OracleInput } from '../src/simulations/medallion/domain/reference';
 import { RULES_V1 } from '../src/simulations/medallion/domain/rules';
 import { CONTRACTS_V1 } from '../src/simulations/medallion/domain/contracts';
 import {
   CATALOG_V1_RECORDS, CATALOG_V2_RECORDS, COR_001_RECORD, EVENTS_V1, EVENT_CAT_V2, EVENT_COR_001, EVENT_R09, SALES_V1, SALE_R09,
 } from '../src/simulations/medallion/domain/scenario';
-import { GRANT_GR_001, redelivery, scenarioException, scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry } from '../src/simulations/medallion/domain/scenarios';
+import { GRANT_GR_001, redelivery, scenarioException, scenarioNonIdempotent, scenarioOnlyAppendUnprotected, scenarioV1, scenarioV2, scenarioV3, scenarioV3Retry } from '../src/simulations/medallion/domain/scenarios';
+import { applyBronzeRetention } from '../src/simulations/medallion/domain/governance';
 import { conservation } from '../src/simulations/medallion/domain/silver';
 import { applyRetention, goldAt, publishedOf, silverAt } from '../src/simulations/medallion/domain/versions';
 import type { Delivery, ExceptionGrant, LakeState, PromotionPolicy, SourceRecord } from '../src/simulations/medallion/domain/types';
@@ -601,7 +602,7 @@ describe('huella de configuración y reanudación', () => {
     expect(a.run.configFingerprint).toBe(b.run.configFingerprint);
     expect(a.run.configFingerprint).not.toBe(c.run.configFingerprint);
     expect(a.run.checkpoints.every((cp) => cp.configFingerprint === a.run.configFingerprint)).toBe(true);
-    expect(Object.keys(a.run.configParts!).sort()).toEqual(['bronze', 'catalog', 'contracts', 'corrections', 'grants', 'policy', 'rules', 'writeMode']);
+    expect(Object.keys(a.run.configParts!).sort()).toEqual(['bronze', 'catalog', 'contracts', 'corrections', 'grants', 'policy', 'redaction', 'rules', 'writeMode']);
   });
 
   it('el orden de las concesiones no altera la huella', () => {
@@ -904,11 +905,11 @@ describe('revisión independiente: VB-03…VB-11', () => {
     it('hash: 20000 cadenas distintas sin colisión', () => {
       const seen = new Set<string>(); for (let i = 0; i < 20000; i++) seen.add(hashText(`cfg${i}`)); expect(seen.size).toBe(20000);
     });
-    it('catálogo literal «∅» vs sin catálogo comparten la parte `catalog` de la huella (informativo)', () => {
+    it('catálogo literal «∅» vs sin catálogo ya NO comparten la parte `catalog` de la huella (VB-14: identidad con contenido)', () => {
       const cat = { ...EVENTS_V1[5], records: EVENTS_V1[5].records.map((r) => ({ ...r, payload: { ...r.payload, catalogVersion: '∅' } })) };
       const f = failedWith({}, emptyLake(), [...EVENTS_V1.slice(0, 5), cat]);
-      expect(f.run.configParts!.catalog).toBe('∅');
-      console.log('[∅] parts.catalog =', f.run.configParts!.catalog, '(no explotable: el catálogo solo crece)');
+      expect(f.run.configParts!.catalog).toMatch(/^∅:[0-9a-f]+$/);
+      expect(failedWith({}, emptyLake(), EVENTS_V1.slice(0, 5)).run.configParts!.catalog).toBe('∅');
     });
   });
 
@@ -1074,5 +1075,327 @@ describe('VB-11: la base de APPEND exige huella compatible', () => {
     // solo se normalizó la fila nueva: la base se reutilizó
     expect(silverAt(inc.state, inc.run.silverVersion!)!.originals).toBe(silverAt(cold.state, cold.run.silverVersion!)!.originals);
     expect(inc.run.operations.filter((o) => o.layer === 'silver' && o.effect.recordIds.includes('R01')).length).toBeLessThan(cold.run.operations.filter((o) => o.layer === 'silver' && o.effect.recordIds.includes('R01')).length);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * VB-12 (alto): toda ejecución APPEND debe ser igual a una ejecución desde cero con la misma configuración y las mismas entregas de Bronze.
+ * Las condiciones agregadas del gate son propiedades del conjunto acumulado (no del lote) y una base cuya promoción quedó retenida no es una
+ * base legítima. Se compara contra el motor desde cero (y, para el Gold publicado, contra el oráculo independiente).
+ */
+describe('VB-12: APPEND equivale a la ejecución desde cero (gate y qualityStatus sobre el conjunto acumulado)', () => {
+  const sv = (st: LakeState, r: PipelineRun) => silverAt(st, r.silverVersion!)!;
+  const view = (st: LakeState, r: PipelineRun) => {
+    const v = sv(st, r); const pub = publishedOf(st, 'ventas_por_ciudad');
+    return {
+      accepted: v.rows.map((x) => x.recordId).sort(), rejected: v.quarantine.filter((q) => q.category === 'rejected').map((q) => q.recordId).sort(),
+      duplicates: v.quarantine.filter((q) => q.category === 'duplicate-excess').map((q) => q.recordId).sort(), decision: v.gate.decision, originals: v.originals, heldValid: v.heldValid,
+      published: pub ? { total: pub.summary?.total ?? null, transactions: pub.summary?.transactions ?? null, quality: pub.qualityStatus } : null,
+    };
+  };
+  const cfg = (policy: PromotionPolicy, rulesVersion: 'rules-v1' | 'rules-v2') => ({ silverWriteMode: 'append' as const, policy, rulesVersion });
+
+  it('block-all: base bloqueada + incremental R09 = desde cero (bloqueado, nada publicado)', () => {
+    const c = { silverWriteMode: 'append' as const, policy: 'block-all' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...c });
+    expect(base.run.outcome).toBe('blocked'); expect(sv(base.state, base.run).rows).toEqual([]);
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_R09], ...c });
+    expect(cold.run.outcome).toBe('blocked');
+    expect(inc.run.outcome).toBe('blocked'); expect(total(inc.state)).toBeNull(); expect(total(inc.state)).not.toBe(20000);
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+  });
+
+  it('require-review: base en revisión + incremental R09 = desde cero (review-required)', () => {
+    const c = { silverWriteMode: 'append' as const, policy: 'require-review' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...c });
+    expect(base.run.outcome).toBe('review-required');
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_R09], ...c });
+    expect(cold.run.outcome).toBe('review-required');
+    expect(inc.run.outcome).toBe('review-required'); expect(total(inc.state)).toBeNull();
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+  });
+
+  const V2 = [...EVENTS_V1, EVENT_COR_001, EVENT_CAT_V2]; // estado v2: corrección COR-001 y catálogo v2 en Bronze
+  it('reject-affected + rules-v2: el delta R09 (20000 < 50000) no se juzga solo; publica 360000 como desde cero, gate partial y qualityStatus idénticos', () => {
+    const c = cfg('reject-affected', 'rules-v2');
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: V2, ...c });
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...V2, EVENT_R09], ...c });
+    expect(total(cold.state)).toBe(360000);
+    expect(total(inc.state)).toBe(360000);
+    expect(sv(inc.state, inc.run).gate.decision).toBe(sv(cold.state, cold.run).gate.decision);
+    expect(sv(inc.state, inc.run).gate.decision).toBe('partial');
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+    expect(inc.run.gates.map((g) => g.decision)).toEqual(cold.run.gates.map((g) => g.decision));
+  });
+
+  it('el gate Bronze→Silver incremental se decide sobre el acumulado: R09 rechazado por rules-v2 no deja el gate en blocked', () => {
+    const c = cfg('reject-affected', 'rules-v2');
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: V2, ...c });
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    expect(inc.run.gates[0].decision).not.toBe('blocked');
+    expect(view(inc.state, inc.run).rejected).toContain('R09');
+  });
+
+  describe('prueba diferencial: política × rules v1/v2 × base × incremental con R09', () => {
+    const noCatalog = EVENTS_V1.filter((d) => d.dataset === 'bronze.ventas_raw');
+    const bases = {
+      exitosa: { deliveries: EVENTS_V1, extra: {} },
+      bloqueada: { deliveries: noCatalog, extra: {} }, // sin catálogo: BS-CATALOGO bloquea el gate Bronze→Silver
+      'fallida (escritura de Silver)': { deliveries: EVENTS_V1, extra: { failSilverWrite: true } },
+      'fallida (publicación)': { deliveries: EVENTS_V1, extra: { failPublish: true } },
+    } as const;
+    let cases = 0;
+    for (const policy of POLICIES) for (const rulesVersion of ['rules-v1', 'rules-v2'] as const) for (const [name, b] of Object.entries(bases)) {
+      it(`${policy} · ${rulesVersion} · base ${name}`, () => {
+        cases++;
+        const c = cfg(policy, rulesVersion);
+        const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: b.deliveries, ...c, ...b.extra });
+        const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+        const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...b.deliveries, EVENT_R09], ...c });
+        expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+        expect(inc.run.gates.map((g) => g.decision)).toEqual(cold.run.gates.map((g) => g.decision));
+        expect(inc.run.outcome === 'unchanged' ? 'published' : inc.run.outcome).toBe(cold.run.outcome);
+        expect(inc.run.silverVersion === null).toBe(cold.run.silverVersion === null);
+        expect(sv(inc.state, inc.run).processedRowIds).toEqual(sv(cold.state, cold.run).processedRowIds);
+      });
+    }
+    it('se ejecutaron los 40 casos', () => { expect(cases).toBe(POLICIES.length * 2 * Object.keys(bases).length); expect(cases).toBe(40); });
+  });
+
+  it('una base con la promoción retenida (blocked) no es base legítima: se reconstruye desde Bronze aunque el delta sí se promueva', () => {
+    // Base: solo R05 (negativo) y R06 (fecha inexistente) + catálogo: reject-affected deja el gate en blocked y Silver sin filas (los válidos no existen).
+    const baseDeliveries = [EVENTS_V1[3], EVENTS_V1[5]];
+    const c = cfg('reject-affected', 'rules-v1');
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: baseDeliveries, ...c });
+    expect(sv(base.state, base.run).gate.decision).toBe('blocked'); expect(sv(base.state, base.run).rows).toEqual([]);
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...baseDeliveries, EVENT_R09], ...c });
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+    const validated = (r: PipelineRun) => r.operations.filter((x) => x.layer === 'silver' && x.kind === 'validate').map((x) => x.effect.recordIds[0]).sort();
+    expect(validated(inc.run)).toEqual(validated(cold.run)); expect(validated(inc.run)).toEqual(['R05', 'R06', 'R09']);
+  });
+
+  it('el Gold publicado tras el incremental coincide con el oráculo independiente (rules-v2, v3)', () => {
+    const c = cfg('reject-affected', 'rules-v2');
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: V2, ...c });
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const oracle = referenceScenario('v3', 'reject-affected', [], 'rules-v2');
+    expect(oracle.published).toBe(true);
+    expect(total(inc.state)).toBe(oracle.total);
+    expect(sv(inc.state, inc.run).gate.decision).toBe(oracle.decision);
+    expect(view(inc.state, inc.run).accepted).toEqual([...oracle.accepted].sort());
+  });
+
+  it('control positivo: v3 incremental en APPEND con base autorizada sigue dando 420000 y el reintento también', () => {
+    const o = { silverWriteMode: 'append' as const };
+    const v1 = scenarioV1(o); expect(total(v1.state)).toBe(280000);
+    const v2 = scenarioV2(o, v1.state); expect(total(v2.state)).toBe(400000);
+    const v3 = scenarioV3(o, v2.state);
+    expect(v3.run.outcome).toBe('published'); expect(total(v3.state)).toBe(420000);
+    // se reutiliza la base: solo se normalizó la fila nueva
+    expect(v3.run.operations.filter((x) => x.layer === 'silver' && x.kind === 'validate').map((x) => x.effect.recordIds[0])).toEqual(['R09']);
+    const retry = scenarioV3Retry(o, v3.state);
+    expect(total(retry.state)).toBe(420000);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * VB-14 (alto): la huella de configuración debe identificar el CONJUNTO de insumos versionados (correcciones, catálogo con contenido,
+ * concesiones vigentes y caducadas, depuración de Bronze), no solo si están activos. Una corrección nueva sobre un registro ya procesado
+ * en la base no se reaplica en APPEND: con la huella distinta la base deja de ser compatible y se reconstruye desde Bronze.
+ */
+describe('VB-14: la huella identifica el conjunto de correcciones (y demás insumos versionados)', () => {
+  const sv = (st: LakeState, r: PipelineRun) => silverAt(st, r.silverVersion!)!;
+  const view = (st: LakeState, r: PipelineRun) => {
+    const v = sv(st, r); const pub = publishedOf(st, 'ventas_por_ciudad');
+    return {
+      accepted: v.rows.map((x) => x.recordId).sort(), rejected: v.quarantine.filter((q) => q.category === 'rejected').map((q) => q.recordId).sort(),
+      duplicates: v.quarantine.filter((q) => q.category === 'duplicate-excess').map((q) => q.recordId).sort(), decision: v.gate.decision, originals: v.originals, heldValid: v.heldValid,
+      corrected: v.rows.filter((x) => x.correctionIds.length > 0).map((x) => `${x.recordId}:${x.saleDate}`).sort(),
+      published: pub ? { total: pub.summary?.total ?? null, transactions: pub.summary?.transactions ?? null, quality: pub.qualityStatus } : null,
+    };
+  };
+
+  it('COR-001 añadida entre la base y el incremental (APPEND) = ejecución desde cero: R06 se corrige y el total es 340000, no 300000', () => {
+    const c = { silverWriteMode: 'append' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...c });
+    expect(total(base.state)).toBe(280000);
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_COR_001, EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_COR_001, EVENT_R09], ...c });
+    expect(total(cold.state)).toBe(340000);
+    expect(total(inc.state)).toBe(340000);
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+    expect(view(inc.state, inc.run).accepted).toContain('R06');
+    expect(inc.run.configParts!.corrections).not.toBe(base.run.configParts!.corrections);
+    // se reconstruyó: el incremental revalidó la base completa, no solo R09
+    const validated = (r: PipelineRun) => r.operations.filter((x) => x.layer === 'silver' && x.kind === 'validate').map((x) => x.effect.recordIds[0]).sort();
+    expect(validated(inc.run)).toEqual(validated(cold.run));
+  });
+
+  it('la corrección llega en una ejecución propia (sin filas nuevas) y después llega el incremental: igual que desde cero', () => {
+    const c = { silverWriteMode: 'append' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...c });
+    const cor = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_COR_001], ...c });
+    const inc = runPipeline(cor.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_COR_001, EVENT_R09], ...c });
+    expect(total(cor.state)).toBe(320000);
+    expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+    expect(total(inc.state)).toBe(340000);
+  });
+
+  describe('prueba diferencial: política × reglas × estado de la base × corrección añadida entre base e incremental', () => {
+    let cases = 0;
+    const bases = { 'cat-v1': EVENTS_V1, 'cat-v1+cat-v2': [...EVENTS_V1, EVENT_CAT_V2] } as const;
+    for (const policy of POLICIES) for (const rulesVersion of ['rules-v1', 'rules-v2'] as const) for (const [name, dels] of Object.entries(bases)) {
+      it(`${policy} · ${rulesVersion} · base ${name}`, () => {
+        cases++;
+        const c = { silverWriteMode: 'append' as const, policy, rulesVersion };
+        const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: dels, ...c });
+        const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [EVENT_COR_001, EVENT_R09], ...c });
+        const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...dels, EVENT_COR_001, EVENT_R09], ...c });
+        expect(inc.run.outcome === 'unchanged' ? 'published' : inc.run.outcome).toBe(cold.run.outcome);
+        expect(inc.run.silverVersion === null).toBe(cold.run.silverVersion === null);
+        if (inc.run.silverVersion !== null) expect(view(inc.state, inc.run)).toEqual(view(cold.state, cold.run));
+        expect(inc.run.gates.map((g) => g.decision)).toEqual(cold.run.gates.map((g) => g.decision));
+      });
+    }
+    it('se ejecutaron los 20 casos', () => { expect(cases).toBe(20); });
+  });
+
+  it('applyCorrections=false sigue siendo una parte distinta («off») de cualquier conjunto', () => {
+    const on = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_COR_001] });
+    const off = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, EVENT_COR_001], applyCorrections: false });
+    expect(off.run.configParts!.corrections).toBe('off');
+    expect(on.run.configParts!.corrections).toMatch(/^on:[0-9a-f]+$/);
+  });
+
+  it('la identidad del conjunto es determinista, no depende del orden y cambia con el contenido', async () => {
+    const { correctionSetIdentity } = await import('../src/simulations/medallion/domain/pipeline');
+    const a = { correctionId: 'COR-A', targetRecordId: 'R01', field: 'fecha' as const, value: '2026-12-01', evidence: 'e', authorizedBy: 'x', eventId: 'E1' };
+    const b2 = { ...a, correctionId: 'COR-B', targetRecordId: 'R02' };
+    expect(correctionSetIdentity([a, b2])).toBe(correctionSetIdentity([b2, a]));
+    expect(correctionSetIdentity([a])).not.toBe(correctionSetIdentity([a, b2]));
+    expect(correctionSetIdentity([a])).not.toBe(correctionSetIdentity([{ ...a, value: '2026-12-02' }]));
+  });
+
+  it('el catálogo se identifica por contenido: el literal «∅» ya no coincide con «sin catálogo»', () => {
+    const none = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1.slice(0, 5) });
+    expect(none.run.configParts!.catalog).toBe('∅');
+    const withCat = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1 });
+    expect(withCat.run.configParts!.catalog).toMatch(/^cat-v1:[0-9a-f]+$/);
+  });
+
+  it('una concesión caducada (solo deja rastro en reasons) también forma parte de la huella de concesiones', () => {
+    const expired = grant({ grantId: 'G-OLD', ruleId: 'R-FECHA-ESTRICTA', recordId: 'R06', expires: 1 });
+    const a = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception' });
+    const b = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, policy: 'authorized-exception', exceptions: [expired] });
+    expect(b.run.configParts!.grants).not.toBe(a.run.configParts!.grants);
+  });
+
+  it('la depuración de atributos restringidos de Bronze cambia la parte `redaction` y fuerza la reconstrucción en APPEND', () => {
+    const withDoc: Delivery = { ...EVENTS_V1[0], records: EVENTS_V1[0].records.map((r) => ({ ...r, payload: { ...r.payload, documento: 'CC-0000001' } })) };
+    const dels = [withDoc, ...EVENTS_V1.slice(1)];
+    const c = { silverWriteMode: 'append' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: dels, ...c });
+    expect(base.run.configParts!.redaction).toBe('∅');
+    const red = applyBronzeRetention(base.state, 0, { by: 'steward', reason: 'prueba' });
+    expect(red.action).not.toBeNull();
+    const inc = runPipeline(red.state, { kind: 'incremental', deliveries: [EVENT_R09], ...c });
+    expect(inc.run.configParts!.redaction).not.toBe('∅');
+    const validated = (r: PipelineRun) => r.operations.filter((x) => x.layer === 'silver' && x.kind === 'validate').map((x) => x.effect.recordIds[0]).sort();
+    expect(validated(inc.run)).toEqual(['R01', 'R02', 'R04', 'R05', 'R06', 'R07', 'R08', 'R09']);
+    expect(validated(inc.run).length).toBeGreaterThan(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * VB-13 (media): en APPEND un duplicado de negocio entre el delta y la base no se deduplica (diferencia pedagógica append/merge: 440000),
+ * pero nunca de forma silenciosa: el run lleva una advertencia con código propio, registros, regla y motivo, disponible para métricas.
+ * La advertencia no altera filas, totales ni `gate.decision`.
+ */
+describe('VB-13: duplicado de negocio entre lotes en APPEND deja evidencia explícita', () => {
+  const CODE = 'cross-batch-business-duplicate';
+  const dupDelivery = (txn: string): Delivery => ({
+    eventId: 'EV-0010', sourceId: 'ecommerce', batchId: 'B-2026-12-05', dataset: 'bronze.ventas_raw', receivedAt: 3 * 1440 + 700,
+    records: [{ recordId: 'R10', sourceId: 'ecommerce', format: 'JSON', payload: { txn, cliente: 'C01', importe: '10.000', fecha: '05/12/2026' } }],
+  });
+  const warn = (r: PipelineRun) => r.incidents.filter((i) => i.code === CODE);
+
+  it('scenarioNonIdempotent sigue en 440000 y registra la advertencia (registros, regla, motivo append)', () => {
+    const r = scenarioNonIdempotent();
+    expect(total(r.state)).toBe(440000);
+    const w = warn(r.run);
+    expect(w).toHaveLength(1);
+    expect(w[0].severity).toBe('warning'); expect(w[0].layer).toBe('silver');
+    expect(w[0].recordIds).toEqual(['R09']);
+    expect(w[0].ruleId).toBeTruthy(); expect(w[0].ruleVersion).toBeTruthy();
+    expect(w[0].reason).toContain('append');
+    expect(w[0].message).toContain(w[0].ruleId!);
+    expect(w[0].crossBatchDuplicates).toHaveLength(1);
+    const d = w[0].crossBatchDuplicates![0];
+    expect(d.txn).toBe('T008'); expect(d.recordId).toBe('R09'); expect(d.baseRecordId).toBe('R09'); expect(d.rowId).not.toBe(d.baseRowId);
+    expect(r.run.operations.some((o) => o.result === CODE && o.state === 'skipped' && o.effect.recordIds.length === 0)).toBe(true);
+    expect(runMetrics(r.state, r.run).crossBatchDuplicates.value).toBe(1);
+  });
+
+  it('scenarioOnlyAppendUnprotected conserva 420000 (la ingestión idempotente no crea la segunda fila): sin duplicado, sin advertencia', () => {
+    const r = scenarioOnlyAppendUnprotected();
+    expect(total(r.state)).toBe(420000);
+    expect(warn(r.run)).toEqual([]);
+    expect(runMetrics(r.state, r.run).crossBatchDuplicates.value).toBe(0);
+  });
+
+  it('cifras normativas intactas: 280000 / 400000 / 420000 / 420000', () => {
+    const v1 = scenarioV1(); const v2 = scenarioV2({}, v1.state); const v3 = scenarioV3({}, v2.state); const retry = scenarioV3Retry({}, v3.state);
+    expect([total(v1.state), total(v2.state), total(v3.state), total(retry.state)]).toEqual([280000, 400000, 420000, 420000]);
+    for (const r of [v1, v2, v3, retry]) expect(warn(r.run)).toEqual([]);
+  });
+
+  it('duplicado entre lotes con evento distinto (R10 repite T001 de R01): APPEND registra evidencia y publica la suma; MERGE deduplica sin advertencia', () => {
+    const o = { silverWriteMode: 'append' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...o });
+    const app = runPipeline(base.state, { kind: 'incremental', deliveries: [dupDelivery('T001')], ...o });
+    expect(total(app.state)).toBe(290000);
+    const w = warn(app.run);
+    expect(w).toHaveLength(1);
+    expect(w[0].recordIds).toEqual(['R01', 'R10']);
+    expect(w[0].crossBatchDuplicates![0]).toMatchObject({ txn: 'T001', recordId: 'R10', baseRecordId: 'R01', eventId: 'EV-0010', baseEventId: 'EV-0001' });
+    expect(runMetrics(app.state, app.run).crossBatchDuplicates.value).toBe(1);
+
+    const mBase = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'merge' });
+    const merge = runPipeline(mBase.state, { kind: 'incremental', deliveries: [dupDelivery('T001')], silverWriteMode: 'merge' });
+    expect(warn(merge.run)).toEqual([]);
+    expect(total(merge.state)).toBe(280000);
+    expect(silverAt(merge.state, merge.run.silverVersion!)!.quarantine.some((q) => q.recordId === 'R10' && q.category === 'duplicate-excess')).toBe(true);
+    const cold = runPipeline(emptyLake(), { kind: 'initial', deliveries: [...EVENTS_V1, dupDelivery('T001')], silverWriteMode: 'append' });
+    expect(warn(cold.run)).toEqual([]);
+    expect(total(cold.state)).toBe(280000);
+  });
+
+  it('la advertencia no cambia gate.decision, filas ni totales respecto de un incremental sin duplicado', () => {
+    const o = { silverWriteMode: 'append' as const };
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, ...o });
+    const dup = runPipeline(base.state, { kind: 'incremental', deliveries: [dupDelivery('T001')], ...o });
+    const fresh = runPipeline(base.state, { kind: 'incremental', deliveries: [dupDelivery('T099')], ...o });
+    expect(warn(fresh.run)).toEqual([]);
+    expect(dup.run.gates.map((g) => g.decision)).toEqual(fresh.run.gates.map((g) => g.decision));
+    expect(dup.run.outcome).toBe(fresh.run.outcome);
+    expect(silverAt(dup.state, dup.run.silverVersion!)!.rows.map((r) => r.recordId)).toEqual(silverAt(fresh.state, fresh.run.silverVersion!)!.rows.map((r) => r.recordId));
+  });
+
+  it('con una base que obliga a reconstruir (política distinta) no hay advertencia: la deduplicación sí se aplica desde cero', () => {
+    const base = runPipeline(emptyLake(), { kind: 'initial', deliveries: EVENTS_V1, silverWriteMode: 'append', policy: 'reject-affected' });
+    const inc = runPipeline(base.state, { kind: 'incremental', deliveries: [dupDelivery('T001')], silverWriteMode: 'append', policy: 'allow-warnings' });
+    expect(warn(inc.run)).toEqual([]);
+  });
+
+  it('el oráculo no se ve afectado: v3 reject-affected sigue en 420000', () => {
+    expect(referenceScenario('v3', 'reject-affected').total).toBe(420000);
   });
 });

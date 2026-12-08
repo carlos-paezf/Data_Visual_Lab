@@ -3,7 +3,7 @@ import { decideGate, evaluateConditions, gateAdvances, isProblem } from './gate'
 import { own } from './safe';
 import { evaluateRule, normalizeCity, parseAmount, parseCorrectionDate, parseStrictDate } from './rules';
 import type {
-  BronzeRow, CatalogVersion, CheckResult, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
+  BronzeRow, CatalogVersion, CheckResult, CrossBatchDuplicate, Correction, DataContract, DraftOperation, ExceptionGrant, GateDecision, PromotionPolicy, QuarantineEntry, RuleSet, Severity, SilverRow, SilverVersion,
 } from './types';
 
 /**
@@ -29,6 +29,24 @@ export interface SilverInput {
   /** Concesiones caducadas en `at` (solo dejan rastro en `reasons`). */
   readonly expiredGrants?: readonly ExceptionGrant[];
   readonly at?: number;
+  /**
+   * Base APPEND legítima (VB-12): resultados por registro ya conocidos del Silver acumulado. Los registros de `rows` (el delta) se validan
+   * y deduplican solos; el gate bronze→silver se decide sobre el CONJUNTO acumulado (base + delta) con las mismas funciones que una ejecución desde cero.
+   */
+  readonly base?: SilverBase;
+}
+
+/** Resultados por registro de la base de un APPEND, derivados del Silver vigente y de Bronze (sin reevaluar reglas). */
+export interface SilverBase {
+  /** Comprobaciones por registro de la base (sin las de conjunto). */
+  readonly checks: readonly CheckResult[];
+  /** Registros de la base que sobrevivieron a la deduplicación (candidatos del gate). */
+  readonly survivorIds: readonly string[];
+  readonly unpromotable: ReadonlySet<string>;
+  /** Registros de Bronze (ventas) ya evaluados en la base. */
+  readonly originals: number;
+  /** Supervivientes de la base por clave de negocio (txn): permiten detectar duplicados entre lotes (VB-13). */
+  readonly survivorsByKey: ReadonlyMap<string, readonly { readonly recordId: string; readonly rowId: string; readonly eventId: string; readonly batchId: string }[]>;
 }
 
 export interface SilverBuild {
@@ -39,6 +57,8 @@ export interface SilverBuild {
   readonly operations: readonly DraftOperation[];
   readonly originals: number;
   readonly heldValid: number;
+  /** VB-13: supervivientes del delta con la misma clave de negocio que un superviviente de la base (solo APPEND con base; nunca altera el resultado ni el gate). */
+  readonly crossBatchDuplicates: readonly CrossBatchDuplicate[];
 }
 
 interface Prepared {
@@ -75,6 +95,47 @@ function prepare(row: BronzeRow, corrections: readonly Correction[]): Prepared {
 const present = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const worst = (cs: readonly CheckResult[]): CheckResult => [...cs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0];
 
+
+/** Deduplicación por clave de negocio (txn): gana la precedencia habitual. Sin la regla, todos sobreviven. */
+function splitDuplicates(prepared: readonly Prepared[], enabled: boolean): { survivors: Prepared[]; losers: { p: Prepared; winner: Prepared }[]; dupWinners: Set<string> } {
+  const survivors: Prepared[] = []; const losers: { p: Prepared; winner: Prepared }[] = []; const dupWinners = new Set<string>();
+  if (!enabled) return { survivors: [...prepared], losers, dupWinners };
+  const groups = new Map<string, Prepared[]>();
+  for (const p of prepared) {
+    const key = (p.fields.txn ?? '').trim();
+    if (key === '') { survivors.push(p); continue; }
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  for (const g of groups.values()) {
+    const sorted = [...g].sort((a, b) => compareByPrecedence(a.row, b.row));
+    survivors.push(sorted[0]);
+    if (sorted.length > 1) dupWinners.add(sorted[0].row.rowId);
+    for (const l of sorted.slice(1)) losers.push({ p: l, winner: sorted[0] });
+  }
+  survivors.sort((a, b) => (a.row.rowId < b.row.rowId ? -1 : 1));
+  return { survivors, losers, dupWinners };
+}
+
+const isUnpromotable = (p: Prepared): boolean => parseAmount(p.fields.importe) === null || !(p.fields.txn ?? '').trim() || !(p.fields.cliente ?? '').trim();
+
+/**
+ * Deriva los resultados por registro de la base de un APPEND (VB-12) SIN reevaluar reglas: las comprobaciones por registro salen del Silver
+ * vigente; los supervivientes y no promovibles, de los valores efectivos de las filas de Bronze ya procesadas.
+ */
+export function describeBase(baseRows: readonly BronzeRow[], corrections: readonly Correction[], rules: RuleSet, prevChecks: readonly CheckResult[]): SilverBase {
+  const prepared = baseRows.map((r) => prepare(r, corrections));
+  const { survivors } = splitDuplicates(prepared, rules.rules.some((r) => r.kind === 'dedupe-business-key'));
+  const survivorsByKey = new Map<string, { recordId: string; rowId: string; eventId: string; batchId: string }[]>();
+  for (const p of survivors) {
+    const key = (p.fields.txn ?? '').trim();
+    if (key !== '') survivorsByKey.set(key, [...(survivorsByKey.get(key) ?? []), { recordId: p.row.recordId, rowId: p.row.rowId, eventId: p.row.eventId, batchId: p.row.batchId }]);
+  }
+  return {
+    checks: prevChecks.filter((c) => c.recordId !== undefined), survivorIds: survivors.map((p) => p.row.recordId),
+    unpromotable: new Set(survivors.filter(isUnpromotable).map((p) => p.row.recordId)), originals: baseRows.length, survivorsByKey,
+  };
+}
+
 export function buildSilver(input: SilverInput): SilverBuild {
   const { catalog, rules, contract, policy } = input;
   const ops: DraftOperation[] = [];
@@ -92,29 +153,30 @@ export function buildSilver(input: SilverInput): SilverBuild {
 
   // 2. Deduplicación por clave de negocio (si el conjunto de reglas la incluye).
   const dedupe = rules.rules.find((r) => r.kind === 'dedupe-business-key');
-  const survivors: Prepared[] = []; const losers: { p: Prepared; winner: Prepared }[] = [];
-  const dupWinners = new Set<string>();
+  const { survivors, losers, dupWinners } = splitDuplicates(prepared, dedupe !== undefined);
   if (dedupe) {
-    const groups = new Map<string, Prepared[]>();
-    for (const p of prepared) {
-      const key = (p.fields.txn ?? '').trim();
-      if (key === '') { survivors.push(p); continue; }
-      groups.set(key, [...(groups.get(key) ?? []), p]);
-    }
-    for (const g of groups.values()) {
-      const sorted = [...g].sort((a, b) => compareByPrecedence(a.row, b.row));
-      survivors.push(sorted[0]);
-      if (sorted.length > 1) dupWinners.add(sorted[0].row.rowId);
-      for (const l of sorted.slice(1)) losers.push({ p: l, winner: sorted[0] });
-    }
-    survivors.sort((a, b) => (a.row.rowId < b.row.rowId ? -1 : 1));
     for (const { p, winner } of losers) ops.push(op({
       kind: 'dedupe', ruleId: dedupe.id, ruleVersion: dedupe.version, input: { recordId: p.row.recordId, txn: p.fields.txn ?? null, source: p.row.sourceId },
       output: { keptRecordId: winner.row.recordId }, result: 'duplicate-excess',
       evidence: `Clave de negocio ${p.fields.txn}: gana ${winner.row.recordId} (${winner.row.sourceId}); precedencia ecommerce > stores y luego menor recordId`, state: 'held',
       lineage: { from: [p.row.rowId], to: [winner.row.rowId] }, effect: { recordIds: [p.row.recordId], location: 'quarantine', counters: { duplicates: 1 } },
     }));
-  } else survivors.push(...prepared);
+  }
+
+  // 2b. VB-13: en APPEND con base la deduplicación solo ve el delta; un superviviente del delta con la clave de un superviviente de la base
+  // pasa sin deduplicar (diferencia pedagógica append/merge). No se oculta: se devuelve como evidencia explícita; el resultado no cambia.
+  const crossBatchDuplicates: CrossBatchDuplicate[] = [];
+  if (dedupe && input.base) {
+    for (const p of survivors) {
+      const key = (p.fields.txn ?? '').trim();
+      for (const b of key === '' ? [] : input.base.survivorsByKey.get(key) ?? []) {
+        crossBatchDuplicates.push({
+          txn: key, recordId: p.row.recordId, rowId: p.row.rowId, eventId: p.row.eventId, batchId: p.row.batchId,
+          baseRecordId: b.recordId, baseRowId: b.rowId, baseEventId: b.eventId, baseBatchId: b.batchId, ruleId: dedupe.id, ruleVersion: dedupe.version,
+        });
+      }
+    }
+  }
 
   // 3. Validación por registro (cada regla produce un CheckResult).
   const recordChecks: CheckResult[] = [];
@@ -133,9 +195,10 @@ export function buildSilver(input: SilverInput): SilverBuild {
 
   // 4. Gate bronze→silver: comprobaciones por registro + condiciones del contrato.
   const catalogRows = catalog ? catalog.rows.length : null;
-  const setChecks = evaluateConditions(contract.promotionCondition, contract, { catalogRowCount: catalogRows, originals: input.rows.length, accepted: 0, rejected: 0, duplicates: 0, held: 0 });
-  const unpromotable = new Set(survivors.filter((p) => parseAmount(p.fields.importe) === null || !(p.fields.txn ?? '').trim() || !(p.fields.cliente ?? '').trim()).map((p) => p.row.recordId));
-  const gate = decideGate('bronze→silver', policy, [...recordChecks, ...setChecks], survivors.map((p) => p.row.recordId), {
+  const base = input.base;
+  const setChecks = evaluateConditions(contract.promotionCondition, contract, { catalogRowCount: catalogRows, originals: (base?.originals ?? 0) + input.rows.length, accepted: 0, rejected: 0, duplicates: 0, held: 0 });
+  const unpromotable = new Set([...(base?.unpromotable ?? []), ...survivors.filter(isUnpromotable).map((p) => p.row.recordId)]);
+  const gate = decideGate('bronze→silver', policy, [...(base?.checks ?? []), ...recordChecks, ...setChecks], [...(base?.survivorIds ?? []), ...survivors.map((p) => p.row.recordId)], {
     unpromotable, grants: input.grants, expiredGrants: input.expiredGrants, at: input.at,
     // Las devoluciones (importes negativos) están fuera del caso: la regla no-negativo nunca se exceptúa.
     nonExceptableRules: new Set(rules.rules.filter((r) => r.kind === 'non-negative').map((r) => r.id)),
@@ -193,10 +256,10 @@ export function buildSilver(input: SilverInput): SilverBuild {
     reason: `Duplicado excedente de ${winner.row.recordId}: gana ${winner.row.sourceId} y, a igualdad, el menor recordId`, duplicateOf: winner.row.recordId, status: 'open', owner: STEWARD, history: [],
   });
   ops.push(op({
-    kind: 'gate-decision', input: { gate: gate.gate, policy, candidates: survivors.length }, output: { decision: gate.decision, promoted: gate.promoted.length, held: gate.held.length },
+    kind: 'gate-decision', input: { gate: gate.gate, policy, candidates: (base?.survivorIds.length ?? 0) + survivors.length }, output: { decision: gate.decision, promoted: gate.promoted.length, held: gate.held.length },
     result: gate.decision, evidence: gate.reasons.join(' | ') || 'Sin incumplimientos', state: gateAdvances(gate) ? 'applied' : 'blocked',
   }));
-  return { rows, quarantine, checks: gate.checks, gate, operations: ops, originals: input.rows.length, heldValid };
+  return { rows, quarantine, checks: gate.checks, gate, operations: ops, originals: input.rows.length, heldValid, crossBatchDuplicates };
 }
 
 /** Conservación de la entrada de Silver: originales = aceptados + rechazados + duplicados excedentes (+ válidos retenidos por un gate). */

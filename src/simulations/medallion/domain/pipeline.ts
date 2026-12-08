@@ -6,7 +6,7 @@ import { PRODUCT_IDS, aggregateByCity, buildCandidate, cityRowsOf, nonPublishabl
 import { ingestDelivery, salesRows } from './ingest';
 import { DataError, canonicalJson, clip, cloneData, hashText, own } from './safe';
 import { RULESETS, RULES_V1, isRecord, parseCorrectionDate, parseStrictDate, validateRuleSet } from './rules';
-import { buildSilver, compareByPrecedence, reconcileQuarantine, silverTotal } from './silver';
+import { buildSilver, compareByPrecedence, describeBase, reconcileQuarantine, silverTotal } from './silver';
 import { catalogAt, goldAt, publishedOf, silverAt } from './versions';
 import { DATASET_IDS, PROMOTION_POLICIES, RUN_KINDS, SILVER_WRITE_MODES, SOURCE_IDS, WRITE_POLICIES } from './types';
 import type {
@@ -99,9 +99,32 @@ function validateRequest(req: RunRequest, clock: number): ConfigError[] {
 const normalizeGrants = (grants: readonly ExceptionGrant[]): string =>
   canonicalJson([...grants].map((g) => canonicalJson(g)).sort());
 
-/** ¿Puede `prev` servir de base para una escritura APPEND con la configuración actual? Huella idéntica salvo `bronze`; `writeMode` append en ambas. */
+/**
+ * Identidad determinista del conjunto de correcciones vigentes (VB-14): cada corrección con su identificador y su contenido efectivo
+ * (objetivo, campo, valor, autorización), ordenadas. Cualquier corrección añadida o distinta cambia la huella: la base APPEND deja de ser
+ * compatible y se reconstruye completa desde Bronze, porque una corrección nueva sobre un registro ya procesado no se reaplicaría sobre la base.
+ */
+export const correctionSetIdentity = (corrections: readonly Correction[]): string =>
+  hashText(canonicalJson([...corrections].map((c) => `${c.correctionId}|${canonicalJson(c)}`).sort()));
+
+/** Contenido del catálogo que consume Silver (cliente → ciudad), no los atributos restringidos que la retención puede retirar. */
+const catalogIdentity = (catalog: CatalogVersion | null): string =>
+  catalog === null ? '∅' : `${catalog.version}:${hashText(canonicalJson(catalog.rows.map((r) => [r.customerId, r.cityRaw])))}`;
+
+/** Filas de ventas cuyo payload fue depurado por la retención de Bronze: cambian los datos que ve una reconstrucción desde cero. */
+const redactionIdentity = (sales: readonly BronzeRow[]): string => {
+  const red = sales.filter((r) => r.redaction !== undefined).map((r) => `${r.rowId}:${r.redaction!.payloadHash}`).sort();
+  return red.length === 0 ? '∅' : hashText(canonicalJson(red));
+};
+
+/**
+ * ¿Puede `prev` servir de base para una escritura APPEND con la configuración actual? Huella idéntica salvo `bronze`; `writeMode` append en ambas;
+ * y (VB-12) su promoción Bronze→Silver quedó resuelta (`authorized`/`partial`) con la escritura de Silver confirmada (checkpoint de Silver válido).
+ * Una base retenida (blocked / review-required) no aporta un Silver legítimo: se reconstruye por completo desde Bronze.
+ */
 function appendBaseCompatible(s: LakeState, prev: SilverVersion, parts: Readonly<Record<string, string>>, writeMode: SilverWriteMode): boolean {
   if (prev.purged || prev.writeMode !== 'append' || writeMode !== 'append') return false;
+  if (!gateAdvances(prev.gate) || !s.checkpoints.some((c) => c.runId === prev.runId && c.layer === 'silver' && c.valid)) return false;
   const prevParts = s.runs.find((r) => r.runId === prev.runId)?.configParts;
   if (!prevParts) return false;
   const keys = new Set([...Object.keys(prevParts), ...Object.keys(parts)]);
@@ -336,8 +359,11 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
   } else catalog = s.catalogs[s.catalogs.length - 1] ?? null;
   // Huella de configuración: todo lo que puede cambiar el resultado de Silver/Gold para el mismo Bronze.
   fingerprintParts = {
-    bronze: String(bronzeVersion), catalog: catalog?.version ?? '∅', rules: hashText(canonicalJson(rules)), contracts: hashText(canonicalJson(contracts)),
-    policy, grants: hashText(normalizeGrants(grants)), writeMode, corrections: request.applyCorrections === false ? 'off' : 'on',
+    bronze: String(bronzeVersion), catalog: catalogIdentity(catalog), rules: hashText(canonicalJson(rules)), contracts: hashText(canonicalJson(contracts)),
+    policy, grants: hashText(canonicalJson({ active: normalizeGrants(grants), expired: normalizeGrants(expiredGrants) })), writeMode,
+    // VB-14: no basta saber si las correcciones están activas; cuenta cuáles (ids y contenido).
+    corrections: request.applyCorrections === false ? 'off' : `on:${correctionSetIdentity(s.corrections)}`,
+    redaction: redactionIdentity(salesRows(s)),
   };
   if (isBackfill) {
     // Un Backfill añade a la huella el intervalo, la política de escritura, los productos y el Silver vigente que sirve de base.
@@ -408,15 +434,45 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     const prev = s.silverVersions[s.silverVersions.length - 1];
     // Una base para APPEND solo es legítima si su configuración coincide con la actual salvo la parte `bronze` y ambas escrituras son append;
     // con un checkpoint incompatible o una base distinta se reconstruye por completo desde Bronze (VB-11).
-    const incremental = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined && !incompatibleCheckpoint
+    const legitBase = writeMode === 'append' && (request.kind === 'incremental' || request.kind === 'retry') && prev !== undefined && !incompatibleCheckpoint
       && appendBaseCompatible(s, prev, fingerprintParts, writeMode);
     const sales = salesRows(s);
-    const rowsIn: readonly BronzeRow[] = incremental ? sales.filter((r) => !prev.processedRowIds.includes(r.rowId)) : sales;
-    const b = buildSilver({ rows: rowsIn, catalog, corrections, rules, contract: contractFor(contracts, 'bronze→silver'), policy, grants, expiredGrants, at });
+    const contractBS = contractFor(contracts, 'bronze→silver');
+    let incremental = false;
+    let rowsIn: readonly BronzeRow[] = sales;
+    let b: ReturnType<typeof buildSilver> | undefined;
+    if (legitBase) {
+      // VB-12: reglas, deduplicación y referencias solo sobre el delta; el gate se decide sobre el conjunto acumulado (base + delta).
+      const done = new Set(prev!.processedRowIds);
+      const delta = sales.filter((r) => !done.has(r.rowId));
+      const base = describeBase(sales.filter((r) => done.has(r.rowId)), corrections, rules, prev!.checks);
+      {
+        const cand = buildSilver({ rows: delta, catalog, corrections, rules, contract: contractBS, policy, grants, expiredGrants, at, base });
+        // Si el conjunto acumulado cambia la suerte de algún registro de la base (p. ej. un bloqueo nuevo), la base ya no es válida: reconstrucción completa.
+        const promoted = new Set(cand.gate.promoted); const accepted = new Set(prev!.rows.map((r) => r.recordId));
+        if (gateAdvances(cand.gate) && base.survivorIds.every((id) => promoted.has(id) === accepted.has(id))) { incremental = true; rowsIn = delta; b = cand; }
+      }
+    }
+    if (!b) b = buildSilver({ rows: sales, catalog, corrections, rules, contract: contractBS, policy, grants, expiredGrants, at });
     ops.push(...b.operations);
     gates.push(b.gate);
-    const rows = incremental ? [...prev.rows, ...b.rows] : b.rows;
-    const quarantine = incremental ? [...prev.quarantine, ...b.quarantine] : b.quarantine;
+    // VB-13: evidencia explícita de duplicados de negocio entre la base y el delta (solo APPEND incremental). No cambia filas, gate ni totales.
+    if (incremental && b.crossBatchDuplicates.length > 0) {
+      const dups = b.crossBatchDuplicates; const rule = `${dups[0].ruleId}@${dups[0].ruleVersion}`;
+      const recordIds = [...new Set(dups.flatMap((d) => [d.baseRecordId, d.recordId]))].sort();
+      const reason = `silverWriteMode=append: la deduplicación por clave de negocio (${rule}) solo se aplica dentro del lote entregado y no entre lotes; en merge o desde cero estos duplicados se deduplicarían`;
+      incidents.push({
+        code: 'cross-batch-business-duplicate', layer: 'silver', severity: 'warning', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion, recordIds, reason, crossBatchDuplicates: dups,
+        message: `Duplicado de negocio entre lotes en APPEND: ${dups.map((d) => `${d.recordId}/${d.rowId} (${d.batchId}) repite la clave ${d.txn} de ${d.baseRecordId}/${d.baseRowId} (${d.baseBatchId})`).join('; ')}. Regla ${rule} no aplicada entre lotes. ${reason}`,
+      });
+      ops.push({
+        layer: 'silver', kind: 'noop', ruleId: dups[0].ruleId, ruleVersion: dups[0].ruleVersion,
+        input: { duplicates: dups.length, keys: [...new Set(dups.map((d) => d.txn))].join(','), writeMode }, output: { deduplicated: false, resultChanged: false },
+        result: 'cross-batch-business-duplicate', evidence: reason, state: 'skipped', lineage: { from: [], to: [] }, effect: { recordIds: [], location: null, counters: {} },
+      });
+    }
+    const rows = incremental ? [...prev!.rows, ...b.rows] : b.rows;
+    const quarantine = incremental ? [...prev!.quarantine, ...b.quarantine] : b.quarantine;
     const processedRowIds = sales.map((r) => r.rowId);
     const contentKey = JSON.stringify([processedRowIds, catalog?.version ?? null, rules.version, corrections.map((c) => c.correctionId), policy, writeMode, rows, quarantine.map((q) => q.entryId), b.gate.decision]);
     const latest = s.silverVersions[s.silverVersions.length - 1];
@@ -425,8 +481,8 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
       if (request.failSilverWrite) return fail('silver-write-failure', 'silver', 'Fallo simulado al escribir Silver (I11): el Silver anterior y la publicación vigente no cambian; un reintento reanuda desde el checkpoint de Bronze');
       silver = deepFreeze({
         version: nextVersion(s.silverVersions), runId, bronzeVersion, catalogVersion: catalog?.version ?? null, rulesVersion: rules.version, policy, writeMode, rows, quarantine,
-        checks: incremental ? [...prev.checks, ...b.checks] : b.checks, gate: b.gate, originals: (incremental ? prev.originals : 0) + b.originals,
-        heldValid: (incremental ? prev.heldValid : 0) + b.heldValid, processedRowIds, purged: false, contentKey,
+        checks: b.checks, gate: b.gate, originals: (incremental ? prev!.originals : 0) + b.originals,
+        heldValid: (incremental ? prev!.heldValid : 0) + b.heldValid, processedRowIds, purged: false, contentKey,
       } satisfies SilverVersion);
       s = {
         ...s, silverVersions: [...s.silverVersions, silver],
@@ -534,7 +590,7 @@ export function runPipeline(state: LakeState, rawRequest: RunRequest): { state: 
     });
     return finish('failed');
   }
-  const sameAsCurrent = candidates.every((c) => { const cur = currentOf(c.productId); return cur !== null && cur.contentKey === c.contentKey && (cur.completeness?.complete ?? true) === completeness.complete; });
+  const sameAsCurrent = candidates.every((c) => { const cur = currentOf(c.productId); return cur !== null && cur.contentKey === c.contentKey && (cur.completeness?.complete ?? true) === completeness.complete && cur.qualityStatus === withQuality(c).qualityStatus; });
   if (sameAsCurrent) {
     const cur = currentOf(primary.productId)!;
     ops.push({

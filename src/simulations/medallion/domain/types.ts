@@ -528,7 +528,30 @@ export interface RunRequest {
   readonly at?: number;
 }
 
-export interface RunIncident { readonly code: string; readonly layer: LayerId; readonly message: string }
+/**
+ * Duplicado de negocio entre lotes (VB-13): en `append` con base, la deduplicación solo ve el delta; este par documenta el registro del delta
+ * y el de la base que comparten clave de negocio y que NO se deduplicaron entre sí (en `merge` sí se deduplican).
+ */
+export interface CrossBatchDuplicate {
+  readonly txn: string;
+  readonly recordId: string; readonly rowId: string; readonly eventId: string; readonly batchId: string;
+  readonly baseRecordId: string; readonly baseRowId: string; readonly baseEventId: string; readonly baseBatchId: string;
+  /** Regla de deduplicación que no se aplicó entre lotes. */
+  readonly ruleId: string; readonly ruleVersion: string;
+}
+
+export interface RunIncident {
+  readonly code: string;
+  readonly layer: LayerId;
+  readonly message: string;
+  /** `warning`: evidencia que no cambia el resultado ni el gate. Ausente = incidente (comportamiento histórico). */
+  readonly severity?: 'warning';
+  readonly recordIds?: readonly string[];
+  readonly ruleId?: string;
+  readonly ruleVersion?: string;
+  readonly reason?: string;
+  readonly crossBatchDuplicates?: readonly CrossBatchDuplicate[];
+}
 
 export interface PipelineRun {
   readonly runId: string;
