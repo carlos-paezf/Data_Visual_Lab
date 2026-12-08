@@ -28,7 +28,7 @@ const Status = ({ s, exception, plain }: { s: CheckStatus; exception?: string; p
 
 function Table({ caption, head, children }: { caption: string; head: readonly ReactNode[]; children: ReactNode }) {
   return (
-    <div className="gv-table-wrap">
+    <div className="gv-table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table className="gv-table">
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>

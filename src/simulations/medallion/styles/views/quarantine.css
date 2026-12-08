@@ -10,15 +10,15 @@
   .qv-card h4 { font-size: 0.92em; color: var(--text-2); }
   .qv-card h3 small, .qv-card h4 small { color: var(--text-2); font-weight: 400; }
   .qv-note { margin: 0; font-size: 0.9em; line-height: 1.4; }
-  .qv-meta { margin: 0; font-size: max(0.84em, 10.5px); color: var(--text-2); overflow-wrap: anywhere; }
+  .qv-meta { margin: 0; font-size: max(0.84em, 12px); color: var(--text-2); overflow-wrap: anywhere; }
   .qv-hidden { margin: 0; border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 0.9em; line-height: 1.4; }
   .qv-mono { font-family: var(--mono); }
-  .qv-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; align-items: start; }
+  .qv-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18.6em, 1fr)); gap: 10px; align-items: start; }
 
   .qv-table-wrap { overflow-x: auto; }
-  .qv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 10.5px); line-height: 1.35; }
-  .qv-table th, .qv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
-  .qv-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
+  .qv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 12px); line-height: 1.35; }
+  .qv-table th, .qv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: break-word; }
+  .qv-table thead th { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
   .qv-table tbody th { font-weight: 600; }
   .qv-table small { font-weight: 400; color: var(--text-2); }
   .qv-num { font-family: var(--mono); text-align: right; }
@@ -29,7 +29,7 @@
   .qv-sev-error { color: var(--batch); }
   .qv-sev-warning { color: var(--text-2); }
 
-  .qv-pick, .qv-btn { font: inherit; font-size: max(0.88em, 10.5px); color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0.2em 0.6em; min-height: 24px; min-width: 24px; cursor: pointer; margin: 0 4px 2px 0; }
+  .qv-pick, .qv-btn { font: inherit; font-size: max(0.88em, 12px); color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0.2em 0.6em; min-height: 24px; min-width: 24px; cursor: pointer; margin: 0 4px 2px 0; }
   .qv-pick { font-family: var(--mono); font-weight: 600; }
   .qv-pick:hover, .qv-btn:hover:not(:disabled) { border-color: var(--source); }
   .qv-pick:focus-visible, .qv-btn:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
@@ -38,11 +38,11 @@
   .qv-chip { display: inline-block; margin: 0 6px 2px 0; padding: 0.1em 0.5em; border: 1px solid var(--border-soft); border-radius: 999px; }
 
   .qv-inspector { border-left: 4px solid var(--source); }
-  .qv-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 14px; font-size: max(0.88em, 10.5px); align-content: start; }
-  .qv-facts dt { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; }
+  .qv-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10.7em, 1fr)); gap: 4px 14px; font-size: max(0.88em, 12px); align-content: start; }
+  .qv-facts dt { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; }
   .qv-facts dd { margin: 0; overflow-wrap: anywhere; }
   .qv-wide { grid-column: 1 / -1; }
-  .qv-history { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: max(0.88em, 10.5px); }
+  .qv-history { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: max(0.88em, 12px); }
 
   .qv-code .editor { min-height: 12em; max-height: 24em; border: 1px solid var(--border-soft); border-radius: 8px; }
 }

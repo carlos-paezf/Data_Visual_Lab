@@ -7,16 +7,16 @@
   .sch-head { display: grid; gap: 6px; border: 1px solid var(--border); border-left: 4px solid var(--source); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
   .sch-contract { margin: 0; line-height: 1.4; }
   .sch-knobs { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: flex-end; }
-  .sch-field { display: grid; gap: 2px; font-size: max(0.88em, 10.5px); color: var(--text-2); }
+  .sch-field { display: grid; gap: 2px; font-size: max(0.88em, 12px); color: var(--text-2); }
   .sch-field select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0.3em 0.5em; font: inherit; min-height: 28px; }
   .sch-field select:disabled { opacity: 0.55; }
   .sch-check { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
-  .sch-hint { font-size: max(0.85em, 10.5px); }
+  .sch-hint { font-size: max(0.85em, 12px); }
 
-  .sch-table { width: 100%; border-collapse: collapse; font-size: max(0.9em, 10.5px); }
-  .sch-table caption { text-align: left; color: var(--text-2); padding: 0 0 3px; font-size: max(0.88em, 10.5px); }
-  .sch-table th, .sch-table td { overflow-wrap: anywhere; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
-  .sch-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
+  .sch-table { width: 100%; border-collapse: collapse; font-size: max(0.9em, 12px); }
+  .sch-table caption { text-align: left; color: var(--text-2); padding: 0 0 3px; font-size: max(0.88em, 12px); }
+  .sch-table th, .sch-table td { overflow-wrap: break-word; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+  .sch-table thead th { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
   .sch-table tbody th { font-weight: 600; }
   .sch-matrix tbody tr[data-selected='true'] { background: color-mix(in srgb, var(--source) 10%, transparent); }
   .sch-matrix tbody tr[data-selected='true'] th { box-shadow: inset 3px 0 0 var(--source); }
@@ -25,7 +25,7 @@
   .sch-pick:hover { text-decoration-color: var(--text); }
 
   .sch-detail { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 12px 10px; display: grid; gap: 4px; }
-  .sch-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 16px; }
+  .sch-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(21.4em, 1fr)); gap: 10px 16px; }
   .sch-table tr[data-mark='+'] th, .sch-table tr[data-mark='+'] td { background: color-mix(in srgb, var(--done) 11%, transparent); }
   .sch-table tr[data-mark='~'] th, .sch-table tr[data-mark='~'] td { background: color-mix(in srgb, var(--batch) 11%, transparent); }
   .sch-table tr[data-mark='−'] th, .sch-table tr[data-mark='−'] td { background: color-mix(in srgb, var(--error) 11%, transparent); text-decoration: line-through; text-decoration-color: var(--error); }
@@ -39,8 +39,8 @@
   .sch-eval p, .sch-mig p, .sch-engine p { margin: 2px 0; line-height: 1.4; }
   .sch-mig ol { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
   .sch-code { margin: 6px 0 0; }
-  .sch-code figcaption { color: var(--text-2); font-size: max(0.85em, 10.5px); margin-bottom: 3px; }
-  .sch-code pre { margin: 0; padding: 6px 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; overflow: auto; font-family: var(--mono); font-size: max(0.88em, 10.5px); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sch-code figcaption { color: var(--text-2); font-size: max(0.85em, 12px); margin-bottom: 3px; }
+  .sch-code pre { margin: 0; padding: 6px 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; overflow: auto; font-family: var(--mono); font-size: max(0.88em, 12px); white-space: pre-wrap; overflow-wrap: anywhere; }
   .sch-code pre:focus-visible, .sch-pick:focus-visible, .sch-field select:focus-visible, .sch-check input:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
-  .sch-limits { margin: 4px 0 0; font-size: max(0.88em, 10.5px); line-height: 1.4; }
+  .sch-limits { margin: 4px 0 0; font-size: max(0.88em, 12px); line-height: 1.4; }
 }

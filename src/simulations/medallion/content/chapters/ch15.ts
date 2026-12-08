@@ -4,7 +4,7 @@ import { runPipeline } from '../../domain/pipeline';
 import { EVENTS_V1, EVENT_CAT_V2, EVENT_COR_001 } from '../../domain/scenario';
 import { scenarioPublishFailure, scenarioV1, type ScenarioResult } from '../../domain/scenarios';
 import type { LakeState, PromotionPolicy, RunRequest } from '../../domain/types';
-import { ALL_CONCLUSIONS, q, type ChapterModule, type ChapterVariant } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, type ChapterVariant, SYNTHETIC_LIMIT } from './common';
 
 /**
  * Capítulo 15 · Observabilidad y resiliencia. Siete incidentes clave son variantes (los dieciocho se inyectan desde la vista) más un caso de advertencia. El efecto sale del motor: cada escenario `ch15-iNN` aplica `applyIncident` a la petición del
@@ -76,8 +76,15 @@ export const ch15: ChapterModule = {
       { id: 'sin-idempotencia', label: 'v3 sin protecciones de idempotencia (registro de advertencias)', note: 'Reentrega de EV-0009 sin idempotencia en la ingestión y con escritura append.', scenarioId: 'non-idempotent' },
     ],
     stage: 'observability', stages: ['observability', 'diagram'],
+    conclusion: 'Observar es poder responder qué pasó y qué quedó publicado: una ejecución fallida deja intacta la versión vigente, sus indicadores aparecen «no disponibles» (nunca en cero) y el reintento reanuda desde un punto de control válido o, si este es dudoso, reprocesa desde Bronze con el mismo resultado. Una advertencia deja evidencia sin cambiar el resultado, y un total plausible puede esconder un duplicado.',
+    limitations: [
+      'Decisión del escenario: ante un rechazo técnico en la ingestión (I09) el contenido rechazado no se conserva; solo queda la recepción con su motivo. Una zona de rechazo permitiría reprocesarlo sin pedir la reentrega a la fuente.',
+      'Decisión del escenario: cada incidente se inyecta en un contexto fijo (I10, I11, I12 y de I15 a I18 sobre un reproceso v2; I13 sobre un reintento; el resto sobre la carga inicial). Otro contexto podría dar otra consecuencia.',
+      'Es una selección de incidentes del anexo D.3, no un simulador de operaciones: no hay planificadores, alertas ni paneles de infraestructura, y las estimaciones (antigüedad en minutos simulados) no son medidas reales.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
-      'Empiece por I12: la versión vigente permanece y el reintento reanuda desde el checkpoint de Gold. Compare con I10 e I11, que fallan antes (Silver) y reanudan desde Bronze.',
+      'Empiece por I12: la versión vigente permanece y el reintento reanuda desde el checkpoint de Silver, sin recalcularlo. Compare con I10 e I11, que fallan antes (Silver) y reprocesan Silver desde el checkpoint de Bronze.',
       'I13 es el reintento con el checkpoint perdido: el motor lo descarta y reprocesa desde Bronze; la idempotencia da el mismo resultado.',
       'Las métricas de una ejecución fallida o bloqueada se muestran «no disponible», nunca 0: un 0 se leería como «sin ventas». Las estimaciones (antigüedad en minutos simulados) se rotulan como estimadas.',
       'Una advertencia (severity warning, por ejemplo duplicado de negocio entre lotes) no cambia el resultado ni la compuerta; un incidente sí. Compárelo con la variante sin idempotencia.',
@@ -102,7 +109,7 @@ export const ch15: ChapterModule = {
       'Predecir el efecto de un fallo de publicación sobre la versión vigente y describir cómo el reintento reanuda desde un checkpoint.',
       'El reproceso v2 calcula el candidato de Gold sin errores, pero la escritura atómica falla justo al publicar.',
       'Con I12 inyectado, lea el impacto en la publicación; luego observe la recuperación y los checkpoints.',
-      'Los consumidores siguen viendo la versión vigente anterior (@1, 280.000): la publicación es atómica, así que el candidato fallido no reemplaza a nada. La ejecución queda «fallida» y el candidato, en estado fallido. El reintento no repite el trabajo: reanuda desde el último checkpoint válido (Gold) y publica el candidato como una versión nueva (@3, 400.000), porque el candidato fallido consumió el número @2.',
+      'Los consumidores siguen viendo la versión vigente anterior (@1, 280.000): la publicación es atómica, así que el candidato fallido no reemplaza a nada. La ejecución queda «fallida» y el candidato, en estado fallido. El reintento no recalcula Silver: reanuda desde el checkpoint válido de Silver y publica el candidato como una versión nueva (@3, 400.000), porque el candidato fallido consumió el número @2.',
       'La publicación atómica separa calcular de publicar: un fallo al escribir deja intacto lo que ya estaba publicado, y los checkpoints evitan rehacer lo que ya terminó bien.',
       ['Creer que un fallo deja a medias la versión publicada.', 'Creer que el reintento reproceso todo desde cero.', 'Creer que el número de versión del candidato fallido se reutiliza.'],
       ['obs:incident', 'obs:checkpoints', 'obs:metrics'], ['obs:publication', 'obs:state', 'obs:recovery', ...ALL_CONCLUSIONS]),
@@ -110,7 +117,7 @@ export const ch15: ChapterModule = {
       'Distinguir qué permanece intacto y desde qué checkpoint se reanuda cuando falla una capa intermedia.',
       'El reproceso v2 limpia y valida los registros, pero la escritura de la versión de Silver falla.',
       'Inyecte I11 y compare con I12: lea la consecuencia y los checkpoints disponibles.',
-      'No: el Silver anterior y la publicación vigente no cambian, porque nada llegó a Gold ni se publicó. La ejecución queda fallida con el checkpoint de Bronze válido, y el reintento reanuda desde Bronze (la capa que sí terminó). En I12, en cambio, el último checkpoint válido es el de Gold.',
+      'No: el Silver anterior y la publicación vigente no cambian, porque nada llegó a Gold ni se publicó. La ejecución queda fallida con el checkpoint de Bronze válido, y el reintento reanuda desde Bronze (la capa que sí terminó). En I12, en cambio, ya existe el checkpoint de Silver y el reintento reanuda desde él, sin recalcular Silver.',
       'Cada capa deja un checkpoint al terminar; el reintento reanuda desde el último válido, así que dónde falla decide cuánto se rehace.',
       ['Creer que el fallo de Silver deja Gold a medias.', 'Creer que siempre se reanuda desde la misma capa.'],
       ['obs:incident', 'obs:checkpoints'], ['obs:publication', 'obs:state', 'obs:recovery', ...ALL_CONCLUSIONS]),
@@ -142,7 +149,7 @@ export const ch15: ChapterModule = {
       'Predecir la consecuencia de un contrato incompatible en la ingestión sobre la cobertura y la rotulación de la publicación.',
       'Las entregas del comercio electrónico llegan con un campo no declarado y sin cliente.',
       'Inyecte I09 y lea la consecuencia, la evidencia y la cobertura.',
-      'El contrato ingest→bronze rechaza las entregas incompatibles (rechazo técnico) y registra la recepción; no se persiste nada de ellas. Con lo que sí llegó se publica una versión rotulada INCOMPLETA, con la cobertura de fuentes a la vista. La recuperación es alias o migración del contrato y reentrega de los eventos rechazados.',
+      'El contrato ingest→bronze rechaza las entregas incompatibles (rechazo técnico) y registra la recepción; no se persiste nada de ellas. Es una decisión del escenario: el registro de recepciones guarda el evento y el motivo, pero no el contenido rechazado, que la fuente debe reenviar. Con lo que sí llegó se publica una versión rotulada INCOMPLETA, con la cobertura de fuentes a la vista. La recuperación es alias o migración del contrato y reentrega de los eventos rechazados.',
       'Rechazar en la frontera protege a Bronze, pero lo que no llega deja un producto parcial: debe rotularse incompleto en vez de presentarse como completo.',
       ['Creer que Bronze guarda lo incompatible «por si acaso».', 'Creer que una publicación parcial es indistinguible de una completa.'],
       ['obs:incident'], ['obs:state', 'obs:publication', 'obs:recovery', ...ALL_CONCLUSIONS]),

@@ -15,7 +15,7 @@ const LOGO = (
 );
 
 /** Región A: capítulos, variantes, objetivo y posición de la reproducción. */
-export function Header({ libraryHref, term, locked }: { libraryHref: string; term: string; locked: boolean }) {
+export function Header({ libraryHref, term, locked, lab = false }: { libraryHref: string; term: string; locked: boolean; lab?: boolean }) {
   const chapterId = useMed((s) => s.chapterId);
   const variantId = useMed((s) => s.variantId);
   const setChapter = useMed((s) => s.setChapter);
@@ -27,7 +27,7 @@ export function Header({ libraryHref, term, locked }: { libraryHref: string; ter
     <ShellHeader libraryHref={libraryHref} term={term} logo={LOGO}
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => { setChapter(Number(id)); }}
       variants={variants.length > 1 ? variants.map((v) => ({ id: v.id, label: v.label })) : undefined} variantId={variantId} onVariant={setVariant}
-      objective={chapter.objective} locked={locked} glossaryModuleId="medallion" playback={snapshot}
+      objective={chapter.objective} locked={locked} glossaryModuleId="medallion" playback={lab ? null : snapshot}
       statusLabels={{ idle: 'SIN EJECUTAR', ended: 'FIN DE LA EJECUCIÓN' }} />
   );
 }

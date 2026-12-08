@@ -6,7 +6,7 @@ import { PRODUCT_IDS } from '../../domain/gold';
 import type { Operation, PipelineRun, ProductId, ProductVersion, SilverVersion } from '../../domain/types';
 import { diffProducts, diffSilver, goldAt, publishedOf, silverAt } from '../../domain/versions';
 import type { MedView } from '../../state/view';
-import { Choice, Concealed, DataTable, Facts, ListingPane, Mark, OpStrip, Panel, pct, pointerAt } from './ProductKit';
+import { Choice, Concealed, DataTable, Facts, HIDDEN_STATE, ListingPane, Mark, OpStrip, Panel, pct, pointerAt, statusAt, versionVisible } from './ProductKit';
 import type { StageViewDef, StageViewProps } from './types';
 import '../../styles/views/backfill.css';
 
@@ -80,7 +80,7 @@ function reasonsOf(view: MedView, c: Ctx, recordId: string, kind: 'added' | 'exc
   return parts.length ? parts.join('; ') : 'sin cambio de evidencia registrado';
 }
 
-export function BfChangesView({ view, hidden }: StageViewProps) {
+export function BfChangesView({ view, hidden, locked }: StageViewProps) {
   const c = useMemo(() => ctxOf(view), [view]);
   const verdict = hidden.has('bf:verdict');
   const { state, run } = view.mr;
@@ -96,7 +96,7 @@ export function BfChangesView({ view, hidden }: StageViewProps) {
   const products: ReactNode[][] = PRODUCT_IDS.map((p) => {
     const n = run.goldVersions[p]; const v = n === undefined ? undefined : goldAt(state, p, n);
     const before = state.goldVersions.filter((g) => g.productId === p && g.version !== n && (g.publication === 'published' || g.publication === 'superseded') && (n === undefined || g.version < n)).slice(-1)[0];
-    return [p, before ? `@${before.version}` : '—', v ? `@${v.version} (${PUBLICATION_TEXT[v.publication]})` : 'sin versión nueva', hasContent(v) ? `${v.rows.length} filas` : NOT_AVAILABLE, hasContent(v) ? String(v.manifest.contributingRecordIds.length) : NOT_AVAILABLE];
+    return [p, before ? `@${before.version}` : '—', v ? `@${v.version} (${statusAt(view, v, PUBLICATION_TEXT, locked)})` : 'sin versión nueva', hasContent(v) ? `${v.rows.length} filas` : NOT_AVAILABLE, hasContent(v) ? String(v.manifest.contributingRecordIds.length) : NOT_AVAILABLE];
   });
   const evidence = silverNew ? [...new Set(silverNew.rows.flatMap((r) => r.correctionIds))].map((id) => state.corrections.find((x) => x.correctionId === id)).filter((x) => x !== undefined) : [];
   const m = (cand ?? prev)?.manifest;
@@ -105,7 +105,7 @@ export function BfChangesView({ view, hidden }: StageViewProps) {
       <OpStrip view={view} neutral={verdict} />
       <Panel id="bf-used-h" title="Qué versiones se usaron" hint={`${run.runId} · ${KIND_TEXT[run.kind]}`}>
         <Facts label="Versiones que intervienen" items={[
-          ['Versión nueva', cand ? `${PID}@${cand.version} (${PUBLICATION_TEXT[cand.publication]})` : 'ninguna: el candidato es idéntico a lo publicado'],
+          ['Versión nueva', cand ? `${PID}@${cand.version} (${statusAt(view, cand, PUBLICATION_TEXT, locked)})` : 'ninguna: el candidato es idéntico a lo publicado'],
           ['Versión anterior conservada', prev ? `${PID}@${prev.version} · ${hasContent(prev) ? money(prev.summary?.total) : NOT_AVAILABLE}` : 'ninguna'],
           ['Total del candidato', c.goldDone ? (hasContent(cand) ? money(cand.summary?.total) : NOT_AVAILABLE) : 'se conoce al calcular los indicadores'],
           ['Entradas del candidato', m ? `Bronze@${m.bronzeVersion} · catálogo ${m.catalogVersion ?? '—'} · Silver@${m.silverVersion} · ${m.rulesVersion} · ${contractText(m)}` : NOT_AVAILABLE],
@@ -243,15 +243,18 @@ const STEP_VIEW: Readonly<Record<Step['kind'] | 'pending', { glyph: string; text
   done: { glyph: '✓', text: 'hecho' }, failed: { glyph: '✕', text: 'fallo' }, blocked: { glyph: '⛔', text: 'bloqueado' }, skipped: { glyph: '↷', text: 'sin cambios' }, na: { glyph: '—', text: 'no aplica en esta ejecución' }, pending: { glyph: '○', text: 'pendiente' },
 };
 
-export function BfLifecycleView({ view, hidden }: StageViewProps) {
+export function BfLifecycleView({ view, hidden, locked }: StageViewProps) {
   const verdict = hidden.has('bf:verdict');
   const { state, run } = view.mr;
   const steps = useMemo(() => stepsOf(run), [run]);
   const current = steps.reduce((acc, s, i) => (s.idx !== null && s.idx < view.position ? i : acc), -1);
   const label = (s: Step) => { const k = s.idx === null ? 'na' : s.idx < view.position ? s.kind : 'pending'; return STEP_VIEW[k]; };
   const ptr = PRODUCT_IDS.map((p) => ({ p, ...pointerAt(view, p) }));
-  const vs = state.goldVersions.filter((g) => g.productId === PID);
+  const vs = state.goldVersions.filter((g) => g.productId === PID && versionVisible(view, g));
   const outcome = run.outcome;
+  // VC-02 (R4-03): «Vigente al terminar» y «Estado final» son el resultado de la ejecución; solo se muestran al llegar al final y nunca bajo el candado.
+  const atEnd = view.total > 0 && view.position >= view.total && !locked && hidden.size === 0;
+  const later = locked || hidden.size > 0 ? HIDDEN_STATE : 'se muestra al llegar al final de la reproducción';
   return (
     <div className="kit-view bf-view" data-testid="bf-lifecycle">
       <OpStrip view={view} neutral={verdict} />
@@ -275,10 +278,10 @@ export function BfLifecycleView({ view, hidden }: StageViewProps) {
             const v = n === undefined ? undefined : goldAt(state, x.p, n);
             const pubIdx = run.operations.findIndex((o) => (o.kind === 'publish' || o.kind === 'publish-failed') && (o.kind === 'publish-failed' || o.input.product === x.p));
             const decided = pubIdx >= 0 && view.position > pubIdx;
-            return [x.p, x.before === null ? 'ninguna' : `@${x.before}`, x.now === null ? 'ninguna' : `@${x.now}`, x.after === null ? 'ninguna' : `@${x.after}`, v ? `@${v.version} · ${decided ? PUBLICATION_TEXT[v.publication] : 'candidata'}` : 'sin versión nueva'];
+            return [x.p, x.before === null ? 'ninguna' : `@${x.before}`, x.now === null ? 'ninguna' : `@${x.now}`, !atEnd ? later : x.after === null ? 'ninguna' : `@${x.after}`, v ? `@${v.version} · ${locked ? HIDDEN_STATE : decided ? PUBLICATION_TEXT[v.publication] : 'candidata'}` : 'sin versión nueva'];
           })} />
         <DataTable caption="Versiones de ventas_por_ciudad y su estado final" head={['Versión', 'Estado final', 'Total', 'Ejecución']}
-          rows={vs.map((v) => [`@${v.version}`, PUBLICATION_TEXT[v.publication], hasContent(v) ? money(v.summary?.total) : NOT_AVAILABLE, v.manifest.runId])} />
+          rows={vs.map((v) => [`@${v.version}`, atEnd ? PUBLICATION_TEXT[v.publication] : later, hasContent(v) ? money(v.summary?.total) : NOT_AVAILABLE, v.manifest.runId])} />
       </Panel>
       {verdict ? <Concealed what="Lectura de la publicación atómica" /> : (
         <Panel id="bf-life-verdict-h" title="Lectura de la publicación atómica">

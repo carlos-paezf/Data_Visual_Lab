@@ -1,4 +1,4 @@
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 export const ch04: ChapterModule = {
   chapter: {
@@ -6,10 +6,18 @@ export const ch04: ChapterModule = {
     objective: 'Explicar qué garantías introduce Silver: aplicar reglas, estandarizar, deduplicar y enviar a cuarentena (Quarantine), y reconciliar 8 originales = 4 aceptados + 3 rechazados + 1 duplicado.',
     guide: '¿Qué registros pasan a Silver, cuáles se rechazan y por qué regla?',
     intro: 'Silver aplica el contrato bronze→silver: normaliza importes, fechas y ciudades, deduplica por clave de negocio (gana ecommerce sobre stores), valida la referencia al catálogo y envía a cuarentena lo que incumple. Cada registro conserva su regla, su versión y su linaje hasta Bronze.',
+    conclusion: 'Silver ofrece valores tipados y estandarizados, una fila por clave de negocio, referencias válidas al catálogo y cada exclusión explicada en la cuarentena con su regla y su versión. La entrada se conserva: 8 originales = 4 aceptados + 3 rechazados + 1 duplicado excedente.',
+    limitations: [
+      'Decisión del escenario: la deduplicación por clave de negocio se aplica antes de validar. R03 se aparta como duplicado excedente de R02 sin evaluarse con las reglas de validez, de modo que no puede llamarse «válido»: solo repite una clave ya aceptada. Otro diseño podría validar primero y deduplicar después.',
+      'Decisión del escenario: gana la fuente ecommerce sobre stores y, a igualdad, el menor identificador de registro. Es una precedencia declarada, no un principio general.',
+      'Decisión del escenario: el importe negativo se trata como incumplimiento porque las devoluciones quedan fuera del caso.',
+      SYNTHETIC_LIMIT,
+    ],
+    prerequisite: 'Reglas, cuarentena y deduplicación: simulador «Calidad e integridad de datos».',
     notes: [
       'Reproduzca paso a paso y pida anticipar el resultado de cada validación.',
-      'R03 es un duplicado excedente de R02 (T002): es válido pero redundante, por eso no cuenta dos veces.',
-      'Cierre con la conservación: 8 = 4 + 3 + 1.',
+      'R03 es un duplicado excedente de R02 (T002): repite una clave ya aceptada y se aparta antes de validar, por eso no cuenta dos veces. No se evalúa con las reglas de validez, así que no se dice que sea «válido».',
+      'Cierre con la conservación: 8 = 4 + 3 + 1. La deduplicación se aplica antes de validar (decisión del escenario).',
     ],
   },
   questions: [
@@ -21,13 +29,13 @@ export const ch04: ChapterModule = {
     'La garantía no es «datos perfectos» sino «datos que cumplen un contrato explícito y versionado, y cuyo descarte queda explicado».',
     ['Creer que Silver corrige los datos rechazados.', 'Creer que los excluidos desaparecen: quedan en cuarentena.'],
     ['diagram:fichas', 'metrics:counts', 'narrative:values'], [...ALL_CONCLUSIONS]),
-  q('q4-2', 4, '¿Por qué R03 es válida y aun así no llega a Gold?',
+  q('q4-2', 4, '¿Por qué R03 no llega a Gold si repite una venta que sí llega?',
     'Identificar un duplicado excedente y la regla de precedencia que decide cuál fila se conserva.',
     'R02 (ecommerce) y R03 (stores) comparten la transacción T002, el mismo cliente y el mismo importe.',
     'Avance hasta la operación «Deduplicar por clave de negocio» y abra el registro R03.',
-    'Porque es un duplicado excedente de R02: ambas filas tienen la misma clave de negocio (T002) y solo una puede contar. Gana la fuente ecommerce sobre stores y, a igualdad, el menor identificador de registro. R03 pasa a cuarentena y su importe no se suma dos veces.',
+    'Porque es un duplicado excedente de R02: ambas filas tienen la misma clave de negocio (T002) y solo una puede contar. Gana la fuente ecommerce sobre stores y, a igualdad, el menor identificador de registro. La deduplicación ocurre antes de validar (decisión del escenario), así que R03 no se evalúa con las reglas de validez: pasa a cuarentena como excedente y su importe no se suma dos veces.',
     'Deduplicar protege los totales: sin esta regla, Gold sumaría 50.000 dos veces.',
-    ['Creer que R03 se rechaza por tener datos incorrectos.', 'Creer que se elige al azar cuál duplicado se conserva.'],
+    ['Creer que R03 se rechaza por tener datos incorrectos o que ya se comprobó que sus datos son válidos.', 'Creer que se elige al azar cuál duplicado se conserva.'],
     ['diagram:fichas', 'narrative:values', 'narrative:input'], [...ALL_CONCLUSIONS]),
   q('q4-3', 4, '¿Qué regla rechaza a R07 y por qué no se corrige editando Bronze?',
     'Relacionar un rechazo con su regla y explicar por qué la corrección se hace con nueva evidencia y no editando Bronze.',

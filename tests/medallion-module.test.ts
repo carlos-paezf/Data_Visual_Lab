@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ChapterClosing } from '../src/simulations/medallion/components/ChapterClosing';
 import { Diagram } from '../src/simulations/medallion/components/Diagram';
 import { MetricsPanel } from '../src/simulations/medallion/components/MetricsPanel';
 import { NarrativeCard } from '../src/simulations/medallion/components/NarrativeCard';
@@ -16,7 +17,7 @@ import { CORE_SCENARIOS, scenarioIds, scenarioSpec } from '../src/simulations/me
 import { resolveStages, Stage } from '../src/simulations/medallion/components/Stage';
 import { STAGE_VIEWS, stageViewById, type StageViewDef } from '../src/simulations/medallion/components/views';
 import { modes, playback, useMed } from '../src/simulations/medallion/state/store';
-import { neutralNodesOf, nodesOf, viewAt } from '../src/simulations/medallion/state/view';
+import { neutralNodesOf, nodesOf, variantTag, viewAt } from '../src/simulations/medallion/state/view';
 import { medallion } from '../src/simulations/medallion';
 import { termById } from '../src/shared/glossary/glossary';
 
@@ -599,5 +600,56 @@ describe('Medallion: VC-02, inc-flow no adelanta el resultado final', () => {
     expect(out).toContain('ventas_por_ciudad@3');
     expect(out).toContain(fmtCop(420000));
     expect(render('base', 0, false)).toContain('se muestra al llegar al final');
+  });
+});
+
+describe('Lote U (R3-04, R3-11, R4-04): pruebas de la interfaz', () => {
+  const total = (id: number) => runVariant(variantsOf(chapterById(id))[0]).run.operations.length;
+  const closing = (id: number, p: number, locked: boolean) => html(createElement(ChapterClosing, { view: viewAt(chapterById(id), null, p), hidden: concealedKeys(id, locked), locked }));
+
+  it('R3-11: el prerrequisito aparece solo al inicio; conclusión y limitaciones, solo al final', () => {
+    for (const c of AVAILABLE_CHAPTERS.filter((x) => x.stage !== 'lab')) {
+      const t = total(c.id);
+      const start = closing(c.id, 0, false);
+      const mid = closing(c.id, Math.min(3, t - 1), false);
+      const end = closing(c.id, t, false);
+      expect(start, `cap. ${c.id} inicio`).not.toContain('chapter-conclusion');
+      expect(mid, `cap. ${c.id} medio`).not.toContain('chapter-conclusion');
+      expect(mid, `cap. ${c.id} medio`).not.toContain('chapter-limitations');
+      expect(end, `cap. ${c.id} final`).toContain('chapter-conclusion');
+      expect(end, `cap. ${c.id} final`).toContain('chapter-limitations');
+      expect(end, `cap. ${c.id} final`).not.toContain('chapter-prerequisite');
+      if (c.prerequisite) expect(start, `cap. ${c.id}`).toContain(esc(c.prerequisite));
+    }
+  });
+
+  it('R3-11: bajo el candado la conclusión y las limitaciones se ocultan', () => {
+    for (const c of AVAILABLE_CHAPTERS.filter((x) => x.stage !== 'lab')) {
+      const end = closing(c.id, total(c.id), true);
+      expect(end, `cap. ${c.id}`).not.toContain('chapter-conclusion');
+      expect(end, `cap. ${c.id}`).not.toContain(esc(c.conclusion));
+      expect(end, `cap. ${c.id}`).not.toContain('chapter-limitations');
+    }
+  });
+
+  it('R4-04: el rótulo neutro de una variante coincide con el de la cabecera (Variante A, B…) y no contiene su nombre', () => {
+    for (const c of AVAILABLE_CHAPTERS) {
+      variantsOf(c).forEach((v, i) => {
+        expect(variantTag(c, v.id)).toBe(`Variante ${String.fromCharCode(65 + i)}`);
+        expect(variantTag(c, v.id)).not.toContain(v.label);
+      });
+    }
+  });
+
+  it('R3-04: las métricas esenciales de la Presentación omiten los detalles y conservan aceptados, rechazados, duplicados, total y gates', () => {
+    const v = viewAt(chapterById(4), null, total(4));
+    const full = html(createElement(MetricsPanel, { view: v, hidden: NONE }));
+    const essential = html(createElement(MetricsPanel, { view: v, hidden: NONE, essential: true }));
+    for (const id of ['received', 'persisted', 'gold-rows', 'gold-transactions', 'gold-average']) {
+      expect(full, id).toContain(`data-testid="m-${id}"`);
+      expect(essential, id).not.toContain(`data-testid="m-${id}"`);
+    }
+    for (const id of ['accepted', 'rejected', 'duplicates', 'gold-total', 'coverage']) expect(essential, id).toContain(`data-testid="m-${id}"`);
+    expect(essential).toContain('data-testid="m-gates"');
   });
 });

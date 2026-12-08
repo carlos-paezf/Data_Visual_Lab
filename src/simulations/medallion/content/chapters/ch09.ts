@@ -1,4 +1,4 @@
-import { q, type ChapterModule } from './common';
+import { q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 const CONCLUSIONS = ['inc:verdict', 'history:results', 'metrics:gates', 'code:active'] as const;
 
@@ -7,7 +7,7 @@ export const ch09: ChapterModule = {
     id: 9, title: 'Ingestión incremental e idempotencia', status: 'available', node: 'ingest', segment: ['ingest', 'bronze', 'silver', 'gold', 'publish'],
     objective: 'Demostrar que reentregar un evento no altera Silver ni Gold (idempotencia): comprobar que el total se mantiene en 420.000, qué protección actúa en cada configuración y por qué sin protecciones el total llega a 440.000.',
     guide: 'Si la fuente reenvía un evento ya procesado, ¿qué impide que se cuente dos veces y cómo se sabe qué protección actuó?',
-    intro: 'Decisión del escenario: partiendo de la versión v2 (400.000), entra la venta T008 del cliente C01 por 20.000 como evento EV-0009 y el total pasa a 420.000 con siete ventas válidas. Después la fuente reentrega EV-0009. Principio general: una ingestión incremental debe poder repetirse sin efectos. Dos protecciones independientes lo consiguen: la clave de idempotencia (eventId) en la ingestión y la escritura de Silver por clave de negocio (MERGE). Bronze conserva todas las recepciones, también las repetidas.',
+    intro: 'Decisión del escenario: partiendo de la versión v2 (400.000), entra la venta T008 del cliente C01 por 20.000 como evento EV-0009 y el total pasa a 420.000 con siete ventas válidas. Después la fuente reentrega EV-0009. Principio general: una ingestión incremental debe poder repetirse sin efectos. Dos protecciones independientes lo consiguen: la clave de idempotencia (eventId) en la ingestión y la escritura de Silver por clave de negocio (MERGE). El registro de recepciones, y no Bronze, conserva todas las recepciones, también las repetidas.',
     variants: [
       { id: 'base', label: 'Evento nuevo EV-0009 (ingestión incremental)', note: 'Desde v2 (400.000) entra la venta T008 como un evento nuevo: primera recepción.', scenarioId: 'v3' },
       { id: 'retry', label: 'Reentrega de EV-0009 · ingestión idempotente y escritura MERGE', note: 'Configuración por defecto del motor: clave de idempotencia por eventId y Silver por clave de negocio.', scenarioId: 'v3-retry' },
@@ -16,6 +16,14 @@ export const ch09: ChapterModule = {
       { id: 'none', label: 'Reentrega · ingestión sin clave y escritura APPEND', note: 'Se retiran las dos protecciones. Variante pedagógica del escenario, no una recomendación.', scenarioId: 'non-idempotent' },
     ],
     stage: 'inc-flow', stages: ['inc-flow', 'inc-protections', 'inc-identity', 'inc-code'],
+    conclusion: 'Reentregar un evento ya procesado no altera Silver ni Gold: el total se mantiene en 420.000 gracias a la clave de idempotencia (eventId) en la ingestión o a la escritura MERGE por clave de negocio en Silver, y basta una de las dos. Solo sin ninguna de las dos el total sube a 440.000, y el motor lo señala con una advertencia, no con un fallo.',
+    limitations: [
+      'Decisión del escenario: hay un solo evento reentregado. En producción la clave de idempotencia debe elegirse y conservarse con cuidado (ventana de retención, orden de llegada, eventos fuera de orden), y aquí no se modelan.',
+      'Decisión del escenario: el registro de recepciones, y no Bronze, conserva todas las recepciones, también las repetidas. Bronze solo guarda las filas de las entregas persistidas.',
+      'La variante sin ninguna protección es pedagógica y no una recomendación.',
+      SYNTHETIC_LIMIT,
+    ],
+    prerequisite: 'Estrategias de carga (APPEND y MERGE) e idempotencia: simulador «ETL frente a ELT».',
     notes: [
       'Empiece por la variante base: una sola recepción y T008 entra una vez (420.000). Luego abra «retry» y avance hasta la primera operación.',
       'En la vista Protecciones compare las cuatro configuraciones antes de abrir ninguna: pida una hipótesis sobre el total de cada una.',

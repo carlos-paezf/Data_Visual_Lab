@@ -1,3 +1,4 @@
+import { closeRecord, rememberOrigin } from '../../state/focus';
 import { useMed } from '../../state/store';
 import { Diagram } from '../Diagram';
 import { NarrativeCard } from '../NarrativeCard';
@@ -19,7 +20,11 @@ export function DiagramView({ view, hidden, locked, reducedMotion }: StageViewPr
       </ul>
       <Diagram view={view} hidden={hidden} layer={layer} record={record} reducedMotion={reducedMotion}
         onLayer={(node) => set({ layer: node })}
-        onRecord={(id) => set({ record: id, ...(id ? { showSide: true, sideTab: 'record' as const } : {}) })} />
+        onRecord={(id, origin) => {
+          if (id === null) { closeRecord(); return; }
+          rememberOrigin(origin);
+          set({ record: id, showSide: true, sideTab: 'record' as const });
+        }} />
       <NarrativeCard view={view} chapter={view.chapter} hidden={hidden} locked={locked} />
     </>
   );

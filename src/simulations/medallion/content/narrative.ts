@@ -1,5 +1,5 @@
 import { activeLines, CODE_KINDS, LISTINGS, opKey, type CodeKind } from '../domain/code';
-import { CONTRACTS_V1, contractFor } from '../domain/contracts';
+import { CONTRACT_SETS, CONTRACTS_V1, contractFor, contractVersions } from '../domain/contracts';
 import type { CheckResult, CounterKey, GateId, LakeState, Operation, PipelineRun } from '../domain/types';
 import { recordOf } from '../state/scenario';
 import { fmtCop, fmtInt, LAYER_LABEL, OP_LABEL, STATE_GLYPH, STATE_LABEL, valueText } from './format';
@@ -43,15 +43,24 @@ const COUNTER_LABEL: Readonly<Record<CounterKey, string>> = {
   received: 'Recibidos', persisted: 'Persistidos', accepted: 'Aceptados', rejected: 'Rechazados', duplicates: 'Duplicados', goldRows: 'Filas de Gold', published: 'Versiones publicadas',
 };
 
-/** Contrato que gobierna la operación según su capa y, en los gates, según el gate. */
-function contractOf(op: Operation): { id: string; version: string } {
-  if (op.kind === 'gate-decision') {
-    const c = contractFor(CONTRACTS_V1, String(op.input.gate) as GateId);
-    return { id: c.id, version: c.version };
-  }
-  const gate: GateId = op.layer === 'ingest' ? 'ingest→bronze' : op.layer === 'bronze' || op.layer === 'silver' ? 'bronze→silver' : op.layer === 'gold' ? 'silver→gold' : 'gold→consumo';
+/**
+ * Versiones de contrato con las que se ejecutó la corrida (R1-02): el manifiesto de la versión de Gold que produjo (`manifest.contractVersions`)
+ * y, si la corrida no llegó a producir ninguna (bloqueada o fallida), el conjunto que pidió la petición. Sin ninguno de los dos, rige 1.0.
+ */
+export function contractVersionsOf(state: LakeState, run: PipelineRun): Readonly<Record<string, string>> {
+  const produced = state.goldVersions.find((g) => g.manifest.runId === run.runId);
+  if (produced) return produced.manifest.contractVersions;
+  if (run.request.contracts !== undefined && Array.isArray(run.request.contracts)) return contractVersions(run.request.contracts);
+  const set = run.request.contractVersion !== undefined && Object.hasOwn(CONTRACT_SETS, run.request.contractVersion) ? CONTRACT_SETS[run.request.contractVersion] : CONTRACTS_V1;
+  return contractVersions(set);
+}
+
+/** Contrato que gobierna la operación según su capa y, en los gates, según el gate; la versión es la de la ejecución, no una constante. */
+function contractOf(op: Operation, versions: Readonly<Record<string, string>>): { id: string; version: string } {
+  const gate: GateId = op.kind === 'gate-decision' ? (String(op.input.gate) as GateId)
+    : op.layer === 'ingest' ? 'ingest→bronze' : op.layer === 'bronze' || op.layer === 'silver' ? 'bronze→silver' : op.layer === 'gold' ? 'silver→gold' : 'gold→consumo';
   const c = contractFor(CONTRACTS_V1, gate);
-  return { id: c.id, version: c.version };
+  return { id: c.id, version: Object.hasOwn(versions, c.id) ? versions[c.id] : c.version };
 }
 
 function checksOf(state: LakeState, run: PipelineRun, recordId: string): readonly CheckResult[] {
@@ -124,7 +133,7 @@ function advanceOf(op: Operation): string {
 }
 
 export function narrate(op: Operation, position: number, total: number, state: LakeState, run: PipelineRun): Narrative {
-  const contract = contractOf(op);
+  const contract = contractOf(op, contractVersionsOf(state, run));
   const check = op.ruleId ? state.silverVersions.find((s) => s.version === run.silverVersion)?.checks.find((c) => c.ruleId === op.ruleId) : undefined;
   const rule = op.ruleId && !op.ruleId.startsWith('C-') ? `${op.ruleId}@${op.ruleVersion ?? '1'}${check ? ` · esperado: ${check.expected}` : ''}` : null;
   const key = opKey(op);

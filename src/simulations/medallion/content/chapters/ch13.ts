@@ -1,6 +1,6 @@
 import { applyLayerRetention } from '../../domain/governance';
 import { scenarioV2 } from '../../domain/scenarios';
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 /**
  * Capítulo 13 · Linaje entre capas. La vista `lineage` es un explorador del grafo de linaje del motor (`buildLineage`,
@@ -23,6 +23,13 @@ export const ch13: ChapterModule = {
       { id: 'purgado', label: 'v2 con Silver@1 y Gold@1 purgados por retención', note: 'La retención por capa purgó el contenido de las versiones anteriores; sus manifiestos se conservan.', scenarioId: 'ch13-purgado' },
     ],
     stage: 'lineage', stages: ['lineage', 'diagram'],
+    conclusion: 'El linaje responde dos preguntas opuestas: de dónde viene una cifra (contribuyentes, hacia atrás) y qué se ve afectado si cambia (impacto, hacia adelante). Bogotá (175.000) sale de R01 y R04. Cada vínculo es confirmado (evidencia registrada), inferido (reconstruido de un manifiesto) o declarado (catálogo), y solo el primero es evidencia.',
+    limitations: [
+      'Decisión del escenario: el linaje de tabla y de columna es declarado (catálogo y contratos del escenario) y el motor no lo mide. El de registro, ejecución y versión sale de las ejecuciones simuladas.',
+      'El grafo se deriva de las operaciones del motor; no se modela la captura automática del linaje desde herramientas externas ni su intercambio con otros sistemas.',
+      SYNTHETIC_LIMIT,
+    ],
+    prerequisite: 'Linaje de datos: simulador «Integración frente a federación».',
     notes: [
       'Seleccione «Fila Gold» y Bogotá: los contribuyentes son R01 y R04 (T001, T003) y suman 175.000; compárelo con la reconciliación.',
       'Cambie a «Impacto» desde un registro Bronze: así se contesta «¿qué se ve afectado si lo corrijo?» (análisis de impacto).',

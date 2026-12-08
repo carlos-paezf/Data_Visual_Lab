@@ -1,5 +1,5 @@
 import { emptyLake, EVENTS_V1, runPipeline } from '../../domain';
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 /** Escenario propio del capítulo 7: las ocho ventas sin la entrega del catálogo (la condición bloqueante de catálogo queda sin evidencia). */
 export const CH07_SIN_EVIDENCIA = 'ch07-sin-evidencia';
@@ -21,6 +21,13 @@ export const ch07: ChapterModule = {
       { id: 'sin-evidencia', label: 'Catálogo ausente', scenarioId: CH07_SIN_EVIDENCIA, note: 'Configuración: la entrega del catálogo de clientes no llega a Bronze; política reject-affected.' },
     ],
     stage: GATE_VIEW, stages: [GATE_VIEW],
+    conclusion: 'El resultado de cada validación y la decisión del gate son cosas distintas: la decisión combina la severidad, el nivel (registro o conjunto) y la política de promoción. La ausencia de evidencia nunca equivale a cumplimiento, y una excepción autorizada deja avanzar al registro conservando su incumplimiento. Calculado, candidato y publicado son tres estados distintos de un producto.',
+    limitations: [
+      'Declarado pero no producido: el modelo define los resultados «error técnico» y «pendiente», pero el motor no los genera en ninguna validación. Un error técnico detiene la ejecución y se registra como fallo de la ejecución, no como resultado de una regla. Tampoco se usa el tipo de condición «regla de negocio». Se mantienen en el vocabulario para que ninguno cuente como cumplido.',
+      'Decisión del escenario: ningún registro tiene solo avisos, porque el duplicado se aparta antes de validar. Por eso allow-warnings coincide aquí con la política por registro; con datos que tuvieran solo avisos la diferencia sería visible.',
+      'El contrafactual de «sin evidencia como cumplida» se calcula en memoria con la función de decisión del motor; no es una ejecución real.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Principio general: el resultado de una validación y la decisión del gate son cosas distintas. La decisión combina la severidad de lo que falla, su nivel (registro o conjunto) y la política de promoción.',
       'Principio general: sin evidencia suficiente, error técnico y pendiente nunca cuentan como cumplido. Una condición bloqueante sin evidencia bloquea (o pide revisión) aunque la política sea por registro.',
@@ -57,7 +64,7 @@ export const ch07: ChapterModule = {
       'Predecir la decisión de una política estricta y distinguir calculado, candidato y publicado.',
       'Es el mismo conjunto de ocho ventas con una política que bloquea ante cualquier condición bloqueante, sea de registro o de conjunto.',
       'Elija la variante «Estricta (block-all)», avance hasta el final y revise las pestañas «Decisión del gate» y «Calculado · candidato · publicado».',
-      'El gate Bronze → Silver queda bloqueado porque la regla referencial de R07 es bloqueante: ningún registro avanza (los siete candidatos quedan retenidos), los gates siguientes no llegan a evaluarse, Gold no se calcula, no hay candidato ni versión publicada, y los indicadores quedan «no disponibles» (no en cero).',
+      'El gate Bronze → Silver queda bloqueado porque la regla referencial de R07 es bloqueante: ningún registro avanza (los siete candidatos quedan retenidos; los tres que incumplen entran además a la cuarentena), los gates siguientes no llegan a evaluarse, Gold no se calcula, no hay candidato ni versión publicada, y los indicadores quedan «no disponibles» (no en cero).',
       'Calculado, candidato y publicado son tres estados distintos: un producto bloqueado en el primer gate no llega a calcularse, y una cifra que no se calculó no es cero.',
       ['Creer que con block-all se publica un Gold vacío con indicadores en cero.', 'Creer que Gold se calcula y solo se oculta a los consumidores.'],
       ['gate:checks'], ['gate:decision', 'gate:publication', 'metrics:gold', ...ALL_CONCLUSIONS]),

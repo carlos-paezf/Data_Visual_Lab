@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { variantTag } from '../../state/view';
 import { CONTRACTS_V1 } from '../../domain/contracts';
 import { DEFAULT_CONSUMERS, evaluateSchemaChange, type SchemaChange, type SchemaCompatibility, type SchemaConsumer, type SchemaEvaluation } from '../../domain/schema';
 import type { DataContract, FieldSpec, SourceFormat } from '../../domain/types';
@@ -119,7 +120,7 @@ const CHAPTER_VARIANTS = new Set(['opcional', 'obligatoria', 'renombre-sin-alias
 const HIDDEN_NOTE = 'oculto durante la evaluación';
 
 /** Vista del capítulo 10: evalúa un cambio de esquema contra la versión anterior del contrato y los consumidores. */
-export function SchemaView({ view, hidden }: StageViewProps) {
+export function SchemaView({ view, hidden, locked }: StageViewProps) {
   const setVariant = useMed((s) => s.setVariant);
   const [picked, setPicked] = useState<{ base: string; id: string } | null>(null);
   const [mode, setMode] = useState<Mode>('backward');
@@ -231,7 +232,7 @@ export function SchemaView({ view, hidden }: StageViewProps) {
         </div>
         <div className="sch-engine" data-testid="schema-engine">
           <h4>Lo que hizo el motor en este escenario</h4>
-          <p className="muted">Escenario del motor: {scenarioSpec(view.variant.scenarioId)?.label ?? view.variant.scenarioId}. La evaluación de esta vista no se ejecuta en el motor; estos son los hechos de la ejecución completa.</p>
+          <p className="muted">Escenario del motor: {locked ? variantTag(view.chapter, view.variant.id) : scenarioSpec(view.variant.scenarioId)?.label ?? view.variant.scenarioId}. La evaluación de esta vista no se ejecuta en el motor; estos son los hechos de la ejecución completa.</p>
           {concealDecision ? <p className="locked">{HIDDEN_NOTE}</p> : (
             <dl className="facts">
               <div><dt>Recepciones con rechazo técnico (ingest→bronze)</dt><dd>{engine.technicalRejects}</dd></div>

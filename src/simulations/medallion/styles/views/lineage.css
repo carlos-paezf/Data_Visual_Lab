@@ -2,26 +2,26 @@
 .med {
   .lin { display: grid; gap: 10px; align-content: start; font-size: 0.92em; min-width: 0; }
   .lin h3 { margin: 0; font-size: 1.05em; overflow-wrap: anywhere; }
-  .lin h4 { margin: 8px 0 4px; font-size: 0.92em; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+  .lin h4 { margin: 8px 0 4px; font-size: max(0.92em, 12px); color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
   .lin code { font-family: var(--mono); font-size: 0.95em; }
   .lin-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: flex-end; border: 1px solid var(--border); border-left: 4px solid var(--source); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
-  .lin-field { display: grid; gap: 2px; font-size: max(0.88em, 10.5px); color: var(--text-2); min-width: 0; }
+  .lin-field { display: grid; gap: 2px; font-size: max(0.88em, 12px); color: var(--text-2); min-width: 0; }
   .lin-field select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0.3em 0.5em; font: inherit; min-height: 28px; max-width: 100%; }
   .lin-wide { flex: 1 1 340px; }
   .lin-check { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
-  .lin-dir button { font-size: max(0.86em, 10.5px); }
+  .lin-dir button { font-size: max(0.86em, 12px); }
   .lin-field select:focus-visible, .lin-check input:focus-visible, .lin-dir button:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
 
-  .lin-table { width: 100%; border-collapse: collapse; font-size: max(0.88em, 10.5px); }
+  .lin-table { width: 100%; border-collapse: collapse; font-size: max(0.88em, 12px); }
   .lin-table caption { text-align: left; color: var(--text-2); padding: 0 0 3px; }
-  .lin-table th, .lin-table td { overflow-wrap: anywhere; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
-  .lin-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
+  .lin-table th, .lin-table td { overflow-wrap: break-word; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+  .lin-table thead th { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
   .lin-table tbody th { font-weight: 600; }
   .lin-table tr[data-active='true'] { background: color-mix(in srgb, var(--source) 10%, transparent); }
   .lin-table tr[data-active='true'] th { box-shadow: inset 3px 0 0 var(--source); }
   .lin-here { color: var(--source); font-weight: 400; }
 
-  .lin-tag { display: inline-flex; align-items: center; gap: 3px; border: 1.3px solid currentColor; border-radius: 5px; padding: 0 5px; font-size: max(0.84em, 10.5px); font-weight: 700; white-space: nowrap; }
+  .lin-tag { display: inline-flex; align-items: center; gap: 3px; border: 1.3px solid currentColor; border-radius: 5px; padding: 0 5px; font-size: max(0.84em, 12px); font-weight: 700; white-space: nowrap; }
   .lin-tag[data-status='confirmado'] { color: var(--done); }
   .lin-tag[data-status='inferido'] { color: var(--batch); }
   .lin-tag[data-status='declarado'] { color: var(--transform); }
@@ -29,12 +29,12 @@
   .lin-result { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 12px 10px; display: grid; gap: 4px; }
   .lin-result p { margin: 2px 0; line-height: 1.4; }
   .lin-glyph { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; border: 1.5px solid var(--border-strong); border-radius: 5px; font-family: var(--mono); font-weight: 700; font-size: 0.9em; }
-  .lin-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 4px 16px; }
+  .lin-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(20.0em, 1fr)); gap: 4px 16px; }
   .lin-group ul, .lin-direct, .lin-cols ul, .lin-steps { margin: 0; padding-left: 1.2em; display: grid; gap: 3px; line-height: 1.35; }
   .lin-group li, .lin-direct li { overflow-wrap: anywhere; }
-  .lin-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 16px; }
+  .lin-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18.6em, 1fr)); gap: 8px 16px; }
   .lin-recon { border-left: 3px solid var(--border-strong); padding-left: 8px; }
   .lin-recon[data-ok='true'] .lin-ok { color: var(--done); font-weight: 700; }
   .lin-recon[data-ok='false'] .lin-ok { color: var(--error); font-weight: 700; }
-  .lin-limits { margin: 0; font-size: max(0.88em, 10.5px); line-height: 1.4; }
+  .lin-limits { margin: 0; font-size: max(0.88em, 12px); line-height: 1.4; }
 }

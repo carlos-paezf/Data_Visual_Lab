@@ -12,7 +12,7 @@ import type { MedView } from '../../state/view';
 export interface LedgerEntry {
   readonly entry: QuarantineEntry;
   /** Estado en este instante (puede ser «abierta» antes de la operación que la cierra). */
-  readonly status: 'open' | 'resolved';
+  readonly status: 'open' | 'resolved' | 'excepted';
   readonly history: readonly QuarantineHistory[];
   readonly bronze: BronzeRow | undefined;
 }
@@ -29,7 +29,8 @@ export function ledgerAt(view: MedView): LedgerEntry[] {
     const closing = entry.history.find((h) => h.event === 'resuelto');
     const closedHere = closing?.runId === run.runId;
     const accepted = applied.some((o) => o.kind === 'promote-silver' && o.state === 'applied' && touches(o, entry.recordId));
-    const status: 'open' | 'resolved' = entry.status === 'resolved' && (!closedHere || accepted) ? 'resolved' : 'open';
+    // R2-05: «exceptuada» = el registro avanzó por una excepción y el incumplimiento sigue vigente; no es una resolución.
+    const status: 'open' | 'resolved' | 'excepted' = entry.status === 'excepted' ? (accepted || !openedHere ? 'excepted' : 'open') : entry.status === 'resolved' && (!closedHere || accepted) ? 'resolved' : 'open';
     const history = entry.history.filter((h) => h.event !== 'resuelto' || status === 'resolved');
     out.push({ entry, status, history, bronze: view.mr.state.bronze.find((b) => b.rowId === entry.rowId) });
   }
@@ -46,7 +47,9 @@ export function exceptionRowsAt(view: MedView): readonly SilverRow[] {
 }
 
 export const CATEGORY_LABEL = { rejected: 'rechazado', 'duplicate-excess': 'duplicado excedente' } as const;
-export const STATUS_LABEL = { open: 'abierta', resolved: 'resuelta' } as const;
+export const STATUS_LABEL = { open: 'abierta', resolved: 'resuelta', excepted: 'exceptuada' } as const;
+/** Texto de estado de una entrada: las exceptuadas nombran la concesión y conservan visible el incumplimiento. */
+export const statusText = (l: LedgerEntry): string => (l.status === 'excepted' ? `exceptuada por ${l.entry.exceptionRef ?? 'una concesión'} (el incumplimiento sigue vigente)` : STATUS_LABEL[l.status]);
 export const SEVERITY_LABEL = { blocking: 'bloqueante', error: 'error', warning: 'aviso' } as const;
 export const SEVERITY_GLYPH = { blocking: '⛔', error: '✕', warning: '△' } as const;
 

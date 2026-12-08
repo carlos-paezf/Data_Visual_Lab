@@ -22,7 +22,8 @@
 .brand-link:focus-visible { outline: 2px solid var(--source); outline-offset: 3px; }
 .chapter { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; min-width: 0; }
 .chapter select { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px; max-width: 290px; min-width: 0; flex: 0 1 auto; }
-.objective { flex: 1 1 0; margin: 0; font-size: 0.9em; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* R3-01: dos líneas con recorte (el texto completo sigue en el DOM, en `title` y en la explicación del módulo). */
+.objective { flex: 1 1 0; margin: 0; font-size: 0.9em; line-height: 1.25; color: var(--text-2); overflow: hidden; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .objective b { color: var(--text); font-weight: 600; }
 .clock { display: flex; align-items: center; gap: 10px; flex: none; color: var(--text-2); }
 .clock-t { font-family: var(--mono); font-size: 1.35em; color: var(--text); font-variant-numeric: tabular-nums; min-width: 5.2em; text-align: right; }

@@ -132,7 +132,7 @@ export function IncFlowView({ view, hidden, locked }: StageViewProps) {
           ['Vigente al terminar', !atEnd ? (concealed ? 'oculto en evaluación' : 'se muestra al llegar al final de la reproducción') : ptr.after === null ? 'ninguna' : `ventas_por_ciudad@${ptr.after}${versionTotal(ptr.after) !== null ? ` · ${fmtCop(versionTotal(ptr.after)!)}` : ''}`],
         ]} />
       </Panel>
-      <Panel id="inc-receipts-h" title="Registro de recepciones del evento" hint="Bronze conserva todas las recepciones, también las repetidas">
+      <Panel id="inc-receipts-h" title="Registro de recepciones del evento" hint="El registro de recepciones conserva todas las recepciones, también las repetidas">
         {f.receipts.length === 0 ? <p className="kit-note">Avance hasta la operación de recepción para ver el registro.</p> : (
           <DataTable caption={`Recepciones del evento ${f.eventId}`} head={['Evento', 'Intento', 'Recibido', 'Resultado', 'Detalle']}
             rows={f.receipts.map((r) => [r.eventId, String(r.attempt), `t=${r.receivedAt}`, OUTCOME_TEXT[r.outcome], r.detail])} />

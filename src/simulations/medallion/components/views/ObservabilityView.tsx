@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { variantTag } from '../../state/view';
 import { incidentById, INCIDENTS, type IncidentDef } from '../../domain/incidents';
 import { lakeMetrics } from '../../domain/metrics';
 import type { LakeState, Metric, PipelineRun, ProductId, RunOutcome } from '../../domain/types';
@@ -103,7 +104,7 @@ function derive(mr: MedRun, recoveryId: string | null, options: StageViewProps['
 }
 
 /** Vista del capítulo 15: indicadores del motor, incidente inyectado, publicación atómica, checkpoints y recuperación. */
-export function ObservabilityView({ view, hidden }: StageViewProps) {
+export function ObservabilityView({ view, hidden, locked }: StageViewProps) {
   const setVariant = useMed((s) => s.setVariant);
   const [picked, setPicked] = useState<{ variant: string; incident: string } | null>(null);
   const variantDef = incidentOfVariant(view.variant.id);
@@ -148,7 +149,8 @@ export function ObservabilityView({ view, hidden }: StageViewProps) {
     { id: 'lake-versions-silver', label: 'Versiones de Silver', metric: { value: lake.versions.silver }, kind: 'medida' },
     { id: 'lake-versions-gold', label: 'Versiones de Gold', metric: { value: lake.versions.gold }, kind: 'medida' },
     { id: 'lake-published', label: 'Productos publicados', metric: { value: lake.publishedProducts }, kind: 'medida' },
-    { id: 'lake-incomplete', label: 'Productos sin publicación vigente', metric: { value: lake.incompleteProducts }, kind: 'medida' },
+    { id: 'lake-incomplete', label: 'Productos publicados incompletos', metric: { value: lake.incompleteProducts }, kind: 'medida' },
+    { id: 'lake-unpublished', label: 'Productos sin publicación vigente', metric: { value: lake.unpublishedProducts }, kind: 'medida' },
     { id: 'lake-failed', label: 'Ejecuciones fallidas', metric: { value: lake.failedRuns }, kind: 'medida' },
     { id: 'lake-retries', label: 'Reintentos', metric: { value: lake.retries }, kind: 'medida' },
     { id: 'lake-checkpoints', label: 'Checkpoints del lago', metric: { value: lake.checkpoints }, kind: 'medida' },
@@ -168,7 +170,7 @@ export function ObservabilityView({ view, hidden }: StageViewProps) {
   const concealState = hidden.has('obs:state');
 
   return (
-    <div className="obs" data-testid="observability-view" data-variant={view.variant.id}>
+    <div className="obs" data-testid="observability-view" {...(locked ? {} : { 'data-variant': view.variant.id })}>
       <section className="obs-block" aria-label="Catálogo de incidentes">
         <h3>Catálogo de incidentes I01–I18</h3>
         <div className="obs-catalog" tabIndex={0} role="region" aria-label="Tabla del catálogo de incidentes (desplazable)">
@@ -195,14 +197,14 @@ export function ObservabilityView({ view, hidden }: StageViewProps) {
       </section>
 
       <section className="obs-block obs-incident" aria-label="Incidente inyectado" data-testid="obs-incident">
-        <h3>{def ? `${def.id} · ${def.name}` : view.variant.label}</h3>
-        {!aligned && <p className="obs-notice" data-testid="obs-notice">Las cifras de esta vista son las del incidente elegido. El reproductor, el diagrama y las métricas del pie siguen en la variante «{view.variant.label}»; elija una variante marcada «sí» en el catálogo para recorrer su ejecución paso a paso.</p>}
+        <h3>{def && (chosen || !locked) ? `${def.id} · ${def.name}` : locked ? variantTag(view.chapter, view.variant.id) : view.variant.label}</h3>
+        {!aligned && <p className="obs-notice" data-testid="obs-notice">Las cifras de esta vista son las del incidente elegido. El reproductor, el diagrama y las métricas del pie siguen en la variante «{locked ? variantTag(view.chapter, view.variant.id) : view.variant.label}»; elija una variante marcada «sí» en el catálogo para recorrer su ejecución paso a paso.</p>}
         {!hidden.has('obs:incident') && (
           <dl className="obs-grid" data-testid="obs-incident-facts">
             <div><dt>Causa</dt><dd>{def ? def.cause : 'Ninguna perturbación declarada: ejecución del escenario indicado.'}</dd></div>
             <div><dt>Capa afectada</dt><dd>{def ? LAYER_SHORT[def.layer] : '—'}</dd></div>
             <div><dt>Política</dt><dd>{policy}{def ? ` (opciones: ${def.policyOptions.join(', ')})` : ''}</dd></div>
-            <div><dt>Escenario del motor</dt><dd>{aligned ? scenarioSpec(view.variant.scenarioId)?.label ?? view.variant.scenarioId : scenarioSpec(`ch15-${variantKey(def!.id)}`)?.label}</dd></div>
+            <div><dt>Escenario del motor</dt><dd>{locked ? variantTag(view.chapter, view.variant.id) : aligned ? scenarioSpec(view.variant.scenarioId)?.label ?? view.variant.scenarioId : scenarioSpec(`ch15-${variantKey(def!.id)}`)?.label}</dd></div>
           </dl>
         )}
         {concealState ? <p className="locked" data-testid="obs-state-hidden">El estado, la consecuencia y la evidencia se ocultan durante la evaluación.</p> : (

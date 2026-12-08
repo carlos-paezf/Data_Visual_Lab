@@ -46,6 +46,18 @@ export interface Chapter {
   /** Capas de las operaciones que componen el tramo del capítulo (se destaca en la línea de progreso). */
   readonly segment?: readonly LayerId[];
   readonly notes?: readonly string[];
+  /**
+   * Conclusión del capítulo (R3-11): qué se debe haber comprobado al terminar. La narrativa la muestra al final y el candado de
+   * evaluación la oculta (`chapter:conclusion`, véase `CLOSING_KEYS`): no puede adelantar la respuesta de una pregunta.
+   */
+  readonly conclusion: string;
+  /**
+   * Limitaciones del capítulo (R3-11): decisiones del escenario frente a los principios generales, conceptos declarados que el motor
+   * no produce y lo que la aplicación solo simula. Obligatoria y no vacía. Bajo el candado se oculta (`chapter:limitations`).
+   */
+  readonly limitations: readonly string[];
+  /** Prerrequisito (R3-12): simulador previo que enseña un concepto que este capítulo supone conocido, citado por su nombre. */
+  readonly prerequisite?: string;
   /** Vista del escenario con la que abre el capítulo (por defecto, el diagrama). */
   readonly stage?: StageViewId;
   /** Vistas que ofrece el capítulo como pestañas (por defecto, solo el diagrama y sin pestañas). Incluya `stage`. */
@@ -85,11 +97,20 @@ export interface ChapterModule {
 /** Conclusiones que el candado oculta en los capítulos 1 a 5 (el texto o la marca que ya interpreta los datos). */
 export const ALL_CONCLUSIONS = ['diagram:reasons', 'diagram:gates', 'narrative:result', 'narrative:rule', 'narrative:evidence', 'narrative:advance', 'record:rules', 'metrics:gates', 'history:results', 'code:active'] as const;
 
-/** Constructor de preguntas con todos los campos obligatorios. */
+/**
+ * Elementos de cierre de todo capítulo (R3-11): la conclusión y las limitaciones. Son conclusiones, no evidencia: el constructor
+ * `q` los añade al `reveals` de cada pregunta, de modo que el candado de evaluación los oculta en todos los capítulos.
+ */
+export const CLOSING_KEYS = ['chapter:conclusion', 'chapter:limitations'] as const;
+
+/** Constructor de preguntas con todos los campos obligatorios. `reveals` incluye siempre los elementos de cierre del capítulo. */
 export const q = (
   id: string, chapter: number, prompt: string, objective: string, context: string, demo: string, answer: string, why: string, misconceptions: readonly string[],
   evidence: readonly string[], reveals: readonly string[],
-): MedQuestion => ({ id, chapter, prompt, objective, context, demo, answer, why, misconceptions, evidence, reveals });
+): MedQuestion => ({ id, chapter, prompt, objective, context, demo, answer, why, misconceptions, evidence, reveals: [...new Set([...reveals, ...CLOSING_KEYS])] });
+
+/** Limitación común a todos los capítulos: datos sintéticos y código ilustrativo. */
+export const SYNTHETIC_LIMIT = 'Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.';
 
 /** Variantes del escenario v1 que reutilizan los capítulos 1 y 5 (y cualquier otro que las necesite). */
 export const V1_BASE: ChapterVariant = {
@@ -103,5 +124,5 @@ export const V1_STRICT: ChapterVariant = {
 
 /** Capítulo en preparación: sin variantes, vistas ni preguntas hasta que su agente lo complete. */
 export const pendingChapter = (id: number, title: string, objective: string): ChapterModule => ({
-  chapter: { id, title, status: 'pending', objective }, questions: [],
+  chapter: { id, title, status: 'pending', objective, conclusion: 'Capítulo en preparación.', limitations: ['Capítulo en preparación: todavía no es recorrible.'] }, questions: [],
 });

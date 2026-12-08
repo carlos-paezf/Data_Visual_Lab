@@ -26,7 +26,7 @@ const SQL_KEYWORDS: ReadonlySet<string> = new Set(['SELECT', 'FROM', 'CASE', 'WH
 
 function Table({ caption, head, children }: { caption: string; head: readonly string[]; children: ReactNode }) {
   return (
-    <div className="cv-table-wrap">
+    <div className="cv-table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table className="cv-table">
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>

@@ -1,4 +1,4 @@
-import { ALL_CONCLUSIONS, q, V1_BASE, V1_STRICT, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, V1_BASE, V1_STRICT, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 export const ch01: ChapterModule = {
   chapter: {
@@ -7,10 +7,17 @@ export const ch01: ChapterModule = {
     guide: '¿Qué le pasa a cada uno de los ocho registros de ventas desde la fuente hasta el consumo?',
     intro: 'Una empresa ficticia de comercio electrónico (cifras en COP, datos sintéticos) recibe ocho ventas de dos fuentes. La Arquitectura Medallion refina los datos por capas: Bronze conserva el origen, Silver valida y estandariza, Gold agrega y publica un producto de datos (Data Product). Recorra la ejecución operación por operación.',
     variants: [V1_BASE, V1_STRICT],
+    conclusion: 'Cada capa tiene una responsabilidad distinta: Bronze conserva el origen, Silver valida y estandariza, y Gold agrega o detalla para un consumo concreto. Con la política por registro llegan cuatro de los ocho registros (R01, R02, R04 y R08) y los demás quedan apartados con su motivo; con block-all no se publica nada y los indicadores quedan «no disponibles», nunca en cero.',
+    limitations: [
+      'Principio general frente a este escenario: Medallion es un patrón de organización lógico. Bronze, Silver y Gold pueden ser esquemas, tablas o zonas de un mismo almacenamiento (por ejemplo, en la nube) y no sistemas físicos separados; el simulador representa solo las capas lógicas y no modela infraestructura, nube ni costos.',
+      'Decisión del escenario: el duplicado R03 se aparta antes de validar y la regla referencial de cliente (la de R07) es la única bloqueante. Otro escenario podría decidir distinto.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Abra con el diagrama completo y pida predecir cuántos registros llegarán a Gold antes de reproducir.',
       'Pulse Espacio para reproducir y detenga en el primer registro bloqueado: ¿en qué capa y por qué regla?',
       'Compare con la variante estricta (block-all): una sola regla bloqueante detiene todo el conjunto.',
+      'Principio general: Medallion no obliga a tres sistemas físicos; en la nube las capas suelen ser zonas o esquemas sobre un mismo almacenamiento. El simulador solo muestra las capas lógicas.',
     ],
   },
   questions: [

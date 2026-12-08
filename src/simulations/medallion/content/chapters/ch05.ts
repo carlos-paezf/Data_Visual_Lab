@@ -1,4 +1,4 @@
-import { ALL_CONCLUSIONS, q, V1_BASE, V1_STRICT, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, V1_BASE, V1_STRICT, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 export const ch05: ChapterModule = {
   chapter: {
@@ -7,6 +7,13 @@ export const ch05: ChapterModule = {
     guide: '¿De qué registros sale el total de Gold y cuándo queda disponible para el consumo?',
     intro: 'Gold agrega solo las filas aceptadas de Silver en un producto de datos: ventas_por_ciudad (agregado) y ventas_detalle (restringido). El resultado se calcula como candidato y se publica de forma atómica solo si el gate gold→consumo lo autoriza; cada fila lista los registros que contribuyen.',
     variants: [V1_BASE, V1_STRICT],
+    conclusion: 'Gold se define por su consumo con contrato y no por su nivel de agregación: ventas_por_ciudad agrega y ventas_detalle detalla, ambos solo con filas aceptadas. El total de 280.000 se reconcilia con los importes (445.000 recibidos menos 165.000 que no avanzaron) y se rastrea hasta Bronze. Si el gate bloquea, los indicadores quedan «no disponibles», nunca en cero.',
+    limitations: [
+      'Decisión del escenario: solo hay dos productos de Gold. ventas_detalle se restringe a un consumidor autorizado y expone únicamente el token seudonimizado del cliente.',
+      'Cada ejecución calcula un candidato y lo publica por reemplazo atómico de la versión vigente; no se modelan particiones, vistas materializadas ni actualización incremental de los agregados.',
+      SYNTHETIC_LIMIT,
+    ],
+    prerequisite: 'Linaje y vigencia de datos: simulador «Integración frente a federación».',
     notes: [
       'Seleccione un registro aceptado y siga su linaje: Bronze → Silver → Gold.',
       'Compare 280.000 con la suma de todos los importes recibidos (445.000): la diferencia son los registros bloqueados.',

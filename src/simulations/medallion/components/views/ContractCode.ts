@@ -60,6 +60,14 @@ export function contractYaml(c: DataContract, rules: RuleSet, o: YamlOptions): C
   return out;
 }
 
+const SQL_TYPE: Readonly<Record<string, string>> = { string: 'STRING', integer: 'BIGINT', date: 'DATE', boolean: 'BOOLEAN' };
+
+/** SQL de la tabla que gobierna el contrato (R1-08): una tabla por contrato, generada desde su esquema. */
+export function contractTableSql(c: DataContract): ContractLine[] {
+  const cols = c.schema.map((f, i) => `  ${f.name} ${SQL_TYPE[f.type] ?? 'STRING'}${f.required && !f.nullable ? ' NOT NULL' : ''}${i < c.schema.length - 1 ? ',' : ''}`);
+  return [{ text: `-- Tabla del contrato ${c.id} v${c.version} (generada desde su esquema)` }, { text: `CREATE TABLE IF NOT EXISTS ${c.dataset} (` }, ...cols.map((text) => ({ text })), { text: ');' }, { text: '' }];
+}
+
 const num = (c: DataContract, cond: Condition, fallback: number): number => {
   const v = cond.threshold ? Object.entries(c.thresholds).find(([k]) => k === cond.threshold)?.[1] : undefined;
   return typeof v === 'number' ? v : fallback;
@@ -68,7 +76,11 @@ const num = (c: DataContract, cond: Condition, fallback: number): number => {
 /** SQL equivalente de una condición de conjunto (la comprobación que declara el contrato), con su umbral sustituido. */
 export function conditionSql(c: DataContract, cond: Condition): ContractLine[] {
   const L = (text: string, key?: string): ContractLine => (key ? { text, key } : { text });
-  const head = [L(`-- Condición ${cond.id} del contrato ${c.id} v${c.version}`), L(`-- Comprobación declarada: ${cond.check}${cond.threshold ? ` (umbral ${cond.threshold} = ${num(c, cond, 0)})` : ''}`)];
+  const head = [
+    L(`-- Condición ${cond.id} del contrato ${c.id} v${c.version}`),
+    L(`-- Comprobación declarada: ${cond.check}${cond.threshold ? ` (umbral ${cond.threshold} = ${num(c, cond, 0)})` : ''}`),
+    L('-- Las vistas de control (resumen_ejecucion, recepciones_resumen…) son ilustrativas: las llena la ejecución con sus contadores.'),
+  ];
   const label = (ok: string) => `CASE WHEN ${ok} THEN 'cumplido' ELSE 'incumplido' END`;
   let body: string[];
   switch (cond.check) {
@@ -97,8 +109,8 @@ export function conditionSql(c: DataContract, cond: Condition): ContractLine[] {
       body = [`SELECT ${label(`fuentes_que_entregaron * 1.0 / fuentes_esperadas >= ${num(c, cond, 1)}`)} AS resultado`, 'FROM bronze.recepciones_resumen;'];
       break;
     case 'classification':
-      body = [`SELECT ${label(`MAX(rango_clasificacion) <= rango('${c.classification}')`)} AS resultado`, 'FROM gold.columnas_expuestas;'];
+      body = [`SELECT ${label(`MAX(rango_clasificacion) <= rango('${c.classification}')`)} AS resultado   -- rango(): public < internal < restricted`, 'FROM gold.columnas_expuestas;'];
       break;
   }
-  return [...head, ...body.map((text, i) => L(text, i === 0 ? 'check' : undefined))];
+  return [...contractTableSql(c), ...head, ...body.map((text, i) => L(text, i === 0 ? 'check' : undefined))];
 }

@@ -1,5 +1,5 @@
 /* Capítulo 9: vistas de ingestión incremental e idempotencia. */
 .med {
-  .inc-concepts { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .inc-concepts { grid-template-columns: repeat(auto-fit, minmax(18.6em, 1fr)); }
   .inc-view .kit-flow .figure { overflow-wrap: anywhere; }
 }

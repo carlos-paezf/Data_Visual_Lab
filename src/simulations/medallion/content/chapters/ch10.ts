@@ -2,7 +2,7 @@ import { applyIncident } from '../../domain/incidents';
 import { emptyLake } from '../../domain/ingest';
 import { runPipeline } from '../../domain/pipeline';
 import { EVENTS_V1 } from '../../domain/scenario';
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 /**
  * Capítulo 10 · Evolución de esquemas (Schema Evolution). La vista `schema` evalúa los siete cambios del anexo D.2 con
@@ -28,6 +28,13 @@ export const ch10: ChapterModule = {
       { id: 'renombre-sin-alias', label: 'Renombrar cliente a client_id (un consumidor la lee sin alias)', note: 'Propuesta de contrato: cliente → client_id; el productor lo envía sin versionar y el motor lo recibe.', scenarioId: 'ch10-renombre' },
     ],
     stage: 'schema', stages: ['schema', 'diagram'],
+    conclusion: 'Un cambio de esquema se evalúa contra la versión anterior del contrato, su modo de compatibilidad, el formato de la fuente y los consumidores que lo leen: la misma propuesta puede ser compatible, exigir una migración o ser bloqueante. Añadir una columna opcional no es compatible por definición.',
+    limitations: [
+      'Decisión del escenario: la base contra la que se evalúa no incluye la columna canal, aunque C-INGESTA-BRONZE v1.0 la conserva como opcional por el incidente I14. Es una decisión de la dirección técnica para poder evaluar su alta.',
+      'Solo el alta de canal y el renombramiento de cliente tienen una ejecución propia en el motor; los demás casos parten de la base v1 y se evalúan con la función de compatibilidad, sin ejecutar la migración. El código de migración es ilustrativo.',
+      'Decisión del escenario: una entrega con el contrato incompatible (I09) se rechaza en la ingestión y su contenido no se conserva (capítulo 2). La recuperación exige un alias o una migración y la reentrega.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Empiece por «Añadir la columna opcional canal» y active el consumidor estricto: la misma propuesta cambia de decisión. Añadir una columna no es compatible por definición, depende del contrato y de quién la lee.',
       'La evaluación siempre es contra la versión anterior al cambio: la interfaz muestra la versión evaluada. C-INGESTA-BRONZE v1.0 conserva canal como opcional porque lo necesita el incidente I14; para evaluar su alta se parte del esquema sin canal.',

@@ -29,19 +29,19 @@ function Fact({ id, label, metric, format, note, mask }: { id: string; label: st
  * Métricas derivadas de las operaciones aplicadas. Un valor que todavía no existe, o que una ejecución bloqueada o fallida
  * no produjo, se muestra como «no disponible» con su motivo; nunca como cero.
  */
-export function MetricsPanel({ view, hidden }: { view: MedView; hidden: ReadonlySet<string> }) {
+export function MetricsPanel({ view, hidden, essential = false }: { view: MedView; hidden: ReadonlySet<string>; essential?: boolean }) {
   const m = view.metrics;
   // El motivo de un valor no disponible dice cómo terminó la ejecución: es conclusión (`metrics:gates`), no evidencia (VC-01).
   const mask = hidden.has('metrics:gates');
   return (
-    <section className="metrics med-metrics" aria-label="Métricas de la ejecución" tabIndex={-1} data-testid="metrics">
+    <section className="metrics med-metrics" aria-label="Métricas de la ejecución" tabIndex={-1} data-testid="metrics" data-essential={essential || undefined}>
       <div className="metric-wrap" tabIndex={0} role="region" aria-label="Métricas de registros y de Gold">
         {!hidden.has('metrics:counts') && (
           <section className="metric-block" aria-labelledby="mm-records">
             <h3 id="mm-records"><span className="badge-kind">Registros</span> <small>hasta la operación {view.position} de {view.total}</small></h3>
             <dl className="facts">
-              <Fact id="received" label="Recibidos" metric={m.received} mask={mask} />
-              <Fact id="persisted" label="Persistidos en Bronze" metric={m.persisted} mask={mask} />
+              {!essential && <Fact id="received" label="Recibidos" metric={m.received} mask={mask} />}
+              {!essential && <Fact id="persisted" label="Persistidos en Bronze" metric={m.persisted} mask={mask} />}
               <Fact id="accepted" label="Aceptados" metric={m.accepted} mask={mask} />
               <Fact id="rejected" label="Rechazados" metric={m.rejected} mask={mask} />
               <Fact id="duplicates" label="Duplicados excedentes" metric={m.duplicates} mask={mask} />
@@ -52,10 +52,10 @@ export function MetricsPanel({ view, hidden }: { view: MedView; hidden: Readonly
           <section className="metric-block" aria-labelledby="mm-gold">
             <h3 id="mm-gold"><span className="badge-kind gold">Gold</span> <small>ventas_por_ciudad</small></h3>
             <dl className="facts">
-              <Fact id="gold-rows" label="Filas de ciudad" metric={m.goldRows} mask={mask} />
-              <Fact id="gold-transactions" label="Transacciones" metric={m.goldTransactions} mask={mask} />
+              {!essential && <Fact id="gold-rows" label="Filas de ciudad" metric={m.goldRows} mask={mask} />}
+              {!essential && <Fact id="gold-transactions" label="Transacciones" metric={m.goldTransactions} mask={mask} />}
               <Fact id="gold-total" label="Total de Gold, resumen derivado (COP)" metric={m.goldTotal} format={fmtCop} mask={mask} />
-              <Fact id="gold-average" label="Promedio por transacción" metric={m.goldAverage} format={fmtAvg} mask={mask} />
+              {!essential && <Fact id="gold-average" label="Promedio por transacción" metric={m.goldAverage} format={fmtAvg} mask={mask} />}
               <Fact id="coverage" label="Cobertura (aceptados / originales)" metric={m.coverage} format={fmtPct} mask={mask} />
             </dl>
           </section>

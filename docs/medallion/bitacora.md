@@ -450,3 +450,14 @@ Pendientes menores:
 - El «Objetivo:» del cabecero se trunca a 1920 (armazón compartido; lo evaluará R3).
 - Pluralización «1 filas persistidas» (dominio).
 - Margen de 3,2 s del candado del capítulo 1.
+
+## Correcciones R1–R4: integración (8/12/2026)
+
+- **Lotes C, D, D2, D3 y U completados.** El lote D3 corrigió dos residuos de severidad baja que dejó la verificación de D2: la retención por coincidencia de payload y el rechazo técnico `source-mismatch`.
+- **Verificación propia sobre el árbol completo:**
+  - `tsc --noEmit`: limpio.
+  - Vitest: 40 archivos, 1357/1357.
+  - Playwright chromium+webkit (`--workers=3`): 2049 pasadas, 3 omitidas y 0 fallos, en 25,4 min.
+- **Commit de dominio `9fa978b`:** lotes D, D2 y D3, más `LineageView.tsx`, sin el cual no compila. La comprobación aislada en un worktree dio `tsc` limpio y 1311 pruebas Vitest en verde.
+- **Capturas de los otros simuladores regeneradas por los specs de layout:** el cambio visible es el objetivo en dos líneas (R3-01, `sim-shell.css`). Se incluyen como evidencia.
+- **Siguiente paso:** commit de contenido e interfaz (lotes C y U), luego la regresión final de la Fase F, el build con CSP, `npm audit`, los benchmarks y la documentación.

@@ -56,7 +56,7 @@ export function NarrativeCard({ view, chapter, hidden, locked }: { view: MedView
         </Field>
         <Field k="code" label="Código asociado">{code.length ? code.join(' · ') : <span className="muted">{hidden.has('code:active') ? 'oculto en evaluación' : 'sin línea propia'}</span>}</Field>
         <Field k="values" label="Valores (original → transformado)">
-          {values.length ? values.map((v) => <span key={`${v.label}-${v.from}`} className="n-val"><b>{v.label}</b> {v.from} → {v.concludes && hidden.has('narrative:result') ? '…' : v.to}</span>) : <span className="muted">no cambia valores</span>}
+          {values.length ? values.map((v, i) => <span key={`${i}-${v.label}`} className="n-val"><b>{v.label}</b> {v.from} → {v.concludes && hidden.has('narrative:result') ? '…' : v.to}</span>) : <span className="muted">no cambia valores</span>}
         </Field>
         <Field k="result" label="Resultado">{hidden.has('narrative:result') ? <span className="muted">oculto en evaluación</span> : n.result}</Field>
         <Field k="evidence" label="Evidencia">{hidden.has('narrative:evidence') ? <span className="muted">oculta en evaluación</span> : n.evidence}</Field>

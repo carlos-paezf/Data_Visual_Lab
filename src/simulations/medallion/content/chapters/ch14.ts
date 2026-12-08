@@ -3,7 +3,7 @@ import { applyIncident } from '../../domain/incidents';
 import { runPipeline } from '../../domain/pipeline';
 import { EVENT_CAT_V2, EVENT_COR_001 } from '../../domain/scenario';
 import { scenarioV1, scenarioV2 } from '../../domain/scenarios';
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 /**
  * Capítulo 14 · Gobernanza y seguridad. La vista `governance` consume `canAccess`, `maskValue`, `minimize`, `classify`,
@@ -25,6 +25,14 @@ export const ch14: ChapterModule = {
       { id: 'i18', label: 'ventas_detalle configurado con la columna email (I18)', note: 'El reproceso v2 se ejecuta con ventas_detalle configurado para exponer email.', scenarioId: 'ch14-i18' },
     ],
     stage: 'governance', stages: ['governance'],
+    conclusion: 'La política de acceso sigue al atributo y a la capa, no a la plataforma: quien lee Gold no lee Bronze, el correo es restringido allí donde exista una copia, Silver minimiza, Gold expone solo lo necesario y la compuerta gold→consumo bloquea un producto que exponga un atributo restringido. La retención es una decisión de gobernanza registrada.',
+    limitations: [
+      'Decisión del escenario: cliente (C01) es interno porque es un código opaco ficticio, mientras que email y documento son restringidos. No es un principio general: la clasificación la decide el Data Owner y cambia con el contexto.',
+      'Limitación declarada: la seudonimización solo protege en el producto de detalle de Gold. Dentro de Silver cada fila conserva el código de cliente junto a su token, de modo que el seudónimo no impide reidentificar en esa capa y la protección depende del control de acceso a Silver.',
+      'La seudonimización es simulada (token determinista con una sal fija del escenario) y no es anonimización: quien conozca la sal puede reidentificar. No se implementa seguridad real (cifrado, autenticación ni auditoría de accesos).',
+      SYNTHETIC_LIMIT,
+    ],
+    prerequisite: 'Enmascaramiento y seudonimización: simulador «ETL frente a ELT».',
     notes: [
       'Cambie de rol en la tabla de acceso: el Consumidor lee Gold y nada más; el Data Scientist lee Silver y Gold pero no el correo; el Auditor lee metadatos de todas las capas, no los atributos restringidos.',
       'La clasificación de cliente como interna es una decisión del escenario: es un código opaco ficticio (C01). Los atributos personales email y documento son restringidos. En otra organización, el Data Owner puede decidir lo contrario.',
@@ -73,7 +81,7 @@ export const ch14: ChapterModule = {
       'Describir la minimización y la seudonimización simulada entre capas.',
       'El CRM entrega código de cliente, correo y documento; los productos de Gold se consumen fuera del equipo de datos.',
       'Abra la sección de tratamiento por capa y siga el flujo del cliente C01 de Bronze a Gold.',
-      'Silver minimiza: descarta los atributos restringidos (correo y documento) y conserva el código de cliente como clave interna más un seudónimo determinista. Gold detalle expone solo el seudónimo, la ciudad, el importe y la fecha, y Gold agregado no expone clientes. La seudonimización es simulada (hash con una sal fija): reduce la exposición pero no es anonimización.',
+      'Silver minimiza: descarta los atributos restringidos (correo y documento) y conserva el código de cliente como clave interna más un seudónimo determinista. Gold detalle expone solo el seudónimo, la ciudad, el importe y la fecha, y Gold agregado no expone clientes. La seudonimización es simulada (hash con una sal fija): reduce la exposición pero no es anonimización. Dentro de Silver el seudónimo no oculta al cliente, porque la fila conserva también su código.',
       'Cada capa recibe solo lo que necesita para su función: quitar el dato en el origen de la derivación elimina el riesgo de que se copie más adelante.',
       ['Creer que seudonimizar equivale a anonimizar.', 'Creer que Gold debe conservar todo lo que tiene Bronze.'],
       ['gov:classification', 'gov:product-columns'], ['gov:layers', 'gov:matrix', ...ALL_CONCLUSIONS]),

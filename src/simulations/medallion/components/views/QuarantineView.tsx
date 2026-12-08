@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { variantTag } from '../../state/view';
 import { CodeListing } from '../../../../shared/code-viewer/CodeListing';
 import { Tabs } from '../../../../shared/ui/Tabs';
 import { QUARANTINE_VIEW } from '../../content/chapters/ch08';
@@ -7,7 +8,7 @@ import { useMed } from '../../state/store';
 import { NarrativeCard } from '../NarrativeCard';
 import { QUARANTINE_SQL_DIALECT, QUARANTINE_SQL_FILE, QUARANTINE_SQL_KEYWORDS, quarantineKeyOf, quarantineSql } from './QuarantineCode';
 import {
-  actionsFor, CATEGORY_LABEL, compareVariants, ENGINE_ACTIONS, exceptionRowsAt, ledgerAt, PUBLICATION_LABEL, QUALITY_LABEL, ruleLabel, SEVERITY_GLYPH, SEVERITY_LABEL, STATUS_LABEL, versionsOf,
+  actionsFor, CATEGORY_LABEL, compareVariants, ENGINE_ACTIONS, exceptionRowsAt, ledgerAt, PUBLICATION_LABEL, QUALITY_LABEL, ruleLabel, SEVERITY_GLYPH, SEVERITY_LABEL, statusText, versionsOf,
   type LedgerEntry, type RemediationKind,
 } from './QuarantineModel';
 import type { StageViewDef, StageViewProps } from './types';
@@ -26,7 +27,7 @@ const Sev = ({ s }: { s: keyof typeof SEVERITY_LABEL }) => <span className={`qv-
 
 function Table({ caption, head, children }: { caption: string; head: readonly ReactNode[]; children: ReactNode }) {
   return (
-    <div className="qv-table-wrap">
+    <div className="qv-table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table className="qv-table">
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
@@ -60,7 +61,7 @@ export function QuarantineView({ view, hidden, locked }: StageViewProps) {
       <Tabs items={PANELS.map((p) => ({ id: p.id, label: p.label, testId: `qv-panel-${p.id}` }))} value={panel} onChange={setPanel} label="Secciones de la cuarentena" panelId="qv-panel" className="tabs qv-tabs" />
       <div id="qv-panel" role="tabpanel" className="qv-panel" tabIndex={0} aria-label={PANELS.find((p) => p.id === panel)?.label}>
         {panel === 'libro' && <Ledger ledger={ledger} current={current} onPick={setPicked} showReason={showReason} showStatus={showStatus} locked={locked} />}
-        {panel === 'remediacion' && <Remediation view={view} ledger={ledger} show={showRemedy} log={log} onToggle={toggle} />}
+        {panel === 'remediacion' && <Remediation view={view} locked={locked} ledger={ledger} show={showRemedy} log={log} onToggle={toggle} />}
         {panel === 'versiones' && <Versions view={view} show={showRemedy} />}
         {panel === 'codigo' && (
           <div className="qv-code">
@@ -89,7 +90,7 @@ function EntryRows({ rows, current, onPick, showReason, showStatus, locked }: { 
             <td>{e.sourceId}</td><td>{ruleLabel(e.ruleId, locked)}<small> v{e.ruleVersion}</small></td><td className="qv-mono">{e.field || '—'}</td>
             <td className="qv-mono">{e.observed ?? 'sin valor'}</td><td>{e.expected}</td><td><Sev s={e.severity} /></td>
             {showReason && <td>{CATEGORY_LABEL[e.category]}</td>}
-            {showStatus && <td data-state={l.status}><span className="glyph" aria-hidden="true">{l.status === 'open' ? '●' : '✓'}</span> {STATUS_LABEL[l.status]}</td>}
+            {showStatus && <td data-state={l.status}><span className="glyph" aria-hidden="true">{l.status === 'open' ? '●' : l.status === 'excepted' ? '⚠' : '✓'}</span> {statusText(l)}</td>}
             <td>{e.owner}</td>
           </tr>
         );
@@ -153,7 +154,11 @@ function Inspector({ l, showReason, showStatus, locked }: { l: LedgerEntry; show
           <div><dt>Responsable</dt><dd>{e.owner}</dd></div>
           {showReason && <div><dt>Clase</dt><dd>{CATEGORY_LABEL[e.category]}{e.duplicateOf ? ` de ${e.duplicateOf}` : ''}</dd></div>}
           {showReason && <div className="qv-wide"><dt>Motivo</dt><dd>{e.reason}</dd></div>}
-          {showStatus && <div><dt>Estado</dt><dd>{STATUS_LABEL[l.status]}</dd></div>}
+          {showReason && e.violations.length > 1 && (
+            <div className="qv-wide"><dt>Reglas incumplidas</dt>
+              <dd>{e.violations.map((v) => `${ruleLabel(v.ruleId, locked)} (${v.field || '—'}: ${v.observed ?? 'sin valor'})`).join('; ')}</dd></div>
+          )}
+          {showStatus && <div><dt>Estado</dt><dd>{statusText(l)}</dd></div>}
         </dl>
       </div>
       {showStatus && (
@@ -170,7 +175,7 @@ function Inspector({ l, showReason, showStatus, locked }: { l: LedgerEntry; show
   );
 }
 
-function Remediation({ view, ledger, show, log, onToggle }: { view: StageViewProps['view']; ledger: readonly LedgerEntry[]; show: boolean; log: Log; onToggle: (r: string, k: RemediationKind) => void }) {
+function Remediation({ view, ledger, show, log, onToggle, locked }: { locked: boolean; view: StageViewProps['view']; ledger: readonly LedgerEntry[]; show: boolean; log: Log; onToggle: (r: string, k: RemediationKind) => void }) {
   if (!show) return <p className="qv-hidden" data-testid="qv-remediation-hidden">El efecto de cada remediación se oculta en evaluación: anticipe qué registros se recuperan y qué cifra publica Gold antes de revelarlo.</p>;
   const rows = compareVariants(view);
   const open = ledger.filter((l) => l.status === 'open');
@@ -186,7 +191,7 @@ function Remediation({ view, ledger, show, log, onToggle }: { view: StageViewPro
             const on = r.id === view.variant.id;
             return (
               <tr key={r.id} className={on ? 'qv-on' : ''} data-testid={`qv-var-${r.id}`}>
-                <th scope="row">{r.label}</th>
+                <th scope="row">{locked ? variantTag(view.chapter, r.id) : r.label}</th>
                 <td className="qv-mono">{r.recovered.join(', ') || 'ninguno'}</td><td className="qv-num">{r.open}</td><td className="qv-num">{r.resolved}</td>
                 <td className="qv-mono">{t.text}{t.reason ? <small> ({t.reason})</small> : null}</td>
                 <td>{r.quality ? (Object.hasOwn(QUALITY_LABEL, r.quality) ? QUALITY_LABEL[r.quality] : r.quality) : 'no publicada'}</td>

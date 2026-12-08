@@ -1,13 +1,22 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
-import { chapterById, NODE_IDS, SUBPROCESSES, variantOf, type Chapter, type ChapterVariant, type NodeId, type Subprocess } from '../content/chapters';
+import { chapterById, NODE_IDS, SUBPROCESSES, variantOf, variantsOf, type Chapter, type ChapterVariant, type NodeId, type Subprocess } from '../content/chapters';
 import { describeOp, narrate, type Narrative } from '../content/narrative';
 import { NOT_AVAILABLE } from '../content/format';
 import { stateAt } from '../domain/pipeline';
 import type { Metric, Operation, RunView } from '../domain/types';
 import { RECORDS, runVariant, type MedRun } from './scenario';
 import { modes, playback, useMed } from './store';
+
+/**
+ * Rótulo neutro de una variante bajo el candado (R4-04): el nombre de la variante («reentrega sin idempotencia», «renombrar la
+ * columna») puede ser la respuesta de una pregunta. Coincide con el del selector de la cabecera («Variante A»).
+ */
+export function variantTag(chapter: Chapter, variantId: string): string {
+  const i = Math.max(0, variantsOf(chapter).findIndex((v) => v.id === variantId));
+  return `Variante ${String.fromCharCode(65 + i)}`;
+}
 
 /** Modo docente del módulo y candado de evaluación. */
 export function useMode() {

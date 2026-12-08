@@ -141,3 +141,45 @@ describe('E2: vistas bajo el candado de evaluación', () => {
     });
   }
 });
+
+describe('R4-03: las vistas de versiones, Backfill y productos no adelantan el estado final', () => {
+  const BF = (variant: string, position: number, locked: boolean, view = 'bf-lifecycle') => {
+    const chapter = chapterById(12);
+    return html(createElement(stageViewById(view)!.Component, { view: viewAt(chapter, variant, position), hidden: concealedKeys(12, locked), locked, reducedMotion: true }));
+  };
+  const FINAL_STATE = /publicada y vigente|sustituida|vigente \(publicada\)/;
+
+  for (const variant of variantsOf(chapterById(12))) {
+    it(`Publicación atómica, variante ${variant.id}: «Vigente al terminar» y «Estado final» solo al final y nunca con candado`, () => {
+      const total = runVariant(variant).run.operations.length;
+      for (let p = 0; p <= total; p++) {
+        const locked = BF(variant.id, p, true);
+        expect(locked, `${variant.id}@${p} con candado`).not.toMatch(FINAL_STATE);
+        expect(locked, `${variant.id}@${p} con candado`).toContain('oculto en evaluación');
+        if (p < total) expect(BF(variant.id, p, false), `${variant.id}@${p} sin candado`).toContain('se muestra al llegar al final');
+      }
+      expect(BF(variant.id, total, false)).not.toContain('se muestra al llegar al final');
+    });
+  }
+
+  it('Comparador (capítulo 11): la versión que crea la ejecución no existe antes de calcularse y no figura como vigente con candado', () => {
+    const chapter = chapterById(11);
+    const def = stageViewById('ver-compare')!;
+    const total = runVariant(variantsOf(chapter)[0]).run.operations.length;
+    const render = (p: number, locked: boolean) => html(createElement(def.Component, { view: viewAt(chapter, 'base', p), hidden: concealedKeys(11, locked), locked, reducedMotion: true }));
+    const rows = (out: string) => (out.match(/<td>@\d+<\/td>|<th scope="row">@\d+<\/th>/g) ?? []).length;
+    expect(rows(render(0, false))).toBeLessThan(rows(render(total, false)));
+    for (let p = 0; p <= total; p++) expect(render(p, true), `posición ${p}`).not.toMatch(/publicada y vigente|vigente \(publicada\)/);
+    expect(render(total, false)).toContain('vigente (publicada)');
+  });
+
+  it('Productos (capítulo 12): la versión vigente de la posición 0 es la anterior a la ejecución y la final solo al terminar', () => {
+    const chapter = chapterById(12);
+    const def = stageViewById('prod-explorer')!;
+    const total = runVariant(variantsOf(chapter)[0]).run.operations.length;
+    const render = (p: number, locked = false) => html(createElement(def.Component, { view: viewAt(chapter, 'base', p), hidden: concealedKeys(12, locked), locked, reducedMotion: true }));
+    expect(render(0)).toMatch(/Versión vigente<\/dt><dd>@1/);
+    expect(render(total)).toMatch(/Versión vigente<\/dt><dd>@2/);
+    for (let p = 0; p <= total; p++) expect(render(p, true), `posición ${p}`).not.toMatch(FINAL_STATE);
+  });
+});

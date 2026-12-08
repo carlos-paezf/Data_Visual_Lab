@@ -1,7 +1,7 @@
 import { runPipeline } from '../../domain/pipeline';
 import { scenarioV2 } from '../../domain/scenarios';
 import type { RunRequest } from '../../domain/types';
-import { q, type ChapterModule } from './common';
+import { q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 const CONCLUSIONS = ['bf:verdict', 'history:results', 'metrics:gates'] as const;
 
@@ -24,6 +24,13 @@ export const ch12: ChapterModule = {
       { id: 'publish-recovery', label: 'Recuperación tras el fallo (reintento desde el checkpoint)', note: 'El reintento reanuda desde el último checkpoint válido y publica.', scenarioId: 'publish-recovery' },
     ],
     stage: 'bf-changes', stages: ['bf-changes', 'bf-params', 'bf-lifecycle', 'prod-explorer', 'bf-code'],
+    conclusion: 'Reprocesar reconstruye Silver y Gold desde Bronze con evidencia o reglas nuevas sin tocar lo publicado: v1 → v2 pasa de 280.000 a 400.000 por la corrección COR-001 y el catálogo cat-v2, y la @1 sigue consultable. Un Backfill reprocesa solo un intervalo y se publica de forma atómica: una ejecución parcial o fallida nunca reemplaza en silencio a una publicación completa, y la política de escritura (replace-partition frente a merge) puede cambiar el resultado.',
+    limitations: [
+      'Decisión del escenario: el Backfill reprocesa un único intervalo (lotes o fechas de venta) y lo combina con el Silver vigente; en producción también hay que coordinar particiones, costos y el orden de reprocesamiento.',
+      'Decisión del escenario: la política de escritura por defecto es replace-partition y un Backfill cuyo resultado no cambia lo publicado no crea una versión de Gold.',
+      'Los listados SQL y PySpark del Backfill son ilustrativos: usan una vista validada con las reglas indicadas, pero la aplicación no los ejecuta.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Empiece por «Qué cambió» en la variante base: pida que prediga qué registros pasan a Silver antes de mostrar la tabla y la evidencia (COR-001 y cat-v2).',
       'Compare «replace-partition» y «merge» sobre el mismo lote: el resultado depende de la política de escritura, no solo de las reglas.',
@@ -68,7 +75,7 @@ export const ch12: ChapterModule = {
       'Explicar la publicación atómica a partir del ciclo y de la versión vigente ante un fallo y su recuperación.',
       'Durante la publicación del candidato v2 la escritura de Gold falla.',
       'Abra «Fallo de publicación del candidato v2», avance hasta el final y lea «Publicación atómica»; después abra la variante de recuperación.',
-      'Los consumidores siguen viendo la @1 (280.000): la publicación es atómica y un fallo no reemplaza a la vigente. El candidato queda como versión fallida (@2), sin contenido de Gold y con indicadores «no disponibles», nunca 0, y consume su número de versión. El reintento reanuda desde el último checkpoint válido sin recalcular lo ya validado y publica como @3 con 400.000.',
+      'Los consumidores siguen viendo la @1 (280.000): la publicación es atómica y un fallo no reemplaza a la vigente. El candidato queda como versión fallida (@2), sin contenido de Gold y con indicadores «no disponibles», nunca 0, y consume su número de versión. El reintento reanuda desde el checkpoint válido de Silver sin recalcularlo y publica como @3 con 400.000.',
       'La atomicidad garantiza que nadie ve un resultado a medias; el fallo deja evidencia y la recuperación no repite trabajo ya validado.',
       ['Creer que un fallo deja publicado un resultado parcial.', 'Creer que el reintento reutiliza el número de versión fallido.'],
       ['bf:lifecycle', 'bf:pointer'], [...CONCLUSIONS]),

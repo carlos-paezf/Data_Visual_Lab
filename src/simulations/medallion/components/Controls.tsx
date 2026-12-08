@@ -7,7 +7,7 @@ import { modes, playback, useMed } from '../state/store';
 import { describe, type MedView } from '../state/view';
 
 /** Región F: transporte por operaciones, línea de progreso, modos y conmutadores de paneles. */
-export function Controls({ view, mode, questions }: { view: MedView; mode: ModeState; questions: readonly { id: string; prompt: string }[] }) {
+export function Controls({ view, mode, lab = false, questions }: { view: MedView; mode: ModeState; lab?: boolean; questions: readonly { id: string; prompt: string }[] }) {
   const showSide = useMed((s) => s.showSide);
   const showMetrics = useMed((s) => s.showMetrics);
   const teacher = useMed((s) => s.teacher);
@@ -19,12 +19,12 @@ export function Controls({ view, mode, questions }: { view: MedView; mode: ModeS
   const index = AVAILABLE_CHAPTERS.findIndex((c) => c.id === view.chapter.id);
   const toggles: ToggleSpec[] = [
     { id: 'code', on: showSide, onToggle: () => set({ showSide: !showSide }), icon: 'code', label: 'Código', keyHint: 'C', testId: 'toggle-code', panel: 'side' },
-    { id: 'metrics', on: showMetrics, onToggle: () => set({ showMetrics: !showMetrics }), icon: 'chart', label: 'Métricas', keyHint: 'M', testId: 'toggle-metrics', panel: 'metrics' },
+    ...(lab ? [] : [{ id: 'metrics', on: showMetrics, onToggle: () => set({ showMetrics: !showMetrics }), icon: 'chart', label: 'Métricas', keyHint: 'M', testId: 'toggle-metrics', panel: 'metrics' } as ToggleSpec]),
     ...(mode.mode === 'exploration' || mode.mode === 'lab'
       ? [{ id: 'teacher', on: teacher, onToggle: () => set({ teacher: !teacher }), icon: 'teacher', label: 'Docente', keyHint: 'D', testId: 'toggle-teacher', panel: 'drawer' } as ToggleSpec] : []),
   ];
   return (
-    <ShellControls playback={playback}
+    <ShellControls playback={lab ? null : playback}
       chapters={{
         hasPrev: index > 0, hasNext: index < AVAILABLE_CHAPTERS.length - 1,
         onPrev: () => setChapter(AVAILABLE_CHAPTERS[Math.max(0, index - 1)].id),

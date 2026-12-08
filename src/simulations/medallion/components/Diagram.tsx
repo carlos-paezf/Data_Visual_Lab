@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import { NODE_IDS, NODE_META, SUBPROCESSES, type NodeId } from '../content/chapters';
 import { fmtCop } from '../content/format';
 import type { Operation } from '../domain/types';
@@ -23,6 +23,23 @@ const FICHA_W = 70;
 const FICHA_H = 36;
 const COL = 76;
 const STRIP_Y = 322;
+
+/**
+ * Texto SVG que nunca rebasa su caja (R3-03): si el texto medido supera `max` (unidades de usuario), se comprime con
+ * `textLength` en lugar de desbordar. El texto completo sigue en el DOM.
+ */
+function FitText({ max, children, ...props }: Omit<SVGProps<SVGTextElement>, 'ref'> & { max: number; children: ReactNode }) {
+  const ref = useRef<SVGTextElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof el.getComputedTextLength !== 'function') return;
+    el.removeAttribute('textLength');
+    el.removeAttribute('lengthAdjust');
+    const w = el.getComputedTextLength();
+    if (w > max) { el.setAttribute('textLength', String(Math.floor(max))); el.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+  });
+  return <text ref={ref} {...props}>{children}</text>;
+}
 
 const nodeX = (i: number) => X0 + i * STEP;
 const CONNECTOR_Y = HEAD_Y + 46;
@@ -107,7 +124,7 @@ function Connector({ i, state, gate, hidden }: { i: number; state: ConnectorStat
       {decision && (
         <g className="med-gate" data-decision={decision}>
           <text x={mid} y={CONNECTOR_Y + 30} textAnchor="middle" className="med-gate-glyph">{GATE_GLYPH[decision] ?? '·'}</text>
-          <text x={mid} y={CONNECTOR_Y + 44} textAnchor="middle" className="med-gate-text">{GATE_TEXT[decision] ?? decision}</text>
+          <FitText max={STEP - NODE_W - 4} x={mid} y={CONNECTOR_Y + 44} textAnchor="middle" className="med-gate-text">{GATE_TEXT[decision] ?? decision}</FitText>
           <title>{`Quality Gate ${String(gate?.input.gate)}: ${GATE_TEXT[decision] ?? decision}`}</title>
         </g>
       )}
@@ -121,7 +138,7 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
   layer: NodeId | null;
   record: string | null;
   onLayer: (node: NodeId | null) => void;
-  onRecord: (id: string | null) => void;
+  onRecord: (id: string | null, origin?: Element) => void;
   reducedMotion: boolean;
 }) {
   const activeNodes: ReadonlySet<NodeId> = hidden.has('diagram:gates') && view.op ? new Set(neutralNodesOf(view.op)) : view.activeNodes;
@@ -160,9 +177,9 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
               {/* El nombre accesible sale del texto visible (título, subtítulo y cifras); aria-expanded indica si los subprocesos están a la vista. */}
               <rect className="med-node-hit-area" x={x} y={HEAD_Y} width={NODE_W} height={HEAD_H} rx={9} />
               <text className="med-node-title" x={x + 12} y={HEAD_Y + 27}>{meta.label}</text>
-              <text className="med-node-sub" x={x + 12} y={HEAD_Y + 46}>{meta.sub}</text>
-              <text className="med-node-l1" x={x + 12} y={HEAD_Y + 68}>{l1}</text>
-              <text className="med-node-l2" x={x + 12} y={HEAD_Y + 86}>{l2}</text>
+              <FitText max={NODE_W - 24} className="med-node-sub" x={x + 12} y={HEAD_Y + 46}>{meta.sub}</FitText>
+              <FitText max={NODE_W - 24} className="med-node-l1" x={x + 12} y={HEAD_Y + 68}>{l1}</FitText>
+              <FitText max={NODE_W - 24} className="med-node-l2" x={x + 12} y={HEAD_Y + 86}>{l2}</FitText>
               <text className="med-node-flag" x={x + NODE_W - 10} y={HEAD_Y + 24} textAnchor="end" aria-hidden="true">{active ? '▶' : selected ? '▼' : '▷'}</text>
             </g>
           </g>
@@ -192,7 +209,7 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
           <g key={`ghost-${f.recordId}`} className="med-ghost" transform={`translate(${p.x} ${p.y})`} aria-hidden="true">
             <rect width={FICHA_W} height={FICHA_H} rx={6} />
             <text x={7} y={15}>{f.recordId}</text>
-            <text x={7} y={29} className="med-ficha-sub">conservada</text>
+            <FitText max={FICHA_W - 12} x={7} y={29} className="med-ficha-sub">conservada</FitText>
           </g>
         );
       })}
@@ -204,10 +221,10 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
         return (
           <g key={f.recordId} className="med-ficha" role="button" tabIndex={0} aria-pressed={sel} aria-label={ficheLabel(f, hidden)} data-testid={`ficha-${f.recordId}`}
             data-status={blocked ? 'blocked' : f.status} data-kind={!hidden.has('diagram:reasons') ? f.status : undefined} data-active={f.active} data-selected={sel}
-            style={{ transform: `translate(${p.x}px, ${p.y}px)` }} onClick={() => onRecord(sel ? null : f.recordId)} onKeyDown={onKey(() => onRecord(sel ? null : f.recordId))}>
+            style={{ transform: `translate(${p.x}px, ${p.y}px)` }} onClick={(e) => onRecord(sel ? null : f.recordId, e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onRecord(sel ? null : f.recordId, e.currentTarget); } }}>
             <rect width={FICHA_W} height={FICHA_H} rx={6} />
             <text x={7} y={15} className="med-ficha-id">{f.recordId}<tspan className="med-ficha-mark" dx={5} aria-hidden="true">{MARK[f.status]}</tspan></text>
-            <text x={7} y={29} className="med-ficha-sub">{ficheText(f, hidden)}</text>
+            <FitText max={FICHA_W - 12} x={7} y={29} className="med-ficha-sub">{ficheText(f, hidden)}</FitText>
             {!hidden.has('diagram:reasons') && f.reason && blocked && <title>{`${f.recordId}: ${f.reason}`}</title>}
           </g>
         );
@@ -233,8 +250,8 @@ export function Diagram({ view, hidden, layer, record, onLayer, onRecord, reduce
               return (
                 <g key={s.id} className="med-chip" data-active={on} data-testid={`sub-${layer}-${s.id}`} transform={`translate(${X0 + k * (chipW + 8)} ${STRIP_Y})`} style={{ ['--c' as string]: NODE_COLOR[layer] }}>
                   <rect width={chipW} height={34} rx={6} />
-                  <text x={8} y={15} className="med-chip-label">{`${on ? '▶ ' : ''}${s.label}`}</text>
-                  {s.ruleId && !hidden.has('narrative:rule') && <text x={8} y={28} className="med-chip-sub">{s.ruleId.replace('R-', '')}</text>}
+                  <FitText max={chipW - 14} x={8} y={15} className="med-chip-label">{`${on ? '▶ ' : ''}${s.label}`}</FitText>
+                  {s.ruleId && !hidden.has('narrative:rule') && <FitText max={chipW - 14} x={8} y={28} className="med-chip-sub">{s.ruleId.replace('R-', '')}</FitText>}
                   <title>{s.detail}</title>
                 </g>
               );

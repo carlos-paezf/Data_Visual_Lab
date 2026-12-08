@@ -5,6 +5,7 @@ import { Tabs } from '../../../shared/ui/Tabs';
 import { activeLines, CODE_KINDS, LISTINGS, type CodeKind } from '../domain/code';
 import { LAYER_SHORT, OP_LABEL, STATE_GLYPH } from '../content/format';
 import { codeSummary } from './NarrativeCard';
+import { closeRecord } from '../state/focus';
 import { RecordInspector } from './RecordInspector';
 import { playback, useMed, type SideTab } from '../state/store';
 import type { MedView } from '../state/view';
@@ -66,17 +67,18 @@ function CodePane({ view, hidden, instant }: { view: MedView; hidden: ReadonlySe
   );
 }
 
-function Explain({ view, hidden }: { view: MedView; hidden: ReadonlySet<string> }) {
+function Explain({ view, hidden, lab }: { view: MedView; hidden: ReadonlySet<string>; lab: boolean }) {
   const n = view.narrative;
   const terms = (CHAPTER_TERMS[view.chapter.id] ?? []).map((id) => termById(id)).filter((t): t is NonNullable<typeof t> => t !== undefined);
   return (
-    <div className="explain" data-testid="explain">
+    <div className="explain" data-testid="explain" tabIndex={0} role="region" aria-label="Explicación de la posición actual">
       <section className="explain-block">
         <h3>{view.chapter.id}. {view.chapter.title}</h3>
+        <p data-testid="explain-objective"><b>Objetivo.</b> {view.chapter.objective}</p>
         <p>{view.chapter.intro}</p>
         {view.chapter.guide && <p className="muted"><b>Pregunta guía.</b> {view.chapter.guide}</p>}
       </section>
-      {n ? (
+      {lab ? <p className="muted" data-testid="explain-lab">En el laboratorio no hay reproducción por operaciones: el resultado de cada experimento está en la propia vista.</p> : n ? (
         <section className="explain-block" data-testid="explain-op">
           <h3><span className="lane-tag">{n.position}</span> {n.operation} <small className="muted">{n.layer}</small></h3>
           <dl className="eos">
@@ -121,7 +123,7 @@ const TABS: { id: SideTab; label: string; testId: string }[] = [
 ];
 
 /** Panel lateral: explicación completa, código con la línea activa, inspector de registro e historial navegable. */
-export function SidePanel({ view, locked, hidden, instant }: { view: MedView; locked: boolean; hidden: ReadonlySet<string>; instant: boolean }) {
+export function SidePanel({ view, locked, hidden, instant, lab = false }: { view: MedView; locked: boolean; hidden: ReadonlySet<string>; instant: boolean; lab?: boolean }) {
   const stored = useMed((s) => s.sideTab);
   const record = useMed((s) => s.record);
   const set = useMed((s) => s.set);
@@ -132,10 +134,10 @@ export function SidePanel({ view, locked, hidden, instant }: { view: MedView; lo
     <div className="side-panel">
       <Tabs items={items} value={current} onChange={(id) => set({ sideTab: id })} label="Contenido del panel lateral" panelId="med-side-panel" />
       <div id="med-side-panel" role="tabpanel" className="side-body">
-        {current === 'explain' && <Explain view={view} hidden={hidden} />}
+        {current === 'explain' && <Explain view={view} hidden={hidden} lab={lab} />}
         {current === 'code' && <CodePane view={view} hidden={hidden} instant={instant} />}
         {current === 'record' && (record
-          ? <RecordInspector view={view} recordId={record} hidden={hidden} onClose={() => set({ record: null })} />
+          ? <RecordInspector view={view} recordId={record} hidden={hidden} onClose={closeRecord} />
           : <p className="muted med-empty" data-testid="record-empty">Seleccione una ficha del diagrama para inspeccionar su registro.</p>)}
         {current === 'history' && <History view={view} hidden={hidden} />}
       </div>

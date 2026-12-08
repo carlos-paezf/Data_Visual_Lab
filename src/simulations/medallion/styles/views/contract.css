@@ -3,7 +3,7 @@
   .cv { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
   .cv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
   .cv-seg { flex-wrap: wrap; }
-  .cv-run { margin: 0; font-size: max(0.86em, 10.5px); color: var(--text-2); }
+  .cv-run { margin: 0; font-size: max(0.86em, 12px); color: var(--text-2); }
   .cv-run b { color: var(--text); font-family: var(--mono); }
   .cv-tabs button { padding: 0.4em 0.8em; }
   .cv-panel { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 10px; display: grid; gap: 8px; min-width: 0; align-content: start; }
@@ -19,9 +19,9 @@
   .cv-hidden { border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 10px; }
 
   .cv-table-wrap { overflow-x: auto; }
-  .cv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 10.5px); line-height: 1.35; }
-  .cv-table th, .cv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
-  .cv-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
+  .cv-table { width: 100%; border-collapse: collapse; font-size: max(0.86em, 12px); line-height: 1.35; }
+  .cv-table th, .cv-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: break-word; }
+  .cv-table thead th { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; white-space: nowrap; }
   .cv-table tbody th { font-weight: 600; }
   .cv-mono { font-family: var(--mono); }
   .cv-wrap { word-break: break-word; }
@@ -33,7 +33,7 @@
   .cv-sev-error { color: var(--batch); }
   .cv-sev-warning { color: var(--text-2); }
 
-  .cv-types { margin: 0; display: grid; gap: 4px; font-size: max(0.88em, 10.5px); }
+  .cv-types { margin: 0; display: grid; gap: 4px; font-size: max(0.88em, 12px); }
   .cv-types > div { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 8px; }
   .cv-types dt { font-weight: 700; color: var(--transform); }
   .cv-types dd { margin: 0; color: var(--text); }

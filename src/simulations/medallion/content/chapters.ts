@@ -42,6 +42,9 @@ export type { Chapter, ChapterModule, ChapterVariant, NodeId, StageViewId } from
  *  6. Cifras: se derivan del motor (`state/scenario.ts`), nunca se escriben a mano en la interfaz. Un indicador de una
  *     ejecución bloqueada o fallida se muestra «no disponible», jamás como 0.
  *  7. Prohibido importar entre módulos `chNN` ni entre vistas: lo común va en `content/chapters/common.ts` o `components/`.
+ *  8. Cierre: `conclusion` y `limitations` (no vacía) son obligatorias y la narrativa las muestra al final; `prerequisite` es opcional y
+ *     nombra el simulador previo. `q()` añade `chapter:conclusion` y `chapter:limitations` al `reveals` de cada pregunta, así que el
+ *     candado oculta ambas. Las cifras de la prosa se comprueban contra el motor en `tests/medallion-content.test.ts`.
  */
 const MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16];
 
@@ -110,12 +113,12 @@ export const SUBPROCESSES: Readonly<Record<NodeId, readonly Subprocess[]>> = {
   ],
   ingest: [
     { id: 'receive', label: 'recepción', detail: 'Cada entrega llega como un evento con identificador EV-…', kinds: ['ingest-event'] },
-    { id: 'schema', label: 'esquema', detail: 'Contrato ingest→bronze: la carga trae los campos del esquema', kinds: ['ingest-event'] },
+    { id: 'schema', label: 'esquema', detail: 'Contrato ingest→bronze: exige la estructura técnica (los campos del esquema); no interpreta ni corrige', kinds: ['ingest-event'] },
     { id: 'idem', label: 'idempotencia', detail: 'Un eventId ya persistido no se vuelve a escribir' },
     { id: 'receipts', label: 'recepciones', detail: 'Registro de todas las recepciones, también las repetidas y fallidas', kinds: ['ingest-event'] },
   ],
   bronze: [
-    { id: 'append', label: 'solo agregar', detail: 'Append-only: nada se modifica ni se borra', kinds: ['ingest-event'] },
+    { id: 'append', label: 'solo agregar', detail: 'Append-only: el procesamiento no modifica ni borra filas (la retención de gobernanza es aparte)', kinds: ['ingest-event'] },
     { id: 'raw', label: 'texto de origen', detail: 'El valor se conserva tal como llegó (todo texto)', kinds: ['ingest-event'] },
     { id: 'meta', label: 'procedencia', detail: 'Fuente, lote, evento, fila e instante de ingestión', kinds: ['ingest-event'] },
     { id: 'version', label: 'versión', detail: 'Cada versión de Bronze es un prefijo de la siguiente' },

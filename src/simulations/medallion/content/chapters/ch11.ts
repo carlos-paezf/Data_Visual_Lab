@@ -1,6 +1,6 @@
 import { scenarioV3 } from '../../domain/scenarios';
 import { applyRetention } from '../../domain/versions';
-import { q, type ChapterModule } from './common';
+import { q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 const CONCLUSIONS = ['ver:verdict', 'history:results', 'metrics:gates'] as const;
 
@@ -20,12 +20,21 @@ export const ch11: ChapterModule = {
       { id: 'failed', label: 'Candidato fallido entre dos versiones publicadas', note: 'El reproceso falló al publicar (@2) y el reintento publicó después (@3).', scenarioId: 'publish-recovery' },
     ],
     stage: 'ver-compare', stages: ['ver-compare', 'ver-actions', 'ver-times', 'ver-code'],
+    conclusion: 'Una versión publicada es inmutable: consultar @1 (280.000), @2 (400.000) o @3 (420.000) es una lectura que no cambia nada, mientras que la restauración crea una versión nueva y el rollback mueve el puntero de publicación. La retención decide qué contenido se conserva y no qué versiones existen: una versión purgada conserva su manifiesto y sus indicadores quedan «no disponibles», nunca en cero.',
+    limitations: [
+      'Decisión del escenario: las versiones @n son manifiestos propios del simulador, y un candidato fallido o bloqueado consume su número, de modo que las versiones no se renumeran. En motores reales el número o la instantánea lo asigna el motor y la sintaxis de Time Travel cambia.',
+      'Límite de los motores reales: la ventana consultable está acotada por la retención y por la limpieza de archivos antiguos; pasada esa ventana una versión ya no se puede consultar aunque su metadato exista. Time Travel no sustituye a una copia de respaldo.',
+      'Los tiempos de ingestión, procesamiento y publicación son instantes simulados (minutos desde el inicio del escenario) y no relojes reales; el simulador publica en el mismo instante en que procesa. El tiempo del dato es el de la venta, y la fecha de R06 en @2 procede de una corrección, no del origen.',
+      'La retención y las operaciones de consulta, restauración y rollback se calculan sobre una copia del lago: no modifican el lago que se muestra.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Empiece por el comparador con @2 y @3: dependencias iguales salvo Bronze y Silver, un registro añadido (R09) y el total de 400.000 a 420.000.',
       'En «Consultar y restaurar» muestre que la consulta histórica y el retroceso de la animación no modifican el lago, y que restauración y rollback sí lo hacen, de forma distinta.',
       'Abra la retención de la última versión: el contenido de @1 desaparece pero su manifiesto permanece; los indicadores quedan «no disponibles», nunca en cero.',
       'Con el candidato fallido, pida que prediga el número de la versión publicada tras el reintento antes de abrir el comparador.',
       'Limitación: las versiones @n son manifiestos propios del simulador; en Delta Lake o Iceberg el número de versión lo asigna el motor y la sintaxis de Time Travel difiere.',
+      'Límite de los motores reales: Time Travel solo alcanza las versiones que la retención y la limpieza de archivos no hayan eliminado, y no sustituye a una copia de respaldo. Los tiempos del simulador son instantes simulados.',
     ],
   },
   scenarios: {
@@ -68,8 +77,8 @@ export const ch11: ChapterModule = {
       'Leer en el manifiesto los cuatro tiempos y separar la versión de dataset de la versión de contrato.',
       'Un consumidor pregunta por la procedencia de la versión @2 del producto.',
       'En la vista «Tiempos y versiones» elija @2 y lea las dos tablas.',
-      'Las ventas ocurrieron en el rango del tiempo del dato (del 2026-11-30 al 2026-12-03, porque la corrección COR-001 mueve R06 al 30 de noviembre). Los consumidores la ven desde el tiempo de publicación, posterior al de procesamiento y al de ingestión. La versión de contrato es la 1.0, mientras que las versiones de dataset son Bronze@2, catálogo cat-v2 y Silver@2: son ejes distintos y pueden cambiar de forma independiente.',
-      'Los tiempos del sistema no dicen cuándo ocurrió la venta, y reprocesar datos no cambia el contrato.',
+      'Las ventas ocurrieron en el rango del tiempo del dato (del 2026-11-30 al 2026-12-03, porque la corrección COR-001 mueve R06 al 30 de noviembre). Los consumidores la ven desde el tiempo de publicación, que en el simulador coincide con el de procesamiento y es posterior al de ingestión (son instantes simulados, no relojes reales). La versión de contrato es la 1.0, mientras que las versiones de dataset son Bronze@2, catálogo cat-v2 y Silver@2: son ejes distintos y pueden cambiar de forma independiente.',
+      'Los tiempos del sistema (ingestión, procesamiento y publicación) no dicen cuándo ocurrió la venta, y reprocesar datos no cambia el contrato.',
       ['Creer que la fecha de publicación es la fecha de la venta.', 'Creer que una versión nueva de dataset implica un contrato nuevo.'],
       ['ver:times'], [...CONCLUSIONS]),
     q('q11-5', 11, 'Tras un fallo de publicación y un reintento exitoso, ¿qué número tiene la versión publicada y por qué no es la @2?',

@@ -23,6 +23,8 @@ export const COMMON_ELEMENT_KEYS: Readonly<Record<string, string>> = {
   'metrics:gates': 'Conclusión · decisiones de los gates y resultado de la ejecución',
   'history:results': 'Conclusión · resultado y evidencia de cada entrada del historial',
   'code:active': 'Conclusión · línea de código activa y su anotación',
+  'chapter:conclusion': 'Conclusión · conclusión del capítulo, que la narrativa muestra al final',
+  'chapter:limitations': 'Conclusión · limitaciones y decisiones del escenario del capítulo, que la narrativa muestra al final',
 };
 
 /** Claves de elementos: las comunes más las de cada capítulo. Una clave repetida entre módulos es un defecto (lo comprueba una prueba). */

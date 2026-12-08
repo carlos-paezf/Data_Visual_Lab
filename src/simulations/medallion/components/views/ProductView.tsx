@@ -4,8 +4,7 @@ import { CONTRACT_SETS, CONTRACTS_V1 } from '../../domain/contracts';
 import { classify, PRODUCT_COLUMNS } from '../../domain/governance';
 import { cityRowsOf, PRODUCT_IDS, PRODUCTS } from '../../domain/gold';
 import type { Classification, GoldDetailRow, ProductId, ProductVersion } from '../../domain/types';
-import { publishedOf } from '../../domain/versions';
-import { Choice, Concealed, DataTable, Facts, Mark, OpStrip, Panel, pct, tickText } from './ProductKit';
+import { Choice, Concealed, DataTable, Facts, Mark, OpStrip, Panel, pct, pointerAt, statusAt, tickText, versionVisible } from './ProductKit';
 import type { StageViewDef, StageViewProps } from './types';
 import '../../styles/views/product.css';
 
@@ -23,13 +22,15 @@ const QUALITY_TEXT: Readonly<Record<ProductVersion['qualityStatus'], string>> = 
   ok: 'sin observaciones', warnings: 'con advertencias', 'with-exceptions': 'con excepciones autorizadas', blocked: 'bloqueada', failed: 'fallida',
 };
 
-export function ProductExplorerView({ view, hidden }: StageViewProps) {
+export function ProductExplorerView({ view, hidden, locked }: StageViewProps) {
   const { state } = view.mr;
   const verdict = hidden.has('prod:verdict');
   const [pid, setPid] = useState<ProductId>('ventas_por_ciudad');
   const product = PRODUCTS.find((p) => p.id === pid) ?? PRODUCTS[0];
-  const live = publishedOf(state, pid);
-  const versions = state.goldVersions.filter((g) => g.productId === pid);
+  // R4-03: la versión vigente es la de la posición actual (el puntero cambia al publicar), y solo hay versiones ya creadas.
+  const nowVersion = pointerAt(view, pid).now;
+  const live = nowVersion === null ? undefined : state.goldVersions.find((g) => g.productId === pid && g.version === nowVersion);
+  const versions = state.goldVersions.filter((g) => g.productId === pid && versionVisible(view, g));
   const latest = versions[versions.length - 1];
   const shown = live ?? latest;
   const m = shown?.manifest;
@@ -40,7 +41,8 @@ export function ProductExplorerView({ view, hidden }: StageViewProps) {
   const details = live ? (live.rows.filter((r): r is GoldDetailRow => r.kind === 'detail')) : [];
   const indicator = (id: string) => live?.indicators.find((i) => i.id === id);
   const indText = (id: string, f: (n: number) => string) => { const i = indicator(id); return i === undefined ? '—' : i.value === null ? `${NOT_AVAILABLE} (${i.reason ?? 'no calculable'})` : f(i.value); };
-  const aggregate = state.goldVersions.find((g) => g.productId === 'ventas_por_ciudad' && g.version === (publishedOf(state, 'ventas_por_ciudad')?.version ?? -1));
+  const aggVersion = pointerAt(view, 'ventas_por_ciudad').now;
+  const aggregate = state.goldVersions.find((g) => g.productId === 'ventas_por_ciudad' && g.version === (aggVersion ?? -1));
   return (
     <div className="kit-view prod-view" data-testid="prod-explorer">
       <OpStrip view={view} neutral={false} />
@@ -54,11 +56,15 @@ export function ProductExplorerView({ view, hidden }: StageViewProps) {
           ['Origen', m ? `Silver@${m.silverVersion} ← Bronze@${m.bronzeVersion} · catálogo ${m.catalogVersion ?? '—'} · ${m.rulesVersion} · ejecución ${m.runId}` : NOT_AVAILABLE],
           ['Contrato', contract ? `${contract.id}@${contract.version} · consumidor ${contract.consumer} · compatibilidad ${contract.compatibility} · clasificación ${CLASS_TEXT[contract.classification]}` : product.contract],
           ['Versión vigente', live ? `@${live.version}` : 'ninguna: no hay publicación vigente'],
-          ['Última versión candidata', latest ? `@${latest.version} · ${PUBLICATION_TEXT[latest.publication]}` : 'ninguna'],
+          ['Última versión candidata', latest ? `@${latest.version} · ${statusAt(view, latest, PUBLICATION_TEXT, locked)}` : 'ninguna'],
           ['Actualización (publicación)', live ? tickText(live.manifest.publishedAt) : NOT_AVAILABLE],
+          ['Completitud de fuentes', live?.completeness ? <Mark key="sc" glyph={live.completeness.sourcesComplete ? '✓' : '✕'} text={live.completeness.sourcesComplete ? `completa (${pct(live.completeness.sourceCoverage)} de las fuentes esperadas)` : `incompleta: faltan ${live.completeness.missingSources.join(', ') || 'filas de Bronze sin cubrir'}${live.completeness.noReceiptSources.length ? ` (sin filas persistidas en Bronze: ${live.completeness.noReceiptSources.join(', ')}; ausencia de evidencia, no un fallo comprobado)` : ''}`} kind={live.completeness.sourcesComplete ? 'ok' : 'bad'} /> : NOT_AVAILABLE],
+          ...(live?.completeness?.excludedSources?.length ? [['Fuentes excluidas por declaración', live.completeness.excludedSources.join(', ')] as [string, string]] : []),
+          ['Cobertura de registros', live?.completeness ? `${pct(live.completeness.recordCoverage)} (${live.completeness.acceptedRecords} de ${live.completeness.evaluatedRecords} registros evaluados llegaron al producto)${live.completeness.partialRecords ? ' · parcial: algún registro evaluado no llegó' : ''} · ${live.completeness.recordNote}` : NOT_AVAILABLE],
           ['Cobertura', live ? `${pct(live.coverage)} de los registros evaluados aceptados${live.completeness ? ` · ${live.completeness.note}` : ''}` : NOT_AVAILABLE],
+          ...(latest?.review && !locked ? [['Revisión pendiente', `${latest.review.responsible} · compuerta ${latest.review.gate}: ${latest.review.reason} · registros del candidato: ${latest.review.candidateRecordIds.join(', ') || 'ninguno'} · ${latest.review.limitation}`] as [string, string]] : []),
           ['Calidad', live ? QUALITY_TEXT[live.qualityStatus] : NOT_AVAILABLE],
-          ['Estado de publicación', live ? <Mark key="p" glyph="✓" text={PUBLICATION_TEXT[live.publication]} kind="ok" /> : <Mark key="p" glyph="○" text={latest ? PUBLICATION_TEXT[latest.publication] : 'sin versiones'} kind="warn" />],
+          ['Estado de publicación', live ? <Mark key="p" glyph="✓" text={statusAt(view, live, PUBLICATION_TEXT, locked)} kind="ok" /> : <Mark key="p" glyph="○" text={latest ? statusAt(view, latest, PUBLICATION_TEXT, locked) : 'sin versiones'} kind="warn" />],
           ['Consumidores', product.consumers.join(', ')],
         ]} />
         {pid === 'ventas_por_ciudad' && live && (
@@ -86,7 +92,7 @@ export function ProductExplorerView({ view, hidden }: StageViewProps) {
       </Panel>
       <Panel id="prod-ver-h" title="Versiones del producto" hint="las candidatas fallidas o bloqueadas también consumen número">
         <DataTable caption={`Versiones de ${pid}`} head={['Versión', 'Estado', 'Filas', 'Registros contribuyentes']}
-          rows={versions.map((v) => [`@${v.version}`, PUBLICATION_TEXT[v.publication], v.purged || v.publication === 'failed' || v.publication === 'blocked' ? NOT_AVAILABLE : String(v.rows.length), v.purged || v.publication === 'failed' || v.publication === 'blocked' ? NOT_AVAILABLE : String(v.manifest.contributingRecordIds.length)])} />
+          rows={versions.map((v) => [`@${v.version}`, statusAt(view, v, PUBLICATION_TEXT, locked), v.purged || v.publication === 'failed' || v.publication === 'blocked' ? NOT_AVAILABLE : String(v.rows.length), v.purged || v.publication === 'failed' || v.publication === 'blocked' ? NOT_AVAILABLE : String(v.manifest.contributingRecordIds.length)])} />
       </Panel>
       {verdict ? <Concealed what="Lectura del producto" /> : (
         <Panel id="prod-verdict-h" title="Lectura del producto">

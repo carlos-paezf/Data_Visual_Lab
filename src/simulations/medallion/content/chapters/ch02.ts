@@ -1,11 +1,17 @@
-import { ALL_CONCLUSIONS, q, type ChapterModule } from './common';
+import { ALL_CONCLUSIONS, q, type ChapterModule, SYNTHETIC_LIMIT } from './common';
 
 export const ch02: ChapterModule = {
   chapter: {
     id: 2, title: 'Fuentes e ingestión', status: 'available', node: 'ingest', segment: ['ingest'],
     objective: 'Distinguir ingerir de validar: identificar el evento de ingestión (Ingestion Event) de cada registro y comprobar que la ingestión no rechaza datos sucios.',
     guide: '¿Qué hace la ingestión con un importe negativo o una fecha que no existe?',
-    intro: 'Cinco fuentes heterogéneas entregan lotes mediante eventos de ingestión con identificador (EV-…). El contrato ingest→bronze solo exige que la carga útil traiga los campos del esquema: el contenido no se interpreta. Las recepciones, también las repetidas, quedan en el registro de recepciones (Receipt Log).',
+    intro: 'Cinco fuentes heterogéneas entregan lotes mediante eventos de ingestión con identificador (EV-…). La ingestión no interpreta ni corrige el contenido: el contrato ingest→bronze exige únicamente la estructura técnica, es decir, que la carga útil traiga los campos del esquema. Las recepciones, también las repetidas, quedan en el registro de recepciones (Receipt Log).',
+    conclusion: 'Ingerir no es validar: la ingestión recibe y persiste lo que llega con su procedencia (fuente, lote y evento) y solo exige la estructura técnica del esquema. R05 (importe «-5.000») y R06 (fecha «31/11/2026») se ingieren sin objeción y se rechazan después, en Silver. El eventId identifica cada entrega y es la clave de idempotencia.',
+    limitations: [
+      'Decisión del escenario: una entrega rechazada en la frontera (rechazo técnico o campo obligatorio ausente) no conserva su contenido. El registro de recepciones guarda el evento, los identificadores de registro y el motivo, pero no el payload rechazado; la fuente debe reenviarlo. En producción suele existir una zona de rechazo o cola de errores que lo conserva para reprocesarlo.',
+      'Principio general frente a este escenario: la ingestión no interpreta ni corrige el contenido; exige únicamente la estructura técnica (los campos del esquema). Que un campo venga vacío o con un valor absurdo se decide en Silver.',
+      SYNTHETIC_LIMIT,
+    ],
     notes: [
       'Señale que R05 (importe «-5.000») y R06 (fecha «31/11/2026») se ingieren sin objeción.',
       'Contraste con el capítulo 4: la validación ocurre después, en Silver.',

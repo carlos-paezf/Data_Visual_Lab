@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { CodeListing } from '../../../../shared/code-viewer/CodeListing';
 import type { ListingDef } from '../../content/chapters/e2-listings';
 import { LAYER_SHORT, metricText, OP_LABEL } from '../../content/format';
-import type { Metric, ProductId } from '../../domain/types';
+import type { Metric, ProductId, ProductVersion } from '../../domain/types';
 import type { MedView } from '../../state/view';
 import '../../styles/views/product.css';
 
@@ -32,6 +32,43 @@ export function pointerAt(view: MedView, productId: ProductId): { before: number
   const previous = run.operations[idx].output.previous;
   const before = typeof previous === 'number' ? previous : null;
   return { before, now: view.position > idx ? after : before, after };
+}
+
+/** Texto de un estado que el candado oculta (R4-03): ni siquiera dice que existe un resultado. */
+export const HIDDEN_STATE = 'oculto en evaluación';
+
+/**
+ * Qué parte de la ejecución ya ocurrió respecto de la versión candidata de un producto (R4-03). Las vistas de versiones, Backfill y
+ * productos leen el lago que dejó la ejecución completa; sin esto adelantarían la versión creada y su estado final.
+ */
+export function candidateStage(view: MedView, productId: ProductId): { version: number | undefined; created: boolean; decided: boolean } {
+  const ops = view.mr.run.operations;
+  const version = view.mr.run.goldVersions[productId];
+  const createIdx = ops.findIndex((o) => o.kind === 'aggregate' || o.kind === 'compute-indicator' || o.kind === 'build-detail');
+  const pubIdx = ops.findIndex((o) => (o.kind === 'publish' && o.input.product === productId) || o.kind === 'publish-failed');
+  return { version, created: version !== undefined && createIdx >= 0 && view.position > createIdx, decided: pubIdx >= 0 && view.position > pubIdx };
+}
+
+/** Una versión creada por la ejecución abierta no existe hasta que la ejecución la calcula. */
+export function versionVisible(view: MedView, v: ProductVersion): boolean {
+  const cand = candidateStage(view, v.productId);
+  return !(cand.version === v.version && v.manifest.runId === view.mr.run.runId && !cand.created);
+}
+
+/**
+ * Estado de publicación de una versión en la posición actual. La candidata es «candidata» hasta que se decide la publicación; la
+ * vigente anterior sigue vigente hasta entonces; bajo el candado el estado de ambas se oculta (conclusión, nunca evidencia).
+ */
+export function statusAt(view: MedView, v: ProductVersion, text: Readonly<Record<ProductVersion['publication'], string>>, locked: boolean): string {
+  const cand = candidateStage(view, v.productId);
+  const ptr = pointerAt(view, v.productId);
+  const mine = cand.version === v.version && v.manifest.runId === view.mr.run.runId;
+  if (mine) return locked ? HIDDEN_STATE : cand.decided ? text[v.publication] : text.candidate;
+  if (v.publication === 'published' || v.publication === 'superseded') {
+    if (locked && ptr.before === v.version) return HIDDEN_STATE;
+    return ptr.now === v.version ? text.published : v.publication === 'published' ? text.superseded : text[v.publication];
+  }
+  return text[v.publication];
 }
 
 /** Panel con título (región con nombre). */

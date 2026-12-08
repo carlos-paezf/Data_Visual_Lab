@@ -2,14 +2,14 @@
 .med {
   .gov { display: grid; gap: 10px; align-content: start; font-size: 0.92em; min-width: 0; }
   .gov h3 { margin: 0 0 4px; font-size: 1.02em; }
-  .gov code { font-family: var(--mono); font-size: 0.95em; overflow-wrap: anywhere; }
+  .gov code { font-family: var(--mono); font-size: max(0.95em, 12px); overflow-wrap: anywhere; }
   .gov-warn { margin: 0; border: 1.5px dashed var(--batch); border-radius: 8px; padding: 6px 10px; background: color-mix(in srgb, var(--batch) 8%, var(--panel)); line-height: 1.4; }
   .gov-block { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 12px 10px; min-width: 0; }
-  .gov-note { margin: 6px 0 0; line-height: 1.4; font-size: max(0.88em, 10.5px); }
-  .gov-table { width: 100%; border-collapse: collapse; font-size: max(0.88em, 10.5px); }
+  .gov-note { margin: 6px 0 0; line-height: 1.4; font-size: max(0.88em, 12px); }
+  .gov-table { width: 100%; border-collapse: collapse; font-size: max(0.88em, 12px); }
   .gov-table caption { text-align: left; color: var(--text-2); padding: 0 0 3px; }
-  .gov-table th, .gov-table td { overflow-wrap: anywhere; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
-  .gov-table thead th { color: var(--text-2); font-size: max(0.82em, 10.5px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
+  .gov-table th, .gov-table td { overflow-wrap: break-word; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+  .gov-table thead th { color: var(--text-2); font-size: max(0.82em, 12px); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom-color: var(--border); }
   .gov-table tbody th { font-weight: 600; }
   .gov-matrix tbody tr[data-selected='true'] { background: color-mix(in srgb, var(--source) 10%, transparent); }
   .gov-matrix tbody tr[data-selected='true'] th { box-shadow: inset 3px 0 0 var(--source); }
@@ -18,7 +18,7 @@
   .gov-pick:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
   .gov-reason { color: var(--text-2); min-width: 14em; }
 
-  .gov-access, .gov-class, .gov-scope, .gov-gate { display: inline-flex; align-items: center; gap: 4px; border: 1.3px solid currentColor; border-radius: 5px; padding: 0 6px; font-weight: 700; white-space: nowrap; font-size: max(0.88em, 10.5px); }
+  .gov-access, .gov-class, .gov-scope, .gov-gate { display: inline-flex; align-items: center; gap: 4px; border: 1.3px solid currentColor; border-radius: 5px; padding: 0 6px; font-weight: 700; white-space: nowrap; font-size: max(0.88em, 12px); }
   .gov-access[data-access='allow'] { color: var(--done); }
   .gov-access[data-access='masked'] { color: var(--batch); }
   .gov-access[data-access='deny'] { color: var(--error); }

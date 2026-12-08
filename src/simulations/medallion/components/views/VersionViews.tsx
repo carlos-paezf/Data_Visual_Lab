@@ -8,7 +8,8 @@ import { runPipeline } from '../../domain/pipeline';
 import { diffRules, RULESETS } from '../../domain/rules';
 import type { LakeState, LineageGraph, ProductId, ProductVersion } from '../../domain/types';
 import { diffProducts, diffSilver, goldAt, publicationTimeline, publishedOf, restoreVersion, rollbackPublication, silverAt } from '../../domain/versions';
-import { Choice, Concealed, DataTable, Facts, ListingPane, Mark, OpStrip, Panel, tickText } from './ProductKit';
+import type { MedView } from '../../state/view';
+import { Choice, Concealed, DataTable, Facts, ListingPane, Mark, OpStrip, Panel, pointerAt, statusAt, tickText, versionVisible } from './ProductKit';
 import type { StageViewDef, StageViewProps } from './types';
 import '../../styles/views/version.css';
 
@@ -27,10 +28,14 @@ const totalOf = (v: ProductVersion | undefined | null): number | null => v?.summ
 const money = (n: number | null): string => (n === null ? NOT_AVAILABLE : fmtCop(n));
 const versionsOf = (state: LakeState): ProductVersion[] => state.goldVersions.filter((g) => g.productId === PID);
 
+/** Versiones de ventas_por_ciudad que existen en la posición actual de la ejecución abierta. */
+const visibleVersions = (view: MedView): ProductVersion[] => versionsOf(view.mr.state).filter((v) => versionVisible(view, v));
+
 /** Versión por defecto de cada selector: la vigente (B) y la anterior con contenido (A). */
-function defaults(state: LakeState): { a: number; b: number } {
-  const vs = versionsOf(state);
-  const b = state.published[PID] ?? vs[vs.length - 1]?.version ?? 1;
+function defaults(view: MedView, vs: readonly ProductVersion[]): { a: number; b: number } {
+  // R4-03: la vigente en la posición actual (no la que deja la ejecución al terminar) y solo entre las versiones ya creadas.
+  const now = pointerAt(view, PID).now;
+  const b = now !== null && vs.some((v) => v.version === now) ? now : vs[vs.length - 1]?.version ?? 1;
   const before = vs.filter((v) => v.version < b && (v.publication === 'superseded' || v.publication === 'published'));
   return { a: before[before.length - 1]?.version ?? b, b };
 }
@@ -67,10 +72,10 @@ function lineageOf(graph: LineageGraph, v: ProductVersion): { linked: number; to
 // Vista 1 · comparador de versiones
 // ---------------------------------------------------------------------------------------------------------------
 
-export function VerCompareView({ view, hidden }: StageViewProps) {
+export function VerCompareView({ view, hidden, locked }: StageViewProps) {
   const { state, graph } = view.mr;
-  const vs = useMemo(() => versionsOf(state), [state]);
-  const d = useMemo(() => defaults(state), [state]);
+  const vs = useMemo(() => visibleVersions(view), [view]);
+  const d = useMemo(() => defaults(view, vs), [view, vs]);
   const [pa, setA] = useState<number | null>(null);
   const [pb, setB] = useState<number | null>(null);
   const nums = vs.map((v) => v.version);
@@ -83,7 +88,7 @@ export function VerCompareView({ view, hidden }: StageViewProps) {
       <OpStrip view={view} neutral={false} />
       <Panel id="ver-cat-h" title="Catálogo de versiones" hint={`${PID} · ${vs.length} versiones, incluidas las candidatas que no se publicaron`}>
         <DataTable caption="Versiones del producto ventas_por_ciudad con sus dependencias" head={['Versión', 'Estado', 'Bronze', 'Catálogo', 'Silver', 'Reglas', 'Contratos', 'Total', 'Contenido']}
-          rows={vs.map((v) => [`@${v.version}`, PUBLICATION_TEXT[v.publication], `@${v.manifest.bronzeVersion}`, v.manifest.catalogVersion ?? '—', `@${v.manifest.silverVersion}`, v.manifest.rulesVersion, contractText(v.manifest), money(totalOf(v)), v.purged ? 'purgado: solo manifiesto' : 'disponible'])} />
+          rows={vs.map((v) => [`@${v.version}`, statusAt(view, v, PUBLICATION_TEXT, locked), `@${v.manifest.bronzeVersion}`, v.manifest.catalogVersion ?? '—', `@${v.manifest.silverVersion}`, v.manifest.rulesVersion, contractText(v.manifest), money(totalOf(v)), v.purged ? 'purgado: solo manifiesto' : 'disponible'])} />
         {!hidden.has('ver:verdict') && <p className="kit-note" data-testid="ver-numbering">Decisión normativa del simulador: un candidato fallido o bloqueado consume su número de versión; las versiones no se borran ni se renumeran.</p>}
       </Panel>
       <div className="kit-toolbar">
@@ -198,10 +203,10 @@ function effectText(base: { versions: number; pointer: number | null }, r: OpRes
 export function VerActionsView({ view, hidden }: StageViewProps) {
   const { state } = view.mr;
   const verdict = hidden.has('ver:verdict');
-  const vs = useMemo(() => versionsOf(state), [state]);
+  const vs = useMemo(() => visibleVersions(view), [view]);
   const [pt, setT] = useState<number | null>(null);
   const nums = vs.map((v) => v.version);
-  const d = defaults(state);
+  const d = defaults(view, vs);
   const target = pt !== null && nums.includes(pt) ? pt : d.a;
   const results = useMemo(() => simulate(state, target, view.position, view.total), [state, target, view.position, view.total]);
   const base = results[0];
@@ -248,11 +253,10 @@ export function VerActionsView({ view, hidden }: StageViewProps) {
 // Vista 3 · tiempos y versiones
 // ---------------------------------------------------------------------------------------------------------------
 
-export function VerTimesView({ view, hidden }: StageViewProps) {
-  const { state } = view.mr;
+export function VerTimesView({ view, hidden, locked }: StageViewProps) {
   const verdict = hidden.has('ver:verdict');
-  const vs = useMemo(() => versionsOf(state), [state]);
-  const d = defaults(state);
+  const vs = useMemo(() => visibleVersions(view), [view]);
+  const d = defaults(view, vs);
   const [pv, setV] = useState<number | null>(null);
   const v = vs.find((x) => x.version === pv) ?? vs.find((x) => x.version === d.b) ?? vs[vs.length - 1];
   if (!v) return <div className="kit-view"><p>No hay versiones de {PID}.</p></div>;
@@ -272,7 +276,7 @@ export function VerTimesView({ view, hidden }: StageViewProps) {
               ['De publicación', '¿Desde cuándo la ven los consumidores?', t ? tickText(t.publishedAt) : NOT_AVAILABLE],
             ]} />
           {m.restoredFrom && <p>Esta versión se creó por restauración de {m.restoredFrom.productId}@{m.restoredFrom.version}.</p>}
-          {t?.publishedAt === null && <p className="kit-note">Sin instante de publicación: la versión es {PUBLICATION_TEXT[v.publication]} y nunca llegó a publicarse.</p>}
+          {t?.publishedAt === null && <p className="kit-note">Sin instante de publicación: la versión es {statusAt(view, v, PUBLICATION_TEXT, locked)} y nunca llegó a publicarse.</p>}
         </Panel>
         <Panel id="ver-t2-h" title="Versión de dataset y versión de contrato" hint="dos ejes de versión distintos">
           <DataTable caption="Versiones de dataset y de contrato que usó la versión" head={['Eje', 'Elemento', 'Versión']}
