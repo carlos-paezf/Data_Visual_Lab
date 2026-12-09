@@ -68,14 +68,13 @@ Qué añade la fase a la estrategia de pruebas: **oráculo independiente** (`ref
 
 ## Fase 7 (CDC): sexto simulador
 
-La Fase 7 añade el simulador Carga completa, carga incremental y captura de cambios (`change-data-capture`). Inventario por archivo y tipo de prueba: [change-data-capture/pruebas.md](change-data-capture/pruebas.md). La regresión final de los seis simuladores está **pendiente**
-([change-data-capture/regresion.md](change-data-capture/regresion.md)); las cifras de abajo no son esa regresión.
+La Fase 7 añade el simulador Carga completa, carga incremental y captura de cambios (`change-data-capture`). Inventario por archivo y tipo de prueba: [change-data-capture/pruebas.md](change-data-capture/pruebas.md). La regresión final de los seis simuladores **está hecha** ([change-data-capture/regresion.md](change-data-capture/regresion.md)): `tsc` sin errores; Vitest 59 archivos / 1.787 pruebas; Playwright en Chromium y WebKit 3.288 aprobadas, 3 omitidas y 5 fallidas en la ejecución original durante ediciones concurrentes, aprobadas al repetirlas aisladas; E2E de CDC 1.180. Las cifras de la tabla de abajo son las **históricas** del momento de redactar esta sección, no la regresión final.
 
 | Tipo | Estado al redactar esta sección (2026-12-09) |
 |---|---|
 | Unitarias, propiedad, diferencial, adversarial, mutación, fugas y sincronía documental | `npx vitest run tests/cdc-`: 17 archivos, 410 casos, 0 fallidos |
 | E2E | Siete archivos `e2e/cdc*.spec.ts`: 590 pruebas por proyecto según `playwright test --list` (Chromium); no se ejecutaron al redactar esta sección. La bitácora registra 590 en Chromium y 19 de `cdc-r3-layout` en WebKit |
-| Regresión final de los 6 simuladores | pendiente: regresión final de los 6 simuladores |
+| Regresión final de los 6 simuladores | Hecha posteriormente (2026-12-09): ver arriba y [change-data-capture/regresion.md](change-data-capture/regresion.md) |
 | Firefox | No ejecutado: no arranca en este equipo (igual que en fases anteriores) |
 
 Qué añade la fase a la estrategia de pruebas: **oráculo independiente** escrito por otro agente que no vio el motor (`reference.ts`) y pruebas diferenciales motor-oráculo; **propiedades con 320 secuencias aleatorias con semilla**; **pruebas de mutación** (`MutationHooks`) que rompen a propósito `versioned-upsert`, `commit-only` y la detección de huecos;

@@ -1,5 +1,6 @@
 import type { CommonCfg, ConfigValidation, CrashPoint, FullLoadCfg, IncrementalCfg, LogCdcCfg, ResolvedConfig, SchemaKind, TriggerCfg } from './types';
-import { RESERVED_KEYS, hasOwn, isInt, isRecord } from './util';
+import { checkBoundedInt } from '../../../shared/numeric';
+import { MAX_AMOUNT_COP, MAX_COUNT, MAX_DURATION_MS, MAX_INSTANT_MS, MAX_POSITION, MAX_SCHEMA_VERSION, MAX_SEED, MAX_RETAINED_RECORDS, RESERVED_KEYS, hasOwn, isRecord } from './util';
 
 /** Cota de entradas de cualquier lista de la configuración (R4-05). */
 export const MAX_CONFIG_LIST = 1000;
@@ -33,24 +34,29 @@ function sub(o: Obj | undefined, k: string, path: string, rep: Report): Obj | un
   return v;
 }
 
+/** Valor para un mensaje de ajuste: los números se muestran tal cual (incluidos NaN, Infinity y -0), el resto por su tipo. */
+function describe(v: unknown): string {
+  return typeof v === 'number' ? (Object.is(v, -0) ? '-0' : String(v)) : typeof v;
+}
+
 function num(o: Obj | undefined, k: string, def: number, min: number, max: number, path: string, rep: Report): number {
   if (!o || !hasOwn(o, k) || o[k] === undefined) return def;
-  const v = o[k];
-  if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v) || v < min || v > max) {
-    rep.norm(`${path}${k}=${typeof v === 'number' ? String(v) : typeof v} fuera de [${min}, ${max}] o no entero; se usa ${def}`);
+  const c = checkBoundedInt(o[k], min, max);
+  if (!c.ok) {
+    rep.norm(`${path}${k}=${describe(o[k])} ${c.reason} (se requiere un entero entre ${min} y ${max}); se usa ${def}`);
     return def;
   }
-  return v;
+  return c.value;
 }
 
 function numOrNull(o: Obj | undefined, k: string, min: number, max: number, path: string, rep: Report): number | null {
   if (!o || !hasOwn(o, k) || o[k] === undefined || o[k] === null) return null;
-  const v = o[k];
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
-    rep.norm(`${path}${k} inválido (${typeof v === 'number' ? String(v) : typeof v}); se ignora`);
+  const c = checkBoundedInt(o[k], min, max);
+  if (!c.ok) {
+    rep.norm(`${path}${k} inválido (${describe(o[k])} ${c.reason}; se requiere un entero entre ${min} y ${max}); se ignora`);
     return null;
   }
-  return v;
+  return c.value;
 }
 
 function en<T extends string>(o: Obj | undefined, k: string, allowed: readonly T[], def: T, path: string, rep: Report): T {
@@ -72,15 +78,15 @@ function bool(o: Obj | undefined, k: string, def: boolean, path: string, rep: Re
   return o[k] as boolean;
 }
 
-function intList(o: Obj | undefined, k: string, min: number, path: string, rep: Report): number[] | null {
+function intList(o: Obj | undefined, k: string, min: number, max: number, path: string, rep: Report): number[] | null {
   if (!o || !hasOwn(o, k) || o[k] === undefined || o[k] === null) return null;
   const v = o[k];
   if (Array.isArray(v) && v.length > MAX_CONFIG_LIST) {
     rep.rej(`${path}${k} tiene ${v.length} entradas: el máximo del simulador es ${MAX_CONFIG_LIST}`);
     return null;
   }
-  if (!Array.isArray(v) || !v.every((x) => isInt(x) && x >= min)) {
-    rep.norm(`${path}${k} debe ser una lista de enteros ≥ ${min}; se ignora`);
+  if (!Array.isArray(v) || !v.every((x) => checkBoundedInt(x, min, max).ok)) {
+    rep.norm(`${path}${k} debe ser una lista de enteros entre ${min} y ${max} (sin NaN, Infinity, fracciones, -0 ni cadenas); se ignora`);
     return null;
   }
   return [...new Set(v as number[])].sort((a, b) => a - b);
@@ -95,7 +101,7 @@ function common(o: Obj, rep: Report): CommonCfg {
   const cutObj = sub(o, 'cut', '', rep);
   let cut: CommonCfg['cut'] = null;
   if (cutObj) {
-    const at = numOrNull(cutObj, 'at', 0, 1e12, 'cut.', rep);
+    const at = numOrNull(cutObj, 'at', 0, MAX_INSTANT_MS, 'cut.', rep);
     cut = at === null ? null : { at };
   }
   const srcObj = sub(o, 'source', '', rep);
@@ -109,8 +115,8 @@ function common(o: Obj, rep: Report): CommonCfg {
   const me = sub(o, 'manualTargetEdit', '', rep);
   let manual: CommonCfg['manualTargetEdit'] = null;
   if (me) {
-    const at = numOrNull(me, 'at', 0, 1e12, 'manualTargetEdit.', rep);
-    const imp = numOrNull(me, 'importe', 0, 1e12, 'manualTargetEdit.', rep);
+    const at = numOrNull(me, 'at', 0, MAX_INSTANT_MS, 'manualTargetEdit.', rep);
+    const imp = numOrNull(me, 'importe', 0, MAX_AMOUNT_COP, 'manualTargetEdit.', rep);
     if (at !== null && imp !== null && typeof me.key === 'string' && me.key.length > 0 && !RESERVED_KEYS.has(me.key)) manual = { at, key: me.key, importe: imp };
     else rep.norm('manualTargetEdit incompleta (at, key, importe); se ignora');
   }
@@ -136,8 +142,8 @@ function validateConfigUnsafe(input: unknown): ConfigValidation {
       strategy: 'full-load',
       ...base,
       writeMode: en(input, 'writeMode', ['atomic-replace', 'append', 'truncate-insert'] as const, 'atomic-replace', '', rep),
-      loadAts: intList(input, 'loadAts', 0, '', rep),
-      failAfterRows: numOrNull(input, 'failAfterRows', 0, 1e7, '', rep),
+      loadAts: intList(input, 'loadAts', 0, MAX_INSTANT_MS, '', rep),
+      failAfterRows: numOrNull(input, 'failAfterRows', 0, MAX_COUNT, '', rep),
       retryOnFail: bool(input, 'retryOnFail', false, '', rep),
       rowIntervalMs: num(input, 'rowIntervalMs', 1, 1, 60_000, '', rep),
     };
@@ -154,10 +160,10 @@ function validateConfigUnsafe(input: unknown): ConfigValidation {
       cursorKind: en(input, 'cursorKind', ['timestamp', 'sequence', 'composite'] as const, 'timestamp', '', rep),
       comparison: en(input, 'comparison', ['strict', 'inclusive'] as const, 'strict', '', rep),
       watermarkFrom: en(input, 'watermarkFrom', ['max-seen', 'extraction-time'] as const, 'max-seen', '', rep),
-      lookbackMs: num(input, 'lookbackMs', 0, 0, 1e9, '', rep),
+      lookbackMs: num(input, 'lookbackMs', 0, 0, MAX_DURATION_MS, '', rep),
       writeMode: en(input, 'writeMode', ['upsert', 'append'] as const, 'upsert', '', rep),
       deleteHandling: en(input, 'deleteHandling', ['none', 'soft-delete', 'tombstone-table'] as const, 'none', '', rep),
-      schedule: intList(input, 'schedule', 0, '', rep),
+      schedule: intList(input, 'schedule', 0, MAX_INSTANT_MS, '', rep),
     };
     if (c.cursorKind === 'sequence') {
       if (c.watermarkFrom === 'extraction-time') {
@@ -172,7 +178,7 @@ function validateConfigUnsafe(input: unknown): ConfigValidation {
     cfg = c;
   } else if (strategy === 'trigger') {
     known(input, [...COMMON_KEYS, 'schedule', 'initialLoad'], '', rep);
-    const c: TriggerCfg = { strategy: 'trigger', ...base, schedule: intList(input, 'schedule', 0, '', rep), initialLoad: bool(input, 'initialLoad', true, '', rep) };
+    const c: TriggerCfg = { strategy: 'trigger', ...base, schedule: intList(input, 'schedule', 0, MAX_INSTANT_MS, '', rep), initialLoad: bool(input, 'initialLoad', true, '', rep) };
     cfg = c;
   } else {
     known(input, [...COMMON_KEYS, 'connector', 'queue', 'consumer', 'schemaChanges', 'retention', 'disconnect'], '', rep);
@@ -190,9 +196,9 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
   const rs = sub(co, 'restart', 'connector.', rep);
   let restart: LogCdcCfg['connector']['restart'] = null;
   if (rs) {
-    const at = numOrNull(rs, 'at', 0, 1e12, 'connector.restart.', rep);
+    const at = numOrNull(rs, 'at', 0, MAX_INSTANT_MS, 'connector.restart.', rep);
     if (at === null) rep.norm('connector.restart.at requerido; se ignora el reinicio');
-    else restart = { at, rewindTransactions: num(rs, 'rewindTransactions', 1, 0, 100_000, 'connector.restart.', rep) };
+    else restart = { at, rewindTransactions: num(rs, 'rewindTransactions', 1, 0, MAX_POSITION, 'connector.restart.', rep) };
   }
   const qu = sub(input, 'queue', '', rep);
   known(qu, ['latencyMs', 'duplicateOffsets', 'reorderOffsets', 'random'], 'queue.', rep);
@@ -201,7 +207,7 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
   if (ra) {
     known(ra, ['seed', 'duplicatePct', 'reorderPct'], 'queue.random.', rep);
     random = {
-      seed: num(ra, 'seed', 1, 0, 4294967295, 'queue.random.', rep),
+      seed: num(ra, 'seed', 1, 0, MAX_SEED, 'queue.random.', rep),
       duplicatePct: num(ra, 'duplicatePct', 0, 0, 100, 'queue.random.', rep),
       reorderPct: num(ra, 'reorderPct', 0, 0, 100, 'queue.random.', rep),
     };
@@ -216,29 +222,29 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
       at: en(cr, 'at', CRASH_POINTS, 'before-target-commit', 'consumer.crash.', rep),
       txId: typeof cr.txId === 'string' && cr.txId.length > 0 ? cr.txId : null,
       eventIndex: num(cr, 'eventIndex', 1, 1, 1000, 'consumer.crash.', rep),
-      restartAfterMs: num(cr, 'restartAfterMs', 2000, 1, 1e9, 'consumer.crash.', rep),
+      restartAfterMs: num(cr, 'restartAfterMs', 2000, 1, MAX_DURATION_MS, 'consumer.crash.', rep),
     };
   }
   const connector: LogCdcCfg['connector'] = {
     emitMode: en(co, 'emitMode', ['commit-only', 'as-read'] as const, 'commit-only', 'connector.', rep),
     beforeImage: en(co, 'beforeImage', ['full', 'key-only'] as const, 'full', 'connector.', rep),
-    latencyMs: num(co, 'latencyMs', 100, 1, 1e9, 'connector.', rep),
+    latencyMs: num(co, 'latencyMs', 100, 1, MAX_DURATION_MS, 'connector.', rep),
     snapshot: {
       mode: en(sn, 'mode', ['none', 'consistent-cut', 'fuzzy-from-start', 'fuzzy-from-end'] as const, 'consistent-cut', 'connector.snapshot.', rep),
-      startAt: num(sn, 'startAt', 0, 0, 1e12, 'connector.snapshot.', rep),
-      rowIntervalMs: num(sn, 'rowIntervalMs', 1, 1, 1e9, 'connector.snapshot.', rep),
-      interruptAfterRows: numOrNull(sn, 'interruptAfterRows', 1, 1e7, 'connector.snapshot.', rep),
+      startAt: num(sn, 'startAt', 0, 0, MAX_INSTANT_MS, 'connector.snapshot.', rep),
+      rowIntervalMs: num(sn, 'rowIntervalMs', 1, 1, MAX_DURATION_MS, 'connector.snapshot.', rep),
+      interruptAfterRows: numOrNull(sn, 'interruptAfterRows', 1, MAX_COUNT, 'connector.snapshot.', rep),
       onInterrupt: en(sn, 'onInterrupt', ['restart', 'resume-without-cut'] as const, 'restart', 'connector.snapshot.', rep),
-      restartDelayMs: num(sn, 'restartDelayMs', 5000, 1, 1e9, 'connector.snapshot.', rep),
+      restartDelayMs: num(sn, 'restartDelayMs', 5000, 1, MAX_DURATION_MS, 'connector.snapshot.', rep),
     },
     restart,
     onRecoveryRequired: en(co, 'onRecoveryRequired', ['stop', 'resnapshot'] as const, 'stop', 'connector.', rep),
-    resnapshotAt: numOrNull(co, 'resnapshotAt', 0, 1e12, 'connector.', rep),
+    resnapshotAt: numOrNull(co, 'resnapshotAt', 0, MAX_INSTANT_MS, 'connector.', rep),
   };
   const queue: LogCdcCfg['queue'] = {
-    latencyMs: num(qu, 'latencyMs', 10, 1, 1e9, 'queue.', rep),
-    duplicateOffsets: intList(qu, 'duplicateOffsets', 1, 'queue.', rep) ?? [],
-    reorderOffsets: intList(qu, 'reorderOffsets', 1, 'queue.', rep) ?? [],
+    latencyMs: num(qu, 'latencyMs', 10, 1, MAX_DURATION_MS, 'queue.', rep),
+    duplicateOffsets: intList(qu, 'duplicateOffsets', 1, MAX_POSITION, 'queue.', rep) ?? [],
+    reorderOffsets: intList(qu, 'reorderOffsets', 1, MAX_POSITION, 'queue.', rep) ?? [],
     random,
   };
   const consumer: LogCdcCfg['consumer'] = {
@@ -247,9 +253,9 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
     txBoundary: en(cs, 'txBoundary', ['atomic', 'per-event'] as const, connector.emitMode === 'as-read' ? 'per-event' : 'atomic', 'consumer.', rep),
     checkpointPolicy: en(cs, 'checkpointPolicy', ['after-commit', 'same-transaction', 'before-commit'] as const, 'after-commit', 'consumer.', rep),
     capacity: num(cs, 'capacity', 1000, 1, 1_000_000, 'consumer.', rep),
-    cycleMs: num(cs, 'cycleMs', 100, 1, 1e9, 'consumer.', rep),
+    cycleMs: num(cs, 'cycleMs', 100, 1, MAX_DURATION_MS, 'consumer.', rep),
     schema: en(cs, 'schema', ['tolerant', 'strict', 'naive-name', 'naive-positional'] as const, 'tolerant', 'consumer.', rep),
-    knownSchemaVersion: num(cs, 'knownSchemaVersion', 1, 1, 1000, 'consumer.', rep),
+    knownSchemaVersion: num(cs, 'knownSchemaVersion', 1, 1, MAX_SCHEMA_VERSION, 'consumer.', rep),
     crash,
   };
   const changes: LogCdcCfg['schemaChanges'] = [];
@@ -258,8 +264,8 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
     if (!Array.isArray(v) || v.length > 20) rep.norm('schemaChanges debe ser una lista (máx. 20); se ignora');
     else {
       for (const item of v) {
-        if (isRecord(item) && isInt(item.atLsn) && item.atLsn >= 1 && typeof item.kind === 'string' && (SCHEMA_KINDS as readonly string[]).includes(item.kind)) {
-          changes.push({ atLsn: item.atLsn, kind: item.kind as SchemaKind });
+        if (isRecord(item) && checkBoundedInt(item.atLsn, 1, MAX_POSITION).ok && typeof item.kind === 'string' && (SCHEMA_KINDS as readonly string[]).includes(item.kind)) {
+          changes.push({ atLsn: item.atLsn as number, kind: item.kind as SchemaKind });
         } else rep.norm('cambio de esquema inválido (atLsn ≥ 1 y kind conocido); se ignora');
       }
       changes.sort((a, b) => a.atLsn - b.atLsn);
@@ -267,7 +273,7 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
   }
   const re = sub(input, 'retention', '', rep);
   known(re, ['keepLast', 'keepMs'], 'retention.', rep);
-  const retention = { keepLast: numOrNull(re, 'keepLast', 1, 1e9, 'retention.', rep), keepMs: numOrNull(re, 'keepMs', 1, 1e12, 'retention.', rep) };
+  const retention = { keepLast: numOrNull(re, 'keepLast', 1, MAX_RETAINED_RECORDS, 'retention.', rep), keepMs: numOrNull(re, 'keepMs', 1, MAX_INSTANT_MS, 'retention.', rep) };
   // R2-07: una ventana más corta que lo mínimo que el conector necesita para leer produciría recovery-required sin desconexión.
   if (retention.keepMs !== null && retention.keepMs < connector.latencyMs) {
     rep.norm(`retention.keepMs=${retention.keepMs} es menor que la latencia del conector (${connector.latencyMs} ms): el conector nunca llegaría a leer lo retenido; se usa ${connector.latencyMs}`);
@@ -280,8 +286,8 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
   const di = sub(input, 'disconnect', '', rep);
   let disconnect: LogCdcCfg['disconnect'] = null;
   if (di) {
-    const from = numOrNull(di, 'from', 0, 1e12, 'disconnect.', rep);
-    const to = numOrNull(di, 'to', 0, 1e12, 'disconnect.', rep);
+    const from = numOrNull(di, 'from', 0, MAX_INSTANT_MS, 'disconnect.', rep);
+    const to = numOrNull(di, 'to', 0, MAX_INSTANT_MS, 'disconnect.', rep);
     if (from === null || to === null) rep.rej('disconnect requiere from y to enteros ≥ 0');
     else if (to <= from) rep.rej('disconnect.to debe ser mayor que disconnect.from');
     else disconnect = { from, to };

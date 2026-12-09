@@ -234,3 +234,75 @@ test.describe('CDC R3-11: visor de código compartido', () => {
     for (const x of sizes) expect(x.px, x.sel).toBeGreaterThanOrEqual(12);
   });
 });
+
+/**
+ * F8-G05 (R3-03): presupuesto de altura con el panel lateral Y las métricas abiertos. La vista principal (.cdc-scroll) conserva
+ * un mínimo de clamp(220 px, 34vh, 440 px); la narrativa y las métricas ceden con desplazamiento propio, sin superposiciones.
+ */
+const viewMin = (vh: number): number => Math.min(440, Math.max(220, vh * 0.34));
+
+test.describe('CDC F8-G05: lateral + métricas abiertos, presupuesto de altura', () => {
+  for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]] as const) {
+    for (const mode of ['presentation', 'exploration'] as const) {
+      for (const fs of [1, 1.4]) {
+        for (const ch of [1, 9, 13, 16]) {
+          test(`${w}×${h} ${mode} cap. ${ch} escala ${fs}`, async ({ page }) => {
+            await open(page, w, h, `s.setChapter(${ch}); m.setMode(${JSON.stringify(mode)})`, '.cdc-stage');
+            await page.evaluate(`(() => { const { store, playback: p } = window.__dvl_cdc; store.getState().set({ showSide: true, showMetrics: true, fontScale: ${fs} }); p.seek(Math.min(3, p.getSnapshot().max)); })()`);
+            await page.locator('.side-col').waitFor();
+            await page.locator('[data-testid="metrics"]').waitFor();
+            await page.locator('.cdc-narr').first().waitFor({ timeout: 8000 });
+            await page.waitForTimeout(500);
+            const r = await page.evaluate(() => {
+              const box = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+              const q = (s: string) => document.querySelector(s);
+              const boxes: Record<string, { x: number; y: number; w: number; h: number } | null> = {
+                header: box(q('.app-header')), controls: box(q('footer.controls')), scroll: box(q('.cdc-scroll')), narr: box(q('.cdc-narr')),
+                metrics: box(q('[data-testid="metrics"]')), side: box(q('.side-col')),
+              };
+              const narr = q('.cdc-narr')!;
+              let minPx = 99;
+              narr.querySelectorAll('*').forEach((e) => { if ([...e.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim())) minPx = Math.min(minPx, parseFloat(getComputedStyle(e).fontSize)); });
+              const p = narr.querySelector('p') ?? narr.querySelector('dd');
+              const lh = p ? parseFloat(getComputedStyle(p).lineHeight) || parseFloat(getComputedStyle(p).fontSize) * 1.4 : 16;
+              const wrap = q('.metric-wrap')!.getBoundingClientRect();
+              const first = q('.metric-block h3')?.getBoundingClientRect();
+              const nb = narr.getBoundingClientRect(); const st = q('.stage')!.getBoundingClientRect();
+              return {
+                vw: innerWidth, vh: innerHeight, docH: document.documentElement.scrollHeight, boxes, minPx, lh,
+                narrVisible: Math.max(0, Math.min(nb.bottom, innerHeight, st.bottom) - Math.max(nb.top, 0, st.top)) / nb.height,
+                narrScrolls: getComputedStyle(narr).overflowY === 'auto',
+                wrapScrolls: getComputedStyle(q('.metric-wrap')!).overflowY === 'auto',
+                wrap: { top: wrap.top, bottom: wrap.bottom }, firstH3: first ? { top: first.top, bottom: first.bottom } : null,
+                metricsBottom: q('[data-testid="metrics"]')!.getBoundingClientRect().bottom,
+              };
+            });
+            const tag = `${w}×${h} ${mode} cap. ${ch} escala ${fs}`;
+            expect(r.docH, `${tag}: sin desplazamiento de página`).toBeLessThanOrEqual(r.vh);
+            // Altura mínima de la vista principal.
+            expect(r.boxes.scroll!.h, `${tag}: altura útil de la vista`).toBeGreaterThanOrEqual(viewMin(h) - 1);
+            // Sin intersecciones > 1 px entre bloques.
+            const names = Object.keys(r.boxes);
+            for (let i = 0; i < names.length; i += 1) for (let j = i + 1; j < names.length; j += 1) {
+              const a = r.boxes[names[i]]; const b = r.boxes[names[j]];
+              if (!a || !b || a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0) continue;
+              const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x); const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+              expect(ox > 1 && oy > 1, `${tag}: ${names[i]} se superpone con ${names[j]}`).toBe(false);
+            }
+            // Narrativa: visible, texto ≥ 12 px, al menos ~3 líneas de alto y desplazable.
+            expect(r.minPx, `${tag}: texto de la narrativa`).toBeGreaterThanOrEqual(12);
+            expect(r.narrVisible, `${tag}: narrativa visible`).toBeGreaterThanOrEqual(0.98);
+            expect(r.boxes.narr!.h, `${tag}: la narrativa muestra ≥ 3 líneas`).toBeGreaterThanOrEqual(3 * r.lh);
+            expect(r.narrScrolls).toBe(true);
+            // Métricas alcanzables: dentro del viewport, desplazables y con su primera fila a la vista.
+            expect(r.metricsBottom, `${tag}: métricas dentro del viewport`).toBeLessThanOrEqual(r.vh + 0.5);
+            expect(r.wrapScrolls).toBe(true);
+            expect(r.firstH3, `${tag}: primera fila de métricas`).not.toBeNull();
+            expect(r.firstH3!.top).toBeGreaterThanOrEqual(r.wrap.top - 1);
+            expect(r.firstH3!.bottom).toBeLessThanOrEqual(r.wrap.bottom + 1);
+          });
+        }
+      }
+    }
+  }
+});

@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 5 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion) y 6 planificadas, sin código ni enlace (`cdc`, `warehouse-lake-lakehouse`, `data-lineage`, `data-governance`, `mdm`, `dataops`) |
+| `catalog.ts` | Lista de simulaciones: 6 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC) y 5 planificadas, sin código ni enlace (`warehouse-lake-lakehouse`, en curso en la Fase 8, `data-lineage`, `data-governance`, `mdm`, `dataops`) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 
@@ -206,7 +206,7 @@ src/simulations/change-data-capture/
 - Sin motor SQL ni Kafka: el log, el conector, la cola y el consumidor son un modelo en memoria; los listados SQL y el JSON de eventos son ilustrativos y lo dicen.
 - El dominio solo importa de `shared` el generador con semilla (`shared/random`, en `lab.ts`); no importa React, Zustand ni otros simuladores.
 - La reproducción es por posición lógica (`stateAt(run, k)`): no usa `Kernel` ni reloj de eventos discretos; la ejecución es síncrona y completa antes de crear el controlador.
-- Las cifras salen del motor y un oráculo independiente (`domain/reference.ts`) las contrasta; la guía docente, el banco de preguntas y la lista de capítulos se generan desde el código y `tests/cdc-docs.test.ts` exige que coincidan.
+- Las cifras salen del motor y un oráculo independiente (`domain/reference.ts`) las contrasta; la guía docente, el banco de preguntas y la lista de capítulos se generan desde el código y `tests/cdc-docs.test.ts` exige que coincidan; la tabla resumen de `incidentes.md` también, con `tests/cdc-incidents-docs.test.ts`.
 - Ganchos de prueba: registra dos, `window.__dvl_cdc` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_cdc_lab` (`{ store }`, `state/lab.ts`), **solo** con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; no existen en el build de producción normal. Los E2E los usan.
 - La clase raíz `cdc` está registrada en la guarda ARQ-F3-06 de `tests/extensibility.test.ts`.
 

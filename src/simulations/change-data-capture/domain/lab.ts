@@ -5,6 +5,7 @@ import { validateScript } from './script';
 import { runScenario } from './run';
 import type { Json, PipelineConfig, Run, SchemaKind, Strategy } from './types';
 import { dict, hasOwn, isRecord } from './util';
+import { KEYFRAME_BUDGET_CELLS, KEYFRAME_EVERY, KEYFRAME_MAX_EVERY } from './state';
 
 /** Parámetros del laboratorio (D.14). */
 export interface LabParams {
@@ -94,9 +95,78 @@ export interface LabResolution {
   effective: LabParams | null;
   adjustments: LabAdjustment[];
   reasons: string[];
+  /** Coste estimado de los parámetros efectivos (y de los aceptados antes de limitar); `null` si el experimento se rechazó. */
+  cost: LabCostReport | null;
 }
 
 const show = (v: unknown): Json => (v === null || typeof v === 'boolean' || typeof v === 'string' ? v : typeof v === 'number' ? (Number.isFinite(v) ? v : String(v)) : Array.isArray(v) ? '[lista]' : typeof v === 'object' ? '[objeto]' : String(typeof v));
+
+
+// ───────────────────────── Coste estimado (F8-G04) ─────────────────────────
+
+/**
+ * Umbrales de coste del laboratorio, en milisegundos estimados de CPU en Node (calibrados con la medición de F8-G04, ver `estimateLabCost`).
+ * Por encima de `LAB_WARN_MS` el experimento bloquea la página más de unos 2 s: se avisa. Por encima de `LAB_LIMIT_MS` no se ejecuta tal cual:
+ * se limitan los registros iniciales (que dominan el coste) con motivo visible; el volumen oficial (5.000) y el experimental (10.000)
+ * de operaciones no se tocan salvo que, aun sin registros iniciales, el coste supere el límite (entonces se rechaza con motivo).
+ */
+export const LAB_WARN_MS = 2000;
+export const LAB_LIMIT_MS = 5000;
+
+export interface LabCostEstimate {
+  /** Operaciones que producirá el motor (≈ `run.operations.length`). */
+  operations: number;
+  /** Entradas de estado copiadas en todas las instantáneas (keyframes) de la ejecución. */
+  keyframeCells: number;
+  /** Milisegundos estimados de CPU en Node (guion + motor + oráculo + reconciliación). */
+  ms: number;
+}
+
+export interface LabCostReport {
+  /** Coste de los parámetros aceptados (antes de limitar). */
+  accepted: LabCostEstimate;
+  /** Coste de los parámetros efectivos (después de limitar). */
+  effective: LabCostEstimate;
+  /** `true` si el coste efectivo supera `LAB_WARN_MS` (aviso, sin limitar). */
+  warn: boolean;
+  /** `true` si se limitaron los registros iniciales por superar `LAB_LIMIT_MS`. */
+  limited: boolean;
+}
+
+/**
+ * Estimación cerrada (O(1), sin generar el guion) del coste de un experimento, ajustada por mínimos cuadrados sobre 30 ejecuciones
+ * medidas en Node (CPU de `process.cpuUsage`, 1.000–10.000 operaciones, 20–10.000 registros iniciales, estrategias y fallos de la cola):
+ *  - operaciones del motor: ≈ 8,15 por sentencia + 5,05 por registro inicial (+ 3,7 por evento duplicado) en CDC basado en log; ≈ 2,2 y 0,5 en las demás;
+ *  - cada 256 operaciones se copia el estado completo (keyframes): ≈ 1,75 entradas por fila del origen y del destino + 0,1 por sentencia (2 por fila fuera de CDC);
+ *  - tiempo ≈ 0,010 ms por operación + 0,00084 ms por entrada copiada + 0,01 ms por fila y sentencia (guion, oráculo, reconciliación)
+ *    + 3·10⁻⁵ ms × eventos² con duplicados o desorden al 100 % (residuo superlineal medido; proporcional al mayor de los dos porcentajes).
+ * Precisión medida (CDC basado en log): operaciones dentro de ×0,75–×1,35, entradas copiadas ×0,6–×1,6 y tiempo ×0,6–×1,6 de lo observado; en las demás estrategias sobrestima (entradas hasta ×2,6) a propósito, por ser más baratas (ver tests/cdc-extreme.test.ts).
+ * El coste es superlineal porque las instantáneas multiplican operaciones × filas: por eso los registros iniciales pesan más que las operaciones.
+ */
+export function estimateLabCost(p: Pick<LabParams, 'operations' | 'initialRecords' | 'insertPct' | 'updatePct' | 'deletePct' | 'abortPct' | 'duplicatePct' | 'reorderPct' | 'strategy'>): LabCostEstimate {
+  const s = Math.max(0, p.operations);
+  const i = Math.max(0, p.initialRecords);
+  const log = p.strategy === 'log-cdc';
+  const commitFrac = 1 - Math.min(100, Math.max(0, p.abortPct)) / 100;
+  const events = Math.min(s, s * commitFrac * 1.05);
+  const sum = p.insertPct + p.updatePct + p.deletePct;
+  const netPct = sum > 0 ? (p.insertPct - p.deletePct) / sum : 0;
+  const net = Math.max(-i, s * commitFrac * netPct);
+  const avgRows = Math.max(0, i + net / 2);
+  const operations = log ? 8.15 * s + 5.05 * i + 3.7 * events * (Math.min(100, Math.max(0, p.duplicatePct)) / 100) : 2.2 * s + 0.5 * i;
+  // Espaciado adaptativo de keyframes (F8-G04b), igual que `buildKeyframes`: el intervalo (256·2^j, tope 2048) se amplía mientras las entradas superen el presupuesto.
+  const perFrame = (log ? 1.75 : 2) * avgRows + 0.1 * s;
+  let every = KEYFRAME_EVERY;
+  while (every < KEYFRAME_MAX_EVERY && (operations / every) * perFrame > KEYFRAME_BUDGET_CELLS) every *= 2;
+  const frames = Math.floor(operations / every) + 1;
+  const keyframeCells = frames * perFrame;
+  // Residuo superlineal medido con duplicados/desorden (presión de memoria y recolección de basura al crecer la secuencia de entregas).
+  const faultFrac = log ? Math.max(Math.min(100, Math.max(0, p.duplicatePct)), Math.min(100, Math.max(0, p.reorderPct))) / 100 : 0;
+  const ms = 0.01 * operations + 0.00084 * keyframeCells + 0.01 * (i + s) + 3e-5 * events * events * faultFrac;
+  return { operations: Math.round(operations), keyframeCells: Math.round(keyframeCells), ms: Math.round(ms) };
+}
+
+const fmtMs = (ms: number): string => `${(ms / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} s`;
 
 /**
  * Resuelve los parámetros del laboratorio: solicitado → aceptado (saneado a tipos y rangos) → efectivo (coherente entre sí),
@@ -106,7 +176,7 @@ export function resolveLabParams(input: unknown): LabResolution {
   try {
     return resolveLabParamsUnsafe(input);
   } catch {
-    return { status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], reasons: ['rechazado: los parámetros no se pudieron leer de forma segura (propiedad que lanza o estructura no admisible)'] };
+    return { status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], reasons: ['rechazado: los parámetros no se pudieron leer de forma segura (propiedad que lanza o estructura no admisible)'], cost: null };
   }
 }
 
@@ -194,9 +264,32 @@ function resolveLabParamsUnsafe(input: unknown): LabResolution {
   if (eff.strategy !== 'log-cdc' && (eff.duplicatePct > 0 || eff.reorderPct > 0 || eff.retentionKeepLast !== null || eff.schemaCompat !== 'none')) {
     adj('duplicatePct/reorderPct/retentionKeepLast/schemaCompat', 'effective', 'activos', 'ignorados', 'solo el CDC basado en log tiene cola, log retenido y consumidor de eventos');
   }
+  // Umbral de coste (F8-G04): el coste crece con operaciones × filas (instantáneas del estado), no solo con las operaciones.
+  const acceptedCost = estimateLabCost(accepted);
+  let limited = false;
+  if (!reasons.some((r) => r.startsWith('rechazado')) && estimateLabCost(eff).ms > LAB_LIMIT_MS) {
+    const before = estimateLabCost(eff);
+    const floor = eff.deletePct > 0 ? 1 : 0;
+    if (estimateLabCost({ ...eff, initialRecords: floor }).ms > LAB_LIMIT_MS) {
+      reasons.push(`rechazado: el coste estimado (${fmtMs(before.ms)} de cómputo, límite ${fmtMs(LAB_LIMIT_MS)}) no depende de los registros iniciales: ${eff.operations.toLocaleString('es-CO')} operaciones con ${eff.duplicatePct} % de duplicados bloquearían la página; reduzca las operaciones`);
+    } else {
+      let lo = floor;
+      let hi = eff.initialRecords;
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (estimateLabCost({ ...eff, initialRecords: mid }).ms > LAB_LIMIT_MS) hi = mid;
+        else lo = mid;
+      }
+      const after = estimateLabCost({ ...eff, initialRecords: lo });
+      adj('initialRecords', 'effective', eff.initialRecords, lo, `coste estimado ${fmtMs(before.ms)} de cómputo (≈${before.operations.toLocaleString('es-CO')} operaciones del motor y ${before.keyframeCells.toLocaleString('es-CO')} entradas de estado copiadas), por encima del límite de ${fmtMs(LAB_LIMIT_MS)} que dejaría la página bloqueada: se limitan los registros iniciales a ${lo.toLocaleString('es-CO')} (≈${fmtMs(after.ms)}); las operaciones no cambian`);
+      eff.initialRecords = lo;
+      limited = true;
+    }
+  }
+  const effectiveCost = estimateLabCost(eff);
   const rejected = reasons.some((r) => r.startsWith('rechazado'));
   const status = rejected ? 'rejected' : adjustments.length > 0 ? 'normalized' : 'ok';
-  return { status, requested, accepted: rejected ? null : accepted, effective: rejected ? null : eff, adjustments, reasons };
+  return { status, requested, accepted: rejected ? null : accepted, effective: rejected ? null : eff, adjustments, reasons, cost: rejected ? null : { accepted: acceptedCost, effective: effectiveCost, warn: effectiveCost.ms > LAB_WARN_MS, limited } };
 }
 
 // ───────────────────────── generador ─────────────────────────

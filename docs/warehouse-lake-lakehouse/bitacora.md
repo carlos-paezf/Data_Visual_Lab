@@ -1,0 +1,87 @@
+# Bitácora — Fase 8 (gate CDC + Data Warehouse vs. Data Lake vs. Lakehouse)
+
+Estado recuperable de la fase. Modelos registrados según lo **solicitado** al lanzar cada agente (el entorno no
+confirma el modelo efectivo; ver `docs/metodologia-agentes.md`).
+
+## Contexto inicial (2026-12-09)
+
+- Rama `main`, HEAD `1a72bd7` = `origin/main` (push autorizado y realizado al cierre de la Fase 7). Árbol limpio.
+- Sin commits posteriores en el remoto. Un único worktree antes de la fase.
+- Identificador reservado en el catálogo: `warehouse-lake-lakehouse` (`src/platform/catalog.ts`, entrada `planned`).
+
+## Gate F8 — reparto
+
+| Punto | Responsable (modelo solicitado) | Archivos propiedad temporal | Estado |
+|---|---|---|---|
+| F8-G01 regresión estable | Opus (ejecución) | worktree `../dvl-reg-g01` en `1a72bd7`, `node_modules` enlazado (junction), config no versionada `playwright.reg.config.ts` (Chromium + WebKit, puerto 5173 porque `e2e/app.spec.ts` lo fija) | en curso |
+| F8-G02/G07 inventario documental | Haiku | solo lectura | en curso |
+| F8-G03 integridad numérica | Sonnet | `src/shared/numeric/`, CDC `script.ts`, `config.ts`, `util.ts`, `reconcile.ts`, `metrics.ts`, `state.ts`, prueba nueva | en curso |
+| F8-G04 configuraciones extremas | Sonnet | CDC `run.ts`, `lab.ts`, `l5-lab.ts`, `views/l5/*`, prueba nueva | en curso |
+| F8-G06 oráculo | Sonnet | CDC `reference.ts`, prueba nueva | en curso |
+| F8-G05 verificación R3-03 | Sonnet (revisor independiente) | solo lectura | tras G01 (comparte el puerto 5173) |
+| F8-G08 catálogo de incidentes | Sonnet | `tests/cdc-docs*`, `docs/change-data-capture/incidentes.md` | tras G02 |
+
+## Política numérica (Opus, F8-G03)
+
+Decisión: no se migra a BigInt. Todos los valores numéricos del dominio son `number` acotados para que ninguna
+operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
+
+1. **Importes (COP):** enteros seguros con |v| ≤ 10^11. Cota de agregación: ≤ 20 000 filas vigentes
+   (10 000 iniciales + 10 000 sentencias) × 10^11 = 2·10^15; una diferencia entre dos totales ≤ 4·10^15 < 2^53.
+2. **Instantes, posiciones, secuencias, versiones, conteos y parámetros enteros:** enteros seguros no negativos con
+   cota propia del dominio (documentada junto a la constante).
+3. **Rechazo explícito:** `NaN`, `±Infinity`, enteros no seguros, fracciones donde se exige entero y valores fuera de
+   cota se rechazan con motivo en la validación (guion) o se normalizan con ajuste registrado (configuración); nunca
+   se aceptan en silencio.
+4. **Aritmética comprobada:** las sumas de agregados usan una suma comprobada que devuelve `null` con motivo si el
+   resultado no es entero seguro (defensa en profundidad; inalcanzable con las cotas). «No disponible» nunca es 0.
+5. **Evidencia independiente:** las pruebas contrastan los totales del motor y del oráculo con una suma en `BigInt`
+   calculada en la propia prueba, para que motor y oráculo no coincidan por compartir un error de precisión.
+6. Utilidades genéricas en `src/shared/numeric/` (segundo consumidor real: el simulador Warehouse/Lake/Lakehouse).
+   Las cotas propias de cada dominio se quedan en su módulo.
+
+## Incremento A — especificación
+
+- `docs/metodologia-agentes.md`: añadida la regla de congelación de la revisión (Opus).
+- `docs/warehouse-lake-lakehouse/especificacion.md`: borrador normativo (Opus): perfiles, escenarios S0/S1/S2 con
+  cifras fijadas antes de implementar, formato de tabla educativo, contratos K1–K6, invariantes I1–I22.
+- Coplanificación: revisión de viabilidad y plan de archivos por Sonnet (solicitado), solo lectura.
+- Coplanificación recibida (Sonnet): cifras de D.1–D.3 verificadas a mano sin errores; 17 observaciones. Opus las
+  resolvió en el Apéndice A de la especificación (A1–A16); corrigió además las cifras de la variante S2-stale.
+- `domain/contract.ts` v1 escrito por Opus (tipos propuestos por Sonnet). `src/shared/numeric` + `checkedMul` (Opus).
+
+## Incremento B — en curso
+
+| Línea | Responsable (modelo solicitado) | Archivos |
+|---|---|---|
+| B1 escenario, formatos, almacén, catálogo, consultas, oráculo | Sonnet | `domain/**` salvo `contract.ts` y `table/**`; `tests/wll-b1-*`, `tests/wll-helpers.ts` |
+| B2 formato de tabla, transacciones, versiones, retención, compactación, esquemas, Warehouse, Lake no atómico | Sonnet | `domain/table/**`; `tests/wll-b2-*` |
+| B3 integrador (run/steps, incidentes, cómputo, costos, gobernanza, laboratorio) | pendiente | tras B1-α y B2-α |
+
+## Gate F8 — resultados parciales
+
+- **G03** (Sonnet): cotas numéricas en CDC (`domain/util.ts`), validación en guion y configuración, suma comprobada
+  en reconciliación y métricas (`null`/no evaluable con motivo); `src/shared/numeric`; 24 pruebas, contraste BigInt.
+- **G06** (Sonnet): oráculo de CDC con registro temporal por clave y aplicación atómica; 10 000 ops: 918 → 10,5 ms
+  (perfil 50 iniciales), 2 103 → 39 ms (perfil de la UI); fuzz diferencial de 3 400 guiones contra la implementación
+  anterior; total del oráculo con suma comprobada (`total: number | null` + `totalReason`).
+- **G02/G07/G08** (Sonnet, tras inventario de Haiku): 13 discrepancias documentales corregidas; observaciones de
+  `limitaciones.md` etiquetadas; README y documentos generales con estado vigente vs. histórico; tabla de
+  `incidentes.md` generada desde `domain/incidents.ts` ejecutando el motor (`tests/cdc-incidents-docs.test.ts`).
+- **Hallazgo nuevo G08-01 (media, producto):** incidente 20, `target.inconsistent` publicado al revés (false tras el
+  fallo, true tras recargar bien). Causa raíz (Opus): el indicador se fijaba después de emitir `snapshot.fail` y viajaba
+  en el parche de la operación siguiente. Corrección (Opus, excepción por ser de una línea en un archivo sin
+  propietario activo): se publica en `snapshot.fail` y se limpia en `snapshot.end` tras recarga completa. Regresión
+  añadida.
+
+## Incremento B — resultados
+
+- **B1** (Sonnet): 88 pruebas; cifras normativas S0/S1/S2 y Apéndice A1 exactas; fuzz de 630 consultas × 3 perfiles
+  (5 670 comparaciones con el oráculo, 0 divergencias); mutación `skipStatsVersionCheck` detectada.
+- **B2** (Sonnet): 158 pruebas; S0/S1 en CoW, MoR posición y MoR igualdad; concurrencia (A5), retención, compactación,
+  esquemas, Warehouse gestionado, Lake no atómico; mutaciones `publishBeforeCas` y `deleteReferencedOnExpire`
+  detectadas; fuzz de retención (I8).
+- **Contrato v2** (Opus, aditivo): `DataFile.role`, campos opcionales de `WriteRequest`, `committed.orphans`,
+  semántica de `ConflictPolicy`.
+- Lanzadas **B3a** (integración B1×B2, prueba de contrato, reproducción `stateAt`) y **B3b** (clasificación,
+  gobernanza, cómputo, costos, cargas, incidentes, laboratorio, métricas), Sonnet, archivos disjuntos.

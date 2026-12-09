@@ -1,4 +1,5 @@
-import { RESERVED_KEYS, deepFreeze, hasOwn, isInt, isRecord, trunc } from './util';
+import { checkBoundedInt } from '../../../shared/numeric';
+import { MAX_AMOUNT_COP, MAX_INSTANT_MS, RESERVED_KEYS, deepFreeze, hasOwn, isRecord, trunc } from './util';
 
 // ───────────────────────── Contratos K (exactos) ─────────────────────────
 
@@ -119,8 +120,15 @@ export function validateScriptData(input: unknown): ScriptValidation {
   };
   if (!isRecord(input)) return { valid: false, errors: ['el guion debe ser un objeto'] };
   if (typeof input.id !== 'string' || input.id.length === 0 || input.id.length > 200) err('id: cadena no vacía requerida');
-  if (!isInt(input.initialAt) || input.initialAt < 0) err('initialAt: entero ≥ 0 requerido');
-  if (!isInt(input.resolutionMs) || input.resolutionMs < 1 || input.resolutionMs > 60_000) err('resolutionMs: entero entre 1 y 60000 requerido');
+  const int = (where: string, name: string, v: unknown, min: number, max: number): v is number => {
+    const c = checkBoundedInt(v, min, max);
+    if (!c.ok) err(`${where}${name}: ${c.reason}; se requiere un entero entre ${min} y ${max}`);
+    return c.ok;
+  };
+  const amount = (where: string, v: unknown): v is number => int(where, 'importe', v, 0, MAX_AMOUNT_COP);
+  const instant = (where: string, name: string, v: unknown): v is number => int(where, name, v, 0, MAX_INSTANT_MS);
+  instant('', 'initialAt', input.initialAt);
+  int('', 'resolutionMs', input.resolutionMs, 1, 60_000);
   if (!Array.isArray(input.initial)) err('initial: lista de filas requerida');
   if (!Array.isArray(input.transactions)) err('transactions: lista requerida');
   if (errors.length > 0) return { valid: false, errors };
@@ -139,13 +147,13 @@ export function validateScriptData(input: unknown): ScriptValidation {
     if (typeof r.txn !== 'string' || r.txn.length === 0) return err(`${where}: txn requerido`), false;
     if (RESERVED_KEYS.has(r.txn)) return err(`${where}: la clave ${r.txn} está reservada y no puede usarse como clave de negocio`), false;
     if (typeof r.cliente !== 'string') return err(`${where}: cliente debe ser cadena`), false;
-    if (!isInt(r.importe) || r.importe < 0) return err(`${where}: importe debe ser entero ≥ 0`), false;
+    if (!amount(`${where}: `, r.importe)) return false;
     return true;
   };
   for (const r of initial) {
     if (!validRow(r, 'initial')) continue;
     const u = (r as InitialRow).updatedAt;
-    if (u !== undefined && (!isInt(u) || u < 0)) err(`initial ${r.txn}: updatedAt debe ser entero finito ≥ 0`);
+    if (u !== undefined) instant(`initial ${r.txn}: `, 'updatedAt', u);
     if (keys.has(r.txn)) err(`initial: clave duplicada ${r.txn}`);
     keys.add(r.txn);
   }
@@ -162,7 +170,7 @@ export function validateScriptData(input: unknown): ScriptValidation {
     if (txIds.has(id)) err(`txId duplicado: ${id}`);
     txIds.add(id);
     if (tx.outcome !== 'commit' && tx.outcome !== 'rollback') err(`${id}: outcome debe ser commit o rollback`);
-    if (!isInt(tx.endAt) || tx.endAt < 0) return err(`${id}: endAt entero ≥ 0 requerido`), (structural = false);
+    if (!instant(`${id}: `, 'endAt', tx.endAt)) return (structural = false);
     if (endAts.has(tx.endAt)) err(`${id}: dos transacciones con el mismo endAt (${tx.endAt})`);
     endAts.add(tx.endAt);
     if (!Array.isArray(tx.statements) || tx.statements.length === 0) return err(`${id}: al menos una sentencia`), (structural = false);
@@ -171,7 +179,7 @@ export function validateScriptData(input: unknown): ScriptValidation {
     (tx.statements as unknown[]).forEach((s, j) => {
       const w = `${id}[${j}]`;
       if (!isRecord(s)) return err(`${w}: sentencia inválida`), (structural = false);
-      if (!isInt(s.at) || s.at < 0) return err(`${w}: at entero ≥ 0 requerido`), (structural = false);
+      if (!instant(`${w}: `, 'at', s.at)) return (structural = false);
       if (s.at < prev) err(`${w}: sentencias fuera de orden temporal`);
       prev = s.at;
       if (s.at >= (tx.endAt as number)) err(`${w}: sentencia fuera de [beginAt, endAt)`);
@@ -188,7 +196,7 @@ export function validateScriptData(input: unknown): ScriptValidation {
           if (k !== 'cliente' && k !== 'importe') err(`${w}: columna no permitida en set: ${k}`);
         }
         if (hasOwn(set, 'cliente') && typeof set.cliente !== 'string') err(`${w}: cliente debe ser cadena`);
-        if (hasOwn(set, 'importe') && (!isInt(set.importe) || (set.importe as number) < 0)) err(`${w}: importe debe ser entero ≥ 0`);
+        if (hasOwn(set, 'importe')) amount(`${w}: `, set.importe);
         if (hasOwn(s, 'touchUpdatedAt') && typeof s.touchUpdatedAt !== 'boolean') err(`${w}: touchUpdatedAt debe ser booleano`);
         written.add(s.key);
       } else if (s.kind === 'delete') {

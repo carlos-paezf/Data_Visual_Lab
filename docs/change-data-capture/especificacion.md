@@ -237,9 +237,7 @@ conservan siempre. No se construye un Schema Registry.
 
 Comparación por clave entre el **estado esperado** (oráculo, §D.11) y el destino al corte:
 `match`, `missing` (en origen, falta en destino), `extra` (en destino, no en origen), `different` (valores o versión
-distintos), `pending` (la clave tiene eventos confirmados no aplicados todavía dentro del corte) y `not-evaluable`
-(destino bloqueado o en `recovery-required`: no se emite veredicto). En el código `not-evaluable` es el veredicto de
-la reconciliación completa (sin categorías por clave); la capa de gobernanza (L5) lo muestra como categoría. Agregados: filas, suma de importe y diferencia
+distintos), y `pending` (la clave tiene eventos confirmados no aplicados todavía dentro del corte). Aparte, `not-evaluable` **no es una categoría por clave**: es el **veredicto global** de la reconciliación completa (`Reconciliation.verdict`, `reconcile.ts:23`; destino bloqueado o en `recovery-required`, o agregado en COP no calculable: no se emite veredicto, `rows = []`, `counts = null`); las categorías por clave (`ReconStatus`, `reconcile.ts:43-50`) son solo `match`, `missing`, `extra`, `different`, `duplicate` y `pending`. La capa de gobernanza (L5) lo muestra como una categoría más. Agregados: filas, suma de importe y diferencia
 monetaria. La reconciliación se calcula con el oráculo, nunca con el estado de origen del propio motor.
 
 ### D.11 Oráculo independiente (`domain/reference.ts`)
@@ -268,14 +266,16 @@ contiene todos sus efectos o ninguno, cuando `txBoundary = atomic`) y faltantes/
 | 11 | Checkpoint prematuro | `checkpointPolicy = before-commit` + crash | Pérdida de eventos (faltante detectado por reconciliación) |
 | 12 | Fallo en transacción de varias operaciones | crash entre los dos eventos de C104 | `per-event` deja estado parcial visible; `atomic` no |
 | 13 | Cambio de esquema compatible | columna opcional | `tolerant` y `strict` según D.9 |
-| 14 | Cambio de esquema incompatible | renombramiento o tipo | `strict` bloquea; `naive-positional` produce valores diferentes |
+| 14 | Cambio de esquema incompatible | renombramiento o tipo | `strict` bloquea; `naive-name` (lee por el nombre antiguo) produce valores diferentes |
 | 15 | Consumidor desconectado | `disconnect: { from, to }` | Retraso creciente; recuperable o no según retención |
 | 16 | Posición eliminada por retención | `retention` + desconexión | `recovery-required`; nuevo snapshot |
 | 17 | Conflicto entre versiones | eliminación y reinserción de la misma clave + evento antiguo tardío | tombstone evita la resurrección |
 | 18 | Divergencia manual en el destino | `manualTargetEdit: { key, importe }` | Reconciliación: `different`; recuperación por snapshot |
+| 19 | Reinicio del conector con re-captura (A7) | `connector.restart: { at, rewindTransactions }` + `dedupPolicy = event-id` + `append` | `event-id` no reconoce la re-captura (`eventId` nuevos) y duplica efectos; `dedupPolicy = position` con `versioned-upsert` converge |
+| 20 | Fallo a mitad de una carga completa (A7) | `full-load` + `truncate-insert` + `failAfterRows` | El destino queda parcial (2 de 5 filas); `retryOnFail` o `atomic-replace` lo corrigen |
 
 Cada incidente declara precondiciones, impacto, evidencia (operaciones y métricas) y recuperación en
-`docs/change-data-capture/incidentes.md` (generado desde el catálogo del código).
+`docs/change-data-capture/incidentes.md`. La **tabla resumen** de ese documento (entre los marcadores `generado:incidentes`) se genera desde el catálogo `domain/incidents.ts` ejecutando el motor y `tests/cdc-incidents-docs.test.ts` la compara con el archivo; el detalle por incidente y las notas son narrativa manual.
 
 ### D.13 Métricas
 
@@ -351,8 +351,8 @@ adversariales (configuraciones hostiles) y mutación focalizada (romper delibera
 Capítulos (16), vistas, preguntas, accesibilidad y aceptación según el encargo de la Fase 7 (§18–§28 del encargo) y el
 estándar. El guion detallado por capítulo y el contrato de capítulo se fijan en el Incremento C a partir del patrón de
 Medallion (`content/chapters/chNN.ts` con `conclusion`, `limitations`, `prerequisite`, `evidence`/`reveals`).
-La guía docente, el banco de preguntas, los incidentes y los capítulos de `docs/change-data-capture/` se **generan**
-desde el código y una prueba exige que coincidan (lección DOC-10).
+La guía docente, el banco de preguntas y los capítulos de `docs/change-data-capture/`, y la **tabla resumen** de `incidentes.md`, se **generan**
+desde el código y una prueba exige que coincidan (lección DOC-10); la narrativa de los incidentes es manual.
 
 ## Limitaciones declaradas (iniciales)
 
@@ -374,14 +374,10 @@ confirmado antes del instante en que se leyó la fila). `versioned-upsert`, `ded
 de `commitLsn` (equivalente al *reorder buffer* de un decodificador lógico).
 
 **A2. Dos checkpoints (obs. 2, 15).** `connectorCheckpoint = { restartLsn, confirmedCommitLsn }`: `confirmedCommitLsn`
-es el `commitLsn` de la última transacción cuyos efectos el consumidor confirmó; `restartLsn` es el menor `beginLsn`
-de las transacciones no abortadas aún no confirmadas al consumidor (abiertas, o confirmadas en origen con
-`commitLsn > confirmedCommitLsn`); si no hay ninguna, la posición siguiente al último registro leído por el conector.
-Los registros de transacciones abortadas cuyo ROLLBACK ya se leyó no anclan la reanudación (revisión R2-01/R2-03; la
+es el `commitLsn` de la última transacción cuyos efectos el consumidor confirmó; `restartLsn` es el menor `beginLsn` entre las transacciones cuyo BEGIN el conector ya leyó y que cumplen (a) o (b): (a) están **abiertas**, es decir, su desenlace (COMMIT o ROLLBACK) aún no se leyó, sea cual sea ese desenlace; (b) están confirmadas en origen con `commitLsn > confirmedCommitLsn` (aún no confirmadas por el consumidor). Si no hay ninguna, es la posición siguiente al último registro leído. Una transacción abortada deja de anclar cuando se lee su ROLLBACK; las ya confirmadas por el consumidor tampoco anclan (regla exacta del código, `domain/logCdc.ts`). Los registros de transacciones abortadas cuyo ROLLBACK ya se leyó no anclan la reanudación (revisión R2-01/R2-03; la
 redacción anterior, `confirmedCommitLsn + 1`, provocaba falsos `recovery-required` y un ciclo de re-snapshot sin fin).
 Guarda de progreso: si un re-snapshot no hace avanzar la posición requerida (o tras 50 ciclos), el conector emite un
-`connector.recovery-required` final (`detail.final = true`, sin estado `failed` adicional) con motivo explícito y la ejecución acaba (R4-02). Una transacción abierta (BEGIN leído, desenlace aún no leído) ancla sea cual
-sea su desenlace, como en un conector real; deja de anclar cuando su ROLLBACK ya fue leído. Análogo a
+`connector.recovery-required` final (`detail.final = true`, sin estado `failed` adicional) con motivo explícito y la ejecución acaba (R4-02). Como en un conector real, una transacción abierta ancla sea cual sea su desenlace final. Análogo a
 `restart_lsn` / `confirmed_flush_lsn`, sin afirmar su protocolo. `consumerCheckpoint = { offset, commitLsn }` (offset
 de la cola y su `commitLsn`). La comprobación de retención (D.8) usa `restartLsn ≥ retainedFrom`; si no, `recovery-required`.
 

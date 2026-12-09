@@ -41,4 +41,4 @@ Dos mecanismos de repetición, no uno: **reentrega de la cola** (mismo `eventId`
 | mismo, `append` + `position` | 7 filas, 440.000 | +150.000 | T001 y T002 `duplicate` |
 | mismo, `versioned-upsert` + `event-id` | 5 filas, 290.000 | 0 | 5 `match` |
 
-Observación: la «recuperación» de `domain/incidents.ts` para el incidente 19 usa `append` con `position` y no converge (ver [incidentes.md](incidentes.md)); converge con `versioned-upsert`.
+Observación vigente: la «recuperación» de `domain/incidents.ts` para el incidente 19 usa `versioned-upsert` con `dedupPolicy: 'position'` y converge (5 filas, 290.000 COP, divergencia 0; ver [incidentes.md](incidentes.md)). *Histórico (al redactar el cierre de la Fase 7): se decía que esa recuperación usaba `append` con `position` y no convergía (7 filas, 440.000 COP, +150.000 COP, fila 2 de la tabla anterior); el catálogo se corrigió después.*

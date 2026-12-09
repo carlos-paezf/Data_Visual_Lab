@@ -166,5 +166,4 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
 - Textos de capacidad «provisional» sustituidos por la decisión medida.
 - Excepción de Opus: aserción E2E de `cdc-l5` actualizada al texto nuevo de capacidad.
 - Regresión final (Opus): `tsc` OK; Vitest 59 / 1787 OK; build, CSP, sin ganchos ni peticiones externas; `npm audit`
-  0 / 0; Playwright 6 simuladores Chromium + WebKit 3288 OK, 3 omitidas, 5 intermitentes por edición concurrente que
-  pasan aisladas; E2E CDC final 1180 OK. Veredicto: **GO** (ver `informe-final.md`).
+  0 / 0; Playwright 6 simuladores Chromium + WebKit 3288 OK, 3 omitidas, 5 fallidos en la ejecución original durante ediciones concurrentes, aprobados al repetirlos aislados; E2E CDC final 1180 OK. Veredicto: **GO** (ver `informe-final.md`).

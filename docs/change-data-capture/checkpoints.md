@@ -7,8 +7,7 @@ Hay **dos** checkpoints, con responsabilidades distintas.
 ## `connectorCheckpoint = { restartLsn, confirmedCommitLsn }`
 
 - `confirmedCommitLsn`: `commitLsn` de la última transacción cuyos efectos el consumidor confirmó.
-- `restartLsn`: el menor `beginLsn` de las transacciones no abortadas aún no confirmadas al consumidor (abiertas, o confirmadas en origen con `commitLsn > confirmedCommitLsn`); si no hay ninguna, la posición siguiente al último registro leído.
-  Una transacción abierta (BEGIN leído, desenlace aún no leído) ancla sea cual sea su desenlace; deja de anclar cuando su ROLLBACK ya fue leído (R2-01, R2-03, R4-02).
+- `restartLsn` es el menor `beginLsn` entre las transacciones cuyo BEGIN el conector ya leyó y que cumplen (a) o (b): (a) están **abiertas**, es decir, su desenlace (COMMIT o ROLLBACK) aún no se leyó, sea cual sea ese desenlace; (b) están confirmadas en origen con `commitLsn > confirmedCommitLsn` (aún no confirmadas por el consumidor). Si no hay ninguna, es la posición siguiente al último registro leído. Una transacción abortada deja de anclar cuando se lee su ROLLBACK; las ya confirmadas por el consumidor tampoco anclan (misma regla que A2 de la especificación; implementada en `domain/logCdc.ts`, `restartLsnFor`). Hasta F8-G02 se decía «no abortadas aún no confirmadas», formulación inexacta: una transacción abierta ancla aunque vaya a abortar (R2-01, R2-03, R4-02).
 - Análogo a `restart_lsn` / `confirmed_flush_lsn` de PostgreSQL, sin afirmar su protocolo.
 - La comprobación de retención usa `restartLsn ≥ retainedFrom`; si no, `recovery-required` ([retencion.md](retencion.md)). La redacción de D.8 (`checkpoint.lsn + 1 < retainedFrom`) quedó sustituida por A2.
 

@@ -44,3 +44,20 @@ registra Opus. Cuando el entorno no permite confirmar el modelo de un agente, la
 La bitácora anota para cada tarea delegada el modelo **solicitado** al lanzar el agente. El entorno (Claude Code,
 herramienta Agent con parámetro `model`) no devuelve una confirmación independiente del modelo efectivo; por eso se
 registra como «solicitado», no como «confirmado».
+
+## Congelación de la revisión (desde la Fase 8)
+
+Origen: en la Fase 7 la regresión integral corrió mientras un agente editaba archivos de CDC con el servidor de
+desarrollo recargando en caliente; cinco fallos de WebKit no pudieron atribuirse al código final sin repetirlos.
+
+1. Las pruebas dirigidas pueden ejecutarse durante el desarrollo.
+2. La regresión integral se ejecuta sobre código estable: un commit identificado o un worktree aislado cuyo estado
+   (commit, dependencias, configuración, navegadores, servidor y entorno) queda registrado en la bitácora.
+3. Mientras una regresión integral está activa, ningún agente modifica los archivos que esa regresión usa. Si se
+   ejecuta en un worktree aislado, el árbol principal puede seguir cambiando, pero ningún otro proceso puede ocupar
+   el puerto ni el servidor que la regresión utiliza.
+4. Si el código cambia después de iniciar la regresión, su resultado no se atribuye al estado final sin verificar
+   los cambios posteriores (repetición dirigida o nueva regresión).
+5. Los fallos se clasifican por separado: producto, entorno, prueba y edición concurrente. Los resultados originales
+   se conservan; una repetición aislada que pasa se registra como «repetido», nunca como ejecución limpia.
+6. No se repite la regresión completa de forma sucesiva sin cambios relevantes entre ejecuciones.

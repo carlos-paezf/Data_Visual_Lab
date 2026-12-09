@@ -65,7 +65,7 @@ ver [reconciliacion.md](reconciliacion.md).
 
 ## Retención, recuperación e incidentes
 
-Ver [retencion.md](retencion.md), [recuperacion.md](recuperacion.md) e [incidentes.md](incidentes.md). Los incidentes 1 a 18 son los de D.12 y los incidentes 19 (reinicio del conector con re-captura) y 20 (fallo a mitad de una carga completa) los añadió el Apéndice A (A7).
+Ver [retencion.md](retencion.md), [recuperacion.md](recuperacion.md) e [incidentes.md](incidentes.md). Los incidentes 1 a 18 son los de la tabla original de D.12. Los incidentes 19 (reinicio del conector con re-captura) y 20 (fallo a mitad de una carga completa) los añadió el Apéndice A, ambos dentro de A7 (el 19 en el punto sobre los dos mecanismos de repetición y el 20 en el último punto, «Incidente 20 (nuevo)»); el catálogo del código los implementó en el Incremento B (`aa5654c`) y D.12 de la especificación los lista ya desde F8-G02.
 
 ## Laboratorio
 

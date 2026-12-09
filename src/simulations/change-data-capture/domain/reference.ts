@@ -7,6 +7,8 @@
  * el contrato K (`SourceScript`).
  */
 
+import { checkedAdd } from '../../../shared/numeric';
+
 /* ------------------------------ Tipos de entrada ------------------------------ */
 
 export interface OracleRow {
@@ -54,7 +56,10 @@ export interface OracleError {
 export interface ExpectedState {
   rows: Record<string, ExpectedRow>;
   count: number;
-  total: number;
+  /** Suma comprobada de los importes vigentes; `null` si algún importe no es entero seguro o la suma no es segura (ver `totalReason`). */
+  total: number | null;
+  /** Motivo por el que `total` es `null` (no evaluable); `null` si el total es válido. */
+  totalReason: string | null;
   /** Transacciones confirmadas al corte, en el orden en que se aplicaron. */
   committedTxIds: string[];
   /** Transacciones abortadas con `endAt ≤ cut.at` (sin efecto), en orden de `endAt`. */
@@ -78,12 +83,22 @@ const finish = (
   effects: Map<string, string[]>,
   error: OracleError | null,
 ): ExpectedState => {
-  let total = 0;
-  for (const r of live.values()) total += r.importe;
+  let total: number | null = 0;
+  let totalReason: string | null = null;
+  for (const [k, r] of live) {
+    const s = checkedAdd(total, r.importe);
+    if (!s.ok) {
+      total = null;
+      totalReason = `total no evaluable (clave ${k}): ${s.reason}`;
+      break;
+    }
+    total = s.value;
+  }
   return {
     rows: Object.fromEntries([...live].map(([k, r]) => [k, { cliente: r.cliente, importe: r.importe, rowVersion: r.rowVersion }])),
     count: live.size,
     total,
+    totalReason,
     committedTxIds: committed,
     abortedTxIds: aborted,
     txEffects: Object.fromEntries(effects),
@@ -92,8 +107,12 @@ const finish = (
 };
 
 /**
- * Algoritmo: pliegue sobre `Map` con copia de trabajo por transacción. Una transacción se aplica entera o, si es
- * incoherente, se aborta el cálculo con `error` (nunca una excepción opaca).
+ * Algoritmo: pliegue sobre `Map` con registro temporal de cambios (overlay) por transacción. Cada transacción se
+ * valida entera sobre el overlay, que solo guarda las claves que toca (coste proporcional a sus sentencias, no al
+ * tamaño del estado); si es coherente se aplica de forma atómica al mapa base, y si no, el cálculo se detiene con
+ * `error` (nunca una excepción opaca) dejando el mapa base intacto. El orden de iteración del mapa base es el mismo
+ * que produciría una copia completa: supervivientes en su posición y claves nuevas (o reinsertadas tras un borrado)
+ * al final, en orden de inserción.
  */
 export function expectedState(script: OracleScript, cut: { at: number }): ExpectedState {
   const live = new Map<string, MutableRow>();
@@ -118,35 +137,57 @@ export function expectedState(script: OracleScript, cut: { at: number }): Expect
       aborted.push(tx.txId);
       continue;
     }
-    const work = new Map<string, MutableRow>();
-    for (const [k, r] of live) work.set(k, { ...r });
-    const touched: string[] = [];
-    const touch = (k: string): void => {
-      if (!touched.includes(k)) touched.push(k);
-    };
-    for (let i = 0; i < tx.statements.length; i++) {
+    // Overlay de la transacción: claves del mapa base modificadas (copia), claves del base borradas y filas nuevas.
+    const modified = new Map<string, MutableRow>();
+    const removed = new Set<string>();
+    const added = new Map<string, MutableRow>();
+    const touched = new Set<string>();
+    const present = (k: string): boolean => added.has(k) || (live.has(k) && !removed.has(k));
+    let failure: OracleError | null = null;
+    for (let i = 0; i < tx.statements.length && failure === null; i++) {
       const st = tx.statements[i];
-      const fail = (reason: string): ExpectedState => finish(live, committed, aborted, effects, { txId: tx.txId, statementIndex: i, reason });
       if (st.kind === 'insert') {
-        if (work.has(st.row.txn)) return fail(`INSERT de clave ya existente: ${st.row.txn}`);
-        work.set(st.row.txn, { cliente: st.row.cliente, importe: st.row.importe, rowVersion: 1 });
-        touch(st.row.txn);
+        const k = st.row.txn;
+        if (present(k)) {
+          failure = { txId: tx.txId, statementIndex: i, reason: `INSERT de clave ya existente: ${k}` };
+          break;
+        }
+        modified.delete(k);
+        added.set(k, { cliente: st.row.cliente, importe: st.row.importe, rowVersion: 1 });
+        touched.add(k);
       } else if (st.kind === 'update') {
-        const cur = work.get(st.key);
-        if (!cur) return fail(`UPDATE de clave inexistente: ${st.key}`);
+        let cur = added.get(st.key) ?? modified.get(st.key);
+        if (!cur && live.has(st.key) && !removed.has(st.key)) {
+          cur = { ...(live.get(st.key) as MutableRow) };
+          modified.set(st.key, cur);
+        }
+        if (!cur) {
+          failure = { txId: tx.txId, statementIndex: i, reason: `UPDATE de clave inexistente: ${st.key}` };
+          break;
+        }
         if (st.set.cliente !== undefined) cur.cliente = st.set.cliente;
         if (st.set.importe !== undefined) cur.importe = st.set.importe;
         cur.rowVersion += 1;
-        touch(st.key);
+        touched.add(st.key);
       } else {
-        if (!work.delete(st.key)) return fail(`DELETE de clave inexistente: ${st.key}`);
-        touch(st.key);
+        if (!present(st.key)) {
+          failure = { txId: tx.txId, statementIndex: i, reason: `DELETE de clave inexistente: ${st.key}` };
+          break;
+        }
+        if (!added.delete(st.key)) {
+          removed.add(st.key);
+          modified.delete(st.key);
+        }
+        touched.add(st.key);
       }
     }
-    live.clear();
-    for (const [k, r] of work) live.set(k, r);
+    if (failure !== null) return finish(live, committed, aborted, effects, failure);
+    // Aplicación atómica: la transacción es válida y está confirmada.
+    for (const k of removed) live.delete(k);
+    for (const [k, r] of modified) live.set(k, r);
+    for (const [k, r] of added) live.set(k, r);
     committed.push(tx.txId);
-    effects.set(tx.txId, touched);
+    effects.set(tx.txId, [...touched]);
   }
   return finish(live, committed, aborted, effects, null);
 }
@@ -180,10 +221,14 @@ export interface Comparison {
   perKey: Record<string, KeyVerdict>;
   expectedRows: number;
   targetRows: number;
-  expectedTotal: number;
-  targetTotal: number;
-  /** destino − esperado. */
-  difference: number;
+  /** `null` si el total esperado no es evaluable (`expected.total`). */
+  expectedTotal: number | null;
+  /** `null` si algún importe del destino no es entero seguro o la suma no es segura. */
+  targetTotal: number | null;
+  /** destino − esperado; `null` si alguno de los totales no es evaluable. */
+  difference: number | null;
+  /** Motivo de que `expectedTotal`, `targetTotal` o `difference` sean `null`. */
+  totalReason: string | null;
   missing: string[];
   extra: string[];
   different: string[];
@@ -195,9 +240,17 @@ export interface Comparison {
 
 export function compareWithExpected(expected: ExpectedState, target: readonly TargetRow[]): Comparison {
   const groups = new Map<string, TargetRow[]>();
-  let targetTotal = 0;
+  let targetTotal: number | null = 0;
+  let totalReason: string | null = expected.totalReason;
   for (const r of target) {
-    targetTotal += r.importe;
+    if (targetTotal !== null) {
+      const s = checkedAdd(targetTotal, r.importe);
+      if (s.ok) targetTotal = s.value;
+      else {
+        targetTotal = null;
+        totalReason ??= `total del destino no evaluable (clave ${r.txn}): ${s.reason}`;
+      }
+    }
     const g = groups.get(r.txn);
     if (g) g.push(r);
     else groups.set(r.txn, [r]);
@@ -249,7 +302,8 @@ export function compareWithExpected(expected: ExpectedState, target: readonly Ta
     targetRows: target.length,
     expectedTotal: expected.total,
     targetTotal,
-    difference: targetTotal - expected.total,
+    difference: targetTotal === null || expected.total === null ? null : targetTotal - expected.total,
+    totalReason,
     missing,
     extra,
     different,

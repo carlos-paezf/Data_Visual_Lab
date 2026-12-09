@@ -9,8 +9,10 @@ export function metricsAt(run: Run, k: number, expected?: ExpectedState): Metric
   const s = stateAt(run, k);
   const c = s.counters;
   const out: Metric[] = [];
-  const m = (id: string, value: number, unit: MetricUnit, scope: Scope): void => void out.push({ id, value, unit, scope });
   const nul = (id: string, unit: MetricUnit, scope: Scope, reason: string): void => void out.push({ id, value: null, unit, scope, reason });
+  // Un valor que no es entero seguro no se publica (nunca se sustituye por 0): «no disponible» con motivo.
+  const m = (id: string, value: number, unit: MetricUnit, scope: Scope): void =>
+    Number.isSafeInteger(value) ? void out.push({ id, value: value === 0 ? 0 : value, unit, scope }) : nul(id, unit, scope, 'el valor no es un entero seguro: no se puede representar con exactitud');
   const g = (k2: string): number => c[k2] ?? 0;
   const strategy = run.config?.strategy ?? null;
   const cdc = strategy === 'log-cdc';

@@ -47,7 +47,7 @@ function ParamForm({ locked, preview }: { locked: boolean; preview: LabOffered }
   const experimental = useLab((s) => s.experimental);
   const noteOf = (key: string): string | null => {
     const a = preview.adjustments.filter((x) => x.param === key || x.param.split('/').includes(key));
-    return a.length > 0 ? `Se aceptará ${String(a[a.length - 1].value)}: ${a[a.length - 1].reason}.` : null;
+    return a.length > 0 ? `${a[a.length - 1].stage === 'effective' ? 'Efectivo' : 'Se aceptará'} ${String(a[a.length - 1].value)}: ${a[a.length - 1].reason}.` : null;
   };
   return (
     <form className="cdc-l5-form" onSubmit={(e) => e.preventDefault()} aria-label="Parámetros del experimento" data-testid="lab-params">
@@ -170,7 +170,7 @@ function Recon({ o }: { o: LabOutcome }) {
               <li key={c} data-testid={`lab-recon-${c}`}><ReconChip status={c} /> <b className="mono">{fmtInt(r.counts![c])}</b></li>
             ))}
           </ul>
-          <p data-testid="lab-diff">Esperado por el oráculo: {fmtInt(o.expectedRows)} filas y {fmtInt(o.expectedSum)} COP · destino: {fmtInt(r.aggregates.actualRows)} filas y {fmtInt(r.aggregates.actualSum)} COP · diferencia <b className="mono" data-testid="lab-diff-cop">{fmtDiff(r.aggregates.diffCOP)}</b> COP.</p>
+          <p data-testid="lab-diff">Esperado por el oráculo: {fmtInt(o.expectedRows)} filas y {o.expectedSum === null ? `total no evaluable (${o.expectedSumReason ?? 'sin motivo'})` : `${fmtInt(o.expectedSum)} COP`} · destino: {fmtInt(r.aggregates.actualRows)} filas y {fmtInt(r.aggregates.actualSum)} COP · diferencia <b className="mono" data-testid="lab-diff-cop">{fmtDiff(r.aggregates.diffCOP)}</b> COP.</p>
           {bad.length > 0 && (
             <p className="cdc-l5-keys" data-testid="lab-keys">{bad.slice(0, MAX_KEYS).map((x) => `${x.key} (${RECON_LABEL[x.status]})`).join(' · ')}{bad.length > MAX_KEYS ? ` · y ${fmtInt(bad.length - MAX_KEYS)} más` : ''}</p>
           )}

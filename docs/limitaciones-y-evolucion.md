@@ -140,9 +140,9 @@ Estado de la Fase 7 (Change Data Capture; 2026-12-09):
 
 - Sexto consumidor real del núcleo: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion y CDC, más el fixture. Detalle y límites propios en [change-data-capture/limitaciones.md](change-data-capture/limitaciones.md).
 - CDC registra dos ganchos de prueba, `window.__dvl_cdc` y `window.__dvl_cdc_lab`, solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausentes del build normal. El candado de evaluación también es pedagógico.
-- Limitaciones destacadas del modelo: una sola tabla y una sola partición, posiciones sintéticas consecutivas, sin protocolo de ningún producto, retención como ventana fija frente a los slots de PostgreSQL, listados SQL ilustrativos, capacidad del laboratorio (5.000 ofrecidos, 10.000 experimentales y síncronos: la revisión R4 observó un bloqueo de 17 a 21 s con 10.000 operaciones) y Firefox sin ejecutar.
+- Limitaciones destacadas del modelo: una sola tabla y una sola partición, posiciones sintéticas consecutivas, sin protocolo de ningún producto, retención como ventana fija frente a los slots de PostgreSQL, listados SQL ilustrativos, capacidad del laboratorio (5.000 ofrecidos, 10.000 experimentales y síncronos: a 10.000 operaciones la interfaz de producción se bloquea 0,8–1,0 s con el perfil por defecto; los 17–21 s observados por la revisión R4 corresponden solo al perfil extremo en Node, 10.000 filas iniciales, 100 % de duplicados y desorden, capacidad de cola 1; en revisión F8-G04) y Firefox sin ejecutar.
 - Cobertura académica **inferida**: no existe un programa de la asignatura en el repositorio ([change-data-capture/cobertura-academica.md](change-data-capture/cobertura-academica.md)).
-- Pendiente: regresión final de los seis simuladores y mediciones de rendimiento de CDC ([regresion.md](change-data-capture/regresion.md), [benchmarks.md](change-data-capture/benchmarks.md)).
+- Regresión final de los seis simuladores y mediciones de rendimiento de CDC: **hechas** ([regresion.md](change-data-capture/regresion.md), [benchmarks.md](change-data-capture/benchmarks.md)). Vitest 59 archivos / 1.787 pruebas; Playwright 3.288 aprobadas, 3 omitidas y 5 fallidas en la ejecución original durante ediciones concurrentes, aprobadas al repetirlas aisladas; E2E de CDC 1.180.
 
 ## Recomendaciones de evolución
 

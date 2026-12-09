@@ -47,14 +47,14 @@ La fuente de verdad es el código y las pruebas; estos documentos lo describen y
 
 | Documento | Contenido |
 |---|---|
-| [incidentes.md](incidentes.md) | Catálogo de los 20 incidentes (escrito a mano a partir de `domain/incidents.ts`) |
+| [incidentes.md](incidentes.md) | Catálogo de los 20 incidentes (tabla resumen generada desde `domain/incidents.ts`; detalle y notas manuales) |
 | [escenarios.md](escenarios.md) | Guiones y cifras normativas del caso base y variantes por capítulo |
 | [capitulos.md](capitulos.md) | Capítulos, vistas, variantes y preguntas (generado) |
 | [guia-docente.md](guia-docente.md) | Guía docente por capítulo (generada) |
 | [preguntas.md](preguntas.md) | Banco de preguntas (generado) |
 | [pruebas.md](pruebas.md) | Inventario de pruebas por archivo y tipo |
-| [regresion.md](regresion.md) | Regresión final (a completar) |
-| [benchmarks.md](benchmarks.md) | Mediciones de motor e interfaz (a completar) |
+| [regresion.md](regresion.md) | Regresión final de los seis simuladores (hecha) |
+| [benchmarks.md](benchmarks.md) | Mediciones de motor e interfaz |
 | [limitaciones.md](limitaciones.md) | Límites conocidos y diferidos |
 | [cobertura-academica.md](cobertura-academica.md) | Relación con temas de la asignatura (cobertura inferida) |
 | [bitacora.md](bitacora.md), [hallazgos.md](hallazgos.md) | Registro de la fase y hallazgos R1–R4 |
@@ -62,7 +62,7 @@ La fuente de verdad es el código y las pruebas; estos documentos lo describen y
 ## Documentos generados
 
 `guia-docente.md`, `preguntas.md` y `capitulos.md` se generan desde el código con `UPDATE_CDC_DOCS=1 npx vitest run cdc-docs` (prohibido con `CI`) y `tests/cdc-docs.test.ts` falla si quedan
-desactualizados. El resto de este directorio se mantiene a mano, incluido [incidentes.md](incidentes.md): no hay un test que lo compare con el catálogo, así que debe revisarse cuando cambie `domain/incidents.ts`.
+desactualizados. De [incidentes.md](incidentes.md) se genera solo la tabla resumen (entre los marcadores `generado:incidentes`) con `UPDATE_CDC_DOCS=1 npx vitest run cdc-incidents-docs`, que `tests/cdc-incidents-docs.test.ts` compara con el motor; su detalle y notas, y el resto de este directorio, se mantienen a mano.
 
 ## Convenciones de cifras
 

@@ -173,7 +173,9 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
   let inflight: Entry[] = [];
   let prematureOutstanding = 0;
 
-  const heldTotal = (): number => groups.reduce((n, g) => n + (g.released ? 0 : g.held.length), 0);
+  /** Eventos retenidos por grupos de desorden aún no liberados: contador incremental (antes se recorrían todos los grupos en cada operación: O(grupos × operaciones)). */
+  let heldCount = 0;
+  const heldTotal = (): number => heldCount;
   const holdingTotal = (): number => {
     let n = inflight.length;
     for (const b of buffers.values()) n += b.entries.length;
@@ -219,6 +221,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     if (g.released || g.held.length === 0) return;
     g.released = true;
     const entries = [...g.held].reverse();
+    heldCount -= g.held.length;
     g.held = [];
     for (const e of entries) ready.push(e);
     push(
@@ -246,7 +249,10 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
       groupOf.set(ev.offset + 1, g);
     }
     const held = !!g && !g.released;
-    if (held) (g as Group).held.push(entry);
+    if (held) {
+      (g as Group).held.push(entry);
+      heldCount++;
+    }
     else ready.push(entry);
     push(mkOp(t, actor, kind, code, { ...refs, eventId: ev.eventId, key, offset: ev.offset }, effect, { queue: { emitted: ev.offset }, ctr: { captured: 1, deliveries: 1, ...extraCtr }, pend: [[key, 1]] }, { detail }));
     if (held) {
@@ -803,6 +809,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     const lost: Entry[] = [...ready, ...inflight];
     for (const g of groups) {
       lost.push(...g.held);
+      heldCount -= g.held.length;
       g.held = [];
       g.released = true;
     }

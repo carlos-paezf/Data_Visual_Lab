@@ -21,6 +21,22 @@ async function open(page: Page, setup: string) {
   await page.locator('.app[data-ready="true"]').waitFor();
   await page.evaluate(`(() => { const s = window.__dvl.getState(); ${setup}; })()`);
   await page.waitForTimeout(450);
+  // F8-G01: con la CPU cargada, 450 ms fijos no bastaban para que el escenario terminara de ajustarse y la medición
+  // veía un desbordamiento transitorio (7 fallos de WebKit que pasan en serie). Se espera además a que la geometría
+  // del documento sea estable en dos lecturas consecutivas; un desbordamiento permanente sigue fallando abajo.
+  let prev = '';
+  await expect.poll(async () => {
+    const sig = await page.evaluate(() => {
+      const host = document.querySelector('.stage-svg')?.parentElement;
+      const svg = document.querySelector('.stage-svg');
+      if (!host || !svg) return 'sin-escenario';
+      const r = svg.getBoundingClientRect();
+      return `${host.scrollWidth}x${host.scrollHeight}/${host.clientWidth}x${host.clientHeight}/${Math.round(r.width)}x${Math.round(r.height)}`;
+    });
+    const stable = sig === prev;
+    prev = sig;
+    return stable;
+  }, { intervals: [100, 150, 250], timeout: 10_000 }).toBe(true);
 }
 
 const measure = (page: Page, main: string) => page.evaluate((mainSel) => {

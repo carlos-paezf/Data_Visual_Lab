@@ -1,6 +1,8 @@
 # Informe final · Fase 7: Full Load, carga incremental y Change Data Capture
 
-Fecha: 2026-12-09. Dirección técnica: Opus. Sin push: todos los commits son locales.
+Fecha: 2026-12-09. Dirección técnica: Opus. Sin push: todos los commits son locales (histórico, al cierre).
+
+> Estado vigente (2026-12-09, posterior al cierre): el commit `1a72bd7` se publicó en `origin/main` tras autorización expresa del director; la afirmación «sin push» describe el estado al cierre de la fase.
 
 ## Veredicto
 
@@ -47,8 +49,7 @@ quedan están declaradas y ninguna es bloqueante. **Listo para la Fase 8**, que 
   diferencial de 7.000 corridas terminó sin divergencias ocultas. Detalle en [hallazgos.md](hallazgos.md).
 - **Regresión final** ([regresion.md](regresion.md)):
   - `tsc` sin errores y Vitest con 59 archivos / 1.787 pruebas;
-  - Playwright de los 6 simuladores en Chromium y WebKit: 3.288 aprobadas, 3 omitidas y 5 intermitentes, que pasan
-    al repetirse aisladas;
+  - Playwright de los 6 simuladores en Chromium y WebKit: 3.288 aprobadas, 3 omitidas y 5 fallidas en la ejecución original durante ediciones concurrentes, que quedaron aprobadas al repetirse aisladas (no es una ejecución limpia de una sola pasada);
   - los E2E de CDC sobre el código final: 1.180;
   - build de producción con la CSP, sin ganchos ni fixtures y sin peticiones externas;
   - `npm audit` completo y de producción con 0 vulnerabilidades.

@@ -24,6 +24,7 @@ Resultado de ese recorrido: **17 archivos, 410 casos, 410 pasados, 0 fallidos** 
 |---|---:|---:|---|---|
 | `cdc-domain.test.ts` | 51 | 51 | Unitarias e invariantes | Resultados canónicos derivados del motor (Full Load 5/290.000, incremental 6/365.000/+75.000, CDC 5/290.000, C104 de dos eventos, tablas de LSN de A13, A201 sin efecto con `commit-only`, `as-read` con 99.000 en T007); columnas y versiones del origen; `validateScript` (A4); invariantes I1–I19 con prueba nombrada; semántica del consumidor y de la reconciliación |
 | `cdc-incidents.test.ts` | 21 | 21 | Integración por escenario | Catálogo declarativo (20 incidentes numerados, JSON serializable, escenarios ejecutables); cada incidente cambia el resultado del motor y su recuperación lo corrige |
+| `cdc-incidents-docs.test.ts` | 2 | 2 | Sincronía documental | La zona generada de `incidentes.md` (marcadores `generado:incidentes`) coincide con el motor; la generación es determinista y cubre los 20 incidentes |
 | `cdc-lab.test.ts` | 17 | 17 | Unitarias | Resolución solicitado → aceptado → efectivo con motivos, rechazo de combinaciones incompatibles, generador con semilla y `labExecute` |
 | `cdc-properties.test.ts` | 12 | 12 | **Propiedad** y **mutación** | 320 secuencias aleatorias con semilla (`CASES = 320`: abortadas e intercaladas, duplicados, reordenamientos, caídas del consumidor y reinicios) que deben converger al estado confirmado; y pruebas de mutación con `MutationHooks` (`breakVersionCheck`, `breakCommitOnly`, `breakGapDetection`) que hacen fallar la propiedad correspondiente, más políticas equivocadas detectadas por las mismas propiedades |
 | `cdc-differential.test.ts` | 18 | 23 | **Diferencial** | Motor frente al oráculo independiente: I16 (Full Load y CDC correctos frente al oráculo), I17, propiedad con guiones aleatorios, atomicidad (I9) y «ninguna divergencia oculta» con políticas incorrectas |
@@ -76,4 +77,4 @@ la regresión final de los seis simuladores está en [regresion.md](regresion.md
 
 - Firefox no se ejecuta: no arranca en este equipo (igual que en fases anteriores); no hay ningún resultado de Firefox.
 - Las cifras de E2E son recuentos de pruebas listadas; los resultados de la regresión final están en [regresion.md](regresion.md).
-- Las pruebas no verifican `incidentes.md` ni `escenarios.md` (documentos escritos a mano): solo los tres documentos generados tienen una prueba de sincronía.
+- Tienen prueba de sincronía los tres documentos generados (`cdc-docs.test.ts`) y la tabla resumen de `incidentes.md` (`cdc-incidents-docs.test.ts`); el detalle de `incidentes.md` y `escenarios.md` se escriben a mano y las pruebas no los verifican.

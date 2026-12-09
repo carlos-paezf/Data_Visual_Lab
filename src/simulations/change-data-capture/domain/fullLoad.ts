@@ -60,18 +60,23 @@ export function loadOnce(tl: SourceTimeline, cfg: Pick<FullLoadCfg, 'writeMode' 
       } else stagedRows.push([key, row]);
       if (failAt !== null && i + 1 === failAt) {
         failed = true;
+        // F8-G02: el indicador se fija ANTES de emitir la operación y viaja en su parche; antes se publicaba en la
+        // operación siguiente (ninguna sin reintento: quedaba `false`; con reintento: `true` tras recargar bien).
+        if (cfg.writeMode === 'truncate-insert') model.inconsistent = true;
         out.push(
-          mkOp(tt, 'snapshot', 'fail', 'sql.fullload.select', {}, `Falla la carga tras ${i + 1} fila(s)`, { ctr: { loadFailures: 1 } }, {
+          mkOp(tt, 'snapshot', 'fail', 'sql.fullload.select', {}, `Falla la carga tras ${i + 1} fila(s)`, { ctr: { loadFailures: 1 }, ...(cfg.writeMode === 'truncate-insert' ? { tgt: model.takePatch() } : {}) }, {
             note: cfg.writeMode === 'atomic-replace' ? 'La tabla temporal se descarta; el destino conserva su contenido anterior' : 'El destino queda publicado parcial',
           }),
         );
-        if (cfg.writeMode === 'truncate-insert') model.inconsistent = true;
         break;
       }
     }
     if (!failed) {
       const end = tt + 1;
-      out.push(mkOp(end, 'snapshot', 'end', 'sql.fullload.select', { lsn }, `Fin de la lectura: ${rows.length} fila(s)`, {}));
+      // Una carga completa terminada con éxito en `truncate-insert` vuelve a dejar el destino completo y consistente.
+      const clearsFlag = cfg.writeMode === 'truncate-insert' && model.inconsistent;
+      if (clearsFlag) model.inconsistent = false;
+      out.push(mkOp(end, 'snapshot', 'end', 'sql.fullload.select', { lsn }, `Fin de la lectura: ${rows.length} fila(s)`, clearsFlag ? { tgt: model.takePatch() } : {}));
       if (cfg.writeMode === 'atomic-replace') {
         const prev = model.keyCount();
         model.clear();

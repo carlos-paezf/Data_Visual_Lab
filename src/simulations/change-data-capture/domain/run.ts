@@ -65,7 +65,11 @@ export function estimateOperations(script: SourceScript, cfg: ResolvedConfig): n
     return base + (rereads ? rows * n : rows + statements * 2) + n * 2;
   }
   if (cfg.strategy === 'trigger') return base + rows + (cfg.schedule?.length ?? script.transactions.length + 1) * 2;
-  return base * 6 + script.initial.length * 8; // log-cdc: unas 6 operaciones por registro del log y 8 por fila de snapshot
+  // log-cdc: unas 6 operaciones por registro del log y 8 por fila de snapshot, más ~4 por entrega duplicada (queue.duplicate, deliver, skip/apply):
+  // los duplicados aleatorios (hasta 100 %) y los fijados por offset entran en la fórmula; el desorden solo reordena (≈0 operaciones extra) y la capacidad
+  // del consumidor cambia cuándo, no cuántas, operaciones se emiten (medido en F8-G04).
+  const dupFrac = (cfg.queue.random?.duplicatePct ?? 0) / 100;
+  return base * 6 + script.initial.length * 8 + Math.ceil(statements * 4 * dupFrac) + cfg.queue.duplicateOffsets.length * 4;
 }
 
 function execute(script: SourceScript, config: PipelineConfig, hooks: MutationHooks | undefined, scriptId: string): Run {

@@ -1,4 +1,4 @@
-import { labExecute, resolveLabParams } from './lab';
+import { LAB_WARN_MS, labExecute, resolveLabParams } from './lab';
 import type { LabAdjustment, LabExecution, LabParams, LabResolution } from './lab';
 import { metricsAt } from './metrics';
 import { reconcileAt } from './reconcile';
@@ -84,7 +84,7 @@ export function resolveOffered(input: unknown, experimental: boolean): LabOffere
     return resolveOfferedUnsafe(input, experimental);
   } catch {
     return {
-      status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], experimentalVolume: false, warnings: [],
+      status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], experimentalVolume: false, warnings: [], cost: null,
       reasons: ['rechazado: los parámetros no se pudieron leer de forma segura (propiedad que lanza o estructura no admisible)'],
     };
   }
@@ -117,6 +117,8 @@ function resolveOfferedUnsafe(input: unknown, experimental: boolean): LabOffered
   if (res.effective) {
     if (res.effective.abortPct >= 100) warnings.push('Todas las transacciones terminan en ROLLBACK: no hay cambios confirmados y la reconciliación coincidirá de forma trivial.');
     if (res.effective.operations === 0) warnings.push('Sin operaciones: el destino solo refleja la carga inicial.');
+    if (res.cost?.limited) warnings.push(`Coste limitado: ${res.adjustments.find((a) => a.param === 'initialRecords' && a.stage === 'effective')?.reason ?? 'se limitaron los registros iniciales'}.`);
+    else if (res.cost?.warn) warnings.push(`Coste estimado alto (≈${(res.cost.effective.ms / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} s de cómputo, aviso desde ${LAB_WARN_MS / 1000} s): la página puede quedar bloqueada durante la ejecución.`);
     if (experimentalVolume) warnings.push(`Volumen experimental (más de ${LAB_VOLUME_OFFERED.toLocaleString('es-CO')}): experimental y rotulado: puede bloquear la página alrededor de 1 s.`);
   }
   return { ...res, requested, adjustments, status, experimentalVolume, warnings };
@@ -224,7 +226,9 @@ export interface LabOutcome {
   readonly agree: boolean | null;
   readonly disagreements: readonly string[];
   readonly expectedRows: number;
-  readonly expectedSum: number;
+  /** Suma esperada por el oráculo; `null` si no es evaluable (ver `expectedSumReason`): nunca se sustituye por 0. */
+  readonly expectedSum: number | null;
+  readonly expectedSumReason: string | null;
   readonly operationsApplied: number;
   readonly ms: number;
 }
@@ -278,7 +282,7 @@ export function runLab(res: LabOffered, now: () => number = () => (typeof perfor
   }
   return {
     resolution: res, execution, profile: measureScript(execution.script), recon, metrics, oracle: cmp, agree: cmp ? disagreements.length === 0 : null, disagreements,
-    expectedRows: oracle.count, expectedSum: oracle.total, operationsApplied: k, ms: Math.round(now() - t0),
+    expectedRows: oracle.count, expectedSum: oracle.total, expectedSumReason: oracle.totalReason, operationsApplied: k, ms: Math.round(now() - t0),
   };
 }
 

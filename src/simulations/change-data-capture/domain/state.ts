@@ -1,7 +1,16 @@
 import type { Delta, Keyframe, Operation, Run, RunState, SourceView } from './types';
 import { copyDict, dict } from './util';
 
+/** Intervalo base (mínimo) entre keyframes, en operaciones del motor. */
 export const KEYFRAME_EVERY = 256;
+/** Intervalo máximo entre keyframes: acota el peor `stateAt` a ≤ 2048 deltas aplicados sobre una copia del keyframe. */
+export const KEYFRAME_MAX_EVERY = 2048;
+/** Presupuesto de entradas de estado retenidas en todos los keyframes (filas del origen y del destino, marcadores y pendientes). */
+export const KEYFRAME_BUDGET_CELLS = 1_000_000;
+
+// Cotas numéricas del estado (política F8-G03): los contadores (`counters`, `pending`, `target.commits`) suman, como mucho,
+// una unidad por operación y una ejecución tiene ≤ MAX_TOTAL_OPERATIONS (2·10^6) operaciones; LSN, posiciones y
+// versiones están acotados por el tamaño del guion (≤ 30 000 registros, ≤ 10 001 versiones). Todos ≪ 2^53−1.
 
 export function emptyState(): RunState {
   return {
@@ -86,14 +95,42 @@ export function project(initial: RunState, ops: readonly Operation[], k: number)
   return s;
 }
 
+const cellsOf = (s: RunState): number => Object.keys(s.source.rows).length + Object.keys(s.target.rows).length + Object.keys(s.target.markers).length + Object.keys(s.pending).length;
+
+/**
+ * Keyframes con espaciado adaptativo y determinista: el intervalo es un múltiplo `KEYFRAME_EVERY · 2^j` (tope `KEYFRAME_MAX_EVERY`) y crece
+ * mientras las entradas retenidas superen `KEYFRAME_BUDGET_CELLS`. Parte de una estimación con el tamaño inicial y, si el estado crece, se
+ * ralea (se conservan solo las posiciones múltiplos del nuevo intervalo). Cada keyframe guarda su `position` real; `stateAt` no supone el intervalo.
+ */
 export function buildKeyframes(initial: RunState, ops: readonly Operation[]): Keyframe[] {
-  const frames: Keyframe[] = [{ position: 0, state: cloneState(initial) }];
+  const first = cloneState(initial);
+  let frames: Keyframe[] = [{ position: 0, state: first }];
+  let cells = cellsOf(first);
+  let every = KEYFRAME_EVERY;
+  let lastCells = cells;
+  let sinceMeasure = 8;
+  const base = Math.max(1, cellsOf(initial));
+  while (every < KEYFRAME_MAX_EVERY && (ops.length / every) * base > KEYFRAME_BUDGET_CELLS) every *= 2;
   const s = cloneState(initial);
   for (let i = 0; i < ops.length; i++) {
     applyDelta(s, ops[i].delta);
     s.position = ops[i].index;
     s.clock = ops[i].at;
-    if ((i + 1) % KEYFRAME_EVERY === 0) frames.push({ position: i + 1, state: cloneState(s) });
+    if ((i + 1) % every === 0) {
+      const state = cloneState(s);
+      frames.push({ position: i + 1, state });
+      // El tamaño se mide cada 8 keyframes (el estado crece despacio) y se reutiliza entre medidas: contar claves cuesta ~10 % de copiar.
+      if (++sinceMeasure >= 8) {
+        sinceMeasure = 0;
+        lastCells = cellsOf(state);
+      }
+      cells += lastCells;
+      while (cells > KEYFRAME_BUDGET_CELLS && every < KEYFRAME_MAX_EVERY) {
+        every *= 2;
+        frames = frames.filter((f) => f.position % every === 0);
+        cells = frames.length * lastCells;
+      }
+    }
   }
   return frames;
 }
@@ -103,10 +140,18 @@ function clampK(run: Run, k: number): number {
   return Math.min(Math.max(0, Math.floor(k)), run.operations.length);
 }
 
-/** Estado tras aplicar `k` operaciones (keyframes cada 256). Función pura de (run, k): I11 e I12. */
+/** Estado tras aplicar `k` operaciones, desde el último keyframe con `position ≤ k` (búsqueda binaria). Función pura de (run, k): I11 e I12. */
 export function stateAt(run: Run, k: number): RunState {
   const n = clampK(run, k);
-  const frame = run.keyframes[Math.min(Math.floor(n / KEYFRAME_EVERY), run.keyframes.length - 1)];
+  const fr = run.keyframes;
+  let lo = 0;
+  let hi = fr.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fr[mid].position <= n) lo = mid;
+    else hi = mid - 1;
+  }
+  const frame = fr[lo];
   const s = cloneState(frame.state);
   for (let i = frame.position; i < n; i++) {
     applyDelta(s, run.operations[i].delta);

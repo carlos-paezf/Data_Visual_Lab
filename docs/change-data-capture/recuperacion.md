@@ -21,7 +21,7 @@ y borra los marcadores de borrado; es correcto porque el streaming continúa en 
 ## Guarda de progreso (R2-01, R4-02)
 
 Un re-snapshot que no hace avanzar la posición requerida no se repite sin fin: si `needed ≤ lastResnapNeeded` (sin progreso) o se alcanzaron `MAX_RECOVERY_CYCLES = 50` recuperaciones, el conector emite un `connector.recovery-required` **final** (`detail.final = true`,
-con la posición anterior y el motivo) y se detiene. La redacción de la especificación y de `hallazgos.md` habla de un estado `failed`; el código no tiene ese estado: usa `recovery-required` final (ver el informe de incoherencias del cierre).
+con la posición anterior y el motivo) y se detiene. La especificación (A2) dice expresamente «sin estado `failed` adicional» y `ConnectorStatus` (`domain/types.ts`) no lo incluye; solo la decisión inicial de R4-02 en `hallazgos.md` hablaba de un estado `failed`, que se sustituyó por el `recovery-required` final con `detail.final = true` (registro histórico, ver [limitaciones.md](limitaciones.md)).
 Tras la corrección R4, el caso `cut.at` dentro de la desconexión (que deja C104 abierta con BEGIN expirado) termina acotado en `recovery-required` tras ≤ 3 recuperaciones.
 
 ## Reinicio del conector (incidente 19)

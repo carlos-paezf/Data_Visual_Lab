@@ -39,7 +39,7 @@ Los escenarios `ties` usan el calendario `[500, 10600, 11000, 21000, 31000, 4250
 | Escenario | Filas | Suma (COP) | Divergencia (COP) | Clasificación | `transfer.rowsRead` |
 |---|---:|---:|---:|---|---:|
 | `base`, incremental por defecto (upsert, `none`, `timestamp`, `strict`) | 6 | 365.000 | +75.000 | 5 `match`, 1 `extra` (T003) | 8 |
-| `base`, `soft-delete` o `tombstone-table` | 5 | 290.000 | 0 | 5 `match` | pendiente de medición (no es una cifra fijada en pruebas) |
+| `base`, `soft-delete` o `tombstone-table` | 5 | 290.000 | 0 | 5 `match` | 9 (medido el 2026-12-09 ejecutando el motor, `metricsAt(run, run.operations.length)` de `transfer.rowsRead` con `runScenario(base, { strategy: 'incremental', deleteHandling })`; no es una cifra fijada en pruebas) |
 | `base`, trigger por defecto | 5 | 290.000 | 0 | 5 `match` | 9 |
 | `ties`, `strict` | 5 | 290.000 | −30.000 | 1 `missing` (T010) | n/d |
 | `ties`, `inclusive` o `composite` | 6 | 320.000 | 0 | 6 `match` | n/d |
