@@ -1,0 +1,16 @@
+/* Capítulo 12: Explorador de snapshots (todo bajo .wll). Tipografía ≥ 12 px; el estado nunca depende solo del color. */
+.wll {
+  .wll-snap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 10px; align-content: start; min-width: 0; }
+  .wll-snap > .wll-sim-label { grid-column: 1 / -1; }
+  .wll-snap-block { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; }
+  .wll-snap h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-snap p { margin: 2px 0; overflow-wrap: anywhere; }
+  .wll-snap .wll-table-wrap { max-height: clamp(120px, 24vh, 240px); }
+  .wll-snap-table th, .wll-snap-table td, .wll-snap-matrix th, .wll-snap-matrix td { font-size: max(0.9em, 12px); overflow-wrap: normal; word-break: normal; }
+  .wll-snap-table th, .wll-snap-table td.num, .wll-snap-matrix th { white-space: nowrap; }
+  .wll-snap-table th[scope='row'] { white-space: normal; }
+  .wll-snap-matrix td, .wll-snap-matrix thead th:not(:first-child) { text-align: center; min-width: 3em; }
+  .wll-snap-table tr[data-current] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
+  .wll-snap-table tr[data-state='expired'], .wll-snap-table tr[data-state='lost'] { color: var(--text-2); }
+  .wll-snap-table tr[data-state='expired'] th, .wll-snap-table tr[data-state='lost'] th { text-decoration: line-through; text-decoration-thickness: 1px; }
+}

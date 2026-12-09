@@ -7,6 +7,13 @@ import { ch06 } from './chapters/ch06';
 import { ch08 } from './chapters/ch08';
 import { ch07 } from './chapters/ch07';
 import { ch09 } from './chapters/ch09';
+import { ch10 } from './chapters/ch10';
+import { ch11 } from './chapters/ch11';
+import { ch12 } from './chapters/ch12';
+import { ch13 } from './chapters/ch13';
+import { ch14 } from './chapters/ch14';
+import { ch15 } from './chapters/ch15';
+import { ch16 } from './chapters/ch16';
 import type { Chapter, ChapterModule, Variant } from './chapters/common';
 
 export type { Chapter, ChapterFacts, StageId, Variant, WllQuestion } from './chapters/common';
@@ -28,15 +35,11 @@ export type { Chapter, ChapterFacts, StageId, Variant, WllQuestion } from './cha
  *  3. Estilos bajo `.wll` en `styles/` (el módulo importa cada archivo desde `app/App.tsx`).
  *  4. Listar el id en `Chapter.stages` del capítulo que la ofrece (varias vistas → pestañas).
  */
-export const CHAPTER_MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09];
+export const CHAPTER_MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16];
 export const CHAPTERS: readonly Chapter[] = CHAPTER_MODULES.map((m) => m.chapter);
 
-/** Capítulos de la especificación (X) pendientes. Solo declaración: sin contenido ni interfaz, y NO se muestran en el selector. */
-export const PENDING_CHAPTERS: readonly { readonly id: number; readonly title: string }[] = [
-  { id: 10, title: 'Transacciones' },
-  { id: 11, title: 'Concurrencia' }, { id: 12, title: 'Versionado y time travel' }, { id: 13, title: 'Escrituras y compactación' },
-  { id: 14, title: 'Rendimiento y costos' }, { id: 15, title: 'Gobernanza y decisión arquitectónica' }, { id: 16, title: 'Laboratorio' },
-];
+/** Capítulos de la especificación (X) sin implementar: tras el Incremento E no queda ninguno (los 16 están disponibles). */
+export const PENDING_CHAPTERS: readonly { readonly id: number; readonly title: string }[] = [];
 
 export const chapterOptionLabel = (c: Chapter): string => `${c.id}. ${c.title}`;
 export const isAvailableChapter = (id: number): boolean => CHAPTERS.some((c) => c.id === id);

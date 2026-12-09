@@ -6,6 +6,8 @@ import { asText, filesOf, totalsOf, type QueryRecord } from './runs';
 /** Consulta tipada que ejecutó el registro (el escenario las fija: Q-S2, ventas totales o ventas por ciudad). */
 export function queryObjectOf(run: Run, q: QueryRecord): Query {
   if (run.scenarioId === 'S2-read') return S2_QUERY;
+  // Capítulo 16: la ejecución del laboratorio guarda la consulta tipada que generó el dominio (`labQuery`).
+  if (run.scenarioId === 'E16-lab' && run.params['query']) return run.params['query'] as unknown as Query;
   return q.operators.some((o) => o.kind === 'Join') ? Q_BY_CITY : Q_TOTAL;
 }
 
@@ -20,8 +22,9 @@ export function planJsonOf(run: Run, q: QueryRecord, complete: boolean): string 
   const p = run.params;
   const requested = run.scenarioId === 'S2-read'
     ? { ...S2_OPTIMIZATIONS[asText(p['optimization']) as keyof typeof S2_OPTIMIZATIONS], statsPolicy: (p['statsPolicy'] === 'trust-stale' ? 'trust-stale' : 'safe') as 'safe' | 'trust-stale' }
+    : run.scenarioId === 'E16-lab' && p['optimizations'] ? { ...OPTIMIZATIONS_ALL, ...(p['optimizations'] as unknown as Partial<typeof OPTIMIZATIONS_ALL>) }
     : OPTIMIZATIONS_ALL;
-  const format = run.scenarioId === 'S2-read' ? (asText(p['format']) as Parameters<typeof resolveOptimizations>[1]) : run.profile === 'warehouse' ? 'segment' : 'parquet';
+  const format = run.scenarioId === 'S2-read' || run.scenarioId === 'E16-lab' ? (asText(p['format']) as Parameters<typeof resolveOptimizations>[1]) : run.profile === 'warehouse' ? 'segment' : 'parquet';
   const { effective, ignored } = resolveOptimizations(run.profile, format, requested);
   const operators: PlanOperator[] = q.operators.map((o) => ({ id: o.id, kind: o.kind as OperatorKind, description: o.description, params: o.params as Record<string, ParamValue> }));
   const plan: Plan = { profile: run.profile, source: run.profile === 'lake' ? 'lake-listing' : 'table', query: queryObjectOf(run, q), requested, effective, ignored, operators };

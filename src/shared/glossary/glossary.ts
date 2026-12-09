@@ -5,6 +5,13 @@
  * Convención: español como idioma principal y el término técnico en inglés tal como aparece
  * en la literatura. En su primera aparición se escribe «Término en español (English Term)».
  */
+import { WLL_E10_TERMS } from './wll-e/ch10';
+import { WLL_E11_TERMS } from './wll-e/ch11';
+import { WLL_E12_TERMS } from './wll-e/ch12';
+import { WLL_E13_TERMS } from './wll-e/ch13';
+import { WLL_E14_TERMS } from './wll-e/ch14';
+import { WLL_E15_TERMS } from './wll-e/ch15';
+import { WLL_E16_TERMS } from './wll-e/ch16';
 export interface GlossaryTerm {
   id: string;
   /** Término en español. */
@@ -214,13 +221,13 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'data-lineage', es: 'Linaje de datos', en: 'Data Lineage', modules: [...ETL, ...IVF, ...MED],
     definition: 'Registro de la procedencia de cada dato: de qué fuentes, lotes y registros proviene y qué reglas, en qué versión, lo transformaron.',
     note: 'No es el diagrama del pipeline: debe permitir ir de un indicador concreto a los registros de origen que lo componen.' },
-  { id: 'data-masking', es: 'Enmascaramiento', en: 'Data Masking', modules: [...ETL, ...IVF, ...MED],
+  { id: 'data-masking', es: 'Enmascaramiento', en: 'Data Masking', modules: [...ETL, ...IVF, ...MED, ...WLL],
     definition: 'Sustitución de parte de un valor sensible por caracteres de relleno para que no se muestre completo.',
     note: 'No es anonimización: lo que queda visible puede bastar para reidentificar a la persona.' },
   { id: 'pseudonymization', es: 'Seudonimización', en: 'Pseudonymization', modules: [...ETL, ...MED],
     definition: 'Sustitución de un identificador personal por un seudónimo estable, de modo que no pueda atribuirse a una persona sin información adicional guardada aparte.',
     note: 'El dato seudonimizado sigue siendo un dato personal: la reidentificación es posible con la información adicional.' },
-  { id: 'data-minimization', es: 'Minimización de datos', en: 'Data Minimization', modules: [...ETL, ...MED],
+  { id: 'data-minimization', es: 'Minimización de datos', en: 'Data Minimization', modules: [...ETL, ...MED, ...WLL],
     definition: 'Principio de recoger y conservar solo los datos personales necesarios para la finalidad declarada, y solo durante el tiempo necesario.',
     note: 'No es cifrar ni enmascarar: es no almacenar lo que no hace falta.' },
   { id: 'atomicity', es: 'Atomicidad', en: 'Atomicity', modules: [...ETL, ...CDC],
@@ -442,7 +449,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'seed', es: 'Semilla', en: 'Seed', modules: [...MED, ...CDC],
     definition: 'Valor inicial de un generador pseudoaleatorio: con la misma semilla y los mismos parámetros se obtienen exactamente los mismos datos.',
     note: 'Permite repetir un experimento; cambiar la semilla genera otro conjunto con las mismas propiedades estadísticas.' },
-  { id: 'time-travel', es: 'Consulta de versiones anteriores', en: 'Time Travel', modules: MED,
+  { id: 'time-travel', es: 'Consulta de versiones anteriores', en: 'Time Travel', modules: [...MED, ...WLL],
     definition: 'Capacidad de leer una tabla tal como estaba en una versión o instante anterior, sin alterar la versión vigente.',
     note: 'Solo es posible mientras el contenido de esa versión se conserve: la retención puede purgarlo. En los motores reales la ventana consultable está acotada por la retención del registro de cambios y la limpieza de archivos, y no sustituye a una copia de respaldo.' },
   { id: 'backfill', es: 'Carga retroactiva', en: 'Backfill', modules: MED,
@@ -451,7 +458,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'reprocessing', es: 'Reprocesamiento', en: 'Reprocessing', modules: MED,
     definition: 'Volver a ejecutar el pipeline sobre datos ya ingeridos, normalmente desde Bronze, para obtener de nuevo Silver y Gold con otras reglas o correcciones.',
     note: 'Es posible porque Bronze conserva el dato original; un reproceso idempotente da el mismo resultado si nada cambió.' },
-  { id: 'snapshot', es: 'Instantánea de versión', en: 'Snapshot', modules: MED,
+  { id: 'snapshot', es: 'Instantánea de versión', en: 'Snapshot', modules: [...MED, ...WLL],
     definition: 'Estado completo e inmutable de una tabla en una versión: sus datos, su manifiesto y el momento en que se publicó.',
     note: 'Cada publicación crea una instantánea nueva; las anteriores no se modifican.' },
   { id: 'rollback', es: 'Reversión', en: 'Rollback', modules: MED,
@@ -460,7 +467,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'restore', es: 'Restauración', en: 'Restore', modules: MED,
     definition: 'Crear una versión nueva cuyo contenido es una copia del de una versión anterior, de modo que el historial sigue creciendo.',
     note: 'Deja constancia de que se restauró y desde qué versión; solo es posible si el contenido de origen no fue purgado.' },
-  { id: 'retention', es: 'Retención', en: 'Retention', modules: MED,
+  { id: 'retention', es: 'Retención', en: 'Retention', modules: [...MED, ...WLL],
     definition: 'Política que fija cuánto tiempo o cuántas versiones se conservan; al vencer, el contenido se purga y solo permanece su rastro (manifiesto y acción registrada).',
     note: 'Un indicador de una versión purgada se muestra «no disponible», nunca 0.' },
   { id: 'schema-evolution', es: 'Evolución de esquemas', en: 'Schema Evolution', modules: [...MED, ...CDC],
@@ -487,16 +494,16 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'link-status', es: 'Vínculo inferido o declarado', en: 'Inferred and Declared Links', modules: MED,
     definition: 'Estado de un vínculo de linaje: confirmado (hay evidencia registrada), inferido (reconstruido del manifiesto) o declarado (solo afirmado en el catálogo).',
     note: 'Un vínculo inferido o declarado no debe presentarse como evidencia registrada.' },
-  { id: 'data-classification', es: 'Clasificación de datos', en: 'Data Classification', modules: MED,
+  { id: 'data-classification', es: 'Clasificación de datos', en: 'Data Classification', modules: [...MED, ...WLL],
     definition: 'Asignación de un nivel de sensibilidad (por ejemplo, público, interno o restringido) a cada dato o columna, que determina quién puede verlo y cómo se protege.',
     note: 'La clasificación la decide el Data Owner; clasificar no protege por sí solo: la política debe aplicarse.' },
   { id: 'controlled-deletion', es: 'Eliminación controlada', en: 'Controlled Deletion', modules: MED,
     definition: 'Borrado de datos decidido por una política (por ejemplo, de retención), con autor, motivo y registro de qué se eliminó y en qué capas.',
     note: 'Deja evidencia de la eliminación sin conservar el contenido eliminado.' },
-  { id: 'data-owner', es: 'Propietario de datos', en: 'Data Owner', modules: MED,
+  { id: 'data-owner', es: 'Propietario de datos', en: 'Data Owner', modules: [...MED, ...WLL],
     definition: 'Rol responsable de un conjunto de datos ante la organización: decide su clasificación, quién puede acceder y para qué se usa.',
     note: 'Decide qué se hace con el dato; no necesariamente lo administra ni lo opera.' },
-  { id: 'data-steward', es: 'Administrador de datos', en: 'Data Steward', modules: [...MED, ...CDC],
+  { id: 'data-steward', es: 'Administrador de datos', en: 'Data Steward', modules: [...MED, ...CDC, ...WLL],
     definition: 'Rol que vela por la calidad y el significado de los datos: define reglas y definiciones, y puede autorizar excepciones acotadas.',
     note: 'Aplica las políticas del Data Owner en el día a día; sus excepciones quedan registradas con su identificador. En la reconciliación de CDC decide qué se acepta o se corrige en el destino según la regla del dato.' },
   { id: 'data-custodian', es: 'Custodio de datos', en: 'Data Custodian', modules: MED,
@@ -706,6 +713,13 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'experimental-volume', es: 'Volumen experimental', en: 'Experimental Volume', modules: CDC,
     definition: 'Volumen de datos del laboratorio por encima del ofrecido por defecto, hasta el máximo del motor, que se ofrece rotulado como experimental.',
     note: 'El cálculo se hace en el navegador y puede tardar varios segundos.' },
+  ...WLL_E10_TERMS,
+  ...WLL_E11_TERMS,
+  ...WLL_E12_TERMS,
+  ...WLL_E13_TERMS,
+  ...WLL_E14_TERMS,
+  ...WLL_E15_TERMS,
+  ...WLL_E16_TERMS,
 ];
 
 export const termById = (id: string): GlossaryTerm | undefined => GLOSSARY.find((t) => t.id === id);

@@ -128,3 +128,17 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
   (a) cap. 3 Warehouse: el texto dice que los segmentos no se exponen como archivos, pero las métricas los rotulan
   «Archivos físicos/activos»; (b) Metadata Explorer: la columna «Identificador de campo» es muy ancha y los ids quedan
   alineados a la derecha bajo «Nombre».
+
+## Incremento E — capítulos 10–16 (16 capítulos, 12 vistas)
+
+- Sonnet: caps. 10 Transacciones, 11 Concurrencia, 12 Versionado y time travel, 13 Escrituras y compactación,
+  14 Rendimiento y costos, 15 Gobernanza y decisión, 16 Laboratorio (con los 18 incidentes); vistas Transaction
+  Viewer, Snapshot Explorer, Compaction Viewer, Workload & Cost Comparator, Governance Inspector; `PENDING_CHAPTERS`
+  vacío. Documentos generados y sincronizados (`tests/wll-docs.test.ts`, `UPDATE_WLL_DOCS=1`): `incidentes.md`,
+  `metricas.md`, `guia-docente.md`, `banco-preguntas.md`. Correcciones de los hallazgos (a) y (b) de D verificadas.
+- Verificación del agente: tsc limpio; Vitest 2712/2712; Playwright `wll*` + `library` 576/576; build sin `__dvl_wll`.
+  Opus repitió tsc y `tests/wll*` + plataforma: 892/892.
+- Opus — revisión visual (caps. 11 y 16 a 1280×720), para R3: el paso «Calcular el costo ilustrativo» del cap. 16
+  muestra entrada y resultado como claves internas y JSON crudo (`computeUnits`, `totalCostMilli`, `lines: [...]`);
+  en el cap. 11 la celda «Resultado» del escritor A queda cortada («publicó la»). El panel de métricas del cap. 14
+  muestra casi todo «no disponible».

@@ -2,14 +2,18 @@ import { create } from 'zustand';
 import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
-import { PROFILES, type ProfileId } from '../domain';
+import { INCIDENT_IDS, PROFILES, type LabHypothesis, type ProfileId } from '../domain';
 import { chapterById, CHAPTERS, isAvailableChapter, variantOf, variantsOf, type StageId } from '../content/chapters';
 import { QUESTIONS } from '../content/questions';
 import { isStageId } from '../content/stages';
 import { S2_DEFAULT, S2_FORMATS, S2_OPTIMIZATION_IDS, type S2Config } from './facts';
-import { experienceOf, s2ConfigFor, type ExperienceCtx, type S2Selection } from './experiences';
+import { EXPERIENCES, experienceOf, s2ConfigFor, type ExperienceCtx, type S2Selection } from './experiences';
+import { defer, labDefaultsFor, type LabSelection } from './lab';
 
-export type { S2Selection };
+export type { S2Selection, LabSelection };
+
+/** Borrador del formulario del laboratorio (capítulo 16): escribirlo NO ejecuta nada; solo `runLab` lo convierte en la selección vigente. */
+export interface LabDraft { readonly params: Readonly<Record<string, unknown>>; readonly hypothesis: LabHypothesis | null }
 
 export const MODULE_ID = 'warehouse-lake-lakehouse';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -38,12 +42,24 @@ export interface WllState {
   motion: MotionPref;
   question: { id: string; revealed: boolean } | null;
   notice: string | null;
+  /** Capítulo 16: selección vigente (la que produjo la ejecución mostrada), borrador del formulario y bandera «Ejecutando…». */
+  lab: LabSelection;
+  labDraft: LabDraft;
+  labRunning: boolean;
 
   set: (patch: Partial<Pick<WllState, 'showSide' | 'sideTab' | 'codeChoice' | 'showMetrics' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question' | 'notice' | 'stage'>>) => void;
   setChapter: (id: number) => boolean;
   setVariant: (id: string) => boolean;
   setFocus: (profile: ProfileId) => boolean;
   setS2: (patch: Partial<S2Selection>) => boolean;
+  /** Edita el borrador del laboratorio (`undefined` en un parámetro lo quita). No ejecuta. */
+  setLabDraft: (patch: { params?: Readonly<Record<string, unknown>>; hypothesis?: LabHypothesis | null }) => void;
+  /** Ejecuta el laboratorio con el borrador: cede el hilo para pintar «Ejecutando…», calcula (acotado por el límite declarado) y salta al final. */
+  runLab: () => Promise<void>;
+  /** Vuelve al borrador y a la ejecución por defecto de la variante. */
+  resetLab: () => void;
+  /** Elige el incidente que muestra la variante de incidentes (1–18). */
+  setIncident: (id: number) => boolean;
 }
 
 export const playback = createStepPlayback({
@@ -58,25 +74,28 @@ export function s2ConfigOf(variantId: string, sel: S2Selection): S2Config {
 }
 
 /** Contexto con el que una experiencia construye las ejecuciones de un capítulo. */
-export function ctxOf(chapterId: number, variantId: string, focus: ProfileId, s2: S2Selection): ExperienceCtx {
+export function ctxOf(chapterId: number, variantId: string, focus: ProfileId, s2: S2Selection, lab?: LabSelection): ExperienceCtx {
   const chapter = chapterById(chapterId);
-  return { chapter, variant: variantOf(chapter, variantId), focus, s2 };
+  return { chapter, variant: variantOf(chapter, variantId), focus, s2, ...(lab ? { lab } : {}) };
 }
 
 /** Número de pasos de la ejecución que conduce la reproducción con la selección dada. */
-export function stepsFor(chapterId: number, variantId: string, focus: ProfileId, sel: S2Selection): number {
-  const ctx = ctxOf(chapterId, variantId, focus, sel);
+export function stepsFor(chapterId: number, variantId: string, focus: ProfileId, sel: S2Selection, lab?: LabSelection): number {
+  const ctx = ctxOf(chapterId, variantId, focus, sel, lab);
   const built = experienceOf(ctx.chapter).build(ctx);
   return built.runs[built.driver].steps.length;
 }
 
 const first = CHAPTERS[0];
+/** Selección por defecto del laboratorio de una variante (solo la usa el capítulo 16; para los demás es inocua). */
+const labOf = (chapterId: number, variantId: string): LabSelection => labDefaultsFor(variantOf(chapterById(chapterId), variantId));
+const draftOf = (l: LabSelection): LabDraft => ({ params: { ...l.params }, hypothesis: l.hypothesis });
 const stageOf = (chapterId: number): StageId => chapterById(chapterId).stages[0];
 
 /** Mueve la reproducción tras un cambio de selección: al fin si estaba al final, o a la misma posición equivalente. */
-function resync(chapterId: number, variantId: string, focus: ProfileId, sel: S2Selection, keep: 'start' | 'end-or-same' | { position: number }): void {
+function resync(chapterId: number, variantId: string, focus: ProfileId, sel: S2Selection, keep: 'start' | 'end-or-same' | { position: number }, lab?: LabSelection): void {
   const before = playback.getSnapshot();
-  const steps = stepsFor(chapterId, variantId, focus, sel);
+  const steps = stepsFor(chapterId, variantId, focus, sel, lab);
   const atEnd = before.max > 0 && before.position >= before.max;
   playback.setSteps(steps);
   if (keep === 'start') playback.seek(0);
@@ -86,6 +105,7 @@ function resync(chapterId: number, variantId: string, focus: ProfileId, sel: S2S
 
 export const useWll = create<WllState>((set, get) => ({
   chapterId: first.id, variantId: variantsOf(first)[0].id, focus: variantsOf(first)[0].focus, s2: { profile: S2_DEFAULT.profile, format: S2_DEFAULT.format, optimization: S2_DEFAULT.optimization },
+  lab: labOf(first.id, variantsOf(first)[0].id), labDraft: draftOf(labOf(first.id, variantsOf(first)[0].id)), labRunning: false,
   stage: stageOf(first.id), showSide: true, sideTab: 'explain', codeChoice: 'step', showMetrics: true, teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null,
 
   set: (patch) => {
@@ -119,8 +139,9 @@ export const useWll = create<WllState>((set, get) => ({
     const variant = variantsOf(chapter)[0];
     const s = get();
     const next = experienceOf(chapter).adapt({ chapter, variant, focus: s.focus, s2: s.s2 });
-    set({ chapterId: id, variantId: variant.id, focus: next.focus, s2: next.s2, stage: stageOf(id), question: null, notice: null });
-    resync(id, variant.id, next.focus, next.s2, 'start');
+    const lab = labOf(id, variant.id);
+    set({ chapterId: id, variantId: variant.id, focus: next.focus, s2: next.s2, stage: stageOf(id), question: null, notice: null, lab, labDraft: draftOf(lab), labRunning: false });
+    resync(id, variant.id, next.focus, next.s2, 'start', lab);
     return true;
   },
 
@@ -130,8 +151,9 @@ export const useWll = create<WllState>((set, get) => ({
     if (typeof id !== 'string' || !variantsOf(chapter).some((v) => v.id === id)) return false;
     const exp = experienceOf(chapter);
     const next = exp.adapt({ chapter, variant: variantOf(chapter, id), focus: s.focus, s2: s.s2 });
-    set({ variantId: id, focus: next.focus, s2: next.s2, question: null, notice: null });
-    resync(s.chapterId, id, next.focus, next.s2, exp.onVariant);
+    const lab = labOf(s.chapterId, id);
+    set({ variantId: id, focus: next.focus, s2: next.s2, question: null, notice: null, lab, labDraft: draftOf(lab), labRunning: false });
+    resync(s.chapterId, id, next.focus, next.s2, exp.onVariant, lab);
     return true;
   },
 
@@ -142,7 +164,7 @@ export const useWll = create<WllState>((set, get) => ({
     if (!PROFILES.includes(profile) || !exp.focusable || profile === s.focus) return false;
     const position = exp.refocus ? exp.refocus(ctxOf(s.chapterId, s.variantId, s.focus, s.s2), s.focus, profile, playback.getSnapshot().position) : playback.getSnapshot().position;
     set({ focus: profile });
-    resync(s.chapterId, s.variantId, profile, s.s2, { position });
+    resync(s.chapterId, s.variantId, profile, s.s2, { position }, s.lab);
     return true;
   },
 
@@ -156,7 +178,50 @@ export const useWll = create<WllState>((set, get) => ({
     };
     if (next.profile === s.s2.profile && next.format === s.s2.format && next.optimization === s.s2.optimization) return false;
     set({ s2: next });
-    resync(s.chapterId, s.variantId, s.focus, next, 'end-or-same');
+    resync(s.chapterId, s.variantId, s.focus, next, 'end-or-same', s.lab);
+    return true;
+  },
+
+  setLabDraft: (patch) => {
+    if (patch === null || typeof patch !== 'object') return;
+    const d = get().labDraft;
+    const params: Record<string, unknown> = { ...d.params };
+    if (patch.params && typeof patch.params === 'object') for (const [k, v] of Object.entries(patch.params)) { if (v === undefined) delete params[k]; else params[k] = v; }
+    set({ labDraft: { params, hypothesis: Object.hasOwn(patch, 'hypothesis') ? (patch.hypothesis ?? null) : d.hypothesis } });
+  },
+
+  runLab: () => new Promise<void>((resolve) => {
+    const s0 = get();
+    if (s0.labRunning || experienceOf(chapterById(s0.chapterId)) !== EXPERIENCES.lab || s0.variantId === undefined) { resolve(); return; }
+    set({ labRunning: true });
+    defer(() => {
+      try {
+        const s = get();
+        const next: LabSelection = { params: { ...s.labDraft.params }, hypothesis: s.labDraft.hypothesis, incidentId: s.lab.incidentId };
+        const steps = stepsFor(s.chapterId, s.variantId, s.focus, s.s2, next); // el cálculo (acotado por el estimador) ocurre aquí, una sola vez
+        set({ lab: next });
+        playback.setSteps(steps);
+        playback.seek(steps);
+      } finally {
+        set({ labRunning: false });
+        resolve();
+      }
+    });
+  }),
+
+  resetLab: () => {
+    const s = get();
+    const lab = labOf(s.chapterId, s.variantId);
+    set({ lab, labDraft: draftOf(lab), labRunning: false, question: null });
+    resync(s.chapterId, s.variantId, s.focus, s.s2, 'start', lab);
+  },
+
+  setIncident: (id) => {
+    const s = get();
+    if (!Number.isSafeInteger(id) || !INCIDENT_IDS.includes(id) || id === s.lab.incidentId) return false;
+    const lab: LabSelection = { ...s.lab, incidentId: id };
+    set({ lab, question: null });
+    resync(s.chapterId, s.variantId, s.focus, s.s2, 'start', lab);
     return true;
   },
 }));

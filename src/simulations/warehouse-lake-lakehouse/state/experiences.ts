@@ -13,6 +13,7 @@
 import { PROFILES, type ProfileId, type Run } from '../domain';
 import type { Chapter, ChapterFacts, Variant } from '../content/chapters/common';
 import { s2Facts, scenarioFacts, profileFacts, type S2Config } from './facts';
+import { labRunFor, type LabSelection } from './lab';
 import { alignPositions, runFor, runsOf, translatePosition } from './runs';
 
 /** Selección del usuario sobre el escenario de consulta (capítulo 9): la variante fija la variante de estadísticas y la política. */
@@ -24,6 +25,8 @@ export interface ExperienceCtx {
   /** Perfil que conduce la reproducción (solo lo usa `comparator`). */
   readonly focus: ProfileId;
   readonly s2: S2Selection;
+  /** Capítulo 16: selección vigente del laboratorio (parámetros solicitados, hipótesis e incidente). Sin ella se usan los valores de la variante. */
+  readonly lab?: LabSelection;
 }
 
 export interface BuiltRuns {
@@ -91,6 +94,18 @@ const single: Experience = {
   adapt: ({ variant, s2 }) => ({ focus: variant.focus, s2 }),
 };
 
-export const EXPERIENCES = { comparator, query, run: single } as const satisfies Record<string, Experience>;
+/**
+ * `lab` (capítulo 16): la ejecución sale de la selección del laboratorio (`labExecute`, solicitado → aceptado → efectivo) o del incidente elegido
+ * (`runIncident`). La ejecución se calcula una vez por selección (caché de `state/lab.ts`); cambiar la selección es una acción explícita del estudiante.
+ */
+const lab: Experience = {
+  focusable: false, selectable: false, onVariant: 'start',
+  build: ({ variant, lab: sel }) => ({ runs: [labRunFor(variant, sel)], driver: 0 }),
+  align: (_built, position) => [position],
+  facts: (_ctx, built) => ({ ...NO_FACTS, run: profileFacts(built.runs[0]) }),
+  adapt: ({ variant, s2 }) => ({ focus: variant.focus, s2 }),
+};
+
+export const EXPERIENCES = { comparator, query, run: single, lab } as const satisfies Record<string, Experience>;
 export type ExperienceId = keyof typeof EXPERIENCES;
 export const experienceOf = (chapter: Chapter): Experience => EXPERIENCES[chapter.experience];

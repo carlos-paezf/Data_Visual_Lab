@@ -5,6 +5,7 @@ import { ChapterClosing } from '../src/simulations/warehouse-lake-lakehouse/comp
 import { MetricsPanel } from '../src/simulations/warehouse-lake-lakehouse/components/MetricsPanel';
 import { NarrativeCard } from '../src/simulations/warehouse-lake-lakehouse/components/NarrativeCard';
 import { CodePane, Explain, History, Inspector } from '../src/simulations/warehouse-lake-lakehouse/components/SidePanel';
+import { LabWorkspace } from '../src/simulations/warehouse-lake-lakehouse/components/lab/LabWorkspace';
 import { STAGE_VIEWS } from '../src/simulations/warehouse-lake-lakehouse/components/Stage';
 import { CHAPTERS } from '../src/simulations/warehouse-lake-lakehouse/content/chapters';
 import { presentStep } from '../src/simulations/warehouse-lake-lakehouse/content/present';
@@ -31,7 +32,9 @@ const SELECTIONS = [
 
 function surfaces(view: WllView, hidden: ReadonlySet<string>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const id of view.chapter.stages) out[`vista:${id}`] = domText(html(createElement(STAGE_VIEWS.find((v) => v.id === id)!.Component, { view, hidden, locked: true, reducedMotion: true })));
+  // Capítulo 16 (experiencia `lab`): el espacio de trabajo sustituye a la vista del escenario (no es una 13.ª vista).
+  if (view.chapter.experience === 'lab') out['vista:lab'] = domText(html(createElement(LabWorkspace, { view, hidden, locked: true, reducedMotion: true })));
+  else for (const id of view.chapter.stages) out[`vista:${id}`] = domText(html(createElement(STAGE_VIEWS.find((v) => v.id === id)!.Component, { view, hidden, locked: true, reducedMotion: true })));
   out.metricas = domText(html(createElement(MetricsPanel, { view, hidden })));
   out.metricasEsenciales = domText(html(createElement(MetricsPanel, { view, hidden, essential: true })));
   for (const choice of ['step', 'sql', 'plan'] as CodeChoice[]) {

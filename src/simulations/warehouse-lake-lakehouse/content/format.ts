@@ -26,7 +26,7 @@ export const COUNTER_LABEL: Readonly<Record<string, string>> = {
   duplicatesSoFar: 'Duplicados hasta aquí', filesWritten: 'Archivos escritos', rowsWritten: 'Filas escritas', deleteFilesWritten: 'Archivos de borrado escritos',
   filesRemoved: 'Archivos quitados', baseVersion: 'Versión base', candidateVersion: 'Versión candidata', published: 'Publicada (1 = sí)',
   expected: 'Versión esperada', actual: 'Versión vigente', swapped: 'Intercambio realizado (1 = sí)', versionId: 'Versión', retries: 'Reintentos',
-  expired: 'Versiones expiradas', retained: 'Versiones retenidas', deleted: 'Archivos eliminados', keptReferenced: 'Archivos conservados por referencia',
+  expired: 'Versiones expiradas', retained: 'Versiones retenidas', deleted: 'Archivos eliminados', keptReferenced: 'Archivos conservados por referencia', restoredFrom: 'Restaurada desde la versión',
 };
 
 export const OPERATOR_LABEL: Readonly<Record<string, string>> = {
@@ -42,6 +42,7 @@ export const STEP_KIND_LABEL: Readonly<Record<string, string>> = {
   'lake-put': 'Poner un objeto en el almacén', 'lake-remove': 'Quitar un objeto del almacén', maintenance: 'Mantenimiento', 'query-operator': 'Operador de la consulta',
   'query-unavailable': 'Consulta no disponible', 'query-error': 'Consulta con error', verdict: 'Comparación con el oráculo',
   inspect: 'Inspeccionar un objeto', catalog: 'Operación del catálogo', 'schema-reject': 'Intentar escribir un lote en la tabla', 'schema-change': 'Cambio de esquema',
+  compute: 'Simular el cómputo', cost: 'Calcular el costo ilustrativo', access: 'Decisión de acceso', 'lab-stage': 'Etapa del laboratorio', incident: 'Incidente simulado',
 };
 
 export const VERDICT_LABEL: Readonly<Record<string, string>> = { equivalent: 'equivalente al oráculo', divergent: 'DIVERGENTE del oráculo', 'not-evaluable': 'no evaluable' };

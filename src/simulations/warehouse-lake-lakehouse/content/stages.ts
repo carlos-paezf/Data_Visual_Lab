@@ -17,6 +17,11 @@ export const STAGE_REGISTRY = {
   formats: { label: 'Explorador de formatos de archivo', hint: 'El mismo contenido en CSV, JSON, Avro y Parquet' },
   parquet: { label: 'Inspector de Parquet', hint: 'Pie, grupos de filas, columnas y estadísticas de un archivo Parquet simulado' },
   metadata: { label: 'Explorador de metadatos', hint: 'Catálogo, esquema, manifiesto, versiones y estadísticas' },
+  transactions: { label: 'Visor de transacciones', hint: 'Archivos candidatos, puntero de versión, commits, abortos, huérfanos y lectores' },
+  snapshots: { label: 'Explorador de snapshots', hint: 'Versiones retenidas, lectura por versión, rollback y expiración' },
+  compaction: { label: 'Visor de compactación', hint: 'Archivos de datos y de borrado, tamaños, compactación y limpieza' },
+  cost: { label: 'Comparador de cargas y costos', hint: 'Separación de almacenamiento y cómputo, cargas de trabajo y costos ilustrativos' },
+  governance: { label: 'Inspector de gobernanza', hint: 'Roles, clasificación, enmascaramiento, auditoría, retención y decisión' },
 } as const satisfies Record<string, StageMeta>;
 
 /** Identificador de vista: derivado de las claves del registro (no se mantiene a mano en otro sitio). */

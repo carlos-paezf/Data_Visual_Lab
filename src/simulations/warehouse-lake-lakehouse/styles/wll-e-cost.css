@@ -1,0 +1,27 @@
+/* Capítulo 14: comparador de cargas y costos (todo bajo .wll). Tipografía ≥ 12 px; el estado nunca depende solo del color. */
+.wll {
+  .wll-cost { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .wll-cost h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-cost small { font-size: max(0.85em, 12px); }
+  .wll-cost .wll-table-wrap { max-height: clamp(120px, 26vh, 260px); }
+  .wll-cost .wll-table th, .wll-cost .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: normal; word-break: normal; }
+  .wll-cost .wll-table thead th { white-space: nowrap; }
+  .wll-cost .wll-table td.num { white-space: nowrap; }
+  .wll-cards { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  .wll-cards li { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; display: grid; gap: 2px; min-width: 0; font-size: max(0.95em, 13px); }
+  .wll-cards li[data-selected] { border: 2px solid var(--source); }
+  .wll-card-line { display: block; }
+  .wll-card-reason { color: var(--text-2); overflow-wrap: anywhere; }
+  .wll-bar { display: block; height: 12px; min-width: 60px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--panel); overflow: hidden; }
+  .wll-bar i { display: block; height: 100%; background: var(--source); }
+  .wll-track { display: flex; height: 10px; min-width: 120px; border: 1px solid var(--border-strong); border-radius: 3px; overflow: hidden; background: var(--panel); }
+  .wll-track i.w { background: repeating-linear-gradient(45deg, var(--border-strong) 0 2px, transparent 2px 4px); }
+  .wll-track i.e { background: var(--source); }
+  .wll-pick { display: inline-flex; gap: 6px; align-items: center; font-size: max(0.9em, 13px); }
+  .wll-pick select { max-width: 100%; min-height: 32px; font-size: max(0.9em, 13px); }
+  .wll-note { margin: 0; padding: 4px 8px; border-left: 3px solid var(--wll-hl, var(--border-strong)); overflow-wrap: anywhere; }
+  .wll-block { display: block; color: var(--text-2); }
+  .wll-linkbtn { background: transparent; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text); padding: 1px 8px; min-height: 24px; font: inherit; font-size: max(0.9em, 12px); cursor: pointer; text-align: left; }
+  .wll-linkbtn[aria-pressed='true'] { border-width: 2px; font-weight: 700; }
+  .wll-cost tr[data-selected] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
+}

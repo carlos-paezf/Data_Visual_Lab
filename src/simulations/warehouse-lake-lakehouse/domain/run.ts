@@ -104,7 +104,13 @@ export type StepKind =
   | 'inspect'
   | 'catalog'
   | 'schema-reject'
-  | 'schema-change';
+  | 'schema-change'
+  /* Pasos de los capítulos 14 a 16 (Incremento E). */
+  | 'compute'
+  | 'cost'
+  | 'access'
+  | 'lab-stage'
+  | 'incident';
 
 export interface CodeRef {
   readonly language: 'sql' | 'json' | 'text';

@@ -21,6 +21,12 @@ import '../styles/wll.css';
 import '../styles/wll-d.css';
 import '../styles/wll-d-a.css';
 import '../styles/wll-d-b.css';
+import '../styles/wll-e-tx.css';
+import '../styles/wll-e-snap.css';
+import '../styles/wll-e-compact.css';
+import '../styles/wll-e-cost.css';
+import '../styles/wll-e-gov.css';
+import '../styles/wll-e-lab.css';
 
 const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
 

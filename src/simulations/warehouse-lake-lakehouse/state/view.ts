@@ -7,6 +7,7 @@ import { stepLine } from '../content/present';
 import { experienceOf } from './experiences';
 import type { S2Facts } from './facts';
 import { metricsAt, queryAt, queriesOf, stateOf, type MetricValue } from './runs';
+import type { LabSelection } from './lab';
 import { ctxOf, modes, playback, useWll, type S2Selection } from './store';
 
 /** Rótulo neutro de una variante bajo el candado (coincide con el de la cabecera compartida). */
@@ -56,8 +57,8 @@ function column(run: Run, position: number): ColumnView {
 }
 
 /** Modelo de vista: función pura de la selección y la posición (sin React), reutilizada por las pruebas. La construye la experiencia del capítulo. */
-export function buildView(chapterId: number, variantId: string, focus: ProfileId, selection: S2Selection, position: number): WllView {
-  const ctx = ctxOf(chapterId, variantId, focus, selection);
+export function buildView(chapterId: number, variantId: string, focus: ProfileId, selection: S2Selection, position: number, lab?: LabSelection): WllView {
+  const ctx = ctxOf(chapterId, variantId, focus, selection, lab);
   const exp = experienceOf(ctx.chapter);
   const built = exp.build(ctx);
   const at = exp.align(built, position);
@@ -73,8 +74,9 @@ export function useView(): WllView {
   const variantId = useWll((s) => s.variantId);
   const focus = useWll((s) => s.focus);
   const s2 = useWll((s) => s.s2);
+  const lab = useWll((s) => s.lab);
   const snapshot = usePlaybackSnapshot(playback);
-  return useMemo(() => buildView(chapterId, variantId, focus, s2, snapshot.position), [chapterId, variantId, focus, s2, snapshot.position]);
+  return useMemo(() => buildView(chapterId, variantId, focus, s2, snapshot.position, lab), [chapterId, variantId, focus, s2, lab, snapshot.position]);
 }
 
 /** Texto para el anuncio y la línea de progreso. */

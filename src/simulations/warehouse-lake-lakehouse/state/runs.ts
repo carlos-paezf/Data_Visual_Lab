@@ -315,8 +315,21 @@ export function metricsAt(run: Run, position: number): readonly MetricValue[] {
   return out;
 }
 
-/** Etiqueta y definición de una métrica del catálogo del dominio (D.13). */
-export const metricInfo = (id: string): { label: string; unit: string; definition: string; limitation: string } => {
+/**
+ * Rótulos propios del perfil Warehouse: el motor administra segmentos internos que NO se exponen como archivos (D.6), así que las métricas de
+ * «archivos» se presentan como segmentos internos. Solo cambia el rótulo y la definición mostrados: los valores y el catálogo del dominio son los mismos.
+ */
+export const WAREHOUSE_METRIC_TEXT: Readonly<Record<string, { label: string; definition: string; unit: string }>> = {
+  physicalFiles: { label: 'Segmentos físicos simulados (internos del motor)', unit: 'segmentos', definition: 'Segmentos que el motor administra para la tabla, de cualquier estado. Son internos: no se exponen como archivos.' },
+  activeFiles: { label: 'Segmentos activos (internos del motor)', unit: 'segmentos', definition: 'Segmentos que referencia la versión vigente. Son internos del motor.' },
+  obsoleteFiles: { label: 'Segmentos obsoletos (internos del motor)', unit: 'segmentos', definition: 'Segmentos de versiones retenidas o expiradas que la vigente ya no usa. Son internos del motor.' },
+  orphanFiles: { label: 'Segmentos huérfanos (internos del motor)', unit: 'segmentos', definition: 'Segmentos escritos que ninguna versión referencia. Son internos del motor.' },
+};
+
+/** Etiqueta y definición de una métrica del catálogo del dominio (D.13); con el perfil Warehouse, las de archivos se rotulan como segmentos internos. */
+export const metricInfo = (id: string, profile?: ProfileId): { label: string; unit: string; definition: string; limitation: string } => {
   const d = METRIC_CATALOG.find((m) => m.id === id);
-  return d ? { label: d.label, unit: d.unit, definition: d.definition, limitation: d.limitation } : { label: id, unit: '', definition: '', limitation: '' };
+  const base = d ? { label: d.label, unit: d.unit, definition: d.definition, limitation: d.limitation } : { label: id, unit: '', definition: '', limitation: '' };
+  const w = profile === 'warehouse' ? WAREHOUSE_METRIC_TEXT[id] : undefined;
+  return w ? { ...base, ...w } : base;
 };

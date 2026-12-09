@@ -17,4 +17,11 @@
   .wll-chips li[data-selected] { border-width: 2px; font-weight: 700; }
   .wll-cap { text-align: left; font-weight: 600; font-size: max(0.9em, 13px); padding: 2px 6px; }
   .wll-formats .wll-table-wrap, .wll-parquet .wll-table-wrap, .wll-meta .wll-table-wrap { max-height: 260px; }
+  /* Tabla de esquema: el identificador de campo es una columna estrecha alineada a la izquierda (el encabezado se parte en dos líneas). */
+  .wll-schema-table { table-layout: fixed; }
+  .wll-schema-table col.col-id { width: 9.5em; }
+  .wll-schema-table col.col-type { width: 9em; }
+  .wll-schema-table col.col-req { width: 8em; }
+  .wll-schema-table th.col-id, .wll-schema-table td.col-id { text-align: left; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .wll-schema-table th, .wll-schema-table td { overflow-wrap: anywhere; }
 }

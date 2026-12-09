@@ -1,0 +1,24 @@
+/* Capítulo 16: espacio de trabajo del laboratorio y de los incidentes (todo bajo .wll). Tipografía ≥ 12 px; el estado lleva glifo y palabra, nunca solo color. */
+.wll {
+  .wll-lab { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .wll-lab h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-lab .wll-table-wrap { max-height: clamp(120px, 28vh, 280px); }
+  .wll-lab .wll-table th, .wll-lab .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-lab-note { margin: 0; font-size: max(0.85em, 12px); overflow-wrap: anywhere; }
+  .wll-lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 12px; align-items: end; }
+  .wll-lab-grid label { display: grid; gap: 2px; min-width: 0; font-size: max(0.9em, 12px); }
+  .wll-lab-grid input[type='number'], .wll-lab-grid input[type='text'], .wll-lab-grid select, .wll-lab-select select { min-height: 32px; max-width: 100%; font: inherit; }
+  .wll-lab-checks, .wll-lab-hyp { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 10px; margin: 0; min-width: 0; }
+  .wll-lab-check { display: inline-flex; flex-direction: row; gap: 6px; align-items: center; }
+  .wll-lab-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .wll-lab-running { margin: 4px 0 0; padding: 4px 8px; border-left: 3px solid var(--wll-hl, var(--border-strong)); }
+  .wll-lab-reasons { margin: 4px 0 0; padding-left: 18px; list-style: none; overflow-wrap: anywhere; }
+  .wll-lab-reason { display: inline; }
+  .wll-lab-select { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .wll-lab [data-state='rejected'], .wll-lab [data-state='refuted'] { border-left: 3px dashed var(--wll-diff); padding-left: 6px; }
+  .wll-lab [data-state='confirmed'], .wll-lab [data-state='ok'] { border-left: 3px solid var(--wll-ok); padding-left: 6px; }
+  .wll-lab [data-state='warn'] { border-left: 3px double var(--wll-hl); padding-left: 6px; }
+  .wll-lab [data-done='true'] { border-color: var(--wll-ok); font-weight: 600; }
+  .wll-lab tr[data-holds='false'] { background: color-mix(in srgb, var(--wll-diff) 10%, transparent); }
+  .wll-lab [data-available='false'] td { color: var(--text-2); }
+}

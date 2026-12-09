@@ -65,8 +65,20 @@ export interface WllQuestion extends QuestionContent {
   leaks: readonly string[];
 }
 
+/** Guía docente de un capítulo (se muestra en el panel docente y se vuelca a `docs/warehouse-lake-lakehouse/guia-docente.md`). Sin cifras: salen del simulador. */
+export interface TeacherGuide {
+  readonly minutes: number;
+  readonly prepare: readonly string[];
+  readonly steps: readonly string[];
+  readonly discuss: readonly string[];
+  readonly pitfalls: readonly string[];
+  readonly assess: readonly string[];
+}
+
 export interface ChapterModule {
   readonly chapter: Chapter;
+  /** Guía docente ampliada (capítulos 10 a 16). */
+  readonly guide?: TeacherGuide;
   readonly questions: readonly WllQuestion[];
   readonly elementKeys?: Readonly<Record<string, string>>;
 }

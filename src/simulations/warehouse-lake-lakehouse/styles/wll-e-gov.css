@@ -1,0 +1,20 @@
+/* Capítulo 15: Inspector de gobernanza (todo bajo .wll). Tipografía ≥ 12 px; el estado lleva glifo y palabra, nunca solo color. */
+.wll {
+  .wll-gov { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .wll-gov h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-gov small { font-size: max(0.85em, 12px); }
+  .wll-gov .wll-table-wrap { max-height: clamp(120px, 26vh, 260px); }
+  .wll-gov .wll-table th, .wll-gov .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-gov-note { margin: 4px 0 0; font-size: max(0.85em, 12px); }
+  .wll-gov-summary { margin: 2px 0 4px; }
+  .wll-gov-chip { display: inline-flex; gap: 4px; align-items: baseline; border: 1.5px solid var(--border-strong); border-radius: 999px; padding: 0 8px; font-size: max(0.9em, 12px); white-space: nowrap; }
+  .wll-gov-chip.ok { border-color: var(--wll-ok); }
+  .wll-gov-chip.no { border-color: var(--wll-diff); border-style: dashed; }
+  .wll-gov-reads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+  .wll-gov-read, .wll-gov-decision { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; margin-bottom: 6px; }
+  .wll-gov-read p, .wll-gov-decision p { margin: 2px 0; overflow-wrap: anywhere; }
+  .wll-gov-rows { display: grid; gap: 6px; }
+  .wll-gov-decision .wll-chips { margin: 2px 0 6px; }
+  .wll-gov-blockers { margin: 4px 0 0; padding-left: 18px; font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-gov-decision tr[data-winner] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); font-weight: 600; }
+}

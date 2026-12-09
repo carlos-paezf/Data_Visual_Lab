@@ -20,11 +20,12 @@ const statsText = (s: ManifestEntry['stats']): string => (s === null ? 'sin esta
 function SchemaTable({ schema, current, consumer }: { schema: SchemaModel; current: boolean; consumer: boolean }) {
   return (
     <div className="wll-table-wrap" tabIndex={0} role="region" aria-label={`Esquema ${schema.id} (tabla desplazable)`} data-testid={`meta-schema-${schema.id}`}>
-      <table className="wll-table">
+      <table className="wll-table wll-schema-table">
         <caption className="wll-cap">{consumer ? 'Esquema de lectura' : 'Esquema'} {schema.id}{current ? ' · vigente' : ''}</caption>
-        <thead><tr><th scope="col">{consumer ? 'Posición' : 'Identificador de campo'}</th><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Obligatorio</th></tr></thead>
+        <colgroup><col className="col-id" /><col className="col-name" /><col className="col-type" /><col className="col-req" /></colgroup>
+        <thead><tr><th scope="col" className="col-id">{consumer ? 'Posición' : 'Identificador de campo'}</th><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Obligatorio</th></tr></thead>
         <tbody>{schema.fields.map((f) => (
-          <tr key={f.id} data-testid={`meta-field-${schema.id}-${f.id}`}><td className="num">{fmtInt(f.id)}</td><th scope="row">{f.name}</th><td>{f.type}</td><td>{f.required ? 'sí' : 'no'}</td></tr>
+          <tr key={f.id} data-testid={`meta-field-${schema.id}-${f.id}`}><td className="col-id">{fmtInt(f.id)}</td><th scope="row">{f.name}</th><td>{f.type}</td><td>{f.required ? 'sí' : 'no'}</td></tr>
         ))}</tbody>
       </table>
     </div>

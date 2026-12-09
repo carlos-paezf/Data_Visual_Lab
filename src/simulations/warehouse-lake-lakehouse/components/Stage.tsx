@@ -9,6 +9,12 @@ import { StorageExplorer } from './views/StorageExplorer';
 import { FileFormatExplorer } from './views/FileFormatExplorer';
 import { ParquetInspector } from './views/ParquetInspector';
 import { MetadataExplorer } from './views/MetadataExplorer';
+import { TransactionViewer } from './views/TransactionViewer';
+import { SnapshotExplorer } from './views/SnapshotExplorer';
+import { CompactionViewer } from './views/CompactionViewer';
+import { WorkloadCostComparator } from './views/WorkloadCostComparator';
+import { GovernanceInspector } from './views/GovernanceInspector';
+import { LabWorkspace } from './lab/LabWorkspace';
 import type { StageViewProps } from './views/types';
 
 type StageComponent = (p: StageViewProps) => React.ReactNode;
@@ -25,6 +31,11 @@ const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
   formats: FileFormatExplorer,
   parquet: ParquetInspector,
   metadata: MetadataExplorer,
+  transactions: TransactionViewer,
+  snapshots: SnapshotExplorer,
+  compaction: CompactionViewer,
+  cost: WorkloadCostComparator,
+  governance: GovernanceInspector,
 };
 
 interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }
@@ -44,6 +55,8 @@ export function Stage(props: StageViewProps) {
   const set = useWll((s) => s.set);
   const offered = props.view.chapter.stages;
   const current = resolveStage(offered, stored);
+  // Capítulo 16 (experiencia `lab`): el espacio de trabajo del laboratorio NO es una 13.ª vista; sustituye al escenario y respeta el candado (`hidden`).
+  if (props.view.chapter.experience === 'lab') return <LabWorkspace {...props} />;
   const def = stageViewById(current);
   if (!def) return null;
   const View = def.Component;
