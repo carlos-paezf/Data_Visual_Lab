@@ -1,4 +1,5 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
+import { changeDataCapture } from '../simulations/change-data-capture';
 import { dataQuality } from '../simulations/data-quality';
 import { etlVsElt } from '../simulations/etl-vs-elt';
 import { integrationVsFederation } from '../simulations/integration-vs-federation';
@@ -9,7 +10,7 @@ const planned = (id: string, title: string, term: string, summary: string, topic
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation` y `medallion` están implementados.
+ * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion` y `change-data-capture` están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
@@ -18,9 +19,7 @@ export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: dataQuality },
   { status: 'available', module: integrationVsFederation },
   { status: 'available', module: medallion },
-  planned('cdc', 'Captura de datos de cambio', 'Change Data Capture (CDC)',
-    'Propagación de inserciones, actualizaciones y borrados desde el registro de transacciones.',
-    ['Log de transacciones', 'Orden', 'Instantánea inicial']),
+  { status: 'available', module: changeDataCapture },
   planned('warehouse-lake-lakehouse', 'Data Warehouse, Data Lake y Lakehouse', 'Data Warehouse vs. Data Lake vs. Lakehouse',
     'Esquema en escritura o en lectura, formatos, gobierno y tipos de carga de trabajo.',
     ['Schema-on-write', 'Schema-on-read', 'Formatos de tabla']),

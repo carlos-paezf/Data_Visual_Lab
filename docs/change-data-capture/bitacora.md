@@ -98,3 +98,17 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
   importa de sí mismo y de `src/shared`.
 - Tiempos del motor en Node (medianas, n = 3, indicativos): log-CDC `labExecute` 8 / 21 / 69 / 185 / 798 ms para
   100 / 500 / 2.000 / 5.000 / 10.000 operaciones de origen (≈81.000 operaciones en el Run a 10.000); `stateAt` ≤ 3 ms.
+
+## Incremento C · experiencia vertical (2026-12-08)
+
+- Sonnet: módulo `change-data-capture` disponible en el catálogo (sustituye `planned('cdc')`); armazón compartido;
+  capítulos 1 y 2 completos, 3–16 «en preparación»; diagrama principal con animación derivada de la operación;
+  comparador de estrategias, matriz de reconciliación y vista de transacciones; código sincronizado; candado con
+  `concealedKeys` y prueba de fugas textuales; documentos generados (`tests/cdc-docs.test.ts`); gancho
+  `window.__dvl_cdc` solo en DEV / `VITE_DVL_BENCH=1`. Glosario central: +13 términos y módulo añadido a 11 existentes.
+- Validación de Opus sobre capturas: 3 defectos (desborde de «Antes → después» a 1280×720, conclusión recortada a
+  1920×1080, ficha animada sobre el rótulo del Extractor) + densidad en Presentación. Corregidos con aserciones E2E
+  geométricas. Nota: las capturas se generan con factor de escala 2.
+- Andamiaje del Incremento D: registros por línea (`views/lN`, `styles/lN.css`, `domain/code/lN.ts`, guía dentro de
+  cada `chNN.ts`); pruebas de módulo y E2E recorren automáticamente los capítulos disponibles.
+- Pruebas (Sonnet, en solitario): `tsc` OK; Vitest 1594 OK; Playwright `cdc` + `library` 96 OK en Chromium y WebKit.
