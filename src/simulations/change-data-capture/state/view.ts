@@ -58,6 +58,8 @@ export interface TargetRowView {
 export interface TargetView {
   readonly id: string;
   readonly label: string;
+  /** Rótulo bajo el candado (neutro si el nombre de la estrategia delata el desenlace). */
+  readonly lockedLabel: string;
   readonly strategy: Strategy;
   readonly primary: boolean;
   readonly run: Run;
@@ -195,7 +197,7 @@ function buildTarget(cr: CdcRun, i: number, position: number, clock: number, act
   const exp = expectedAt(cr.script, at);
   const rows = targetRows(prev, state, true);
   return {
-    id: sr.spec.id, label: sr.spec.label, strategy: run.config?.strategy ?? 'full-load', primary: isPrimary, run, position: pos, state, rows,
+    id: sr.spec.id, label: sr.spec.label, lockedLabel: sr.spec.lockedLabel ?? sr.spec.label, strategy: run.config?.strategy ?? 'full-load', primary: isPrimary, run, position: pos, state, rows,
     count: Object.values(state.target.rows).reduce((n, l) => n + l.length, 0),
     sum: Object.values(state.target.rows).reduce((n, l) => n + l.reduce((m, r) => m + (typeof r.importe === 'number' ? r.importe : 0), 0), 0),
     recon: reconcileAt(run, pos, exp), metrics: metricsAt(run, pos, exp),

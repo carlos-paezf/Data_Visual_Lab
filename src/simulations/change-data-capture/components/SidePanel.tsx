@@ -3,9 +3,11 @@ import { CodeListing } from '../../../shared/code-viewer/CodeListing';
 import { firstMention, termById, type GlossaryTerm } from '../../../shared/glossary/glossary';
 import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
-import { activeLines, CODE_KINDS, DISCLAIMER, listingOf, LISTINGS, type CodeKind } from '../domain/code';
+import { activeLines, CODE_KINDS, DISCLAIMER, listingOf, LISTINGS, type CodeKind, type CodeLang } from '../domain/code';
+import { preferredListings } from '../content/chapters';
 import { ACTOR_LABEL } from '../content/format';
-import { maskedEffect, maskedLabel, maskedType, maskedWhy } from '../content/narrative';
+import { maskedChangeValue } from '../content/mask';
+import { isMasked, maskedEffect, maskedLabel, maskedNote, maskedType, maskedWhy } from '../content/narrative';
 import { playback, useCdc, type CodeChoice, type SideTab } from '../state/store';
 import type { CdcView } from '../state/view';
 
@@ -14,24 +16,41 @@ const SQL_KEYWORDS: ReadonlySet<string> = new Set([
   'AFTER', 'OR', 'ON', 'FOR', 'EACH', 'ROW', 'EXECUTE', 'FUNCTION', 'ORDER', 'BY', 'FULL', 'OUTER', 'JOIN', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'AS', 'IS', 'NULL', 'COALESCE',
 ]);
 const PSEUDO_KEYWORDS: ReadonlySet<string> = new Set(['si', 'para', 'en', 'mientras', 'es', 'o', 'no', 'al', 'antes', 'que']);
+/** El resaltado depende del lenguaje declarado por el listado (`lang`), no de su identificador. */
+const KEYWORDS: Readonly<Record<CodeLang, ReadonlySet<string> | undefined>> = { sql: SQL_KEYWORDS, pseudo: PSEUDO_KEYWORDS, json: undefined };
 
 /** Términos del glosario central que introduce cada capítulo (la primera aparición usa «español (inglés)»). */
 export const CHAPTER_TERMS: Readonly<Record<number, readonly string[]>> = {
   1: ['full-load', 'incremental-load', 'change-data-capture', 'cursor-watermark', 'transaction-log', 'reconciliation', 'business-key'],
   2: ['transaction', 'transaction-log', 'log-position', 'before-after-image', 'atomicity'],
+  3: ['full-load', 'staging-table', 'atomic-swap', 'truncate-insert', 'atomic-publication'],
+  4: ['incremental-load', 'cursor-polling', 'cursor-watermark', 'lookback-window', 'composite-cursor', 'timestamp-resolution', 'long-transaction'],
+  5: ['change-data-capture', 'cursor-polling', 'change-table-trigger', 'transaction-log', 'log-position'],
+  6: ['transaction-log', 'log-position', 'restart-lsn', 'consumer-offset', 'event-identities'],
+  7: ['initial-snapshot', 'consistent-cut', 'fuzzy-snapshot', 'snapshot-gap-overlap', 're-capture'],
+  8: ['change-event', 'before-after-image', 'replica-identity', 'change-event-timestamps', 'event-identities'],
+  9: ['soft-delete', 'tombstone-table', 'tombstone', 'change-data-capture'],
+  10: ['ordering-scope', 'application-version', 'blind-apply', 'delete-marker', 'repeated-effect', 'deduplication'],
+  11: ['checkpoint', 'premature-checkpoint', 'restart-lsn', 'confirmed-commit-lsn', 're-capture', 'versioned-upsert', 'idempotence', 'effectively-once'],
+  12: ['transaction-boundary', 'atomicity', 'temporarily-inconsistent-state', 'premature-checkpoint', 'effectively-once', 'delivery-semantics'],
+  13: ['schema-evolution', 'schema-version', 'ddl', 'tolerant-consumer', 'strict-schema-consumer', 'naive-name-consumer', 'naive-positional-consumer', 'schema-registry'],
+  14: ['log-retention', 'first-retained-position', 'restart-lsn', 'recovery-required', 'recovery-window', 'initial-snapshot'],
+  15: ['reconciliation', 'reconciliation-matrix', 'independent-reference', 'monetary-difference', 'not-evaluable', 'source-owner', 'platform-team', 'data-steward'],
+  16: ['prior-hypothesis', 'seed', 'experimental-volume', 'requested-accepted-effective', 'independent-reference', 'reconciliation'],
 };
 
 const CHOICES: readonly { id: CodeChoice; label: string }[] = [{ id: 'auto', label: 'Automático' }, ...CODE_KINDS.map((k) => ({ id: k as CodeChoice, label: LISTINGS[k].label }))];
 
 const LISTING_LINES = Object.fromEntries(CODE_KINDS.map((k) => [k, LISTINGS[k].lines.map((l) => ({ text: l.text }))])) as unknown as Record<CodeKind, readonly { text: string }[]>;
 
-function CodePane({ view, hidden, instant }: { view: CdcView; hidden: ReadonlySet<string>; instant: boolean }) {
+export function CodePane({ view, hidden, instant }: { view: CdcView; hidden: ReadonlySet<string>; instant: boolean }) {
   const choice = useCdc((s) => s.codeKind);
   const set = useCdc((s) => s.set);
   const op = view.op;
-  const concealed = hidden.has('code:active');
-  const auto = op && !concealed ? listingOf(op.codeRef) : null;
-  const kind: CodeKind = choice === 'auto' ? auto ?? 'sql' : choice;
+  // La línea activa, su anotación y el listado automático delatan el veredicto de una operación enmascarada.
+  const concealed = hidden.has('code:active') || (op !== null && isMasked(op, hidden));
+  const auto = op && !concealed ? listingOf(op.codeRef, preferredListings(view.chapter, view.variant)) : null;
+  const kind: CodeKind = choice === 'auto' ? auto ?? preferredListings(view.chapter, view.variant)[0] ?? 'sql' : choice;
   const def = LISTINGS[kind];
   const lines = op && !concealed ? activeLines(kind, op.codeRef) : [];
   const vars: [string, string][] = [['operación', op ? `${view.position}/${view.total}` : '—'], ['actor', op ? ACTOR_LABEL[op.actor] ?? op.actor : '—'], ['listado', def.dialect]];
@@ -44,36 +63,46 @@ function CodePane({ view, hidden, instant }: { view: CdcView; hidden: ReadonlySe
         <CodeListing file={def.file} kind={def.dialect} kindTitle={DISCLAIMER} status={op ? `▶ operación ${view.position}` : '○ sin iniciar'} variables={vars}
           lines={LISTING_LINES[kind]} activeIndex={lines[0] ?? -1} annotation={op && !concealed ? maskedLabel(op, hidden) : undefined}
           notice={op && !concealed && lines.length === 0 ? `Esta operación se muestra en el listado «${auto ? LISTINGS[auto].label : '—'}».` : concealed ? 'La línea activa se oculta en evaluación.' : undefined}
-          footer={DISCLAIMER} instant={instant} keywords={kind === 'sql' || kind === 'reconcile' ? SQL_KEYWORDS : kind === 'event' ? undefined : PSEUDO_KEYWORDS} comment={def.comment} />
+          footer={DISCLAIMER} instant={instant} keywords={KEYWORDS[def.lang]} comment={def.comment} />
       </div>
     </div>
   );
 }
 
-function Explain({ view, hidden }: { view: CdcView; hidden: ReadonlySet<string> }) {
+/** Bloque de la operación activa de la pestaña Explicación: rótulo, efecto, valores y siguiente paso, con el enmascarado del candado. */
+export function ExplainOp({ view, hidden }: { view: CdcView; hidden: ReadonlySet<string> }) {
   const op = view.op;
+  if (!op) return <p className="muted">Avance una operación para ver su explicación.</p>;
+  const why = maskedWhy(op, hidden);
+  const note = maskedNote(op, hidden);
+  return (
+    <section className="explain-block" data-testid="explain-op">
+      <h3><span className="lane-tag">{view.position}</span> {maskedLabel(op, hidden)} <small className="muted">{ACTOR_LABEL[op.actor]}</small></h3>
+      <dl className="eos">
+        <div><dt>Ocurrió</dt><dd>{maskedEffect(op, hidden)}</dd></div>
+        {why && <div><dt>Por qué</dt><dd>{why}{note ? ` ${note}` : ''}</dd></div>}
+        {view.changes.length > 0 && <div><dt>Valores</dt><dd>{view.changes.map((c) => `${c.label}: ${c.before} → ${maskedChangeValue(c.after, hidden)}`).join(' · ')}</dd></div>}
+        <div className="why"><dt>Sigue</dt><dd>{view.next ? maskedEffect(view.next, hidden) : 'Fin de la ejecución.'}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+/** Explicación de la posición actual. Con el candado solo muestra la operación (enmascarada): objetivo, introducción y conceptos pueden nombrar la respuesta. */
+export function Explain({ view, hidden, locked = false }: { view: CdcView; hidden: ReadonlySet<string>; locked?: boolean }) {
   const terms = (CHAPTER_TERMS[view.chapter.id] ?? []).map((id) => termById(id)).filter((t): t is GlossaryTerm => t !== undefined);
-  const why = op ? maskedWhy(op, hidden) : null;
   return (
     <div className="explain" data-testid="explain" tabIndex={0} role="region" aria-label="Explicación de la posición actual">
-      <section className="explain-block">
-        <h3>{view.chapter.id}. {view.chapter.title}</h3>
-        <p data-testid="explain-objective"><b>Objetivo.</b> {view.chapter.objective}</p>
-        <p>{view.chapter.intro}</p>
-        {view.chapter.guide && <p className="muted"><b>Pregunta guía.</b> {view.chapter.guide}</p>}
-      </section>
-      {op ? (
-        <section className="explain-block" data-testid="explain-op">
-          <h3><span className="lane-tag">{view.position}</span> {maskedLabel(op, hidden)} <small className="muted">{ACTOR_LABEL[op.actor]}</small></h3>
-          <dl className="eos">
-            <div><dt>Ocurrió</dt><dd>{maskedEffect(op, hidden)}</dd></div>
-            {why && <div><dt>Por qué</dt><dd>{why}{op.note ? ` ${op.note}` : ''}</dd></div>}
-            {view.changes.length > 0 && <div><dt>Valores</dt><dd>{view.changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join(' · ')}</dd></div>}
-            <div className="why"><dt>Sigue</dt><dd>{view.next ? maskedEffect(view.next, hidden) : 'Fin de la ejecución.'}</dd></div>
-          </dl>
+      {locked ? <p className="muted">El objetivo, la introducción y los conceptos del capítulo se muestran al terminar la evaluación.</p> : (
+        <section className="explain-block">
+          <h3>{view.chapter.id}. {view.chapter.title}</h3>
+          <p data-testid="explain-objective"><b>Objetivo.</b> {view.chapter.objective}</p>
+          <p>{view.chapter.intro}</p>
+          {view.chapter.guide && <p className="muted"><b>Pregunta guía.</b> {view.chapter.guide}</p>}
         </section>
-      ) : <p className="muted">Avance una operación para ver su explicación.</p>}
-      {terms.length > 0 && (
+      )}
+      <ExplainOp view={view} hidden={hidden} />
+      {!locked && terms.length > 0 && (
         <section className="explain-block">
           <h3>Conceptos del capítulo</h3>
           <dl className="eos eos-terms">{terms.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
@@ -110,7 +139,7 @@ export function eventJson(view: CdcView, hidden: ReadonlySet<string>): { title: 
   return null;
 }
 
-function EventPane({ view, hidden }: { view: CdcView; hidden: ReadonlySet<string> }) {
+export function EventPane({ view, hidden }: { view: CdcView; hidden: ReadonlySet<string> }) {
   const ev = useMemo(() => eventJson(view, hidden), [view, hidden]);
   if (hidden.has('event:json')) return <p className="muted cdc-empty">El evento se oculta en evaluación.</p>;
   return (
@@ -155,7 +184,7 @@ export function SidePanel({ view, locked, hidden, instant }: { view: CdcView; lo
     <div className="side-panel">
       <Tabs items={items} value={current} onChange={(id) => set({ sideTab: id })} label="Contenido del panel lateral" panelId="cdc-side-panel" />
       <div id="cdc-side-panel" role="tabpanel" className="side-body">
-        {current === 'explain' && <Explain view={view} hidden={hidden} />}
+        {current === 'explain' && <Explain view={view} hidden={hidden} locked={locked} />}
         {current === 'code' && <CodePane view={view} hidden={hidden} instant={instant} />}
         {current === 'event' && <EventPane view={view} hidden={hidden} />}
         {current === 'history' && <History view={view} hidden={hidden} />}

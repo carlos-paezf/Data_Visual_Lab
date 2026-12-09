@@ -18,6 +18,18 @@ export async function saveShot(page: Page, path: string, options: { type?: 'png'
   }
 }
 
+/** Las capturas de documentación (`docs/capturas/`) las escribe un solo navegador: con el mismo nombre, WebKit pisaría las de Chromium. */
+export const DOC_SHOT_SKIP = 'Las capturas de documentación solo se escriben desde Chromium.';
+
+/**
+ * Captura de documentación solo desde Chromium (patrón: `test.skip(browserName !== 'chromium', DOC_SHOT_SKIP)`). Se usa en las pruebas que
+ * además comprueban el diseño: en WebKit esas comprobaciones se ejecutan igual y solo se omite la escritura de la imagen.
+ */
+export async function saveDocShot(page: Page, browserName: string, path: string, options: { type?: 'png' | 'jpeg'; quality?: number } = {}): Promise<void> {
+  if (browserName !== 'chromium') return;
+  await saveShot(page, path, options);
+}
+
 /**
  * Diferencia legítima entre navegadores: Safari (WebKit) recorre con Tab los botones y campos, pero no los
  * enlaces, salvo que el usuario active «Pulsar Tab para resaltar cada ítem» o use Opción+Tab. No es un defecto

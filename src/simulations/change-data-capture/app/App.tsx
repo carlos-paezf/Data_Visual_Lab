@@ -102,7 +102,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
           )}
         </div>
       )}
-      metrics={showMetrics ? <MetricsPanel view={view} hidden={hidden} essential={mode.mode === 'presentation'} /> : null}
+      metrics={showMetrics ? <MetricsPanel view={view} hidden={hidden} essential={mode.mode === 'presentation'} locked={mode.locked} /> : null}
       sideLabel="Panel lateral: explicación, código, evento e historial"
       side={showSide ? <SidePanel view={view} locked={mode.locked} hidden={hidden} instant={reducedMotion} /> : null}
       controls={<Controls view={view} mode={mode} hidden={hidden} questions={questionsOf(view.chapter.id)} />}

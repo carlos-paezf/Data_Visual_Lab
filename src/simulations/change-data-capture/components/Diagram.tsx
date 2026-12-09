@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode, type SVGProps } from 'react';
 import { FitSvg } from '../../../shared/ui/FitSvg';
 import { fmtDiff, fmtInt, RECON_GLYPH, RECON_LABEL } from '../content/format';
 import { maskedLabel, maskedType } from '../content/narrative';
+import { maskedNodeStatus } from '../content/mask';
 import type { LogRecord } from '../domain';
 import type { CdcView, SourceRowView, TargetRowView } from '../state/view';
 
@@ -174,7 +175,7 @@ function Node({ i, x, y, w, h, id, title, sub, active, idle, children }: { i: nu
   );
 }
 
-export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden: ReadonlySet<string>; reducedMotion: boolean }) {
+export function Diagram({ view, hidden, reducedMotion, locked = hidden.size > 0 }: { view: CdcView; hidden: ReadonlySet<string>; reducedMotion: boolean; locked?: boolean }) {
   const strategy = view.primary.strategy;
   const logBased = strategy === 'log-cdc';
   const pollBased = strategy === 'full-load' || strategy === 'incremental';
@@ -186,7 +187,7 @@ export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden
 
   const sourceRowsList = view.sourceRows;
   const recon = view.primary.recon;
-  const div = hidden.has('diagram:divergence')
+  const div = hidden.has('diagram:divergence') || hidden.has('recon:verdict') || hidden.has('metrics:reconcile')
     ? { glyph: '·', text: 'Reconciliación: oculta en evaluación', kind: 'hidden' }
     : recon.verdict === 'not-evaluable'
       ? { glyph: RECON_GLYPH['not-evaluable'], text: 'Reconciliación: no evaluable', kind: 'na' }
@@ -223,7 +224,7 @@ export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden
             </defs>
             <g className="cdc-status" data-testid="divergence" data-kind={div.kind}>
               <text className="cdc-status-text" x={MARGIN} y={20}><tspan className="cdc-status-glyph">{div.glyph}</tspan>{` ${div.text}`}</text>
-              <text className="cdc-status-sub" x={vw - MARGIN} y={20} textAnchor="end">{`Estrategia: ${view.primary.label}${view.targets.length > 1 ? ' · las demás se ven en el Comparador' : ''}`}</text>
+              <text className="cdc-status-sub" x={vw - MARGIN} y={20} textAnchor="end">{`Estrategia: ${locked ? view.primary.lockedLabel : view.primary.label}${view.targets.length > 1 ? ' · las demás se ven en el Comparador' : ''}`}</text>
             </g>
 
             {NODE_IDS.slice(0, 5).map((_, i) => {
@@ -249,7 +250,7 @@ export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden
             </Node>
 
             <Node i={2} id="connector" x={nx(2)} {...shared} title={logBased ? 'Conector' : 'Extractor'}
-              sub={logBased ? STATUS_TEXT[s.connector.status] ?? s.connector.status : strategy === 'full-load' ? 'lee la tabla completa' : strategy === 'incremental' ? 'consulta por cursor' : 'lee la tabla de cambios'}
+              sub={logBased ? maskedNodeStatus('connector', s.connector.status, STATUS_TEXT[s.connector.status] ?? s.connector.status, hidden) : strategy === 'full-load' ? 'lee la tabla completa' : strategy === 'incremental' ? 'consulta por cursor' : 'lee la tabla de cambios'}
               active={active(2)}>
               <g className="cdc-info">
                 {logBased ? (
@@ -279,7 +280,7 @@ export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden
               )}
             </Node>
 
-            <Node i={4} id="consumer" x={nx(4)} {...shared} title="Consumidor" sub={logBased ? CONSUMER_TEXT[s.consumer.status] ?? s.consumer.status : 'no interviene'} active={active(4)} idle={!logBased}>
+            <Node i={4} id="consumer" x={nx(4)} {...shared} title="Consumidor" sub={logBased ? maskedNodeStatus('consumer', s.consumer.status, CONSUMER_TEXT[s.consumer.status] ?? s.consumer.status, hidden) : 'no interviene'} active={active(4)} idle={!logBased}>
               {logBased && (
                 <g className="cdc-info">
                   <text className="cdc-line" x={nx(4) + 10} y={bodyY + 18}>{`en búfer: ${s.consumer.buffered}`}</text>
@@ -309,7 +310,7 @@ export function Diagram({ view, hidden, reducedMotion }: { view: CdcView; hidden
             </g>
 
             {route && op && (
-              <g className="cdc-token" key={`${view.cr.variant.id}-${view.position}`} data-testid="token" data-reduced={reducedMotion} data-from={route[0]} data-to={route[1]}
+              <g className="cdc-token" key={`${view.variant.id}-${view.position}`} data-testid="token" data-reduced={reducedMotion} data-from={route[0]} data-to={route[1]}
                 style={{ ['--fx' as string]: `${fromX}px`, ['--fy' as string]: `${laneY}px`, ['--tx' as string]: `${toX}px`, ['--ty' as string]: `${laneY}px` }}>
                 <g className="cdc-token-body">
                   <rect x={-32} y={-12} width={64} height={24} rx={12} />

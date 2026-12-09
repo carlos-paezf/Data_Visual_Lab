@@ -16,6 +16,9 @@ export const DISCLAIMER = 'Ilustrativo; no es una configuración ejecutable de P
 export type CodeKind = string;
 export const BASE_KINDS: readonly CodeKind[] = ['sql', 'connector', 'consumer', 'event', 'reconcile'];
 
+/** Lenguaje de un listado. */
+export type CodeLang = 'sql' | 'pseudo' | 'json';
+
 export interface CodeLine {
   readonly id: string;
   readonly text: string;
@@ -28,6 +31,8 @@ export interface Listing {
   readonly label: string;
   readonly file: string;
   readonly dialect: string;
+  /** Lenguaje del listado: determina el resaltado (SQL, pseudocódigo o JSON), con independencia del `kind`. */
+  readonly lang: CodeLang;
   readonly comment: '--' | '#';
   readonly lines: readonly CodeLine[];
 }
@@ -35,7 +40,7 @@ export interface Listing {
 const L = (id: string, text: string, ...refs: CodeRef[]): CodeLine => ({ id, text, ...(refs.length ? { refs } : {}) });
 
 const SQL: Listing = {
-  kind: 'sql', label: 'SQL', file: 'origen_y_cargas.sql', dialect: 'SQL (PostgreSQL declarado)', comment: '--',
+  kind: 'sql', label: 'SQL', file: 'origen_y_cargas.sql', dialect: 'SQL (PostgreSQL declarado)', lang: 'sql', comment: '--',
   lines: [
     L('sql.hdr', `-- ${DISCLAIMER}`),
     L('sql.origin.h', '-- Origen operacional: tabla ventas'),
@@ -64,7 +69,7 @@ const SQL: Listing = {
 };
 
 const CONNECTOR: Listing = {
-  kind: 'connector', label: 'Conector', file: 'conector_y_cola.pseudo', dialect: 'Pseudocódigo', comment: '#',
+  kind: 'connector', label: 'Conector', file: 'conector_y_cola.pseudo', dialect: 'Pseudocódigo', lang: 'pseudo', comment: '#',
   lines: [
     L('con.hdr', `# ${DISCLAIMER}`),
     L('con.snap.h', '# Snapshot inicial'),
@@ -91,7 +96,7 @@ const CONNECTOR: Listing = {
 };
 
 const CONSUMER: Listing = {
-  kind: 'consumer', label: 'Consumidor', file: 'consumidor_y_checkpoint.pseudo', dialect: 'Pseudocódigo', comment: '#',
+  kind: 'consumer', label: 'Consumidor', file: 'consumidor_y_checkpoint.pseudo', dialect: 'Pseudocódigo', lang: 'pseudo', comment: '#',
   lines: [
     L('cns.hdr', `# ${DISCLAIMER}`),
     L('cns.buffer', 'si politica == "atomic": buffer[evento.tx].agregar(evento)', 'pseudo.consumer.buffer'),
@@ -106,7 +111,7 @@ const CONSUMER: Listing = {
 };
 
 const EVENT: Listing = {
-  kind: 'event', label: 'Evento', file: 'evento_de_cambio.json', dialect: 'JSON ilustrativo', comment: '#',
+  kind: 'event', label: 'Evento', file: 'evento_de_cambio.json', dialect: 'JSON ilustrativo', lang: 'json', comment: '#',
   lines: [
     L('evt.hdr', `# ${DISCLAIMER}`),
     L('evt.open', '{'),
@@ -122,7 +127,7 @@ const EVENT: Listing = {
 };
 
 const RECONCILE: Listing = {
-  kind: 'reconcile', label: 'Conciliación', file: 'reconciliacion.sql', dialect: 'SQL (PostgreSQL declarado)', comment: '--',
+  kind: 'reconcile', label: 'Conciliación', file: 'reconciliacion.sql', dialect: 'SQL (PostgreSQL declarado)', lang: 'sql', comment: '--',
   lines: [
     L('rec.hdr', `-- ${DISCLAIMER}`),
     L('rec.select', 'SELECT COALESCE(e.txn, r.txn) AS txn, e.importe AS esperado, r.importe AS destino,', 'sql.reconcile.compare'),
@@ -168,10 +173,13 @@ export function activeLines(kind: CodeKind, codeRef: string | null | undefined):
   return out;
 }
 
-/** Primer listado que contiene el `codeRef` (el que se muestra en modo automático). */
-export function listingOf(codeRef: string | null | undefined): CodeKind | null {
+/**
+ * Listado que se muestra en modo automático: el primero de `preferred` (listados del capítulo o de la variante, por orden) que
+ * contiene el `codeRef` y, si ninguno lo contiene, el primero de todos los listados que lo contenga.
+ */
+export function listingOf(codeRef: string | null | undefined, preferred: readonly CodeKind[] = []): CodeKind | null {
   if (!codeRef) return null;
-  return CODE_KINDS.find((k) => activeLines(k, codeRef).length > 0) ?? null;
+  return preferred.find((k) => LISTINGS[k] !== undefined && activeLines(k, codeRef).length > 0) ?? CODE_KINDS.find((k) => activeLines(k, codeRef).length > 0) ?? null;
 }
 
 /** Todos los `codeRef` cubiertos por algún listado. */

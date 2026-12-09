@@ -57,7 +57,7 @@ export type { Chapter, ChapterModule, ChapterVariant, StageViewId, Facts, Strate
 const MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09, ch10, ch11, ch12, ch13, ch14, ch15, ch16];
 
 export const CHAPTER_MODULES: readonly ChapterModule[] = MODULES;
-/** Los 16 capítulos del simulador (Apéndice B.3). Los capítulos 1 y 2 están completos; el resto está en preparación. */
+/** Los 16 capítulos del simulador (Apéndice B.3). Los 16 están disponibles. */
 export const CHAPTERS: readonly Chapter[] = MODULES.map((m) => m.chapter);
 export const AVAILABLE_CHAPTERS: readonly Chapter[] = CHAPTERS.filter((c) => c.status === 'available');
 
@@ -78,3 +78,6 @@ export function availableText(): string {
 }
 
 export const chapterOptionLabel = (c: Chapter): string => `Cap. ${c.id} · ${c.title}${c.status === 'pending' ? ' (en preparación)' : ''}`;
+
+/** Listados preferidos para mostrar el código de una variante: los de la variante y, después, los del capítulo. */
+export const preferredListings = (c: Chapter, v: ChapterVariant): readonly string[] => [...(v.listings ?? []), ...(c.listings ?? [])];

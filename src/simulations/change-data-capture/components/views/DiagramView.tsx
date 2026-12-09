@@ -13,7 +13,7 @@ export function DiagramView({ view, hidden, locked, reducedMotion }: StageViewPr
       <ul className="cdc-legend" aria-label="Leyenda del diagrama">
         {LEGEND.map((l) => <li key={l.glyph}><span className="glyph" aria-hidden="true">{l.glyph}</span>{l.text}</li>)}
       </ul>
-      <div className="cdc-diagram-wrap"><Diagram view={view} hidden={hidden} reducedMotion={reducedMotion} /></div>
+      <div className="cdc-diagram-wrap"><Diagram view={view} hidden={hidden} reducedMotion={reducedMotion} locked={locked} /></div>
       <NarrativeCard view={view} chapter={view.chapter} hidden={hidden} locked={locked} />
     </>
   );

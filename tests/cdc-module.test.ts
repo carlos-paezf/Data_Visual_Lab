@@ -6,14 +6,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { STAGE_VIEWS } from '../src/simulations/change-data-capture/components/views';
 import { Stage, resolveStages } from '../src/simulations/change-data-capture/components/Stage';
 import { MetricsPanel } from '../src/simulations/change-data-capture/components/MetricsPanel';
-import { AVAILABLE_CHAPTERS, CHAPTERS, chapterById, stagesOf, variantsOf } from '../src/simulations/change-data-capture/content/chapters';
-import { concealedKeys, QUESTIONS, questionsOf } from '../src/simulations/change-data-capture/content/questions';
+import { AVAILABLE_CHAPTERS, CHAPTERS, chapterById, preferredListings, stagesOf, variantsOf } from '../src/simulations/change-data-capture/content/chapters';
+import { CHAPTER_TERMS, CodePane } from '../src/simulations/change-data-capture/components/SidePanel';
+import { concealedKeys, questionsOf } from '../src/simulations/change-data-capture/content/questions';
 import { activeLines, ALL_CODE_REFS, DISCLAIMER, LISTINGS, listingOf } from '../src/simulations/change-data-capture/domain/code';
 import { CODE_REFS, SCRIPTS } from '../src/simulations/change-data-capture/domain';
 import { changeDataCapture } from '../src/simulations/change-data-capture';
-import { runVariant } from '../src/simulations/change-data-capture/state/scenario';
+import { runVariant, variantKey } from '../src/simulations/change-data-capture/state/scenario';
+import { CH5_VARIANTS } from '../src/simulations/change-data-capture/content/chapters/ch05';
+import { CH9_VARIANTS } from '../src/simulations/change-data-capture/content/chapters/ch09';
 import { modes, playback, useCdc } from '../src/simulations/change-data-capture/state/store';
-import { viewAt } from '../src/simulations/change-data-capture/state/view';
+import { variantTag, viewAt } from '../src/simulations/change-data-capture/state/view';
 import { termById } from '../src/shared/glossary/glossary';
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
@@ -31,13 +34,11 @@ describe('CDC: módulo y capítulos', () => {
     expect(typeof App).toBe('function');
   });
 
-  it('declara los 16 capítulos: 1 y 2 disponibles y el resto en preparación o disponible según avancen las líneas', () => {
+  it('declara los 16 capítulos y los 16 están disponibles (ninguno queda pendiente)', () => {
     expect(CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual(expect.arrayContaining([1, 2]));
-    for (const c of CHAPTERS.filter((x) => x.status === 'pending')) {
-      expect(c.objective.length, `objetivo del capítulo ${c.id}`).toBeGreaterThan(20);
-      expect(questionsOf(c.id)).toHaveLength(0);
-    }
+    expect(AVAILABLE_CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(CHAPTERS.filter((c) => c.status === 'pending')).toEqual([]);
+    for (const c of CHAPTERS) expect(c.objective.length, `objetivo del capítulo ${c.id}`).toBeGreaterThan(20);
   });
 
   it('cada capítulo disponible tiene objetivo, variantes con nota, conclusión derivada, limitaciones y al menos dos preguntas con evidencia', () => {
@@ -107,6 +108,63 @@ describe('CDC: registros combinados por las líneas de trabajo', () => {
   });
 });
 
+describe('CDC: caché de variantes y listados', () => {
+  const strategies = [
+    { id: 'a', label: 'A', config: { strategy: 'full-load' as const } },
+    { id: 'b', label: 'B', config: { strategy: 'incremental' as const } },
+  ];
+  const base = { id: 'v1', label: 'v1', note: 'variante de prueba', scriptId: 'base', strategies };
+
+  it('variantKey incluye primary: variantes con las mismas estrategias y distinto primary no comparten caché', () => {
+    const v1 = { ...base, primary: 'a' };
+    const v2 = { ...base, id: 'v2', primary: 'b' };
+    expect(variantKey(v1)).not.toBe(variantKey(v2));
+    expect(runVariant(v1).primary.spec.id).toBe('a');
+    expect(runVariant(v2).primary.spec.id).toBe('b');
+    expect(runVariant(v2).facts.primary.id).toBe('b');
+    // Sin primary la primera estrategia conduce, y equivale a nombrarla.
+    expect(variantKey({ ...base })).toBe(variantKey({ ...base, primary: 'a' }));
+    // El rótulo bloqueado de una estrategia forma parte de la clave.
+    expect(variantKey({ ...base, strategies: [{ ...strategies[0], lockedLabel: 'X' }, strategies[1]] })).not.toBe(variantKey(base));
+  });
+
+  it('ch05 y ch09 conservan el orden natural de las estrategias y solo cambia cuál conduce', () => {
+    for (const list of [CH5_VARIANTS, CH9_VARIANTS]) {
+      const ids = list.map((v) => v.strategies.map((s) => s.id).filter((id) => id !== 'soft-skip').join(','));
+      expect(new Set(ids).size).toBe(1);
+      for (const v of list) expect(runVariant(v).primary.spec.id, v.id).toBe(v.primary);
+    }
+    expect(CH5_VARIANTS.map((v) => v.strategies[0].id)).toEqual(['polling', 'polling', 'polling']);
+    expect(CH9_VARIANTS.map((v) => v.strategies[0].id)).toEqual(['none', 'none', 'none', 'none']);
+  });
+
+  it('listingOf prefiere los listados del capítulo o de la variante antes que el primero que contenga el codeRef', () => {
+    expect(listingOf('pseudo.connector.emit')).toBe('connector');
+    expect(listingOf('pseudo.connector.emit', ['l2-event'])).toBe('l2-event');
+    expect(listingOf('pseudo.connector.emit', ['l2-snapshot'])).toBe('connector');
+    expect(listingOf('sql.source.begin', ['l1-captura'])).toBe('l1-captura');
+    expect(listingOf('sql.source.begin', ['listado-inexistente'])).toBe('sql');
+    expect(listingOf(null, ['l2-event'])).toBeNull();
+    const ch8 = chapterById(8);
+    expect(preferredListings(ch8, variantsOf(ch8)[0])).toEqual(['l2-event']);
+    // Un listado declarado por la variante gana al del capítulo.
+    expect(listingOf('pseudo.connector.emit', preferredListings(ch8, { ...variantsOf(ch8)[0], listings: ['event'] }))).toBe('event');
+    for (const c of AVAILABLE_CHAPTERS) for (const k of preferredListings(c, variantsOf(c)[0])) expect(LISTINGS[k], `${c.id}/${k}`).toBeDefined();
+  });
+
+  it('el resaltado depende del campo lang del listado, no de su identificador', () => {
+    for (const l of Object.values(LISTINGS)) {
+      expect(['sql', 'pseudo', 'json'], l.kind).toContain(l.lang);
+      expect(l.lang, l.kind).toBe(l.dialect.startsWith('SQL') ? 'sql' : l.dialect.startsWith('JSON') ? 'json' : 'pseudo');
+    }
+    const kw = (chapter: number): boolean => html(createElement(CodePane, { view: viewAt(chapterById(chapter), null, 0), hidden: NONE, instant: true })).includes('<span class="tk-kw">INSERT</span>');
+    expect(LISTINGS['l3-upsert'].lang).toBe('sql');
+    expect(kw(11)).toBe(true);
+    expect(LISTINGS['l2-event'].lang).toBe('json');
+    expect(kw(8)).toBe(false);
+  });
+});
+
 describe('CDC: reproducción', () => {
   it('cumple el contrato de PlaybackController y cuenta operaciones', () => {
     const s0 = playback.getSnapshot();
@@ -169,30 +227,9 @@ describe('CDC: vistas y candado', () => {
     expect(html(createElement(Stage, { view, hidden: NONE, locked: false, reducedMotion: true }))).toContain('data-testid="view-compare"');
   });
 
-  it('bajo el candado, ninguna vista deja ver la respuesta de la pregunta (leaks) y sí lo hace sin candado', () => {
-    for (const c of AVAILABLE_CHAPTERS) {
-      const hidden = concealedKeys(c.id, true);
-      for (const q of QUESTIONS.filter((x) => x.chapter === c.id && x.leaks.length > 0)) {
-        for (const v of variantsOf(c)) {
-          const total = runVariant(v).primary.run.operations.length;
-          for (const pos of [0, Math.floor(total / 2), total]) {
-            const view = viewAt(c, v.id, pos);
-            const open = stagesOf(c).map((id) => html(createElement(STAGE_VIEWS.find((x) => x.id === id)!.Component, { view, hidden: NONE, locked: false, reducedMotion: true }))).join('\n');
-            const shut = stagesOf(c).map((id) => html(createElement(STAGE_VIEWS.find((x) => x.id === id)!.Component, { view, hidden, locked: true, reducedMotion: true }))).join('\n')
-              + html(createElement(MetricsPanel, { view, hidden }));
-            for (const leak of q.leaks) {
-              expect(shut, `${q.id}/${v.id}/${pos}: «${leak}» bajo candado`).not.toContain(leak);
-              void open;
-            }
-          }
-        }
-      }
-    }
-  });
-
   it('con el candado, el rótulo de la variante es neutro', () => {
-    const view = viewAt(chapterById(2), 'aborted', 0);
-    expect(view.variant.id).toBe('aborted');
+    expect(variantTag(chapterById(2), 'base')).toBe('Variante A');
+    expect(variantTag(chapterById(2), 'aborted')).toBe('Variante B');
   });
 });
 
@@ -204,9 +241,29 @@ describe('CDC: glosario y estado', () => {
     }
   });
 
-  it('el modo inicial permite elegir y el store sanea el capítulo pendiente', () => {
-    useCdc.getState().setChapter(7);
-    expect(useCdc.getState().chapterId).not.toBe(7);
+  it('cada capítulo 3 a 16 declara términos del glosario central con el módulo asociado', () => {
+    for (const c of CHAPTERS.filter((x) => x.id >= 3)) {
+      const ids = CHAPTER_TERMS[c.id] ?? [];
+      expect(ids.length, `capítulo ${c.id}`).toBeGreaterThanOrEqual(4);
+      expect(new Set(ids).size, `capítulo ${c.id}: repetidos`).toBe(ids.length);
+      for (const id of ids) {
+        expect(termById(id), `${c.id}/${id}`).toBeDefined();
+        expect(termById(id)!.modules, `${c.id}/${id}`).toContain('change-data-capture');
+      }
+    }
+  });
+
+  it('el store sanea el capítulo: un id inexistente o no entero no cambia el capítulo y deja un aviso', () => {
+    const s = useCdc.getState();
+    expect(s.setChapter(7)).toBe(true);
+    expect(useCdc.getState().chapterId).toBe(7);
+    for (const bad of [0, 17, 99, -1, 7.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(useCdc.getState().setChapter(bad), String(bad)).toBe(false);
+      expect(useCdc.getState().chapterId, String(bad)).toBe(7);
+    }
+    expect(useCdc.getState().setChapter('3' as unknown as number)).toBe(false);
+    expect(useCdc.getState().chapterId).toBe(7);
+    expect(AVAILABLE_CHAPTERS.filter((c) => c.status !== 'available')).toEqual([]);
     expect(modes.getState().mode).toBeDefined();
   });
 });

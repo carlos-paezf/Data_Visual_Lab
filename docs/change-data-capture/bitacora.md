@@ -112,3 +112,20 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
 - Andamiaje del Incremento D: registros por línea (`views/lN`, `styles/lN.css`, `domain/code/lN.ts`, guía dentro de
   cada `chNN.ts`); pruebas de módulo y E2E recorren automáticamente los capítulos disponibles.
 - Pruebas (Sonnet, en solitario): `tsc` OK; Vitest 1594 OK; Playwright `cdc` + `library` 96 OK en Chromium y WebKit.
+
+## Incrementos D y E · capítulos 3–16 e integración (2026-12-08)
+
+- D en cinco líneas Sonnet paralelas con archivos disjuntos (andamiaje del Incremento C): L1 caps. 3, 4, 5, 9;
+  L2 caps. 6, 7, 8; L3 caps. 10, 11, 12; L4 caps. 13, 14; L5 caps. 15, 16 (laboratorio con solicitado → aceptado →
+  efectivo, hipótesis, semilla, 5.000 oficial provisional y 10.000 experimental rotulado). Las líneas reportaron
+  necesidades de archivos compartidos sin editarlos.
+- Hallazgos de integración decididos por Opus: (1) **defecto** `variantKey` sin `primary` → caché compartida entre
+  variantes; (2) `listingOf` elegía el primer listado; (3) resaltado SQL por `kind`; (4) **fugas bajo candado fuera de
+  las vistas** (narrativa, explicación, historial, métricas, diagrama, línea de progreso) señaladas por L2, L3 y L4.
+- E (un único integrador Sonnet): clave de caché completa con regresión; listado preferido por capítulo/variante;
+  `lang` por listado; enmascarado general (`content/mask.ts`, 13 reglas activadas por `concealedKeys`; conserva ids,
+  posiciones y offsets como evidencia) y `tests/cdc-leaks.test.ts` (un `it` por capítulo, ≤ 1 s cada uno; por
+  mutación, sin reglas fallan 11 capítulos); 43 términos de glosario; capturas solo desde Chromium (`saveDocShot`);
+  guía general con ruta de cinco sesiones marcada como cobertura **inferida**; documentos regenerados.
+- Verificación: integrador — `tsc` OK, Vitest 1741 OK, Playwright `e2e/cdc*` 1142 OK (571 Chromium + 571 WebKit).
+  Opus en solitario — `tsc` OK; Vitest 57 archivos / 1741 OK.

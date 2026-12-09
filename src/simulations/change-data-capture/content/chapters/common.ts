@@ -14,6 +14,8 @@ export interface StrategySpec {
   readonly id: string;
   readonly label: string;
   readonly config: PipelineConfig;
+  /** Rótulo neutro bajo el candado cuando `label` delata el desenlace (por ejemplo «sin actualizar updated_at»). Por defecto se usa `label`. */
+  readonly lockedLabel?: string;
 }
 
 /**
@@ -28,6 +30,8 @@ export interface ChapterVariant {
   readonly scriptId: string;
   readonly strategies: readonly StrategySpec[];
   readonly primary?: string;
+  /** Listados de código que la variante prefiere en el modo automático (tienen prioridad sobre los del capítulo). */
+  readonly listings?: readonly string[];
 }
 
 /** Cifras derivadas del motor (ejecución completa de una variante). Nunca se escriben a mano en la prosa. */
@@ -73,6 +77,8 @@ export interface Chapter {
   readonly prerequisite?: string;
   readonly stage?: StageViewId;
   readonly stages?: readonly StageViewId[];
+  /** Listados de código propios del capítulo, por orden de preferencia: el modo automático los elige antes que el primero que contenga el `codeRef`. */
+  readonly listings?: readonly string[];
 }
 
 export interface CdcQuestion extends QuestionContent {

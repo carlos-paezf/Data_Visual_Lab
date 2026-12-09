@@ -1,3 +1,72 @@
-/* Línea de trabajo L1: todas las reglas van bajo .cdc (y las animaciones como @keyframes cdc-…). */
+/* Línea de trabajo L1 (capítulos 3, 4, 5 y 9): todas las reglas van bajo .cdc y las animaciones como @keyframes cdc-… */
 .cdc {
+  .cdc-l1-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 8px; align-items: start; min-width: 0; }
+  .cdc-l1-three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+  .cdc-l1-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cdc-l1-card[data-primary='true'] { border-color: var(--border-strong); border-width: 2px; }
+  .cdc-l1-card h3 { margin: 0; font-size: 1em; overflow-wrap: anywhere; }
+  .cdc-l1-card h4 { margin: 0; font-size: max(0.95em, 12px); }
+  .cdc-l1-card p { margin: 0; overflow-wrap: anywhere; }
+  .cdc-l1-sub { font-size: max(0.88em, 12px); }
+  .cdc-l1-badge { color: var(--text-2); font-weight: 400; font-size: max(0.85em, 12px); }
+
+  /* ── Full Load ── */
+  .cdc-l1-status { border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 8px; background: var(--panel-2); }
+  .cdc-l1-status[data-kind='failed-partial'], .cdc-l1-status[data-kind='duplicated'], .cdc-l1-status[data-kind='empty-window'], .cdc-l1-status[data-kind='partial-live'] { border-color: var(--cdc-diff); border-style: dashed; }
+  .cdc-l1-status[data-kind='complete'] { border-color: var(--stream); }
+  .cdc-l1-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px; align-items: start; }
+  .cdc-l1-panel { border: 1px solid var(--border-soft); border-radius: 6px; padding: 4px 6px; min-width: 0; background: var(--panel-2); display: flex; flex-direction: column; gap: 3px; }
+  .cdc-l1-published { border-color: var(--done); }
+  .cdc-l1-bar { height: 8px; border: 1px solid var(--border-strong); border-radius: 4px; overflow: hidden; }
+  .cdc-l1-bar span { display: block; height: 100%; background: var(--transform); }
+  .cdc-l1-keys { font-size: 13px; overflow-wrap: anywhere; }
+  .cdc-l1-note { font-size: max(0.88em, 12px); color: var(--text-2); }
+  .cdc-l1-mini { font-size: 13px; }
+  .cdc-l1-mini tr.removed th, .cdc-l1-mini tr.removed td { text-decoration: line-through; color: var(--text-2); }
+  .cdc-l1-copies { color: var(--cdc-diff); font-weight: 700; }
+  .cdc-l1-loads { margin: 0; padding-left: 20px; font-size: max(0.9em, 12px); }
+  .cdc-l1-loads li[data-state='failed'] { font-weight: 600; }
+
+  /* ── Métricas y veredictos de tarjeta ── */
+  .cdc-l1-metrics { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 2px 10px; }
+  .cdc-l1-metrics dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l1-metrics dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .cdc-l1-metrics dd small { font-weight: 400; color: var(--text-2); }
+  .cdc-l1-metrics dd.na { font-weight: 400; color: var(--text-2); }
+  .cdc-l1-card .cdc-col-verdict { margin: 0; }
+
+  /* ── Incremental ── */
+  .cdc-l1-query { border: 1px solid var(--border-soft); border-left: 4px solid var(--transform); border-radius: 4px; padding: 3px 8px; background: var(--panel-2); }
+  .cdc-l1-query code { overflow-wrap: anywhere; word-break: break-word; }
+  .cdc-l1-strip-wrap { display: flex; flex-direction: column; gap: 3px; }
+  .cdc-l1-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: stretch; }
+  .cdc-l1-chip { display: flex; flex-direction: column; gap: 0; border: 1.5px solid var(--border-strong); border-radius: 6px; padding: 2px 6px; min-width: 92px; max-width: 100%; background: var(--panel-2); font-size: 13px; }
+  .cdc-l1-chip[data-ahead='true'] { border-color: var(--transform); background: color-mix(in srgb, var(--transform) 12%, var(--panel-2)); }
+  .cdc-l1-chip[data-pending='true'] { border-style: dashed; border-color: var(--batch); }
+  .cdc-l1-chip[data-deleted='true'] b { text-decoration: line-through; }
+  .cdc-l1-chip-state { color: var(--text-2); font-size: max(0.9em, 12px); }
+  .cdc-l1-chip-bad { color: var(--cdc-diff); font-weight: 700; font-size: max(0.9em, 12px); }
+  .cdc-l1-wm { align-self: stretch; display: flex; align-items: center; gap: 4px; border-left: 3px solid var(--text); padding: 0 6px; font-weight: 700; font-size: max(0.88em, 12px); }
+  .cdc-l1-hist { font-size: 13px; }
+
+  /* ── Mecanismos y eliminaciones ── */
+  .cdc-l1-defs { margin: 0; display: grid; gap: 3px; }
+  .cdc-l1-defs dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l1-defs dd { margin: 0; overflow-wrap: anywhere; }
+  .cdc-l1-matrix { min-width: 0; }
+  .cdc-l1-matrix td { vertical-align: top; }
+  .cdc-l1-matrix td[data-state='unseen'] { color: var(--cdc-diff); font-weight: 600; }
+
+  /* ── Animaciones derivadas de la operación activa (sin movimiento reducido) ── */
+  .cdc-l1-anim.cdc-l1-pulse { animation: cdc-l1-pulse 900ms ease-out 1; }
+  .cdc-l1-anim.cdc-l1-swap { animation: cdc-l1-swap 700ms ease-out 1; }
+  .cdc-l1-anim.cdc-l1-grow { transition: none; animation: cdc-l1-grow 500ms ease-out 1; transform-origin: left center; }
+  .cdc-l1-mini tr[data-mark='new'], .cdc-l1-mini tr[data-mark='changed'] { background: color-mix(in srgb, var(--cdc-hl) 14%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    .cdc-l1-anim.cdc-l1-pulse, .cdc-l1-anim.cdc-l1-swap, .cdc-l1-anim.cdc-l1-grow { animation: none; }
+  }
 }
+
+@keyframes cdc-l1-pulse { from { box-shadow: 0 0 0 4px color-mix(in srgb, var(--cdc-hl) 70%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+@keyframes cdc-l1-swap { from { transform: translateX(-10px); } to { transform: none; } }
+@keyframes cdc-l1-grow { from { transform: scaleX(0.4); } to { transform: scaleX(1); } }

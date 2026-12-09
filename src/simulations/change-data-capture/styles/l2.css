@@ -1,3 +1,50 @@
-/* Línea de trabajo L2: todas las reglas van bajo .cdc (y las animaciones como @keyframes cdc-…). */
+/* Línea de trabajo L2 (capítulos 6 a 8): Log Explorer, Snapshot Inspector y Change Event Inspector. Todo bajo .cdc; animaciones @keyframes cdc-… */
 .cdc {
+  .cdc-l2 { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .cdc-l2-pos { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 10px; }
+  .cdc-l2-pos > div { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 4px 8px; min-width: 0; }
+  .cdc-l2-pos dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l2-pos dd { margin: 0; overflow-wrap: anywhere; }
+  .cdc-l2-count { margin: 0; overflow-wrap: anywhere; }
+  .cdc-l2-note { margin: 0; font-size: max(0.85em, 12px); }
+  .cdc-l2-empty { margin: 0; padding: 8px; }
+
+  /* ── Log Explorer y tablas del Snapshot Inspector ── */
+  .cdc-logtable th[scope='rowgroup'] { background: color-mix(in srgb, var(--source) 8%, var(--panel)); font-weight: 600; padding-top: 4px; border-top: 1px solid var(--border-strong); }
+  .cdc-logtable td, .cdc-snaptable td, .cdc-snaptable th { overflow-wrap: anywhere; }
+  .cdc-logtable tbody[data-status='aborted'] th[scope='rowgroup'] { border-left: 3px solid var(--cdc-diff); }
+  .cdc-logtable tbody[data-status='committed'] th[scope='rowgroup'] { border-left: 3px solid var(--stream); }
+  .cdc-logtable tbody[data-status='open'] th[scope='rowgroup'] { border-left: 3px dashed var(--batch); }
+  .cdc-logtable td, .cdc-snaptable td { font-size: 14px; }
+  .cdc-l2-active { background: color-mix(in srgb, var(--cdc-hl) 20%, transparent); box-shadow: inset 3px 0 0 var(--cdc-hl); animation: cdc-l2-in 700ms ease-out 1; }
+  .cdc-l2-old td { color: var(--text-2); }
+  .cdc-snaptable tr[data-verdict='gap'] td:last-child { box-shadow: inset 3px 0 0 var(--cdc-diff); }
+  .cdc-snaptable tr[data-verdict='overlap-effective'] td:last-child { box-shadow: inset 3px 0 0 var(--cdc-diff); }
+  .cdc-snaptable tr[data-verdict='overlap-absorbed'] td:last-child, .cdc-snaptable tr[data-verdict='covered'] td:last-child { box-shadow: inset 3px 0 0 var(--stream); }
+  .cdc-snaptable tr[data-verdict='via-log'] td:last-child { box-shadow: inset 3px 0 0 var(--source); }
+
+  /* ── Change Event Inspector ── */
+  .cdc-l2-evbar { display: flex; flex-direction: column; gap: 4px; }
+  .cdc-l2-evlist { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cdc-l2-evlist .btn { font-family: var(--mono); }
+  .cdc-l2-evgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px 10px; align-items: start; }
+  .cdc-l2-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; }
+  .cdc-l2-card h3 { margin: 0 0 4px; font-size: 1em; overflow-wrap: anywhere; }
+  .cdc-l2-wide { grid-column: 1 / -1; }
+  .cdc-l2-json { white-space: pre; overflow: auto; max-width: 100%; }
+  .cdc-l2-jl { display: block; }
+  .cdc-l2-jl.warn { background: color-mix(in srgb, var(--cdc-diff) 14%, transparent); }
+  .cdc-l2-state { margin: 4px 0 0; }
+  .cdc-l2-ident { margin: 0; display: grid; gap: 3px; }
+  .cdc-l2-ident dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l2-ident dd { margin: 0; overflow-wrap: anywhere; }
+  .cdc-l2-times { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .cdc-l2-times li { overflow-wrap: anywhere; }
+  .cdc-l2-times small { display: block; font-size: max(0.85em, 12px); }
+  .cdc-l2-absent { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+  .cdc-l2-absent li { overflow-wrap: anywhere; }
+  .cdc-l2[data-reduced='true'] .cdc-l2-active { animation: none; }
 }
+
+/* Con movimiento reducido (preferencia del sistema o del módulo, ya resuelta en `data-reduced`) no hay animación: la fila activa se distingue por su marca (▶) y su borde. */
+@keyframes cdc-l2-in { from { opacity: 0.25; } to { opacity: 1; } }

@@ -1,5 +1,8 @@
 import type { LogRecord, LogType, Operation } from '../domain';
 import { ACTOR_LABEL, fmtInt } from './format';
+import { isMasked, maskedEffectText, maskedNoteText, maskRuleFor, outcomeHidden } from './mask';
+
+export { isMasked } from './mask';
 
 /** Etiqueta corta de cada tipo de operación (`actor.kind`). */
 export const OP_LABEL: Readonly<Record<string, string>> = {
@@ -40,22 +43,26 @@ export const OP_WHY: Readonly<Record<string, string>> = {
 export const opId = (op: Pick<Operation, 'actor' | 'kind'>): string => `${op.actor}.${op.kind}`;
 export const opLabel = (op: Pick<Operation, 'actor' | 'kind'>): string => OP_LABEL[opId(op)] ?? `${ACTOR_LABEL[op.actor] ?? op.actor}: ${op.kind}`;
 
-/** Con el candado, el desenlace de una transacción (COMMIT o ROLLBACK) no se nombra. */
-const isOutcome = (op: Pick<Operation, 'actor' | 'kind'>): boolean => op.actor === 'source' && (op.kind === 'commit' || op.kind === 'rollback');
-
+/**
+ * Rótulo, efecto, nota y «por qué» de una operación bajo el candado. Todas las superficies textuales los toman de aquí
+ * (véase `content/mask.ts`): sustituyen los rótulos de tipo veredicto por rótulos neutros cuando su clave está oculta.
+ */
 export function maskedLabel(op: Operation, hidden: ReadonlySet<string>): string {
-  return hidden.has('op:outcome') && isOutcome(op) ? 'Fin de la transacción en el origen' : opLabel(op);
+  return maskRuleFor(op, hidden)?.label ?? opLabel(op);
 }
 export function maskedEffect(op: Operation, hidden: ReadonlySet<string>): string {
-  return hidden.has('op:outcome') && isOutcome(op) ? `Termina la transacción ${op.refs.txId ?? ''}`.trim() : op.effect;
+  return maskedEffectText(op, hidden);
+}
+export function maskedNote(op: Operation, hidden: ReadonlySet<string>): string | null {
+  return hidden.has('narrative:why') ? null : maskedNoteText(op, hidden);
 }
 export function maskedWhy(op: Operation, hidden: ReadonlySet<string>): string | null {
-  if (hidden.has('narrative:why')) return null;
+  if (hidden.has('narrative:why') || isMasked(op, hidden)) return null;
   return OP_WHY[opId(op)] ?? null;
 }
 
 /** Tipo de registro del log; con `log:outcome` oculto, COMMIT y ROLLBACK se muestran como «FIN». */
-export const maskedType = (type: LogType, hidden: ReadonlySet<string>): string => (hidden.has('log:outcome') && (type === 'COMMIT' || type === 'ROLLBACK') ? 'FIN' : type);
+export const maskedType = (type: LogType, hidden: ReadonlySet<string>): string => (outcomeHidden(hidden) && (type === 'COMMIT' || type === 'ROLLBACK') ? 'FIN' : type);
 
 export function recordText(r: LogRecord, hidden: ReadonlySet<string>): string {
   const t = maskedType(r.type, hidden);

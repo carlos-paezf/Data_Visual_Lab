@@ -26,7 +26,13 @@ export interface CdcRun {
 const cache = new Map<string, CdcRun>();
 const expectedCache = new Map<string, ExpectedRows>();
 
-export const variantKey = (v: Pick<ChapterVariant, 'scriptId' | 'strategies'>): string => `${v.scriptId}|${JSON.stringify(v.strategies.map((s) => [s.id, s.config]))}`;
+/**
+ * Clave de caché de una variante: todo lo que cambia el resultado de `runVariant` (guion, estrategia que conduce la reproducción
+ * y, por estrategia, identificador, rótulo y configuración). Dos variantes con las mismas estrategias pero distinto `primary`
+ * no pueden compartir entrada. `id`, `label` y `note` de la variante no afectan a la ejecución y no entran en la clave.
+ */
+export const variantKey = (v: Pick<ChapterVariant, 'scriptId' | 'strategies' | 'primary'>): string =>
+  JSON.stringify([v.scriptId, v.primary ?? v.strategies[0]?.id ?? null, v.strategies.map((s) => [s.id, s.label, s.lockedLabel ?? null, s.config])]);
 
 /** Estado esperado del oráculo (independiente del motor) en el instante virtual `at`. */
 export function expectedAt(script: SourceScript, at: number): ExpectedRows {

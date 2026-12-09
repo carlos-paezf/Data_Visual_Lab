@@ -1,3 +1,28 @@
 /* Línea de trabajo L4: todas las reglas van bajo .cdc (y las animaciones como @keyframes cdc-…). */
 .cdc {
+  .cdc-l4 { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cdc-l4-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px 8px; min-width: 0; }
+  .cdc-l4-card h3 { margin: 0 0 4px; font-size: 1.02em; }
+  .cdc-l4-card p { margin: 3px 0; }
+  .cdc-l4-note { font-size: max(0.88em, 12px); }
+  .cdc-l4-list { margin: 2px 0; padding-left: 1.2em; }
+  .cdc-l4-list li { margin: 2px 0; }
+  .cdc-l4-scroll { overflow: auto; max-width: 100%; }
+  .cdc-l4-table td, .cdc-l4-table th { white-space: normal; overflow-wrap: anywhere; }
+  .cdc-l4-table th[scope='row'] { white-space: nowrap; }
+  .cdc-l4-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 14px; margin: 4px 0 0; }
+  .cdc-l4-kv > div { border-bottom: 1px solid var(--border-soft); padding: 2px 0; min-width: 0; }
+  .cdc-l4-kv dt { color: var(--text-2); font-size: max(0.88em, 12px); }
+  .cdc-l4-kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .cdc-l4-strip { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .cdc-l4-strip li { display: flex; flex-direction: column; gap: 1px; min-width: 92px; border: 1.5px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; font-size: max(0.88em, 12px); background: var(--panel-2); }
+  .cdc-l4-strip li[data-kept='false'] { border-style: dashed; opacity: 0.85; }
+  .cdc-l4-strip li[data-restart='true'] { border-color: var(--cdc-hl); border-width: 3px; }
+  .cdc-l4-lsn { font-size: 1.15em; font-weight: 700; }
+  .cdc-l4-phases { margin: 2px 0; padding-left: 1.4em; }
+  .cdc-l4-phases li { margin: 3px 0; }
+  .cdc-l4-bar { display: inline-block; height: 8px; min-width: 1px; margin-left: 6px; border-radius: 2px; background: var(--batch); vertical-align: middle; }
+  .cdc-l4-table td[data-decision='rejected'] { border-left: 3px solid var(--cdc-diff); }
+  .cdc-l4-table td[data-decision='held'] { border-left: 3px dashed var(--batch); }
+  .cdc-l4-table td[data-decision='applied'] { border-left: 3px solid var(--stream); }
 }

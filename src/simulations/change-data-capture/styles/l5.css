@@ -1,3 +1,65 @@
-/* Línea de trabajo L5: todas las reglas van bajo .cdc (y las animaciones como @keyframes cdc-…). */
+/* Línea de trabajo L5 (capítulos 15 y 16): todas las reglas van bajo .cdc (y las animaciones como @keyframes cdc-…). */
 .cdc {
+  /* ── Capítulo 15: detalle por clave y gobernanza ── */
+  .cdc-l5-block { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px 8px; min-width: 0; margin: 0; }
+  .cdc-l5-block h3, .cdc-l5-h { margin: 0 0 4px; font-size: 1.05em; }
+  .cdc-l5-block h4 { margin: 0 0 4px; font-size: max(0.95em, 12px); color: var(--text-2); letter-spacing: 0.02em; }
+  .cdc-l5-details { display: grid; gap: 6px; }
+  .cdc-l5-na, .cdc-l5-ok, .cdc-l5-agg { margin: 4px 0; line-height: 1.4; }
+  .cdc-l5-quality { margin: 2px 0; line-height: 1.4; }
+  .cdc-l5-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19em), 1fr)); gap: 8px; }
+  .cdc-l5-card { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel-2); padding: 6px 10px 8px; min-width: 0; }
+  .cdc-l5-card h5 { margin: 0 0 4px; font-size: 1em; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .cdc-l5-card p { margin: 0 0 4px; }
+  .cdc-l5-dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 4px 12px; }
+  .cdc-l5-dl > div { min-width: 0; }
+  .cdc-l5-dl > div.wide { grid-column: 1 / -1; }
+  .cdc-l5-dl dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l5-dl dd { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+  .cdc-l5-dl ul { margin: 2px 0 0; padding-left: 1.1em; }
+  .cdc-l5-roles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr)); }
+  .cdc-l5-metrics td, .cdc-l5-metrics th, .cdc-l5-table td, .cdc-l5-table th { overflow-wrap: anywhere; }
+  .cdc-l5-nullval { display: inline-flex; flex-direction: column; text-align: left; color: var(--text-2); font-family: inherit; }
+  .cdc-l5-nullval small { max-width: 24em; white-space: normal; font-weight: 400; }
+
+  /* ── Capítulo 16: laboratorio ── */
+  .cdc-l5-lab { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .cdc-l5-note { margin: 4px 0; line-height: 1.4; color: var(--text-2); }
+  .cdc-l5-status { margin: 0; min-height: 1.2em; color: var(--text-2); }
+  .cdc-l5-badge { display: inline-block; margin: 4px 0 0; padding: 1px 8px; border: 1.5px solid var(--batch); border-radius: 999px; font-weight: 600; }
+  .cdc-l5-warnings, .cdc-l5-errors { margin: 0; padding: 6px 10px 6px 26px; border: 1.5px solid var(--batch); border-radius: 8px; line-height: 1.4; }
+  .cdc-l5-errors { border-color: var(--cdc-diff); }
+  .cdc-l5-form { display: grid; gap: 8px; }
+  .cdc-l5-group { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px 10px; min-width: 0; margin: 0; }
+  .cdc-l5-group > legend { padding: 0 6px; color: var(--text-2); font-weight: 600; }
+  .cdc-l5-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16em), 1fr)); gap: 8px 16px; }
+  .cdc-l5-field { display: grid; gap: 3px; align-content: start; min-width: 0; }
+  .cdc-l5-field.wide { grid-column: 1 / -1; }
+  .cdc-l5-field > label { font-weight: 600; }
+  .cdc-l5-field small { color: var(--text-2); line-height: 1.35; }
+  .cdc-l5-adjust, .cdc-l5-field .cdc-l5-adjust { color: var(--batch); font-weight: 600; }
+  .cdc-l5-inline { display: flex; align-items: center; gap: 6px; }
+  .cdc-l5-exp { margin-top: 6px; }
+  .cdc-l5-lab input[type='number'], .cdc-l5-lab select, .cdc-l5-lab textarea { min-height: 32px; padding: 3px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; max-width: 100%; }
+  .cdc-l5-lab textarea { resize: vertical; width: 100%; box-sizing: border-box; }
+  .cdc-l5-lab input[type='checkbox'] { width: 16px; height: 16px; }
+  .cdc-l5-lab input:disabled, .cdc-l5-lab select:disabled, .cdc-l5-lab textarea:disabled { opacity: 0.65; }
+  .cdc-l5-lab input:focus-visible, .cdc-l5-lab select:focus-visible, .cdc-l5-lab textarea:focus-visible, .cdc-l5-btn:focus-visible { outline: 2px solid var(--source); outline-offset: 2px; }
+  .cdc-l5-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .cdc-l5-btn { min-height: 32px; padding: 4px 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; cursor: pointer; }
+  .cdc-l5-btn:hover:not(:disabled) { border-color: var(--source); }
+  .cdc-l5-btn.primary { border-color: var(--source); font-weight: 700; }
+  .cdc-l5-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .cdc-l5-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 6px 14px; }
+  .cdc-l5-facts > div { display: grid; gap: 1px; border-left: 2px solid var(--border); padding-left: 8px; }
+  .cdc-l5-facts dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .cdc-l5-facts dd { margin: 0; font-family: var(--mono); font-size: 1.1em; }
+  .cdc-l5-cats { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .cdc-l5-keys { margin: 4px 0; font-family: var(--mono); font-size: max(0.92em, 12px); overflow-wrap: anywhere; }
+  .cdc-l5-table tr[data-adjusted='true'] th { box-shadow: inset 3px 0 0 var(--batch); }
+  .cdc-l5-verdict { display: inline-flex; gap: 4px; align-items: center; border: 1.3px solid currentColor; border-radius: 5px; padding: 0 6px; font-weight: 700; white-space: nowrap; }
+  .cdc-l5-verdict[data-v='yes'] { color: var(--done); }
+  .cdc-l5-verdict[data-v='no'] { color: var(--cdc-diff); }
+
+  @media (prefers-reduced-motion: reduce) { .cdc-l5-lab *, .cdc-l5-lab *::before, .cdc-l5-lab *::after { transition: none !important; animation: none !important; } }
 }

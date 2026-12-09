@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { AVAILABLE_CHAPTERS, stagesOf, variantsOf } from '../src/simulations/change-data-capture/content/chapters';
 import { runVariant } from '../src/simulations/change-data-capture/state/scenario';
-import { saveShot } from './helpers';
+import { saveDocShot } from './helpers';
 
 /**
  * Simulador «Carga completa, carga incremental y CDC». Las cifras esperadas salen del motor (`runVariant`); el recorrido genérico
@@ -229,7 +229,7 @@ test.describe('CDC: cinco resoluciones sin desbordes ni solapes', () => {
     test.describe(`${width}×${height}`, () => {
       test.use({ viewport: { width, height } });
       for (const chapter of AVAILABLE) {
-        test(`capítulo ${chapter}`, async ({ page }) => {
+        test(`capítulo ${chapter}`, async ({ page, browserName }) => {
           await open(page, `s.setChapter(${chapter}); p.seek(p.getSnapshot().max)`);
           const g = await page.evaluate(() => {
             const root = document.documentElement;
@@ -243,7 +243,7 @@ test.describe('CDC: cinco resoluciones sin desbordes ni solapes', () => {
           const [head, stage, controls] = g.boxes;
           if (head && stage) expect(head.bottom).toBeLessThanOrEqual(stage.top + 1);
           if (stage && controls) expect(stage.bottom).toBeLessThanOrEqual(controls.top + 1);
-          if ([1280, 1920].includes(width)) await saveShot(page, `docs/capturas/change-data-capture/cap${chapter}-${width}x${height}.png`);
+          if ([1280, 1920].includes(width)) await saveDocShot(page, browserName, `docs/capturas/change-data-capture/cap${chapter}-${width}x${height}.png`);
         });
       }
     });

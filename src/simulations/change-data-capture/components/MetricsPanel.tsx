@@ -25,12 +25,13 @@ function Fact({ m, mask, sid }: { m: Metric; mask: boolean; sid: string }) {
   );
 }
 
-function Block({ t, hidden, essential, many }: { t: TargetView; hidden: ReadonlySet<string>; essential: boolean; many: boolean }) {
+function Block({ t, hidden, essential, many, locked }: { t: TargetView; hidden: ReadonlySet<string>; essential: boolean; many: boolean; locked: boolean }) {
   const byId = new Map(t.metrics.map((m) => [m.id, m]));
   const mask = hidden.has('metrics:reconcile');
+  const name = locked ? t.lockedLabel : t.label;
   return (
-    <section className="metric-block" aria-label={`Métricas: ${t.label}`} data-testid={`metrics-${t.id}`}>
-      <h3><span className="badge-kind">{many ? t.label : 'Métricas'}</span> <small>hasta la operación {t.position} de {t.run.operations.length}</small></h3>
+    <section className="metric-block" aria-label={`Métricas: ${name}`} data-testid={`metrics-${t.id}`}>
+      <h3><span className="badge-kind">{many ? name : 'Métricas'}</span> <small>hasta la operación {t.position} de {t.run.operations.length}</small></h3>
       {GROUPS.filter((g) => !hidden.has(g.key)).map((g) => {
         const ids = (essential ? g.essential : g.ids).filter((id) => byId.has(id));
         // Las métricas de eventos no aplican a estrategias que no emiten eventos: se omite el grupo si todas son «no disponibles» por esa razón.
@@ -50,11 +51,11 @@ function Block({ t, hidden, essential, many }: { t: TargetView; hidden: Readonly
  * Métricas D.13 en la posición actual (`metricsAt`). Un valor que todavía no existe o que no se puede calcular se muestra como
  * «no disponible» con su motivo; nunca como cero.
  */
-export function MetricsPanel({ view, hidden, essential = false }: { view: CdcView; hidden: ReadonlySet<string>; essential?: boolean }) {
+export function MetricsPanel({ view, hidden, essential = false, locked = hidden.size > 0 }: { view: CdcView; hidden: ReadonlySet<string>; essential?: boolean; locked?: boolean }) {
   return (
     <section className="metrics cdc-metrics" aria-label="Métricas de la ejecución" tabIndex={-1} data-testid="metrics" data-essential={essential || undefined}>
       <div className="metric-wrap" tabIndex={0} role="region" aria-label="Métricas por estrategia">
-        {view.targets.map((t) => <Block key={t.id} t={t} hidden={hidden} essential={essential} many={view.targets.length > 1} />)}
+        {view.targets.map((t) => <Block key={t.id} t={t} hidden={hidden} essential={essential} many={view.targets.length > 1} locked={locked} />)}
       </div>
     </section>
   );
