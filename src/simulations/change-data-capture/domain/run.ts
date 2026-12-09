@@ -1,16 +1,16 @@
 import { validateConfig } from './config';
 import { buildKeyframes, emptyState, initialState } from './state';
 import type { SourceScript } from './script';
-import { defaultCutAt, validateScript } from './script';
+import { cloneScriptData, defaultCutAt, validateScriptData } from './script';
 import { buildTimeline } from './source';
 import { runFullLoad } from './fullLoad';
 import { runIncremental } from './incremental';
 import { runTriggers } from './triggers';
-import { retainedFromAt, runLogCdc } from './logCdc';
+import { minKeepLast, retentionOps, runLogCdc } from './logCdc';
 import type { PendingOp } from './ops';
-import { finalizeOps, mkOp, sourceOps, toSourceView } from './ops';
-import type { ChangeEvent, ConsumerLogEntry, DeliveryKind, DeliveryOutcome, MutationHooks, Operation, PipelineConfig, Run, SourceView } from './types';
-import { deepFreeze } from './util';
+import { finalizeOps, sourceOps, toSourceView } from './ops';
+import type { ResolvedConfig, ChangeEvent, ConsumerLogEntry, DeliveryKind, DeliveryOutcome, MutationHooks, Operation, PipelineConfig, Run, SourceView } from './types';
+import { deepFreeze, isRecord } from './util';
 
 function rejectedRun(scriptId: string, reasons: string[]): Run {
   const initial = emptyState();
@@ -35,34 +35,67 @@ function rejectedRun(scriptId: string, reasons: string[]): Run {
  * Función pura y determinista; nunca lanza ante entradas inválidas (devuelve un Run `rejected` con motivos).
  */
 export function runScenario(script: SourceScript, config: PipelineConfig, hooks?: MutationHooks): Run {
-  const sv = validateScript(script);
-  const scriptId = typeof (script as { id?: unknown } | null)?.id === 'string' ? (script as SourceScript).id : '(inválido)';
-  if (!sv.valid) return rejectedRun(scriptId, sv.errors.map((e) => `guion: ${e}`));
+  let scriptId = '(inválido)';
+  try {
+    // Una sola lectura de la entrada: se trabaja sobre una copia estructural (sin getters ni Proxy) ya validada (R4-04).
+    const copy = cloneScriptData(script);
+    const sv = validateScriptData(copy);
+    if (isRecord(copy) && typeof copy.id === 'string') scriptId = copy.id;
+    if (!sv.valid) return rejectedRun(scriptId, sv.errors.map((e) => `guion: ${e}`));
+    return execute(copy as SourceScript, config, hooks, scriptId);
+  } catch (e) {
+    if (e instanceof Error && /^CDC: límite de tareas/.test(e.message)) return rejectedRun(scriptId, [`rechazado: ${e.message}`]);
+    return rejectedRun(scriptId, ['rechazado: la entrada no se pudo procesar de forma segura (propiedad que lanza o estructura no admisible)']);
+  }
+}
+
+/** Cota del volumen total de operaciones de una ejecución (R4-05): mantiene la ejecución en pocos segundos y la memoria acotada. */
+export const MAX_TOTAL_OPERATIONS = 2_000_000;
+
+/** Estimación (por exceso) de las operaciones que generará una ejecución, antes de ejecutarla. */
+export function estimateOperations(script: SourceScript, cfg: ResolvedConfig): number {
+  let statements = 0;
+  for (const t of script.transactions) statements += t.statements.length;
+  const rows = script.initial.length + statements;
+  const base = statements + script.transactions.length * 2 + script.initial.length;
+  if (cfg.strategy === 'full-load') return base + rows * 2 * (cfg.loadAts?.length ?? 1) * (cfg.retryOnFail ? 2 : 1);
+  if (cfg.strategy === 'incremental') {
+    const n = cfg.schedule?.length ?? script.transactions.length + 1;
+    const rereads = cfg.lookbackMs > 0 || cfg.comparison === 'inclusive' || cfg.watermarkFrom === 'extraction-time';
+    return base + (rereads ? rows * n : rows + statements * 2) + n * 2;
+  }
+  if (cfg.strategy === 'trigger') return base + rows + (cfg.schedule?.length ?? script.transactions.length + 1) * 2;
+  return base * 6 + script.initial.length * 8; // log-cdc: unas 6 operaciones por registro del log y 8 por fila de snapshot
+}
+
+function execute(script: SourceScript, config: PipelineConfig, hooks: MutationHooks | undefined, scriptId: string): Run {
   const vc = validateConfig(config);
   if (vc.status === 'rejected' || vc.config === null) return rejectedRun(scriptId, vc.reasons);
   const cfg = vc.config;
+  const estimate = estimateOperations(script, cfg);
+  if (estimate > MAX_TOTAL_OPERATIONS) {
+    return rejectedRun(scriptId, [`rechazado: la ejecución generaría unas ${estimate.toLocaleString('es-CO')} operaciones (filas × cargas o extracciones + operaciones del guion); el máximo del simulador es ${MAX_TOTAL_OPERATIONS.toLocaleString('es-CO')}`]);
+  }
   const cutAt = cfg.cut?.at ?? defaultCutAt(script);
   const tl = buildTimeline(script, { appSkipsUpdatedAt: cfg.source.appSkipsUpdatedAt }, cutAt);
   const srcOps = sourceOps(tl, cfg.strategy === 'trigger');
   const pipe: PendingOp[] = [];
   const events: ChangeEvent[] = [];
+  const reasons = [...vc.reasons];
   if (cfg.strategy === 'full-load') runFullLoad(tl, cfg, pipe);
   else if (cfg.strategy === 'incremental') runIncremental(tl, cfg, pipe);
   else if (cfg.strategy === 'trigger') runTriggers(tl, cfg, pipe);
   else {
-    runLogCdc(tl, cfg, pipe, events, hooks);
     const { keepLast, keepMs } = cfg.retention;
-    if (keepLast !== null || keepMs !== null) {
-      let prev = 1;
-      for (const r of tl.log) {
-        if (r.lsn > tl.cutLsn) break;
-        const from = retainedFromAt(tl, cfg.retention, r.at);
-        if (from !== prev) {
-          pipe.push(mkOp(r.at, 'retention', 'advance', 'pseudo.retention.advance', { lsn: from }, `retainedFrom avanza a ${from}: las posiciones anteriores dejan de estar disponibles para leer (el historial no cambia)`, { retainedFrom: from }));
-          prev = from;
-        }
+    if (keepLast !== null) {
+      const min = minKeepLast(tl, cfg.connector.latencyMs);
+      if (keepLast < min) {
+        reasons.push(`normalizado: retention.keepLast=${keepLast} es menor que las posiciones que el log acumula durante la latencia mínima del conector (${cfg.connector.latencyMs} ms); se usa ${min}`);
+        cfg.retention.keepLast = min;
       }
     }
+    const checks = runLogCdc(tl, cfg, pipe, events, hooks);
+    if (keepLast !== null || keepMs !== null) pipe.unshift(...retentionOps(tl, cfg, checks));
   }
   const operations = deepFreeze(finalizeOps(srcOps, pipe));
   const initialRows = new Map<string, SourceView>(tl.initialRows.map((r) => [r.txn, toSourceView(r)]));
@@ -70,7 +103,7 @@ export function runScenario(script: SourceScript, config: PipelineConfig, hooks?
   return {
     version: 1,
     status: 'ok',
-    reasons: vc.reasons,
+    reasons,
     scriptId: script.id,
     config: deepFreeze(cfg),
     cut: { at: tl.cutAt, lsn: tl.cutLsn },

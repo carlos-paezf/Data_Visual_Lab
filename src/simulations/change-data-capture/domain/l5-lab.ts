@@ -80,10 +80,23 @@ export interface LabOffered extends LabResolution {
  * encima de 5.000 se acotan a 5.000 con motivo; con `experimental` se admiten hasta 10.000 y el experimento queda rotulado.
  */
 export function resolveOffered(input: unknown, experimental: boolean): LabOffered {
+  try {
+    return resolveOfferedUnsafe(input, experimental);
+  } catch {
+    return {
+      status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], experimentalVolume: false, warnings: [],
+      reasons: ['rechazado: los parámetros no se pudieron leer de forma segura (propiedad que lanza o estructura no admisible)'],
+    };
+  }
+}
+
+function resolveOfferedUnsafe(input: unknown, experimental: boolean): LabOffered {
   const extra: LabAdjustment[] = [];
-  let capped: unknown = input;
-  if (isRecord(input) && !experimental) {
-    const c: Record<string, unknown> = { ...input };
+  // Una sola lectura de cada propiedad (R4-04): se trabaja sobre una copia del objeto de entrada.
+  const source: unknown = isRecord(input) ? Object.fromEntries(Object.keys(input).map((k) => [k, input[k]])) : input;
+  let capped: unknown = source;
+  if (isRecord(source) && !experimental) {
+    const c: Record<string, unknown> = { ...source };
     for (const k of VOLUME_KEYS) {
       const v = c[k];
       if (typeof v === 'number' && Number.isFinite(v) && v > LAB_VOLUME_OFFERED) {
@@ -95,7 +108,7 @@ export function resolveOffered(input: unknown, experimental: boolean): LabOffere
   }
   const res = resolveLabParams(capped);
   const requested: Record<string, Json> = { ...res.requested };
-  if (isRecord(input)) for (const a of extra) requested[a.param] = a.requested;
+  if (isRecord(source)) for (const a of extra) requested[a.param] = a.requested;
   const adjustments = [...extra, ...res.adjustments];
   const status = res.status === 'rejected' ? 'rejected' : adjustments.length > 0 ? 'normalized' : 'ok';
   const acc = res.accepted;
@@ -207,7 +220,7 @@ export interface LabOutcome {
   readonly metrics: readonly Metric[];
   /** Comparación independiente del oráculo (`compareWithExpected`) con el destino final; `null` si no es evaluable. */
   readonly oracle: Comparison | null;
-  /** `true` si el motor y la comparación del oráculo cuentan las mismas categorías (solo se juzga si hay veredicto). */
+  /** `true` si el motor y la comparación del oráculo asignan la misma categoría a cada clave (solo se juzga si hay veredicto). */
   readonly agree: boolean | null;
   readonly disagreements: readonly string[];
   readonly expectedRows: number;
@@ -224,6 +237,28 @@ function flatTarget(run: Run, k: number): OracleTargetRow[] {
   return rows;
 }
 
+/**
+ * R4-07: discrepancias clave a clave entre la categoría del motor (`ReconRow.status`; una clave ausente es `match`) y la del oráculo
+ * (`KeyVerdict.status`). `pending` (evento aún sin aplicar) es una divergencia que el oráculo clasifica como faltante, excedente o distinta.
+ */
+export function keyDisagreements(engineRows: ReadonlyArray<{ key: string; status: string }>, perKey: Readonly<Record<string, { status: string }>>): string[] {
+  const engine = new Map<string, string>();
+  for (const r of engineRows) engine.set(r.key, r.status);
+  const keys = [...new Set([...engine.keys(), ...Object.keys(perKey)])].sort();
+  const out: string[] = [];
+  let diffKeys = 0;
+  for (const key of keys) {
+    const a = engine.get(key) ?? 'match';
+    const b = Object.prototype.hasOwnProperty.call(perKey, key) ? perKey[key].status : 'match';
+    const ok = a === 'pending' ? b === 'missing' || b === 'extra' || b === 'different' : a === b;
+    if (ok) continue;
+    diffKeys++;
+    if (out.length < 20) out.push(`${key}: motor ${a}, oráculo ${b}`);
+  }
+  if (diffKeys > 20) out.push(`… y ${diffKeys - 20} clave(s) más con categorías distintas`);
+  return out;
+}
+
 /** Ejecuta el experimento ya resuelto. Lanza solo ante un error interno; un experimento rechazado devuelve `null`. */
 export function runLab(res: LabOffered, now: () => number = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())): LabOutcome | null {
   if (res.status === 'rejected' || res.effective === null) return null;
@@ -238,11 +273,7 @@ export function runLab(res: LabOffered, now: () => number = () => (typeof perfor
   const cmp = recon.verdict === 'evaluated' ? compareWithExpected(oracle, flatTarget(run, k)) : null;
   const disagreements: string[] = [];
   if (cmp && recon.counts) {
-    const pairs: Array<[string, number, number]> = [
-      ['faltantes', recon.counts.missing, cmp.missing.length], ['excedentes', recon.counts.extra, cmp.extra.length],
-      ['distintas', recon.counts.different, cmp.different.length], ['duplicadas', recon.counts.duplicate + recon.counts.pending, cmp.duplicates.length],
-    ];
-    for (const [name, a, b] of pairs) if (a !== b && !(name === 'duplicadas' && recon.counts.pending > 0)) disagreements.push(`${name}: motor ${a}, oráculo ${b}`);
+    disagreements.push(...keyDisagreements(recon.rows, cmp.perKey));
     if (recon.aggregates && recon.aggregates.diffCOP !== cmp.difference && Number.isFinite(cmp.difference)) disagreements.push(`diferencia: motor ${recon.aggregates.diffCOP}, oráculo ${cmp.difference}`);
   }
   return {

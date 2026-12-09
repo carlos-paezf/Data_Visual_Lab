@@ -4,7 +4,7 @@ import type { Row, SourceScript, SourceTx, Statement } from './script';
 import { validateScript } from './script';
 import { runScenario } from './run';
 import type { Json, PipelineConfig, Run, SchemaKind, Strategy } from './types';
-import { hasOwn, isRecord } from './util';
+import { dict, hasOwn, isRecord } from './util';
 
 /** Parámetros del laboratorio (D.14). */
 export interface LabParams {
@@ -103,11 +103,21 @@ const show = (v: unknown): Json => (v === null || typeof v === 'boolean' || type
  * con el motivo de cada ajuste. Nunca lanza; las combinaciones incompatibles se rechazan con motivo.
  */
 export function resolveLabParams(input: unknown): LabResolution {
+  try {
+    return resolveLabParamsUnsafe(input);
+  } catch {
+    return { status: 'rejected', requested: {}, accepted: null, effective: null, adjustments: [], reasons: ['rechazado: los parámetros no se pudieron leer de forma segura (propiedad que lanza o estructura no admisible)'] };
+  }
+}
+
+function resolveLabParamsUnsafe(input: unknown): LabResolution {
   const adjustments: LabAdjustment[] = [];
   const reasons: string[] = [];
   const requested: Record<string, Json> = {};
   const acc: Record<string, unknown> = { ...LAB_DEFAULTS };
-  const raw: Record<string, unknown> = isRecord(input) ? input : {};
+  // Una sola lectura de cada propiedad (R4-04): se trabaja sobre una copia sin prototipo.
+  const raw = dict<unknown>();
+  if (isRecord(input)) for (const k of Object.keys(input)) raw[k] = input[k];
   if (!isRecord(input) && input !== undefined) reasons.push('rechazado: los parámetros deben ser un objeto');
   const known = new Set<string>([...NUM.map((n) => n[0]), ...ENUMS.map((e) => e[0]), 'retentionKeepLast']);
   for (const k of Object.keys(raw)) {
@@ -146,8 +156,11 @@ export function resolveLabParams(input: unknown): LabResolution {
     const v = raw.retentionKeepLast;
     requested.retentionKeepLast = show(v);
     if (v === null) acc.retentionKeepLast = null;
-    else if (typeof v === 'number' && Number.isFinite(v) && v >= 1) acc.retentionKeepLast = Math.min(1_000_000, Math.round(v));
-    else adj('retentionKeepLast', 'accepted', v, null, 'retención inválida (entero ≥ 1 o null): se desactiva');
+    else if (typeof v === 'number' && Number.isFinite(v) && v >= 1) {
+      const c = Math.min(1_000_000, Math.round(v));
+      if (c !== v) adj('retentionKeepLast', 'accepted', v, c, c === Math.round(v) ? 'se redondea al entero más próximo' : 'por encima del máximo (1.000.000 posiciones): se ajusta');
+      acc.retentionKeepLast = c;
+    } else adj('retentionKeepLast', 'accepted', v, null, 'retención inválida (entero ≥ 1 o null): se desactiva');
   }
   const accepted = { ...acc } as unknown as LabParams;
   const eff = { ...accepted } as LabParams;
@@ -168,9 +181,10 @@ export function resolveLabParams(input: unknown): LabResolution {
     adj('schemaCompat', 'effective', eff.schemaCompat, 'none', 'sin operaciones no hay cambio de esquema que aplicar');
     eff.schemaCompat = 'none';
   }
-  const maxExtractions = 5000;
+  // Una lista de configuración admite como máximo 1000 entradas (R4-05): el calendario de extracciones deja margen para las dos fijas.
+  const maxExtractions = 990;
   if (eff.strategy !== 'log-cdc') {
-    const span = eff.operations * eff.changeEveryMs + 20_000;
+    const span = (eff.operations + 5) * eff.changeEveryMs + 20_000 + eff.operations;
     if (span / eff.extractionEveryMs > maxExtractions) {
       const v = Math.ceil(span / maxExtractions);
       adj('extractionEveryMs', 'effective', eff.extractionEveryMs, v, `máximo ${maxExtractions} extracciones: se amplía el intervalo`);
@@ -314,13 +328,23 @@ export interface LabExecution {
 export function labExecute(requested: unknown): LabExecution {
   const resolution = resolveLabParams(requested);
   if (!resolution.effective) return { resolution, script: null, config: null, run: null };
-  const script = generateScript(resolution.effective);
+  try {
+    return executeLab(resolution, resolution.effective);
+  } catch {
+    resolution.status = 'rejected';
+    resolution.reasons.push('rechazado: la ejecución del experimento falló de forma inesperada');
+    return { resolution, script: null, config: null, run: null };
+  }
+}
+
+function executeLab(resolution: LabResolution, effective: LabParams): LabExecution {
+  const script = generateScript(effective);
   const v = validateScript(script);
   if (!v.valid) {
     resolution.status = 'rejected';
     resolution.reasons.push(`rechazado: el generador produjo un guion inválido (${v.errors[0]})`);
     return { resolution, script, config: null, run: null };
   }
-  const config = labConfig(resolution.effective, script);
+  const config = labConfig(effective, script);
   return { resolution, script, config, run: runScenario(script, config) };
 }

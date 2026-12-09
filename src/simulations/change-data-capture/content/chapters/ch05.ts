@@ -47,10 +47,11 @@ export const ch05: ChapterModule = {
     listings: ['l1-captura'],
     conclusion: (f) => {
       const p = pick(f, 'polling'); const t = pick(f, 'triggers'); const l = pick(f, 'log');
-      return `Al corte (${fmtInt(f.cutAt)} ms) el origen tiene ${f.expectedRows} filas y ${fmtInt(f.expectedSum)} COP. El polling deja ${p.rows} filas y ${fmtInt(p.sum)} COP (${cop(p.diffCOP)} COP): ${keys(p, 'extra')} se eliminó en el origen y la consulta no la ve. Los triggers (${t.rows} filas, ${cop(t.diffCOP)} COP) y el log (${l.rows} filas, ${cop(l.diffCOP)} COP) retiran la clave. Ninguno propaga la transacción ${ABORT?.txId} abortada, pero por razones distintas: el trigger escribe en la misma transacción y el ROLLBACK descarta su fila, el log conserva la sentencia y el conector la descarta al leer el ROLLBACK (${LOG_DISCARDS} cambio descartado). Costo: el trigger agrega ${TRIGGER_WRITES ?? 0} escrituras al origen, también por la sentencia de ${ABORT?.txId}, y el polling lee ${p.rowsRead ?? 0} filas de la tabla frente a ${t.rowsRead ?? 0} los triggers y ${l.rowsRead ?? 0} el log.`;
+      return `Al corte (${fmtInt(f.cutAt)} ms) el origen tiene ${f.expectedRows} filas y ${fmtInt(f.expectedSum)} COP. El polling deja ${p.rows} filas y ${fmtInt(p.sum)} COP (${cop(p.diffCOP)} COP): ${keys(p, 'extra')} se eliminó en el origen y la consulta no la ve. Los triggers (${t.rows} filas, ${cop(t.diffCOP)} COP) y el log (${l.rows} filas, ${cop(l.diffCOP)} COP) retiran la clave. Ninguno propaga la transacción ${ABORT?.txId} abortada, pero por razones distintas: el trigger escribe en la misma transacción y el ROLLBACK descarta su fila, el log conserva la sentencia y el conector la descarta al leer el ROLLBACK (${LOG_DISCARDS} cambio descartado). Costo: el trigger agrega ${TRIGGER_WRITES ?? 0} escrituras al origen, también por la sentencia de ${ABORT?.txId}, y el polling lee ${p.rowsRead ?? 0} filas de la tabla frente a ${t.rowsRead ?? 0} los triggers y ${l.rowsRead ?? 0} el log (el snapshot inicial; después solo el registro).`;
     },
     limitations: [
       'Principio general: en un motor real el trigger y la transacción comparten el mismo desenlace y el log lógico entrega solo transacciones confirmadas; el modo del conector que emite cada sentencia al leerla (as-read) se trata en el capítulo 6 como antipatrón.',
+      'Principio general: un trigger cuya tabla de cambios se lee por secuencia también puede perder una transacción larga: la secuencia (change_seq) se asigna al escribir la fila de cambios, no al confirmar, de modo que una transacción que confirma tarde queda por debajo del watermark; el log, ordenado por posición de confirmación, no tiene ese problema. Los triggers también agregan escritura y contención en el origen.',
       'Decisión del escenario: el polling usa el cursor por marca temporal sin tratamiento de eliminaciones, para mostrar su límite; no se generaliza a sistemas incrementales que sí gestionan eliminaciones (capítulo 9).',
       'Decisión del escenario: los tres mecanismos entregan al mismo destino con aplicación idempotente; no se compara la latencia ni la contención de escritura que los triggers introducen en una carga real.',
       SIM_LIMITS,
@@ -79,7 +80,7 @@ export const ch05: ChapterModule = {
       'La transacción abortada ejecutó una sentencia que quedó escrita en el log y disparó el trigger antes del ROLLBACK.',
       'Avance hasta el ROLLBACK y mire la fila de la transacción abortada en la matriz de captura de cada mecanismo.',
       `Ninguna llega al destino. En el polling la tabla confirmada no cambió: no hay nada que leer. En los triggers la fila de la tabla de cambios pertenece a la transacción y el ROLLBACK la descarta. En el log la sentencia consta y el conector la retiene hasta leer el ROLLBACK, momento en que la descarta (${LOG_DISCARDS} cambio descartado).`,
-      'Que ningún destino reciba el cambio no significa que el mecanismo trabaje igual: el log lee lo que se intentó y decide por el desenlace; el trigger y el cursor nunca ven lo no confirmado.',
+      'Que ningún destino reciba el cambio no significa que el mecanismo trabaje igual: el log lee lo que se intentó y decide por el desenlace; el trigger y el cursor nunca ven lo no confirmado. Aun así, un trigger leído por secuencia puede perder una transacción larga que confirma tarde, porque la secuencia se asigna al escribir y no al confirmar.',
       ['Creer que el log solo contiene transacciones confirmadas.', 'Creer que los triggers capturan la sentencia aunque la transacción aborte.'],
       ['mechanisms:sources', 'source:statements', 'diagram:log'], ['mechanisms:capture', 'narrative:what', 'op:outcome', 'log:outcome', 'compare:divergence', 'recon:verdict', 'narrative:why'],
       ['leído y descartado']),
@@ -87,9 +88,9 @@ export const ch05: ChapterModule = {
       'Comparar el costo en el origen y el volumen de lectura de cada mecanismo.',
       'La captura no es gratis: cada mecanismo desplaza trabajo a un lugar distinto.',
       'Lleve la reproducción al final y compare las métricas de las tres tarjetas del capítulo.',
-      `Los triggers agregan ${TRIGGER_WRITES ?? 0} escrituras en el origen (una por sentencia, también la de ${ABORT?.txId}). El polling lee ${POLL.rowsRead ?? 0} filas de la tabla (incluida la carga inicial), los triggers ${TRIG.rowsRead ?? 0} (de la tabla de cambios, más la carga inicial) y el log ${LGF.rowsRead ?? 0} de la tabla: lee el log, no la tabla.`,
+      `Los triggers agregan ${TRIGGER_WRITES ?? 0} escrituras en el origen (una por sentencia, también la de ${ABORT?.txId}). El polling lee ${POLL.rowsRead ?? 0} filas de la tabla (incluida la carga inicial), los triggers ${TRIG.rowsRead ?? 0} (de la tabla de cambios, más la carga inicial) y el log ${LGF.rowsRead ?? 0} (el snapshot inicial de la tabla; después lee el log, no la tabla).`,
       'El polling paga lecturas sobre la tabla de negocio; los triggers pagan escrituras en cada transacción; el log paga acceso y retención del registro que el motor ya escribe.',
-      ['Creer que los triggers no cuestan en el origen.', 'Creer que el log lee la tabla de ventas.'],
+      ['Creer que los triggers no cuestan en el origen.', 'Creer que el log vuelve a leer la tabla de ventas en cada ciclo.'],
       ['mechanisms:sources', 'metrics:volume', 'metrics:events'], ['mechanisms:capture', 'compare:divergence', 'recon:verdict', 'metrics:reconcile', 'narrative:why']),
   ],
   elementKeys: {

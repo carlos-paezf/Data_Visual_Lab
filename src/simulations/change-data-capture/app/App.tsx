@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SimulationProps } from '../../../platform/contracts';
 import { QuestionCard } from '../../../shared/evaluation/QuestionCard';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
@@ -9,6 +9,7 @@ import { useReducedMotion } from '../../../shared/ui/motion';
 import { ChapterClosing } from '../components/ChapterClosing';
 import { Controls } from '../components/Controls';
 import { Header } from '../components/Header';
+import { NarrativeSlotContext } from '../components/NarrativeCard';
 import { MetricsPanel } from '../components/MetricsPanel';
 import { SidePanel } from '../components/SidePanel';
 import { Stage } from '../components/Stage';
@@ -53,6 +54,7 @@ const setPanels = (patch: { side?: boolean; metrics?: boolean; drawer?: boolean 
 });
 
 export function App({ libraryHref, meta }: SimulationProps) {
+  const [narrativeSlot, setNarrativeSlot] = useState<HTMLElement | null>(null);
   const view = useView();
   const mode = useMode();
   const snapshot = usePlaybackSnapshot(playback);
@@ -86,7 +88,9 @@ export function App({ libraryHref, meta }: SimulationProps) {
       drawer={teacher && (mode.mode === 'exploration' || mode.mode === 'lab') ? <TeacherDrawer view={view} /> : null}
       header={<Header libraryHref={libraryHref} term={meta.term} locked={mode.locked} />}
       stage={(
+        <NarrativeSlotContext.Provider value={narrativeSlot}>
         <div className="cdc-stage">
+          <div className="cdc-scroll">
           {notice && (
             <p className="cdc-notice" role="status" data-testid="notice">
               {notice}
@@ -95,12 +99,15 @@ export function App({ libraryHref, meta }: SimulationProps) {
           )}
           <Stage view={view} hidden={hidden} locked={mode.locked} reducedMotion={reducedMotion} />
           <ChapterClosing view={view} hidden={hidden} locked={mode.locked} presentation={mode.mode === 'presentation'} instant={reducedMotion} />
+          </div>
+          <div className="cdc-narr-slot" ref={setNarrativeSlot} />
           {question && shown && (
             <QuestionCard question={{ ...question, prompt: `${question.context} ${question.prompt}`, why: `${question.why} Cómo comprobarlo: ${question.demo}` }}
               revealed={shown.revealed} locked={mode.locked}
               onReveal={() => set({ question: { id: question.id, revealed: true } })} onClose={() => set({ question: null })} onContinue={() => set({ question: null })} />
           )}
         </div>
+        </NarrativeSlotContext.Provider>
       )}
       metrics={showMetrics ? <MetricsPanel view={view} hidden={hidden} essential={mode.mode === 'presentation'} locked={mode.locked} /> : null}
       sideLabel="Panel lateral: explicación, código, evento e historial"

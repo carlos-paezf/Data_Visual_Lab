@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fmtDiff, fmtInt, metricText, METRIC_LABEL, UNIT_LABEL } from '../../../content/format';
+import { fmtDiff, fmtInt, metricText, METRIC_LABEL, unitLabel } from '../../../content/format';
 import type { TargetView } from '../../../state/view';
 
 /** Clase de animación derivada de la operación activa: sin movimiento reducido el elemento entra con un resaltado o desplazamiento corto. */
@@ -33,7 +33,7 @@ export function MetricStrip({ t, ids, mask = false }: { t: TargetView; ids: read
           <div key={id} data-testid={`l1m-${t.id}-${id}`} data-available={x.reason === null}>
             <dt>{METRIC_LABEL[id] ?? id}</dt>
             <dd className={x.reason === null ? '' : 'na'}><span data-testid={`l1m-${t.id}-${id}-value`}>{x.text}</span>{' '}
-              {x.reason === null ? <small>{UNIT_LABEL[m.unit] ?? m.unit}</small> : <small>{x.reason}</small>}</dd>
+              {x.reason === null ? <small>{unitLabel(m.unit, m.value)}</small> : <small>{x.reason}</small>}</dd>
           </div>
         );
       })}

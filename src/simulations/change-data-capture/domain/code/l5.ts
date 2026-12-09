@@ -14,7 +14,7 @@ const RECON_KEY: Listing = {
   lines: [
     L('rk.hdr', `-- ${HDR}`),
     L('rk.h1', '-- Una fila por clave: categoría, valores y diferencia monetaria'),
-    L('rk.h2', '-- Si el destino está bloqueado o el conector exige un nuevo snapshot, no se ejecuta: el resultado es «no evaluable»'),
+    L('rk.h2', '-- La comparación se ejecuta sobre un destino legible y un esperado calculado al mismo corte'),
     L('rk.with', 'WITH destino AS ('),
     L('rk.dest1', '  SELECT txn, count(*) AS copias, min(cliente) AS cliente, sum(importe) AS importe, max(row_version) AS row_version'),
     L('rk.dest2', '  FROM ventas_replica GROUP BY txn'),
@@ -24,7 +24,7 @@ const RECON_KEY: Listing = {
     L('rk.case2', "              WHEN e.txn IS NULL THEN 'sobra'                          -- en destino, no en origen"),
     L('rk.case3', "              WHEN d.copias > 1 THEN 'duplicada'                       -- más de una fila vigente"),
     L('rk.case4', "              WHEN d.cliente IS DISTINCT FROM e.cliente OR d.importe <> e.importe"),
-    L('rk.case5', "                   OR d.row_version IS DISTINCT FROM e.row_version THEN 'distinta'"),
+    L('rk.case5', "                   OR d.row_version IS DISTINCT FROM e.row_version THEN 'distinta'  -- el motor del simulador no compara row_version cuando el destino lo trae nulo (lo tolera como coincidente); en este SQL un nulo sí cuenta como distinto"),
     L('rk.case6', "              ELSE 'coincide' END AS categoria"),
     L('rk.from', '  FROM esperado_oraculo e FULL OUTER JOIN destino d ON d.txn = e.txn  -- esperado = origen confirmado al corte'),
     L('rk.close', ')'),

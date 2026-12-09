@@ -30,7 +30,7 @@ describe('CDC L2: capítulos 6, 7 y 8 completos', () => {
   it('están disponibles, con variantes justificadas, vistas registradas y preguntas con evidencia', () => {
     const expected: Record<number, string[]> = {
       6: ['base', 'aborted', 'as-read'],
-      7: ['consistent-cut', 'fuzzy-from-start', 'fuzzy-append', 'fuzzy-from-end', 'restart', 'resume-without-cut'],
+      7: ['consistent-cut', 'fuzzy-from-start', 'fuzzy-append', 'fuzzy-from-end', 'restart', 'resume-without-cut', 'log-only'],
       8: ['full', 'key-only'],
     };
     for (const id of [6, 7, 8]) {
@@ -151,11 +151,21 @@ describe('CDC L2: Snapshot Inspector (derivación pura)', () => {
     expect(tally('resume-without-cut').tally).toMatchObject({ gaps: 2, overlaps: 0 });
   });
 
+  it('sin snapshot (mode none) el destino queda con 4 filas frente a 5 y falta T007', () => {
+    const { facts } = variantRun(7, 'log-only');
+    expect(facts.expectedRows).toBe(5);
+    expect(facts.primary.rows).toBe(4);
+    expect(facts.primary.keysByStatus.missing).toEqual(['T007']);
+    expect(facts.primary.counts?.missing).toBe(1);
+  });
+
   it('el veredicto del inspector concuerda con la reconciliación: hueco ⇒ diferencia; sin hueco ni efectivo ⇒ coincide', () => {
     for (const v of variantsOf(chapterById(7))) {
       const { facts, run, total } = variantRun(7, v.id);
       const t = snapshotAt(run, total).tally;
       const diverges = (facts.primary.diffCOP ?? 0) !== 0;
+      // Sin snapshot no hay corte: la divergencia se debe a filas preexistentes nunca leídas, no a un hueco ni a un solapamiento de la transición.
+      if (v.id === 'log-only') { expect(diverges).toBe(true); expect(t.gaps + t.effective).toBe(0); continue; }
       expect(diverges, v.id).toBe(t.gaps > 0 || t.effective > 0);
       expect(facts.primary.counts?.pending).toBe(0);
     }

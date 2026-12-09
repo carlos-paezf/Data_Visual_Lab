@@ -218,10 +218,12 @@ describe('L1 · capítulo 5: mecanismos ante el DELETE y el ROLLBACK', () => {
     expect(at('log', abortedRow)).toBe('discarded');
     expect(captureOutcome(by(cr, 'log'), 0, del).state).toBe('future');
   });
-  it('el trigger agrega una escritura por sentencia, también la de la transacción abortada, y el log no lee la tabla', () => {
+  it('el trigger agrega una escritura por sentencia, también la de la transacción abortada, y el log solo lee la tabla en el snapshot (R1-01)', () => {
     const statements = by(cr, 'triggers').log.filter((x) => ['INSERT', 'UPDATE', 'DELETE'].includes(x.type)).length;
     expect(metric(cr, 'triggers', 'source.triggerWrites')).toBe(statements);
-    expect(metric(cr, 'log', 'transfer.rowsRead')).toBe(0);
+    const snapshotRows = by(cr, 'log').operations.filter((o) => o.actor === 'snapshot' && o.kind === 'row' && o.refs.eventId !== undefined).length;
+    expect(snapshotRows).toBeGreaterThan(0);
+    expect(metric(cr, 'log', 'transfer.rowsRead')).toBe(snapshotRows);
     expect(metric(cr, 'polling', 'source.triggerWrites')).toBeNull();
   });
   it('el DELETE confirmado queda «a la espera» hasta la siguiente lectura del polling', () => {

@@ -37,6 +37,9 @@ export const OP_WHY: Readonly<Record<string, string>> = {
   'consumer.apply': 'El consumidor decide aplicar los eventos en un solo commit del destino.',
   'target.commit': 'El destino confirma sus propios cambios; solo entonces son visibles en la tabla réplica.',
   'checkpoint.persist': 'Tras confirmar el efecto en el destino se persiste el checkpoint: hasta aquí no hay que repetir nada.',
+  'connector.restart': 'El conector vuelve a leer desde su restartLsn: el menor inicio de las transacciones que el consumidor aún no confirmó, o la posición siguiente a la última leída; por eso puede re-capturar cambios ya entregados.',
+  'connector.recovery-required': 'La posición necesaria ya no está retenida: el conector se detiene en lugar de continuar con huecos. Si un nuevo snapshot no recupera la posición, el estado final sigue siendo de recuperación requerida.',
+  'consumer.supersede': 'Lo que el consumidor tenía pendiente (en cola, en vuelo o retenido) queda sustituido y sin efecto: se vuelve a entregar o lo reemplaza un nuevo snapshot.',
   'retention.advance': 'La política de retención avanza la primera posición disponible; el historial original no cambia.',
 };
 

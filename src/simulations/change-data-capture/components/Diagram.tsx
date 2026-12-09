@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode, type SVGProps } from 'react';
 import { FitSvg } from '../../../shared/ui/FitSvg';
+import { useCdc } from '../state/store';
 import { fmtDiff, fmtInt, RECON_GLYPH, RECON_LABEL } from '../content/format';
 import { maskedLabel, maskedType } from '../content/narrative';
 import { maskedNodeStatus } from '../content/mask';
@@ -22,6 +23,8 @@ const TOP = 58;
 const GAP = 22;
 const MARGIN = 6;
 const HEAD_H = 50;
+/** Columna propia de la marca de fila («sin confirmar», «retirada», «×n»): nunca comparte caja con el importe (R3-01). */
+const MARK_W = 26;
 const ROW_H = 23;
 const BOTTOM_H = 60;
 /** Por encima de este número de elementos una tabla se representa de forma agregada (B.2). */
@@ -84,7 +87,7 @@ function SourceTable({ rows, x, y, w, cap, hidden }: { rows: readonly SourceRowV
   if (hidden.has('diagram:tables')) return <text className="cdc-note" x={x} y={y + 18}>tabla oculta en evaluación</text>;
   if (rows.length > AGGREGATE_ABOVE) return <text className="cdc-note" x={x} y={y + 18}>{`${fmtInt(rows.length)} filas (vista agregada)`}</text>;
   const shown = rows.slice(0, cap);
-  const w1 = 40; const w3 = 64; const w2 = w - w1 - w3;
+  const w1 = 40; const w3 = 64; const w2 = w - w1 - MARK_W - w3;
   return (
     <g data-testid="diagram-source-rows">
       <text className="cdc-th" x={x + 4} y={y + 14}>txn</text><text className="cdc-th" x={x + w1 + 4} y={y + 14}>cliente</text><text className="cdc-th" x={x + w - 4} y={y + 14} textAnchor="end">importe</text>
@@ -96,11 +99,11 @@ function SourceTable({ rows, x, y, w, cap, hidden }: { rows: readonly SourceRowV
           <g key={r.key} className={`cdc-row ${removed ? 'removed' : ''}`} data-key={r.key} data-mark={r.mark} data-pending={p ? p.type.toLowerCase() : undefined}>
             <Cell x={x} y={yy} w={w1} hl={r.mark === 'new'} pending={p?.type === 'INSERT'} className="mono">{r.key}</Cell>
             <Cell x={x + w1} y={yy} w={w2} hl={r.cols.includes('cliente') && r.mark !== 'none'}>{r.cliente || '—'}</Cell>
-            <Cell x={x + w1 + w2} y={yy} w={w3} anchor="end" hl={r.cols.includes('importe') && r.mark !== 'none'} pending={p?.type === 'UPDATE'} className="mono">
+            <Cell x={x + w1 + w2 + MARK_W} y={yy} w={w3} anchor="end" hl={r.cols.includes('importe') && r.mark !== 'none'} pending={p?.type === 'UPDATE'} className="mono">
               {p?.type === 'UPDATE' || p?.type === 'INSERT' ? fmtInt(p.after ?? 0) : fmtInt(r.importe)}
             </Cell>
-            {removed && <text className="cdc-removed-mark" x={x + w - 2} y={yy + 16.5} textAnchor="end">{p?.type === 'DELETE' ? '✕ sin confirmar' : '✕ retirada'}</text>}
-            {p && p.type !== 'DELETE' && <text className="cdc-pending-mark" x={x + w - 2} y={yy + 6.5} textAnchor="end">{p.type === 'INSERT' ? '＋ sin confirmar' : '✎ sin confirmar'}</text>}
+            {removed && <text className="cdc-removed-mark" data-testid="row-mark" x={x + w1 + w2 + MARK_W / 2} y={yy + 16.5} textAnchor="middle"><title>{p?.type === 'DELETE' ? 'borrado sin confirmar' : 'fila retirada'}</title>✕</text>}
+            {p && p.type !== 'DELETE' && <text className="cdc-pending-mark" data-testid="row-mark" x={x + w1 + w2 + MARK_W / 2} y={yy + 16.5} textAnchor="middle"><title>{p.type === 'INSERT' ? 'inserción sin confirmar' : 'actualización sin confirmar'}</title>{p.type === 'INSERT' ? '＋' : '✎'}</text>}
           </g>
         );
       })}
@@ -114,7 +117,7 @@ function TargetTable({ rows, x, y, w, cap, hidden }: { rows: readonly TargetRowV
   if (rows.length > AGGREGATE_ABOVE) return <text className="cdc-note" x={x} y={y + 18}>{`${fmtInt(rows.length)} filas (vista agregada)`}</text>;
   if (rows.length === 0) return <text className="cdc-note" x={x + 4} y={y + 18}>tabla vacía</text>;
   const shown = rows.slice(0, cap);
-  const w1 = 40; const w3 = 64; const w2 = w - w1 - w3;
+  const w1 = 40; const w3 = 64; const w2 = w - w1 - MARK_W - w3;
   return (
     <g data-testid="diagram-target-rows">
       <text className="cdc-th" x={x + 4} y={y + 14}>txn</text><text className="cdc-th" x={x + w1 + 4} y={y + 14}>cliente</text><text className="cdc-th" x={x + w - 4} y={y + 14} textAnchor="end">importe</text>
@@ -125,9 +128,9 @@ function TargetTable({ rows, x, y, w, cap, hidden }: { rows: readonly TargetRowV
           <g key={`${r.key}-${i}`} className={`cdc-row ${removed ? 'removed' : ''}`} data-key={r.key} data-mark={r.mark}>
             <Cell x={x} y={yy} w={w1} hl={r.mark === 'new'} className="mono">{r.key}</Cell>
             <Cell x={x + w1} y={yy} w={w2} hl={r.mark !== 'none' && r.cols.includes('cliente')}>{r.cliente ?? '—'}</Cell>
-            <Cell x={x + w1 + w2} y={yy} w={w3} anchor="end" hl={r.mark !== 'none' && r.cols.includes('importe')} className="mono">{typeof r.importe === 'number' ? fmtInt(r.importe) : String(r.importe ?? '—')}</Cell>
-            {removed && <text className="cdc-removed-mark" x={x + w - 2} y={yy + 16.5} textAnchor="end">✕ retirada</text>}
-            {!removed && r.copies > 1 && <text className="cdc-pending-mark" x={x + w - 2} y={yy + 6.5} textAnchor="end">{`⧉ ×${r.copies}`}</text>}
+            <Cell x={x + w1 + w2 + MARK_W} y={yy} w={w3} anchor="end" hl={r.mark !== 'none' && r.cols.includes('importe')} className="mono">{typeof r.importe === 'number' ? fmtInt(r.importe) : String(r.importe ?? '—')}</Cell>
+            {removed && <text className="cdc-removed-mark" data-testid="row-mark" x={x + w1 + w2 + MARK_W / 2} y={yy + 16.5} textAnchor="middle"><title>fila retirada</title>✕</text>}
+            {!removed && r.copies > 1 && <text className="cdc-pending-mark" data-testid="row-mark" x={x + w1 + w2 + MARK_W / 2} y={yy + 16.5} textAnchor="middle"><title>{`${r.copies} copias de la clave`}</title>{`×${r.copies}`}</text>}
           </g>
         );
       })}
@@ -176,6 +179,7 @@ function Node({ i, x, y, w, h, id, title, sub, active, idle, children }: { i: nu
 }
 
 export function Diagram({ view, hidden, reducedMotion, locked = hidden.size > 0 }: { view: CdcView; hidden: ReadonlySet<string>; reducedMotion: boolean; locked?: boolean }) {
+  const fontScale = useCdc((st) => st.fontScale);
   const strategy = view.primary.strategy;
   const logBased = strategy === 'log-cdc';
   const pollBased = strategy === 'full-load' || strategy === 'incremental';
@@ -200,7 +204,7 @@ export function Diagram({ view, hidden, reducedMotion, locked = hidden.size > 0 
       })();
 
   return (
-    <FitSvg minW={MIN_W} minH={MIN_H} className="cdc-svg" label="Diagrama: origen, log, conector, cola, consumidor y destino">
+    <FitSvg minW={MIN_W} minH={MIN_H} textScale={fontScale} className="cdc-svg" label="Diagrama: origen, log, conector, cola, consumidor y destino">
       {(vw, vh) => {
         const nodeW = (vw - 2 * MARGIN - 5 * GAP) / 6;
         const nodeH = vh - TOP - BOTTOM_H - 12;

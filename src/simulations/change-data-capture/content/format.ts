@@ -39,6 +39,16 @@ export const UNIT_LABEL: Readonly<Record<string, string>> = {
   events: 'eventos', keys: 'claves', effects: 'efectos', lsn: 'posición', positions: 'posiciones', ms: 'ms', COP: 'COP', rows: 'filas', transactions: 'transacciones', checkpoints: 'checkpoints',
 };
 
+const UNIT_SINGULAR: Readonly<Record<string, string>> = {
+  events: 'evento', keys: 'clave', effects: 'efecto', positions: 'posición', rows: 'fila', transactions: 'transacción',
+};
+
+/** Unidad de una métrica concordada con su valor: 1 → «efecto», 0 o varios → «efectos»; las unidades invariables no cambian. */
+export function unitLabel(unit: string, value: number | null): string {
+  const plural = UNIT_LABEL[unit] ?? unit;
+  return value !== null && Math.abs(value) === 1 ? UNIT_SINGULAR[unit] ?? plural : plural;
+}
+
 export const ACTOR_LABEL: Readonly<Record<string, string>> = {
   source: 'Origen', snapshot: 'Snapshot', extractor: 'Extractor', connector: 'Conector', queue: 'Cola', consumer: 'Consumidor', target: 'Destino', checkpoint: 'Checkpoint', retention: 'Retención', reconciler: 'Reconciliador',
 };

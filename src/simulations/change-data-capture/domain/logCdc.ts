@@ -1,6 +1,6 @@
 import { createRng, deriveSeed } from '../../../shared/random/rng';
 import type { CodeRef } from './codeRefs';
-import type { Actor, ChangeEvent, ConnectorStatus, ConsumerStatus, DbRow, DeleteMarker, Delta, Json, LogCdcCfg, LogRecord, MutationHooks, TargetRow, Ver } from './types';
+import type { Actor, ChangeEvent, ConnectorStatus, ConsumerStatus, DbRow, DeleteMarker, Delta, Json, LastApplied, LogCdcCfg, LogRecord, MutationHooks, TargetRow, Ver } from './types';
 import type { HistoryEntry, SourceTimeline, TxInfo } from './source';
 import { entryAtLsn, entryAtTime, lastCommitAtOrBefore, liveKeys } from './source';
 import { adaptEvent, schemaKindsAt, schemaVersionAt, shapeRow } from './schema';
@@ -16,6 +16,41 @@ export function retainedFromAt(tl: SourceTimeline, retention: LogCdcCfg['retenti
   if (retention.keepLast !== null) from = Math.max(from, last - retention.keepLast + 1);
   if (retention.keepMs !== null) from = Math.max(from, firstIndex(tl.log, (r) => r.at >= t - (retention.keepMs as number)) + 1);
   return Math.min(from, last + 1);
+}
+
+/**
+ * Posiciones mínimas que debe conservar `keepLast` para que el conector pueda leer cada registro tras su latencia mínima
+ * (R2-07): al leer el registro `p` en `at + latencyMs`, el log ya tiene `lastLsnAt(at + latencyMs)` posiciones.
+ */
+export function minKeepLast(tl: SourceTimeline, latencyMs: number): number {
+  let need = 1;
+  for (const r of tl.log) {
+    if (r.lsn > tl.cutLsn) break;
+    need = Math.max(need, tl.lastLsnAt(r.at + latencyMs) - r.lsn + 1);
+  }
+  return need;
+}
+
+/**
+ * Operaciones `retention.advance`: una por cada cambio de `retainedFrom`, evaluado en los instantes del log y en los instantes
+ * en que el conector verificó la retención (`checks`), con la misma función (`retainedFromAt`) que usa el conector (R2-06).
+ */
+export function retentionOps(tl: SourceTimeline, cfg: LogCdcCfg, checks: readonly number[]): PendingOp[] {
+  const instants = new Set<number>(checks);
+  for (const r of tl.log) {
+    if (r.lsn > tl.cutLsn) break;
+    instants.add(r.at);
+  }
+  const ops: PendingOp[] = [];
+  let prev = 1;
+  for (const t of [...instants].sort((a, b) => a - b)) {
+    const from = retainedFromAt(tl, cfg.retention, t);
+    if (from !== prev) {
+      ops.push(mkOp(t, 'retention', 'advance', 'pseudo.retention.advance', { lsn: from }, `retainedFrom avanza a ${from}: las posiciones anteriores dejan de estar disponibles para leer (el historial no cambia)`, { retainedFrom: from }));
+      prev = from;
+    }
+  }
+  return ops;
 }
 
 interface Entry {
@@ -45,11 +80,13 @@ interface Task {
 type SkipOutcome = 'skipped-duplicate' | 'skipped-stale';
 type ConnPatch = NonNullable<Delta['conn']>;
 
-const MAX_TASKS = 50_000_000;
+const MAX_TASKS = 5_000_000;
+/** Máximo de ciclos recovery-required → resnapshot antes de declarar el fallo final (R2-01/R4-02). */
+const MAX_RECOVERY_CYCLES = 50;
 const posKey = (ev: ChangeEvent): string => `${ev.businessKey}|${ev.version[0]}|${ev.version[1]}`;
 
 /** CDC basado en log (D.4.4): snapshot inicial, conector, cola, consumidor, destino y checkpoints en un planificador de eventos discretos. */
-export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], events: ChangeEvent[], hooks: MutationHooks = {}): void {
+export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], events: ChangeEvent[], hooks: MutationHooks = {}): number[] {
   const cc = cfg.connector;
   const qc = cfg.queue;
   const kc = cfg.consumer;
@@ -60,14 +97,28 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
   let tseq = 0;
   const schedule = (t: number, prio: number, fn: () => void): void => heap.push({ t, prio, seq: tseq++, fn });
 
-  // ── restartLsn (A2): menor beginLsn de las transacciones con commitLsn > confirmado ──
+  // ── restartLsn (A2, revisado): menor BEGIN entre (a) las transacciones ABIERTAS (BEGIN ya leído y desenlace aún no leído),
+  //    sea cual sea su desenlace final, como haría un conector real, y (b) las confirmadas en origen cuyo commitLsn supera lo
+  //    confirmado por el consumidor. Si no hay ninguna, la posición siguiente al último registro leído. Una transacción
+  //    abortada deja de anclar cuando su ROLLBACK ya fue leído; las ya aplicadas tampoco anclan. ──
+  const retentionChecks = new Set<number>();
+  const retained = (t: number): number => {
+    retentionChecks.add(t);
+    return retainedFromAt(tl, cfg.retention, t);
+  };
   const commitTxs: TxInfo[] = tl.txs.filter((x) => x.commitLsn !== null && x.commitLsn <= cutLsn).sort((a, b) => (a.commitLsn as number) - (b.commitLsn as number));
   const sufMin: number[] = new Array(commitTxs.length + 1).fill(Number.MAX_SAFE_INTEGER);
   for (let i = commitTxs.length - 1; i >= 0; i--) sufMin[i] = Math.min(sufMin[i + 1], commitTxs[i].beginLsn);
+  const byEnd: TxInfo[] = [...tl.txs].sort((a, b) => a.endLsn - b.endLsn);
+  const sufMinEnd: number[] = new Array(byEnd.length + 1).fill(Number.MAX_SAFE_INTEGER);
+  for (let i = byEnd.length - 1; i >= 0; i--) sufMinEnd[i] = Math.min(sufMinEnd[i + 1], byEnd[i].beginLsn);
   const restartLsnFor = (confirmedLsn: number, nowRead: number): number => {
+    let best = nowRead + 1;
     const idx = firstIndex(commitTxs, (x) => (x.commitLsn as number) > confirmedLsn);
-    if (idx >= commitTxs.length) return confirmedLsn + 1;
-    return sufMin[idx] <= nowRead ? sufMin[idx] : confirmedLsn + 1;
+    if (idx < commitTxs.length && sufMin[idx] <= nowRead) best = Math.min(best, sufMin[idx]);
+    const j = firstIndex(byEnd, (x) => x.endLsn > nowRead); // transacciones cuyo desenlace aún no se leyó
+    if (j < byEnd.length && sufMinEnd[j] <= nowRead) best = Math.min(best, sufMinEnd[j]);
+    return best;
   };
 
   // ── estado del conector ──
@@ -111,6 +162,14 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
   const buffers = new Map<string, Buf>();
   const done = { prefix: 0, extra: new Set<number>() };
   let persisted = { offset: 0, commitLsn: 0 };
+  /** Último aplicado = el de mayor `commitLsn` (no retrocede con la entrega desordenada; R2-05). */
+  let bestApplied: LastApplied | null = null;
+  const advanceApplied = (la: LastApplied | undefined): LastApplied | undefined => {
+    if (!la) return undefined;
+    if (bestApplied !== null && (bestApplied.commitLsn ?? 0) > (la.commitLsn ?? 0)) return undefined;
+    bestApplied = la;
+    return la;
+  };
   let inflight: Entry[] = [];
   let prematureOutstanding = 0;
 
@@ -172,7 +231,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
   };
 
   /** Registra un evento recién creado: lo coloca en la cola (o lo retiene si pertenece a un grupo de desorden) y emite la operación. */
-  const register = (ev: ChangeEvent, t: number, actor: Actor, kind: string, code: CodeRef, effect: string, refs: { lsn?: number; txId?: string }, detail: Record<string, Json>): void => {
+  const register = (ev: ChangeEvent, t: number, actor: Actor, kind: string, code: CodeRef, effect: string, refs: { lsn?: number; txId?: string }, detail: Record<string, Json>, extraCtr: Record<string, number> = {}): void => {
     events.push(ev);
     const key = ev.businessKey;
     const entry: Entry = { offset: ev.offset, eventId: ev.eventId, kind: 'original' };
@@ -189,7 +248,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     const held = !!g && !g.released;
     if (held) (g as Group).held.push(entry);
     else ready.push(entry);
-    push(mkOp(t, actor, kind, code, { ...refs, eventId: ev.eventId, key, offset: ev.offset }, effect, { queue: { emitted: ev.offset }, ctr: { captured: 1, deliveries: 1 }, pend: [[key, 1]] }, { detail }));
+    push(mkOp(t, actor, kind, code, { ...refs, eventId: ev.eventId, key, offset: ev.offset }, effect, { queue: { emitted: ev.offset }, ctr: { captured: 1, deliveries: 1, ...extraCtr }, pend: [[key, 1]] }, { detail }));
     if (held) {
       const gg = g as Group;
       if (gg.held.length >= gg.members.length) releaseGroup(gg, t);
@@ -243,17 +302,39 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
   };
 
   // ───────────────────────── conector: lectura del log ─────────────────────────
+  let lastResnapNeeded: number | null = null;
+  let recoveryCycles = 0;
+  let lastResnapAt: number | null = null;
   const recoveryRequired = (t: number, needed: number, first: number): void => {
     gen++;
     cStatus = 'recovery-required';
+    const resnap = cc.onRecoveryRequired === 'resnapshot';
+    // Guarda de progreso (R2-01, R4-02): un nuevo snapshot que no recupera la posición necesaria no se repite sin fin.
+    const noProgress = resnap && lastResnapNeeded !== null && needed <= lastResnapNeeded;
+    const exhausted = resnap && recoveryCycles >= MAX_RECOVERY_CYCLES;
+    if (noProgress || exhausted) {
+      const why = noProgress
+        ? `la posición necesaria ${needed} no avanzó respecto de la del intento anterior (${lastResnapNeeded}) y sigue sin estar retenida (primera disponible: ${first})`
+        : `se alcanzó el máximo de ${MAX_RECOVERY_CYCLES} recuperaciones sin recuperar la posición ${needed} (primera disponible: ${first})`;
+      push(
+        mkOp(t, 'connector', 'recovery-required', 'pseudo.connector.recovery', { lsn: needed }, `recovery-required final: el re-snapshot no recupera la posición: ${why}; el conector se detiene`, { ...cdelta({ restartLsn: needed }), ctr: { recoveryRequired: 1 } }, {
+          detail: { needed, firstAvailable: first, final: true, previousNeeded: lastResnapNeeded, resnapshotAt: lastResnapAt },
+          note: 'Fallo final: repetir el snapshot no ayuda; hay que ampliar la retención o reducir el retraso y volver a empezar',
+        }),
+      );
+      return;
+    }
     push(
       mkOp(t, 'connector', 'recovery-required', 'pseudo.connector.recovery', { lsn: needed }, `recovery-required: la posición necesaria ${needed} ya no existe (primera disponible: ${first}); el conector se detiene`, { ...cdelta({ restartLsn: needed }), ctr: { recoveryRequired: 1 } }, {
         detail: { needed, firstAvailable: first },
         note: 'No continúa silenciosamente: se requiere un nuevo snapshot consistente y reconciliación',
       }),
     );
-    if (cc.onRecoveryRequired === 'resnapshot') {
+    if (resnap) {
+      lastResnapNeeded = needed;
+      recoveryCycles++;
       const tr = t + 1000;
+      lastResnapAt = tr;
       schedule(tr, 0, () => doResnapshot(tr, 'recuperación tras recovery-required'));
     }
   };
@@ -289,7 +370,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     if (g !== gen) return;
     discDone = true;
     const needed = restartLsnFor(confirmed, readLsn);
-    const first = retainedFromAt(tl, cfg.retention, t);
+    const first = retained(t);
     if (needed < first && !hooks.breakGapDetection) {
       recoveryRequired(t, needed, first);
       return;
@@ -321,7 +402,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     }
     let p = readLsn + 1;
     if (p > cutLsn) return;
-    const first = retainedFromAt(tl, cfg.retention, t);
+    const first = retained(t);
     if (p < first && !hooks.breakGapDetection) {
       recoveryRequired(t, p, first);
       return;
@@ -410,8 +491,33 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     };
   };
 
+  /** Claves que algún intento de snapshot ya emitió hacia el destino (para reemplazar, no mezclar, al reiniciar; R4-01). */
+  const snapKeysAll = new Set<string>();
+
+  const cleanupEvent = (key: string, entry: HistoryEntry, t: number, L: number): ChangeEvent => ({
+    eventId: `ev-${++evSeq}`,
+    sourceId: 'ventas-db',
+    table: 'ventas',
+    businessKey: key,
+    transactionId: null,
+    operation: 'd',
+    before: null,
+    after: null,
+    logPosition: null,
+    snapshotLsn: L,
+    transactionSequence: 0,
+    transactionSize: null,
+    commitTime: entry.commitAt,
+    modifiedAt: entry.commitAt,
+    capturedAt: t,
+    schemaVersion: schemaVersionAt(cfg.schemaChanges, L),
+    version: [entry.commitLsn, entry.seqInTx],
+    offset: ++offSeq,
+  });
+
   const startSnapshot = (t0: number, attempt: number): void => {
     const sg = ++snapGen;
+    const emittedNow = new Set<string>();
     const mode = cc.snapshot.mode;
     cStatus = 'snapshotting';
     const L0 = Math.min(tl.lastLsnAt(t0), cutLsn);
@@ -428,14 +534,16 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     const step = (i: number, t: number): void => {
       if (sg !== snapGen) return;
       if (i >= keys.length) {
-        endSnapshot(t, L0, resumed);
+        endSnapshot(t, L0, resumed, emittedNow);
         return;
       }
       const key = keys[i];
       const entry = consistent && !resumed ? entryAtLsn(tl, key, L0) : entryAtTime(tl, key, t);
       if (entry && entry.row) {
         const ev = snapshotEvent(key, entry, t, L0);
-        register(ev, t, 'snapshot', 'row', 'pseudo.snapshot.row', `Lee ${key} (importe ${entry.row.importe}) y emite ${ev.eventId} (r)`, {}, { version: [ev.version[0], ev.version[1]], readMode: consistent && !resumed ? 'consistente' : 'fuzzy' });
+        emittedNow.add(key);
+        snapKeysAll.add(key);
+        register(ev, t, 'snapshot', 'row', 'pseudo.snapshot.row', `Lee ${key} (importe ${entry.row.importe}) y emite ${ev.eventId} (r)`, {}, { version: [ev.version[0], ev.version[1]], readMode: consistent && !resumed ? 'consistente' : 'fuzzy' }, { rowsRead: 1 });
       } else {
         push(mkOp(t, 'snapshot', 'row', 'pseudo.snapshot.row', { key }, `Lee ${key}: la fila ya no existe en ese instante; no se emite evento`, {}));
       }
@@ -460,16 +568,29 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     schedule(t0 + interval, 0, () => step(0, t0 + interval));
   };
 
-  const endSnapshot = (t: number, L0: number, resumed: boolean): void => {
+  const endSnapshot = (t: number, L0: number, resumed: boolean, emittedNow: ReadonlySet<string>): void => {
     const mode = cc.snapshot.mode;
     const Lstream = mode === 'fuzzy-from-end' || resumed ? Math.min(tl.lastLsnAt(t), cutLsn) : L0;
     const skip = lastCommitAtOrBefore(tl, Lstream);
     const from = restartLsnFor(skip, Lstream) - 1;
+    // R4-01: el snapshot del nuevo corte reemplaza lo aplicado por intentos anteriores. Las claves que ya no existen en la
+    // posición del nuevo corte reciben un borrado (con la versión de su eliminación) por la misma cola que las filas.
+    const stale = [...snapKeysAll].filter((k) => !emittedNow.has(k)).sort();
+    let purged = 0;
+    for (const key of stale) {
+      const entry = entryAtLsn(tl, key, Lstream);
+      if (!entry || entry.row !== null) continue;
+      const ev = cleanupEvent(key, entry, t, Lstream);
+      purged++;
+      register(ev, t, 'connector', 'emit', 'pseudo.connector.emit', `Reemplazo del snapshot: ${key} ya no existe en el nuevo corte (posición ${Lstream}); emite ${ev.eventId} (d) para retirarla del destino`, {}, { operation: 'd', version: [ev.version[0], ev.version[1]], reason: 'snapshot-reemplazo' });
+    }
+    for (const k of emittedNow) snapKeysAll.add(k);
     confirmed = skip;
+    persisted = { offset: persisted.offset, commitLsn: Math.max(persisted.commitLsn, skip) };
     cStatus = 'streaming';
     push(
-      mkOp(t, 'snapshot', 'end', 'pseudo.snapshot.end', { lsn: Lstream }, `Fin del snapshot: el streaming continúa desde la posición ${from + 1}`, cdelta({ readLsn: from, snapshotLsn: Lstream, confirmedCommitLsn: skip, restartLsn: from + 1 }), {
-        detail: { streamFrom: from + 1, skipCommitsUpTo: skip, mode },
+      mkOp(t, 'snapshot', 'end', 'pseudo.snapshot.end', { lsn: Lstream }, `Fin del snapshot: el streaming continúa desde la posición ${from + 1}`, { ...cdelta({ readLsn: from, snapshotLsn: Lstream, confirmedCommitLsn: skip, restartLsn: from + 1 }), cons: { checkpoint: persisted } }, {
+        detail: { streamFrom: from + 1, skipCommitsUpTo: skip, mode, ...(purged > 0 ? { replacedKeys: purged } : {}) },
       }),
     );
     beginStreaming(t, from, skip);
@@ -483,7 +604,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     blocked = false;
     const L = Math.min(tl.lastLsnAt(t), cutLsn);
     const keys = liveKeys(tl, (k) => entryAtLsn(tl, k, L));
-    push(mkOp(t, 'snapshot', 'start', 'pseudo.snapshot.start', { lsn: L }, `Nuevo snapshot consistente en la posición ${L} (${why}): ${keys.length} fila(s)`, { ctr: { snapshots: 1 } }, { detail: { recovery: true, position: L, rows: keys.length } }));
+    push(mkOp(t, 'snapshot', 'start', 'pseudo.snapshot.start', { lsn: L }, `Nuevo snapshot consistente en la posición ${L} (${why}): ${keys.length} fila(s)`, { ctr: { snapshots: 1, rowsRead: keys.length } }, { detail: { recovery: true, position: L, rows: keys.length } }));
     const prev = model.keyCount();
     model.clear();
     const meta: Array<{ commitLsn: number; commitAt: number }> = [];
@@ -497,6 +618,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     model.seenPos.clear();
     model.inconsistent = false;
     const la = lastAppliedOf(meta, t);
+    bestApplied = la ?? null;
     push(mkOp(t + 1, 'target', 'commit', 'sql.fullload.swap', {}, `Reemplaza el destino por el snapshot (${keys.length} fila(s)); reinicia metadatos y marcadores`, { tgt: { ...model.takePatch(), ...(la ? { lastApplied: la } : {}) }, ctr: { tgtInserted: keys.length, tgtDeleted: prev } }));
     const skip = lastCommitAtOrBefore(tl, L);
     confirmed = skip;
@@ -725,9 +847,22 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     done.extra.clear();
     done.prefix = persisted.offset;
     push(mkOp(t, 'consumer', 'retry', 'pseudo.consumer.retry', {}, `El consumidor se reinicia y reanuda desde el checkpoint (offset ${persisted.offset})`, { cons: { status: 'running' } }));
+    // R2-04: lo que llegó a la cola mientras el consumidor estaba caído se sustituye por la reentrega única y ordenada
+    // desde el checkpoint (sin entregas dobles ni orden roto); lo retenido por un grupo de desorden se libera aparte.
+    if (ready.length > 0) {
+      const stale = ready.splice(0);
+      push(
+        mkOp(t, 'consumer', 'supersede', 'pseudo.consumer.crash', {}, `Se sustituyen ${stale.length} entrega(s) pendientes (reinicio: la cola se reconstruye desde el checkpoint)`, { ctr: { superseded: stale.length }, pend: stale.map((e) => [events[e.offset - 1].businessKey, -1] as [string, number]) }, {
+          detail: { point: null, superseded: stale.length, offsets: stale.map((e) => e.offset) },
+        }),
+      );
+    }
+    const heldOffsets = new Set<number>();
+    for (const g of groups) if (!g.released) for (const e of g.held) heldOffsets.add(e.offset);
     const pend: Array<[string, number]> = [];
     const offsets: number[] = [];
     for (let o = persisted.offset + 1; o <= offSeq; o++) {
+      if (heldOffsets.has(o)) continue;
       ready.push({ offset: o, eventId: events[o - 1].eventId, kind: deliveredOnce.has(o) ? 'redelivery' : 'original' });
       pend.push([events[o - 1].businessKey, 1]);
       offsets.push(o);
@@ -773,7 +908,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     if (premature) prematureOutstanding--;
     inflight = [];
     if (res.applied.length > 0) {
-      const la = lastAppliedOf(res.info, t);
+      const la = advanceApplied(lastAppliedOf(res.info, t));
       const delta: Delta = { tgt: { ...model.takePatch(), ...(la ? { lastApplied: la } : {}) }, ctr: res.ctr, pend: res.pend };
       if (cpPiece) {
         delta.cons = { ...cpPiece.cons };
@@ -801,6 +936,12 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
           const first = out[out.length - 1];
           first.delta.ctr = res.ctr;
           first.delta.pend = res.pend;
+          // R2-02: con todo el lote obsoleto el checkpoint `same-transaction` también avanza (y se emite su delta).
+          if (cpPiece) {
+            first.delta.cons = { ...first.delta.cons, ...cpPiece.cons };
+            first.delta.conn = cpPiece.conn;
+            first.delta.ctr = { ...first.delta.ctr, checkpoints: 1 };
+          }
         }
       });
     }
@@ -913,7 +1054,7 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
       const idx = confirmedHist.length - 1 - n;
       const conf = idx >= 0 ? confirmedHist[idx] : 0;
       const needed = restartLsnFor(conf, readLsn);
-      const first = retainedFromAt(tl, cfg.retention, tr);
+      const first = retained(tr);
       if (needed < first && !hooks.breakGapDetection) {
         recoveryRequired(tr, needed, first);
         return;
@@ -940,4 +1081,5 @@ export function runLogCdc(tl: SourceTimeline, cfg: LogCdcCfg, out: PendingOp[], 
     if (++guard > MAX_TASKS) throw new Error('CDC: límite de tareas excedido');
     task.fn();
   }
+  return [...retentionChecks].sort((a, b) => a - b);
 }

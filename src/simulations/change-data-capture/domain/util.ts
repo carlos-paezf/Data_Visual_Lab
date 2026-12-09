@@ -14,6 +14,19 @@ export function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** Claves que no pueden usarse como clave de negocio (rompen diccionarios planos: `__proto__` cambia el prototipo). */
+export const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Diccionario sin prototipo: cualquier cadena (también `__proto__` o `constructor`) es una clave ordinaria. */
+export function dict<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
+/** Copia superficial de un diccionario conservando la ausencia de prototipo. */
+export function copyDict<T>(src: Readonly<Record<string, T>>): Record<string, T> {
+  return Object.assign(dict<T>(), src);
+}
+
 export function hasOwn(o: unknown, k: string): boolean {
   return typeof o === 'object' && o !== null && Object.prototype.hasOwnProperty.call(o, k);
 }

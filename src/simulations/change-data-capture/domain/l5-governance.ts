@@ -113,7 +113,7 @@ export const METRIC_DOCS: readonly MetricDoc[] = [
   { id: 'source.transactionsCommitted', label: 'Transacciones confirmadas', definition: 'Transacciones del origen que terminaron con COMMIT hasta este instante.' },
   { id: 'source.transactionsAborted', label: 'Transacciones abortadas', definition: 'Transacciones del origen que terminaron con ROLLBACK; no cambian el estado confirmado.' },
   { id: 'source.triggerWrites', label: 'Escrituras del trigger', definition: 'Filas escritas por los triggers en la tabla de cambios; solo existe con captura por triggers.' },
-  { id: 'transfer.rowsRead', label: 'Filas leídas de la tabla', definition: 'Filas que la estrategia leyó de la tabla del origen (volumen transferido); CDC lee el log, no la tabla.' },
+  { id: 'transfer.rowsRead', label: 'Filas leídas de la tabla', definition: 'Filas que la estrategia leyó de la tabla del origen (volumen transferido). En CDC basado en log solo cuenta las filas del snapshot; los cambios posteriores se leen del log y no se contabilizan aquí.' },
   { id: 'target.keys', label: 'Claves en el destino', definition: 'Claves distintas con al menos una fila en el destino.' },
   { id: 'target.rows', label: 'Filas en el destino', definition: 'Filas totales del destino; supera a las claves si hay claves duplicadas.' },
   { id: 'target.inserted', label: 'Insertadas en el destino', definition: 'Efectos persistidos de inserción en el destino (no cuenta eventos descartados).' },

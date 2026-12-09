@@ -86,7 +86,7 @@ export const ch09: ChapterModule = {
       'Comparar la lectura que detecta la eliminación y el volumen de cada tratamiento.',
       'Los cuatro tratamientos corrigen (o no) la divergencia con costos distintos.',
       'Lleve la reproducción al final y compare las filas leídas y la lectura que detecta la clave en cada tarjeta.',
-      `Con la tabla de eliminados la consulta por cursor devuelve la fila de ventas_deleted (${read(T)} filas leídas en total). Con el log, el conector emite un evento de borrado con la imagen anterior (${read(C)} filas leídas de la tabla: lee el log). El borrado lógico lee ${read(S)} y el DELETE sin tratamiento ${read(N)} filas.`,
+      `Con la tabla de eliminados la consulta por cursor devuelve la fila de ventas_deleted (${read(T)} filas leídas en total). Con el log, el conector emite un evento de borrado con la imagen anterior (${read(C)} filas leídas: las del snapshot inicial; después lee el log). El borrado lógico lee ${read(S)} y el DELETE sin tratamiento ${read(N)} filas.`,
       'La tabla de eliminados es otra fuente que se consulta con el mismo cursor; el log no necesita ninguna marca en las tablas de negocio.',
       ['Creer que el log relee la tabla de ventas para encontrar lo eliminado.'],
       ['deletes:artifact', 'metrics:volume'], ['deletes:result', 'compare:divergence', 'recon:verdict', 'metrics:reconcile', 'narrative:why']),

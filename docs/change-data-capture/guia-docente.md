@@ -2,7 +2,7 @@
 
 Generada desde `src/simulations/change-data-capture/content/chapters/*.ts`. No la edite a mano: regénerelo con `UPDATE_CDC_DOCS=1 npx vitest run cdc-docs`. Las cifras de la conclusión salen del motor.
 
-Capítulos: 16 (disponibles: 16). Preguntas: 57.
+Capítulos: 16 (disponibles: 16). Preguntas: 58.
 
 ## Guía por capítulo
 
@@ -27,7 +27,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 - Retroceda hasta la operación del DELETE (C103) y siga qué hace cada estrategia con ella.
 - Abra la Matriz de reconciliación: la categoría de cada clave se muestra con texto e icono, no solo con color.
 
-**Conclusión del capítulo:** Al mismo corte (42.000 ms) el origen confirmado tiene 5 filas y 290.000 COP. La carga completa deja 5 filas y 290.000 COP y CDC deja 5 filas y 290.000 COP: ambas coinciden con el origen. La incremental por marca temporal deja 6 filas y 365.000 COP: la clave T003 se eliminó en el origen y el destino la conserva, una divergencia de 75.000 COP, porque un DELETE no deja una fila con marca temporal que la consulta pueda leer. Volumen leído de la tabla: 5 filas la carga completa, 8 la incremental y 0 CDC, que lee el log y aplica 9 eventos.
+**Conclusión del capítulo:** Al mismo corte (42.000 ms) el origen confirmado tiene 5 filas y 290.000 COP. La carga completa deja 5 filas y 290.000 COP y CDC deja 5 filas y 290.000 COP: ambas coinciden con el origen. La incremental por marca temporal deja 6 filas y 365.000 COP: la clave T003 se eliminó en el origen y el destino la conserva, una divergencia de 75.000 COP, porque un DELETE no deja una fila con marca temporal que la consulta pueda leer. Volumen leído de la tabla: 5 filas la carga completa, 8 la incremental y 4 CDC (el snapshot inicial; después lee el log) y aplica 9 eventos.
 
 **Limitaciones**
 
@@ -168,11 +168,12 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 - Seguir el log: avance hasta el ROLLBACK de A201 y observe que el conector había leído la sentencia y ahora la descarta.
 - En la matriz de captura pregunte qué dato ve cada mecanismo y cuál es el costo que paga por verlo.
 
-**Conclusión del capítulo:** Al corte (42.000 ms) el origen tiene 5 filas y 290.000 COP. El polling deja 6 filas y 365.000 COP (+75.000 COP): T003 se eliminó en el origen y la consulta no la ve. Los triggers (5 filas, 0 COP) y el log (5 filas, 0 COP) retiran la clave. Ninguno propaga la transacción A201 abortada, pero por razones distintas: el trigger escribe en la misma transacción y el ROLLBACK descarta su fila, el log conserva la sentencia y el conector la descarta al leer el ROLLBACK (1 cambio descartado). Costo: el trigger agrega 6 escrituras al origen, también por la sentencia de A201, y el polling lee 8 filas de la tabla frente a 9 los triggers y 0 el log.
+**Conclusión del capítulo:** Al corte (42.000 ms) el origen tiene 5 filas y 290.000 COP. El polling deja 6 filas y 365.000 COP (+75.000 COP): T003 se eliminó en el origen y la consulta no la ve. Los triggers (5 filas, 0 COP) y el log (5 filas, 0 COP) retiran la clave. Ninguno propaga la transacción A201 abortada, pero por razones distintas: el trigger escribe en la misma transacción y el ROLLBACK descarta su fila, el log conserva la sentencia y el conector la descarta al leer el ROLLBACK (1 cambio descartado). Costo: el trigger agrega 6 escrituras al origen, también por la sentencia de A201, y el polling lee 8 filas de la tabla frente a 9 los triggers y 4 el log (el snapshot inicial; después solo el registro).
 
 **Limitaciones**
 
 - Principio general: en un motor real el trigger y la transacción comparten el mismo desenlace y el log lógico entrega solo transacciones confirmadas; el modo del conector que emite cada sentencia al leerla (as-read) se trata en el capítulo 6 como antipatrón.
+- Principio general: un trigger cuya tabla de cambios se lee por secuencia también puede perder una transacción larga: la secuencia (change_seq) se asigna al escribir la fila de cambios, no al confirmar, de modo que una transacción que confirma tarde queda por debajo del watermark; el log, ordenado por posición de confirmación, no tiene ese problema. Los triggers también agregan escritura y contención en el origen.
 - Decisión del escenario: el polling usa el cursor por marca temporal sin tratamiento de eliminaciones, para mostrar su límite; no se generaliza a sistemas incrementales que sí gestionan eliminaciones (capítulo 9).
 - Decisión del escenario: los tres mecanismos entregan al mismo destino con aplicación idempotente; no se compara la latencia ni la contención de escritura que los triggers introducen en una carga real.
 - Una sola tabla y una sola partición; las posiciones del log son enteros sintéticos y consecutivos (en un motor real son opacas); sin protocolo de ningún producto; lectura confirmada (read committed) simplificada.
@@ -235,6 +236,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 - `fuzzy-from-end` · Lectura fuzzy, streaming desde el final: Incidente 2: el streaming arranca al terminar la lectura. Un cambio confirmado sobre una fila ya leída y una inserción durante la lectura no llegan por ningún camino: hueco.
 - `restart` · Interrumpido y reiniciado con corte nuevo: Incidente 1, recuperación: tras la interrupción el snapshot empieza de nuevo con un corte nuevo y converge sin huecos ni duplicados efectivos.
 - `resume-without-cut` · Interrumpido y reanudado sin registrar corte: Incidente 1: la lectura continúa en otro instante sin registrar un corte nuevo. Mezcla filas de cortes distintos y el destino diverge.
+- `log-only` · Solo log, sin snapshot (snapshot.mode none): Contraejemplo de «CDC reemplaza al snapshot»: el conector solo lee el log desde el inicio y no copia la tabla. Las filas que ya existían y no cambian (aquí T007) nunca llegan al destino.
 
 **Guion sugerido**
 
@@ -255,7 +257,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 - Una sola tabla y una sola partición; las posiciones del log son enteros sintéticos y consecutivos (en un motor real son opacas); sin protocolo de ningún producto; lectura confirmada (read committed) simplificada.
 - Los datos son sintéticos (tabla única ventas, cifras en COP) y los listados son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, PostgreSQL, Debezium ni ningún motor real.
 
-**Preguntas:** `q7-1`, `q7-2`, `q7-3`, `q7-4`
+**Preguntas:** `q7-1`, `q7-2`, `q7-3`, `q7-4`, `q7-5`
 
 ### Capítulo 8 · Eventos de cambio
 
@@ -318,7 +320,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 - Seguir la tabla de eliminados y el log: compare qué lectura detecta la clave y cuánto cuesta cada una.
 - En la matriz de reconciliación compare la categoría de la clave eliminada en los cuatro destinos.
 
-**Conclusión del capítulo:** Al corte (42.000 ms) el origen tiene 5 filas y 290.000 COP. El DELETE físico sin tratamiento deja 6 filas y 365.000 COP (+75.000 COP): T003 sigue en el destino y la divergencia es silenciosa. El borrado lógico (5 filas, 0 COP), la tabla de eliminados (5 filas, 0 COP) y el log (5 filas, 0 COP) la retiran. Volumen leído: 8 filas la consulta sin tratamiento, 9 el borrado lógico, 9 la tabla de eliminados y 0 el log, que no consulta la tabla.
+**Conclusión del capítulo:** Al corte (42.000 ms) el origen tiene 5 filas y 290.000 COP. El DELETE físico sin tratamiento deja 6 filas y 365.000 COP (+75.000 COP): T003 sigue en el destino y la divergencia es silenciosa. El borrado lógico (5 filas, 0 COP), la tabla de eliminados (5 filas, 0 COP) y el log (5 filas, 0 COP) la retiran. Volumen leído: 8 filas la consulta sin tratamiento, 9 el borrado lógico, 9 la tabla de eliminados y 4 el log, que no consulta la tabla.
 
 **Limitaciones**
 
@@ -511,6 +513,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 57.
 **Limitaciones**
 
 - Principio general: en un motor real la retención del log (o de los segmentos de WAL que un slot de replicación obliga a conservar) es una decisión de capacidad: conservar más protege la recuperación y consume disco. Perder la posición necesaria obliga a rehacer el destino desde un snapshot.
+- Decisión del escenario: la ventana fija (keepLast) modela motores cuya retención no depende del consumidor. En PostgreSQL con slot de replicación el riesgo por defecto es otro: un consumidor detenido hace que el origen conserve WAL sin límite y llene su disco; solo si se configura max_slot_wal_keep_size el slot puede pasar a estado lost, lo que se parece al escenario aquí modelado.
 - Decisión del escenario: la retención se define por el número de posiciones recientes (keepLast), el conector solo comprueba la retención al reconectar y el retraso en milisegundos es tiempo virtual del simulador, no un tiempo real.
 - Decisión del escenario: la recuperación es un nuevo snapshot consistente que reemplaza el destino en un solo paso y reinicia el checkpoint; no se modela la recuperación parcial ni el reenvío manual desde otra fuente.
 - Una sola tabla y una sola partición; las posiciones del log son enteros sintéticos y consecutivos (en un motor real son opacas); sin protocolo de ningún producto; lectura confirmada (read committed) simplificada.

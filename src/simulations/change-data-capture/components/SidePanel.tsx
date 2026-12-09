@@ -39,6 +39,36 @@ export const CHAPTER_TERMS: Readonly<Record<number, readonly string[]>> = {
   16: ['prior-hypothesis', 'seed', 'experimental-volume', 'requested-accepted-effective', 'independent-reference', 'reconciliation'],
 };
 
+/**
+ * Términos «núcleo» de cada capítulo (R3-05): como máximo dos se presentan de forma destacada; el resto de `CHAPTER_TERMS` es «apoyo»
+ * y se ofrece en una sección secundaria plegada. Todos los identificadores existen en `CHAPTER_TERMS` y en el glosario central.
+ */
+export const CHAPTER_CORE_TERMS: Readonly<Record<number, readonly string[]>> = {
+  1: ['change-data-capture', 'reconciliation'],
+  2: ['transaction', 'transaction-log'],
+  3: ['full-load', 'atomic-swap'],
+  4: ['incremental-load', 'cursor-watermark'],
+  5: ['change-data-capture', 'transaction-log'],
+  6: ['transaction-log', 'restart-lsn'],
+  7: ['initial-snapshot', 'consistent-cut'],
+  8: ['change-event', 'before-after-image'],
+  9: ['soft-delete', 'tombstone'],
+  10: ['ordering-scope', 'deduplication'],
+  11: ['checkpoint', 'idempotence'],
+  12: ['transaction-boundary', 'effectively-once'],
+  13: ['schema-evolution', 'tolerant-consumer'],
+  14: ['log-retention', 'recovery-window'],
+  15: ['reconciliation', 'reconciliation-matrix'],
+  16: ['prior-hypothesis', 'requested-accepted-effective'],
+};
+
+/** Reparte los términos de un capítulo en núcleo (destacados, máximo dos) y apoyo (el resto, en el orden de `CHAPTER_TERMS`). */
+export function splitChapterTerms(chapterId: number): { core: readonly string[]; support: readonly string[] } {
+  const all = CHAPTER_TERMS[chapterId] ?? [];
+  const core = (CHAPTER_CORE_TERMS[chapterId] ?? []).filter((id) => all.includes(id)).slice(0, 2);
+  return { core, support: all.filter((id) => !core.includes(id)) };
+}
+
 const CHOICES: readonly { id: CodeChoice; label: string }[] = [{ id: 'auto', label: 'Automático' }, ...CODE_KINDS.map((k) => ({ id: k as CodeChoice, label: LISTINGS[k].label }))];
 
 const LISTING_LINES = Object.fromEntries(CODE_KINDS.map((k) => [k, LISTINGS[k].lines.map((l) => ({ text: l.text }))])) as unknown as Record<CodeKind, readonly { text: string }[]>;
@@ -90,7 +120,10 @@ export function ExplainOp({ view, hidden }: { view: CdcView; hidden: ReadonlySet
 
 /** Explicación de la posición actual. Con el candado solo muestra la operación (enmascarada): objetivo, introducción y conceptos pueden nombrar la respuesta. */
 export function Explain({ view, hidden, locked = false }: { view: CdcView; hidden: ReadonlySet<string>; locked?: boolean }) {
-  const terms = (CHAPTER_TERMS[view.chapter.id] ?? []).map((id) => termById(id)).filter((t): t is GlossaryTerm => t !== undefined);
+  const parts = splitChapterTerms(view.chapter.id);
+  const lookup = (ids: readonly string[]): GlossaryTerm[] => ids.map((id) => termById(id)).filter((t): t is GlossaryTerm => t !== undefined);
+  const core = lookup(parts.core);
+  const support = lookup(parts.support);
   return (
     <div className="explain" data-testid="explain" tabIndex={0} role="region" aria-label="Explicación de la posición actual">
       {locked ? <p className="muted">El objetivo, la introducción y los conceptos del capítulo se muestran al terminar la evaluación.</p> : (
@@ -102,11 +135,17 @@ export function Explain({ view, hidden, locked = false }: { view: CdcView; hidde
         </section>
       )}
       <ExplainOp view={view} hidden={hidden} />
-      {!locked && terms.length > 0 && (
-        <section className="explain-block">
+      {!locked && core.length > 0 && (
+        <section className="explain-block" data-testid="explain-core-terms">
           <h3>Conceptos del capítulo</h3>
-          <dl className="eos eos-terms">{terms.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
+          <dl className="eos eos-terms">{core.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
         </section>
+      )}
+      {!locked && support.length > 0 && (
+        <details className="explain-block cdc-support-terms" data-testid="explain-support-terms">
+          <summary>{`Conceptos de apoyo (${support.length})`}</summary>
+          <dl className="eos eos-terms">{support.map((t) => <div key={t.id}><dt>{firstMention(t)}</dt><dd>{t.definition}</dd></div>)}</dl>
+        </details>
       )}
     </div>
   );

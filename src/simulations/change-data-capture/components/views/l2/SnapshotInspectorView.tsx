@@ -113,5 +113,5 @@ export function SnapshotInspectorView({ view, hidden, locked, reducedMotion }: S
 }
 
 export const snapshotInspectorView: StageViewDef = {
-  id: 'snapshot-inspector', label: 'Snapshot Inspector', hint: 'Filas leídas con su instante, corte, transacciones concurrentes y evidencia de hueco o solapamiento', Component: SnapshotInspectorView,
+  id: 'snapshot-inspector', label: 'Snapshot Inspector', hint: 'Compara las filas leídas por el snapshot con el estado del origen en su posición', Component: SnapshotInspectorView,
 };

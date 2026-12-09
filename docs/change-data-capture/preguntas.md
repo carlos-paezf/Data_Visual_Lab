@@ -4,7 +4,7 @@ Generado desde `content/chapters/*.ts`. No lo edite a mano: regénerelo con `UPD
 
 Política del candado: `evidence` son los elementos que la pregunta necesita visibles; `reveals`, los que contienen su respuesta y se ocultan en Evaluación mientras no se autoricen las respuestas.
 
-Total: 57 preguntas (66 claves de elemento).
+Total: 58 preguntas (66 claves de elemento).
 
 ## q1-1 · capítulo 1
 
@@ -32,9 +32,9 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Pregunta:** ¿Por qué la carga incremental no retira T003 del destino aunque su consulta se ejecute sin errores?
 
-**Respuesta:** Un DELETE físico quita la fila: no queda ninguna fila con marca temporal que la consulta pueda devolver, así que el destino nunca se entera. El log sí conserva el borrado (posición 8, con la imagen anterior de la fila), y CDC lo lee y retira la clave del destino.
+**Respuesta:** Un DELETE físico quita la fila: no queda ninguna fila con marca temporal que una consulta por cursor simple pueda devolver, así que ese mecanismo no se entera. El log sí conserva el borrado (posición 8, con la imagen anterior de la fila), y el mecanismo que aquí se modela lo lee y retira la clave del destino.
 
-**Por qué:** La consulta por cursor observa el estado actual de la tabla, no los cambios. Solo una fuente que registre el cambio (el log, un trigger o una tabla de borrados) puede propagar una eliminación.
+**Por qué:** La consulta por cursor observa el estado actual de la tabla, no los cambios. Una eliminación solo se propaga si hay una fuente que registre el cambio (el log, un trigger o una tabla de borrados).
 
 **Cómo comprobarlo:** Avance hasta la operación del DELETE y observe qué lee la consulta siguiente; luego mire el log.
 
@@ -50,9 +50,9 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Pregunta:** ¿Cuántas filas lee cada estrategia de la tabla de origen y qué lee CDC en su lugar?
 
-**Respuesta:** La carga completa lee 5 filas (una vez, el estado completo al corte), la incremental 8 (la carga inicial y las filas que superaron cada watermark) y CDC 0: no consulta la tabla, lee el log y entrega 9 eventos de cambio.
+**Respuesta:** La carga completa lee 5 filas (una vez, el estado completo al corte), la incremental 8 (la carga inicial y las filas que superaron cada watermark) y CDC 4: lee la tabla una sola vez (el snapshot inicial) y después solo el log, que entrega 9 eventos de cambio.
 
-**Por qué:** El volumen no es lo único que importa: la incremental lee menos que la carga completa en cada ciclo, pero a cambio no ve las eliminaciones; CDC no lee la tabla y sí ve todos los cambios confirmados.
+**Por qué:** El volumen no es lo único que importa: la incremental lee menos que la carga completa en cada ciclo, pero a cambio no ve las eliminaciones; tras el snapshot inicial, CDC solo lee el log y ve los cambios confirmados que este registra.
 
 **Cómo comprobarlo:** Lleve la reproducción al final y lea las filas leídas de cada estrategia en el panel de métricas.
 
@@ -232,7 +232,7 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Respuesta:** Con el mayor valor leído como watermark no se extrae (−3.000 COP). La ventana de 40.000 ms la recupera (0 COP) a costa de 31 filas leídas contra 9; el cursor compuesto no la recupera (−3.000 COP).
 
-**Por qué:** La visibilidad de una fila empieza en el COMMIT, pero su cursor es anterior: ningún cursor de la tabla conoce esa diferencia. Solo releer hacia atrás (con costo) o capturar por el log la cierra.
+**Por qué:** La visibilidad de una fila empieza en el COMMIT, pero su cursor es anterior: ningún cursor de la tabla conoce esa diferencia. Releer hacia atrás (con costo) o capturar por el log la cierra; un trigger con tabla de cambios leída por secuencia tampoco la cierra, porque la secuencia se asigna al escribir y no al confirmar.
 
 **Cómo comprobarlo:** Elija la variante de la transacción larga, avance hasta la confirmación de L001 y mire la fila T007 respecto de la línea del watermark.
 
@@ -268,7 +268,7 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Respuesta:** Ninguna llega al destino. En el polling la tabla confirmada no cambió: no hay nada que leer. En los triggers la fila de la tabla de cambios pertenece a la transacción y el ROLLBACK la descarta. En el log la sentencia consta y el conector la retiene hasta leer el ROLLBACK, momento en que la descarta (1 cambio descartado).
 
-**Por qué:** Que ningún destino reciba el cambio no significa que el mecanismo trabaje igual: el log lee lo que se intentó y decide por el desenlace; el trigger y el cursor nunca ven lo no confirmado.
+**Por qué:** Que ningún destino reciba el cambio no significa que el mecanismo trabaje igual: el log lee lo que se intentó y decide por el desenlace; el trigger y el cursor nunca ven lo no confirmado. Aun así, un trigger leído por secuencia puede perder una transacción larga que confirma tarde, porque la secuencia se asigna al escribir y no al confirmar.
 
 **Cómo comprobarlo:** Avance hasta el ROLLBACK y mire la fila de la transacción abortada en la matriz de captura de cada mecanismo.
 
@@ -284,7 +284,7 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Pregunta:** ¿Qué mecanismo agrega escrituras al origen y cuántas, y cuántas filas lee cada uno de la tabla de origen?
 
-**Respuesta:** Los triggers agregan 6 escrituras en el origen (una por sentencia, también la de A201). El polling lee 8 filas de la tabla (incluida la carga inicial), los triggers 9 (de la tabla de cambios, más la carga inicial) y el log 0 de la tabla: lee el log, no la tabla.
+**Respuesta:** Los triggers agregan 6 escrituras en el origen (una por sentencia, también la de A201). El polling lee 8 filas de la tabla (incluida la carga inicial), los triggers 9 (de la tabla de cambios, más la carga inicial) y el log 4 (el snapshot inicial de la tabla; después lee el log, no la tabla).
 
 **Por qué:** El polling paga lecturas sobre la tabla de negocio; los triggers pagan escrituras en cada transacción; el log paga acceso y retención del registro que el motor ya escribe.
 
@@ -438,6 +438,24 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Oculta bajo el candado:** `snapshot:verdict`, `snapshot:mode`, `recon:verdict`, `diagram:divergence`, `metrics:reconcile`, `narrative:what`, `narrative:why`, `narrative:next`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
+## q7-5 · capítulo 7
+
+**Objetivo:** Reconocer que el log solo entrega cambios posteriores y que, sin snapshot, las filas preexistentes sin cambios no llegan al destino.
+
+**Contexto:** El conector empieza a leer el log en la posición inicial y no copia la tabla. Algunas filas del origen ya existían y ningún cambio posterior las toca.
+
+**Pregunta:** Si el conector se configura sin snapshot inicial (solo lee el log desde el principio), ¿el destino coincide con el origen? ¿Qué filas faltan y por qué?
+
+**Respuesta:** No coincide: el destino tiene 4 filas y 235.000 COP frente a 5 filas y 290.000 COP del origen (−55.000 COP; falta en destino: T007). El log contiene cambios, no el estado inicial: una fila que ya existía y no se modifica no produce ningún evento, así que sin snapshot no llega.
+
+**Por qué:** Para sembrar el destino hace falta un snapshot, salvo que el log conserve toda la historia de la tabla, algo poco habitual en la práctica.
+
+**Cómo comprobarlo:** Elija la variante «Solo log, sin snapshot» y compare el destino con el origen en la reconciliación.
+
+**Evidencia:** `snapshot:cut`, `snapshot:rows`, `snapshot:concurrent`
+
+**Oculta bajo el candado:** `snapshot:verdict`, `snapshot:mode`, `recon:verdict`, `diagram:divergence`, `metrics:reconcile`, `narrative:what`, `narrative:why`, `narrative:next`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+
 ## q8-1 · capítulo 8
 
 **Objetivo:** Leer before y after de un evento y reconocer qué información falta cuando la imagen anterior solo trae la clave.
@@ -554,7 +572,7 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Pregunta:** ¿Qué lectura detecta la eliminación con la tabla de eliminados y con el log, y cuántas filas lee cada uno de la tabla de ventas?
 
-**Respuesta:** Con la tabla de eliminados la consulta por cursor devuelve la fila de ventas_deleted (9 filas leídas en total). Con el log, el conector emite un evento de borrado con la imagen anterior (0 filas leídas de la tabla: lee el log). El borrado lógico lee 9 y el DELETE sin tratamiento 8 filas.
+**Respuesta:** Con la tabla de eliminados la consulta por cursor devuelve la fila de ventas_deleted (9 filas leídas en total). Con el log, el conector emite un evento de borrado con la imagen anterior (4 filas leídas: las del snapshot inicial; después lee el log). El borrado lógico lee 9 y el DELETE sin tratamiento 8 filas.
 
 **Por qué:** La tabla de eliminados es otra fuente que se consulta con el mismo cursor; el log no necesita ninguna marca en las tablas de negocio.
 
@@ -916,7 +934,7 @@ Total: 57 preguntas (66 claves de elemento).
 
 **Respuesta:** La clave T002 aparece como «valor distinto»: el destino tiene un valor que el origen no confirmó, con una diferencia de −64.999 COP. El CDC no la repara porque no hay un cambio nuevo en el origen que genere un evento. Decide Propietario del origen (el origen es la fuente de verdad); la plataforma restaura con un snapshot consistente.
 
-**Por qué:** Un pipeline correcto solo propaga cambios del origen: lo que alguien escribe por fuera queda divergente hasta que alguien lo detecte, y el único mecanismo que lo detecta es la reconciliación.
+**Por qué:** Un pipeline correcto solo propaga cambios del origen: lo que alguien escribe por fuera queda divergente hasta que alguien lo detecte, y el mecanismo que aquí se modela para detectarlo es la reconciliación.
 
 **Cómo comprobarlo:** Elija la variante «Edición manual», lleve la reproducción al final y compare el valor esperado con el del destino en la Matriz.
 

@@ -1,4 +1,5 @@
 import type { Delta, Keyframe, Operation, Run, RunState, SourceView } from './types';
+import { copyDict, dict } from './util';
 
 export const KEYFRAME_EVERY = 256;
 
@@ -6,14 +7,14 @@ export function emptyState(): RunState {
   return {
     position: 0,
     clock: 0,
-    source: { rows: {}, lastLsn: 0, retainedFrom: 1, lastCommit: null },
+    source: { rows: dict(), lastLsn: 0, retainedFrom: 1, lastCommit: null },
     connector: { status: 'idle', readLsn: 0, restartLsn: null, confirmedCommitLsn: null, snapshotLsn: null },
     queue: { emitted: 0, pending: 0 },
     consumer: { status: 'idle', checkpoint: null, buffered: 0, prematureCheckpoint: false },
     extractor: { watermark: null },
-    target: { rows: {}, markers: {}, inconsistent: false, commits: 0, lastApplied: null },
-    pending: {},
-    counters: {},
+    target: { rows: dict(), markers: dict(), inconsistent: false, commits: 0, lastApplied: null },
+    pending: dict(),
+    counters: dict(),
   };
 }
 
@@ -28,14 +29,14 @@ export function cloneState(s: RunState): RunState {
   return {
     position: s.position,
     clock: s.clock,
-    source: { ...s.source, rows: { ...s.source.rows } },
+    source: { ...s.source, rows: copyDict(s.source.rows) },
     connector: { ...s.connector },
     queue: { ...s.queue },
     consumer: { ...s.consumer },
     extractor: { ...s.extractor },
-    target: { ...s.target, rows: { ...s.target.rows }, markers: { ...s.target.markers } },
-    pending: { ...s.pending },
-    counters: { ...s.counters },
+    target: { ...s.target, rows: copyDict(s.target.rows), markers: copyDict(s.target.markers) },
+    pending: copyDict(s.pending),
+    counters: copyDict(s.counters),
   };
 }
 
@@ -54,8 +55,8 @@ export function applyDelta(s: RunState, d: Delta): void {
   if (d.tgt) {
     const t = d.tgt;
     if (t.clear) {
-      s.target.rows = {};
-      s.target.markers = {};
+      s.target.rows = dict();
+      s.target.markers = dict();
     }
     if (t.rows) for (const [k, v] of t.rows) v ? (s.target.rows[k] = v) : delete s.target.rows[k];
     if (t.markers) for (const [k, v] of t.markers) v ? (s.target.markers[k] = v) : delete s.target.markers[k];

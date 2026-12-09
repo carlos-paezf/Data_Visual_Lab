@@ -254,7 +254,7 @@ contiene todos sus efectos o ninguno, cuando `txBoundary = atomic`) y faltantes/
 
 | # | Incidente | Parámetro del motor | Efecto esperado |
 |---|---|---|---|
-| 1 | Snapshot interrumpido | `snapshot.interruptAfterRows` + `onInterrupt` | `restart` converge; `resume-without-cut` puede divergir |
+| 1 | Snapshot interrumpido | `snapshot.interruptAfterRows` + `onInterrupt` | `restart` converge (el nuevo corte reemplaza: las claves del intento anterior ausentes del corte nuevo se eliminan del destino, R4-01); `resume-without-cut` puede divergir |
 | 2 | Cambio concurrente durante snapshot | transacciones con `at` dentro del snapshot | Según variante D.6 |
 | 3 | Timestamp idéntico al cursor | `sourceResolutionMs` + dos commits con el mismo `updated_at` truncado | `strict` pierde la segunda fila |
 | 4 | Timestamp de actualización incorrecto | `appSkipsUpdatedAt: txId[]` | El polling no extrae la modificación |
@@ -373,7 +373,13 @@ de `commitLsn` (equivalente al *reorder buffer* de un decodificador lógico).
 
 **A2. Dos checkpoints (obs. 2, 15).** `connectorCheckpoint = { restartLsn, confirmedCommitLsn }`: `confirmedCommitLsn`
 es el `commitLsn` de la última transacción cuyos efectos el consumidor confirmó; `restartLsn` es el menor `beginLsn`
-de las transacciones con `commitLsn > confirmedCommitLsn` (o `confirmedCommitLsn + 1` si no hay). Análogo a
+de las transacciones no abortadas aún no confirmadas al consumidor (abiertas, o confirmadas en origen con
+`commitLsn > confirmedCommitLsn`); si no hay ninguna, la posición siguiente al último registro leído por el conector.
+Los registros de transacciones abortadas cuyo ROLLBACK ya se leyó no anclan la reanudación (revisión R2-01/R2-03; la
+redacción anterior, `confirmedCommitLsn + 1`, provocaba falsos `recovery-required` y un ciclo de re-snapshot sin fin).
+Guarda de progreso: si un re-snapshot no hace avanzar la posición requerida, el conector termina en fallo con motivo
+explícito y la ejecución acaba (R4-02). Una transacción abierta (BEGIN leído, desenlace aún no leído) ancla sea cual
+sea su desenlace, como en un conector real; deja de anclar cuando su ROLLBACK ya fue leído. Análogo a
 `restart_lsn` / `confirmed_flush_lsn`, sin afirmar su protocolo. `consumerCheckpoint = { offset, commitLsn }` (offset
 de la cola y su `commitLsn`). La comprobación de retención (D.8) usa `restartLsn ≥ retainedFrom`; si no, `recovery-required`.
 
@@ -434,7 +440,8 @@ del evento emitido en `as-read` cuyo `txId` terminó en ROLLBACK (calculada, no 
   misma posición.
 - I13: el `Run` es serializable a JSON (sin `Map` ni `Date`, orden estable) e igual para la misma semilla y configuración.
 - I14: guion, log y eventos emitidos están congelados; la retención es una función `retainedFromAt(t)`, no una mutación.
-- I18: entregas = aplicadas + descartadas (duplicado u obsoleto) + rechazadas + en búfer + pendientes; capturados ≤
+- I18: entregas = aplicadas + descartadas (duplicado u obsoleto) + rechazadas + reemplazadas (`superseded`, R2-09) +
+  en búfer + pendientes; capturados ≤
   entregas (los duplicados y reentregas son entregas adicionales con motivo).
 
 **A10. Rendimiento (obs. 11).** Las operaciones son **deltas tipados**; el motor guarda un keyframe cada 256

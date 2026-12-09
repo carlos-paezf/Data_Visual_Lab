@@ -13,18 +13,29 @@
   code { font-size: max(0.92em, 12px); }
   .chapter select { max-width: min(30em, 100%); width: auto; text-overflow: ellipsis; }
   .chapter { flex-basis: 22em; }
+  /* R3-08: ningún texto de control baja de 12 px; el objetivo y las pestañas de vista se quedan en 14 px. */
+  .objective { font-size: max(1em, 14px); }
+  .timeline-info { font-size: max(0.86em, 12px); }
+  .segmented button, .btn.toggle { font-size: max(0.86em, 12px); }
+  /* R3-09: las entradas del registro de operaciones son datos principales (14 px). */
+  .log-row { font-size: max(1em, 14px); }
   .glyph { font-style: normal; font-family: var(--mono); font-weight: 700; }
 
-  .cdc-stage { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px; overflow: auto; }
+  .cdc-stage { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 6px 10px 8px; overflow: hidden; }
+  /* La vista se desplaza dentro de .cdc-scroll; la narrativa vive fuera (hueco propio) y nunca la cubre. */
+  .cdc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .cdc-narr-slot { flex: none; min-width: 0; }
+  .cdc-narr-slot:not(:empty) { margin-top: 6px; }
   .cdc-notice { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--batch); border-radius: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--batch) 12%, var(--panel)); }
   .cdc-notice-close { background: transparent; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text); padding: 2px 8px; min-height: 24px; font: inherit; font-size: max(0.85em, 12px); cursor: pointer; }
   .cdc-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: max(0.82em, 12px); color: var(--text-2); flex: none; }
   .cdc-legend .glyph { margin-right: 4px; color: var(--text); }
   .cdc-views { flex: 1 0 auto; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
-  .cdc-view-tabs button { padding: 0.4em 0.8em; }
+  .cdc-view-tabs button { padding: 0.4em 0.8em; font-size: max(1em, 14px); }
   .cdc-view-body { flex: 1 0 auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
   .cdc-diagram-wrap { flex: 1 0 380px; min-height: 380px; min-width: 0; }
-  .cdc-svg { width: 100%; height: 100%; display: block; }
+  /* Sin width/height en CSS: FitSvg fija el tamaño en píxeles y así el texto respeta fontScale (R3-08). */
+  .cdc-svg { display: block; }
 
   /* ── Diagrama ── */
   .cdc-node-bg { fill: var(--panel); stroke: var(--border-strong); stroke-width: 1.5; }
@@ -62,6 +73,8 @@
 
   /* ── Narrativa y cierre ── */
   .cdc-narr, .cdc-closing { flex: none; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
+  /* R3-13: altura acotada con desplazamiento propio (el qué y el por qué van primero y quedan siempre visibles). */
+  .cdc-narr { max-height: 32vh; overflow: auto; }
   .cdc-narr header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   .cdc-narr h2 { margin: 0; font-size: 1.05em; }
   .cdc-op-tag { font-family: var(--mono); color: var(--source); font-weight: 700; }
@@ -83,7 +96,7 @@
   .cdc-col h3 { margin: 0; font-size: 1em; }
   .cdc-col-sub { margin: 0 0 4px; font-size: max(0.85em, 12px); }
   .cdc-col-oracle { border-color: var(--border-strong); }
-  .cdc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .cdc-table { width: 100%; border-collapse: collapse; font-size: max(1em, 14px); }
   .cdc-table th, .cdc-table td { padding: 2px 6px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: top; }
   .cdc-table thead th { color: var(--text-2); font-size: max(0.85em, 12px); font-weight: 600; }
   .cdc-table th[scope='row'] { font-weight: 600; }
@@ -92,18 +105,18 @@
   .cdc-col-foot { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .cdc-col-foot div { display: grid; }
   .cdc-col-foot dt { color: var(--text-2); font-size: max(0.85em, 12px); }
-  .cdc-col-foot dd { margin: 0; font-weight: 700; }
+  .cdc-col-foot dd { margin: 0; font-weight: 700; font-size: max(1em, 14px); }
   .cdc-col-verdict { margin: 6px 0 0; font-weight: 600; }
   .cdc-col-verdict[data-kind='diff'] { color: var(--cdc-diff); }
   .cdc-col-verdict[data-kind='ok'] { color: var(--stream); }
-  .cdc-chip { display: inline-flex; gap: 3px; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; font-size: max(0.85em, 12px); white-space: nowrap; }
+  .cdc-chip { display: inline-flex; gap: 3px; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; font-size: max(1em, 14px); white-space: nowrap; }
   .cdc-chip[data-recon='match'] { border-color: var(--stream); }
   .cdc-chip[data-recon='missing'], .cdc-chip[data-recon='extra'], .cdc-chip[data-recon='different'], .cdc-chip[data-recon='duplicate'] { border-color: var(--cdc-diff); }
   .cdc-chip[data-recon='pending'] { border-color: var(--batch); }
   .cdc-recon-scroll { overflow: auto; max-width: 100%; }
   .cdc-recon-note { margin: 0 0 4px; }
   .cdc-stmts { margin: 0; padding-left: 18px; }
-  .cdc-stmts li { font-family: var(--mono); font-size: 13px; }
+  .cdc-stmts li { font-family: var(--mono); font-size: max(1em, 14px); }
 
   /* ── Panel lateral y métricas ── */
   .side-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px; }
@@ -113,12 +126,32 @@
   .eos { margin: 0; display: grid; gap: 4px; }
   .eos dt { color: var(--text-2); font-size: max(0.85em, 12px); }
   .eos dd { margin: 0; }
-  .cdc-json { margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: auto; font-family: var(--mono); font-size: 13px; white-space: pre; }
-  .cdc-metrics { overflow: hidden; }
-  .cdc-metrics .metric-wrap { height: 100%; overflow: auto; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-content: flex-start; }
+  .cdc-json { margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: auto; font-family: var(--mono); font-size: max(1em, 14px); white-space: pre; }
+  /* R3-02: la altura sigue al contenido (con tope), como en los demás simuladores; antes era fija y recortaba la narrativa. */
+  .metrics.cdc-metrics { display: flex; flex-direction: column; overflow: hidden; height: auto; max-height: min(var(--metrics-h, calc(352px * var(--scale))), 46vh); }
+  .cdc-metrics .metric-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-content: flex-start; }
+  @media (max-height: 800px) { .metrics.cdc-metrics { max-height: min(var(--metrics-h, calc(352px * var(--scale))), 40vh); } }
+  /* R3-03: en compacto las métricas ocupan su sitio en el flujo (no se superponen a la narrativa) y el lateral empuja la vista. */
+  &.compact .stage-col .metrics.cdc-metrics { position: static; z-index: auto; box-shadow: none; border-top: 1px solid var(--border-strong); height: auto; max-height: min(var(--metrics-h, 300px), 36vh); flex: none; }
+  &.compact .main:has(> .side-col) .stage-col { margin-right: min(480px, 46vw); }
+  /* Alturas bajas: resumen compacto con una celda por estrategia (solo las métricas esenciales) y ajuste de línea. */
+  @media (max-height: 800px) {
+    &.compact .stage-col .metrics.cdc-metrics { max-height: 7.2em; }
+    .cdc-metrics .metric-wrap { padding: 2px 10px; gap: 2px 14px; align-content: flex-start; }
+    .cdc-metrics .metric-block { flex: 1 1 18em; }
+    .cdc-metrics .metric-block h3 { display: block; margin: 0; }
+    .cdc-metrics .metric-block h3 small { display: none; }
+    .cdc-metrics .metric-block .facts { display: inline-flex; flex-wrap: wrap; gap: 0 12px; margin: 0 10px 0 0; vertical-align: top; }
+    .cdc-metrics .metric-block .facts > div { display: flex; gap: 5px; align-items: baseline; }
+    .cdc-metrics .metric-block .facts > div:not([data-essential]) { display: none; }
+    .cdc-metrics .metric-block .facts:not(:has(> [data-essential])) { display: none; }
+    /* Las pestañas de vista se quedan a la vista aunque la vista sea más alta que el escenario. */
+    .cdc-view-tabs { position: sticky; top: 0; z-index: 2; background: var(--panel-2); }
+  }
   .metric-block { flex: 1 1 280px; min-width: 0; }
   .metric-block h3 { margin: 0 0 2px; font-size: 1em; }
-  .metric-block .facts { margin: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; }
+  .metric-block .facts { margin: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr)); gap: 2px 12px; }
+  .metric-block dt { overflow-wrap: anywhere; }
   .metric-block dt { color: var(--text-2); font-size: max(0.85em, 12px); }
   .metric-block dd { margin: 0; font-weight: 700; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
   .metric-block dd.na { color: var(--text-2); font-weight: 400; }

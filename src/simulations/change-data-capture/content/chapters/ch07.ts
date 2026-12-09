@@ -25,6 +25,8 @@ export const CH7_VARIANTS: readonly ChapterVariant[] = [
     note: 'Incidente 1, recuperación: tras la interrupción el snapshot empieza de nuevo con un corte nuevo y converge sin huecos ni duplicados efectivos.' },
   { id: 'resume-without-cut', label: 'Interrumpido y reanudado sin registrar corte', scriptId: 'base', strategies: [snap('resume-without-cut', { ...INTERRUPTED, onInterrupt: 'resume-without-cut' })],
     note: 'Incidente 1: la lectura continúa en otro instante sin registrar un corte nuevo. Mezcla filas de cortes distintos y el destino diverge.' },
+  { id: 'log-only', label: 'Solo log, sin snapshot (snapshot.mode none)', scriptId: 'base', strategies: [snap('log-only', { mode: 'none' })],
+    note: 'Contraejemplo de «CDC reemplaza al snapshot»: el conector solo lee el log desde el inicio y no copia la tabla. Las filas que ya existían y no cambian (aquí T007) nunca llegan al destino.' },
 ];
 
 const STATS = Object.fromEntries(CH7_VARIANTS.map((v) => {
@@ -38,6 +40,7 @@ const FAPPEND = STATS['fuzzy-append'];
 const FEND = STATS['fuzzy-from-end'];
 const RESTART = STATS.restart;
 const RESUME = STATS['resume-without-cut'];
+const LOGONLY = STATS['log-only'];
 
 const keysOf = (f: Facts, st: 'missing' | 'extra' | 'different' | 'duplicate'): string => (f.primary.keysByStatus[st] ?? []).join(', ');
 const diffParts = (f: Facts): string => (['missing', 'extra', 'different', 'duplicate'] as const).filter((s) => keysOf(f, s)).map((s) => `${RECON_LABEL[s]}: ${keysOf(f, s)}`).join('; ');
@@ -66,6 +69,7 @@ export const ch07: ChapterModule = {
     listings: ['l2-snapshot'],
     conclusion: (f: Facts) => {
       const s = STATS[f.primary.id] ?? CONSISTENT;
+      if (f.primary.id === 'log-only') return `No hay snapshot ni corte: el conector solo lee el log desde el inicio, así que las filas que ya existían y no cambian nunca llegan al destino. Al corte (${fmtInt(f.cutAt)} ms) ${outcome(f)}.`;
       const m = s.model;
       const t = m.tally;
       const from = m.streamFrom === null ? 'no llegó a arrancar' : `continúa desde la posición ${m.streamFrom}`;
@@ -134,5 +138,14 @@ export const ch07: ChapterModule = {
       ['Creer que continuar donde se quedó es siempre más eficiente y seguro.', 'Creer que el log corrige las filas leídas en otro instante.'],
       ['snapshot:cut', 'snapshot:rows', 'snapshot:concurrent'], ['snapshot:verdict', 'snapshot:mode', 'recon:verdict', 'diagram:divergence', 'metrics:reconcile', 'narrative:what', 'narrative:why', 'narrative:next', 'history:results'],
       ['hueco', 'Huecos', 'cortes distintos', RECON_LABEL.missing, RECON_LABEL.different]),
+    q('q7-5', 7, 'Si el conector se configura sin snapshot inicial (solo lee el log desde el principio), ¿el destino coincide con el origen? ¿Qué filas faltan y por qué?',
+      'Reconocer que el log solo entrega cambios posteriores y que, sin snapshot, las filas preexistentes sin cambios no llegan al destino.',
+      'El conector empieza a leer el log en la posición inicial y no copia la tabla. Algunas filas del origen ya existían y ningún cambio posterior las toca.',
+      'Elija la variante «Solo log, sin snapshot» y compare el destino con el origen en la reconciliación.',
+      `No coincide: ${outcome(LOGONLY.facts)}. El log contiene cambios, no el estado inicial: una fila que ya existía y no se modifica no produce ningún evento, así que sin snapshot no llega.`,
+      'Para sembrar el destino hace falta un snapshot, salvo que el log conserve toda la historia de la tabla, algo poco habitual en la práctica.',
+      ['Creer que CDC basado en log reemplaza siempre al snapshot inicial.', 'Creer que el log contiene el estado completo de la tabla.'],
+      ['snapshot:cut', 'snapshot:rows', 'snapshot:concurrent'], ['snapshot:verdict', 'snapshot:mode', 'recon:verdict', 'diagram:divergence', 'metrics:reconcile', 'narrative:what', 'narrative:why', 'narrative:next', 'history:results'],
+      [RECON_LABEL.missing]),
   ],
 };

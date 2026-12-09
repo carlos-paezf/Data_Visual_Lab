@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { listingOf, LISTINGS } from '../domain/code';
 import { ACTOR_LABEL, fmtInt } from '../content/format';
 import { maskedChangeValue } from '../content/mask';
@@ -18,14 +19,41 @@ function Field({ k, label, children, wide }: { k: string; label: string; childre
 const MASKED = <span className="muted">oculto en evaluación</span>;
 
 /**
+ * Hueco fuera del área desplazable del escenario donde se dibuja la narrativa (R3-03, R3-12 a R3-14): ocupa su propio espacio en el flujo
+ * y la vista se encoge o se desplaza en lugar de quedar cubierta. Sin hueco (pruebas de marcado estático) la tarjeta se dibuja en línea.
+ */
+export const NarrativeSlotContext = createContext<HTMLElement | null>(null);
+
+/**
  * Narrativa de la operación activa (qué ocurrió, por qué, antes → después, qué sigue), derivada de `Run.operations[k]`. Los campos que
  * son conclusión se ocultan bajo el candado según `hidden` (véase `content/questions.ts`).
  */
-export function NarrativeCard({ view, chapter, hidden, locked }: { view: CdcView; chapter: Chapter; hidden: ReadonlySet<string>; locked: boolean }) {
+export function NarrativeCard(props: { view: CdcView; chapter: Chapter; hidden: ReadonlySet<string>; locked: boolean }) {
+  const slot = useContext(NarrativeSlotContext);
+  const ref = useRef<HTMLElement>(null);
+  // La tarjeta tiene altura máxima y desplazamiento propio: solo es enfocable (teclado) cuando de verdad desborda.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.scrollHeight > el.clientHeight + 1) el.tabIndex = 0; else el.removeAttribute('tabindex');
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const check = () => { if (el.scrollHeight > el.clientHeight + 1) el.tabIndex = 0; else el.removeAttribute('tabindex'); };
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [slot]);
+  const card = <NarrativeBody {...props} innerRef={ref} />;
+  return slot ? createPortal(card, slot) : card;
+}
+
+function NarrativeBody({ view, chapter, hidden, locked, innerRef }: { view: CdcView; chapter: Chapter; hidden: ReadonlySet<string>; locked: boolean; innerRef: Ref<HTMLElement> }) {
   const op = view.op;
   if (!op) {
     return (
-      <section className="cdc-narr idle" aria-label="Narrativa de la operación" data-testid="narrative-idle">
+      <section ref={innerRef} className="cdc-narr idle" aria-label="Narrativa de la operación" data-testid="narrative-idle">
         <p><b>Capítulo {chapter.id} · {chapter.title}.</b> {locked ? 'Pulse Siguiente o Espacio para aplicar la primera operación.' : chapter.guide}</p>
         <p className="muted">Sin operaciones aplicadas: pulse «Siguiente operación» o Espacio para avanzar un paso.</p>
       </section>
@@ -38,7 +66,7 @@ export function NarrativeCard({ view, chapter, hidden, locked }: { view: CdcView
   const codeText = codeHidden ? null : kind ? `${LISTINGS[kind].label} · ${op.codeRef}` : null;
   const change = view.changes.slice(0, 3);
   return (
-    <section className="cdc-narr" aria-label="Narrativa de la operación" data-testid="narrative" data-actor={op.actor} data-op={isMasked(op, hidden) ? undefined : `${op.actor}.${op.kind}`}>
+    <section ref={innerRef} className="cdc-narr" aria-label="Narrativa de la operación" data-testid="narrative" data-actor={op.actor} data-op={isMasked(op, hidden) ? undefined : `${op.actor}.${op.kind}`}>
       <header>
         <span className="cdc-op-tag">{view.position}/{view.total}</span>
         <h2>{maskedLabel(op, hidden)}</h2>

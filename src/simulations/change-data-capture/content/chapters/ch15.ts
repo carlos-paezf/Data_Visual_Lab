@@ -94,7 +94,7 @@ export const ch15: ChapterModule = {
       'A mitad de la ejecución una persona cambia el importe de una fila del destino fuera de la canalización. El origen no vuelve a tocar esa clave.',
       'Elija la variante «Edición manual», lleve la reproducción al final y compare el valor esperado con el del destino en la Matriz.',
       `La clave ${keys(pick(R_MAN.facts, 'cdc'), 'different')} aparece como «${RECON_LABEL.different}»: el destino tiene un valor que el origen no confirmó, con una diferencia de ${fmtDiff(pick(R_MAN.facts, 'cdc').diffCOP ?? 0)} COP. El CDC no la repara porque no hay un cambio nuevo en el origen que genere un evento. Decide ${WHO('different')} (el origen es la fuente de verdad); la plataforma restaura con un snapshot consistente.`,
-      'Un pipeline correcto solo propaga cambios del origen: lo que alguien escribe por fuera queda divergente hasta que alguien lo detecte, y el único mecanismo que lo detecta es la reconciliación.',
+      'Un pipeline correcto solo propaga cambios del origen: lo que alguien escribe por fuera queda divergente hasta que alguien lo detecte, y el mecanismo que aquí se modela para detectarlo es la reconciliación.',
       ['Creer que CDC mantiene el destino igual al origen pase lo que pase.', 'Creer que el valor del destino debe prevalecer porque es más reciente.'],
       ['metrics:volume'], ['recon:verdict', 'governance:table', 'metrics:reconcile', 'narrative:why'],
       [fmtDiff(pick(R_MAN.facts, 'cdc').diffCOP ?? 0), RECON_LABEL.different]),

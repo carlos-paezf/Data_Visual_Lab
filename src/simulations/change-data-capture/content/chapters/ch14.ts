@@ -69,6 +69,7 @@ export const ch14: ChapterModule = {
     },
     limitations: [
       'Principio general: en un motor real la retención del log (o de los segmentos de WAL que un slot de replicación obliga a conservar) es una decisión de capacidad: conservar más protege la recuperación y consume disco. Perder la posición necesaria obliga a rehacer el destino desde un snapshot.',
+      'Decisión del escenario: la ventana fija (keepLast) modela motores cuya retención no depende del consumidor. En PostgreSQL con slot de replicación el riesgo por defecto es otro: un consumidor detenido hace que el origen conserve WAL sin límite y llene su disco; solo si se configura max_slot_wal_keep_size el slot puede pasar a estado lost, lo que se parece al escenario aquí modelado.',
       'Decisión del escenario: la retención se define por el número de posiciones recientes (keepLast), el conector solo comprueba la retención al reconectar y el retraso en milisegundos es tiempo virtual del simulador, no un tiempo real.',
       'Decisión del escenario: la recuperación es un nuevo snapshot consistente que reemplaza el destino en un solo paso y reinicia el checkpoint; no se modela la recuperación parcial ni el reenvío manual desde otra fuente.',
       SIM_LIMITS,

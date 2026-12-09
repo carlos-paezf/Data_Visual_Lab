@@ -137,6 +137,8 @@ export function runIncremental(tl: SourceTimeline, cfg: IncrementalCfg, out: Pen
       } else {
         const row: TargetRow = toTargetRow(r);
         if (cfg.writeMode === 'append') {
+          // R1-13: solo hay inconsistencia (clave repetida) si la clave ya existía en el destino.
+          if (exists) model.inconsistent = true;
           model.setRows(r.key, [...(model.rows.get(r.key) ?? []), row]);
           ins++;
         } else {
@@ -145,7 +147,6 @@ export function runIncremental(tl: SourceTimeline, cfg: IncrementalCfg, out: Pen
         }
       }
     }
-    if (cfg.writeMode === 'append') model.inconsistent = true;
     const la = lastAppliedOf(cands, t);
     out.push(
       mkOp(t, 'target', 'commit', 'sql.target.commit', {}, `Aplica ${cands.length} fila(s) al destino (${cfg.writeMode}): +${ins} ~${upd} −${del}`, { tgt: { ...model.takePatch(), ...(la ? { lastApplied: la } : {}) }, ctr: { tgtInserted: ins, tgtUpdated: upd, tgtDeleted: del } }),

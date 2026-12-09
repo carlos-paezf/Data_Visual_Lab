@@ -15,7 +15,8 @@
   .cdc-l5-dl > div { min-width: 0; }
   .cdc-l5-dl > div.wide { grid-column: 1 / -1; }
   .cdc-l5-dl dt { color: var(--text-2); font-size: max(0.85em, 12px); }
-  .cdc-l5-dl dd { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+  .cdc-l5-dl dd { margin: 0; line-height: 1.35; overflow-wrap: anywhere; font-size: max(1em, 14px); }
+  .cdc-l5-card p { font-size: max(1em, 14px); }
   .cdc-l5-dl ul { margin: 2px 0 0; padding-left: 1.1em; }
   .cdc-l5-roles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr)); }
   .cdc-l5-metrics td, .cdc-l5-metrics th, .cdc-l5-table td, .cdc-l5-table th { overflow-wrap: anywhere; }

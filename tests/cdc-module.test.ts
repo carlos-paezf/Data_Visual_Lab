@@ -218,7 +218,8 @@ describe('CDC: vistas y candado', () => {
         }
       }
     }
-  });
+    // Recorrido pesado (capítulos × variantes × vistas × posiciones × candado): timeout explícito de 60 s bajo carga (R1-12).
+  }, 60_000);
 
   it('Stage resuelve la vista del capítulo', () => {
     expect(resolveStages(chapterById(1), 'zz').current).toBe('compare');

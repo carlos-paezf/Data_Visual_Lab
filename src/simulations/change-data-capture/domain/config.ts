@@ -1,5 +1,8 @@
 import type { CommonCfg, ConfigValidation, CrashPoint, FullLoadCfg, IncrementalCfg, LogCdcCfg, ResolvedConfig, SchemaKind, TriggerCfg } from './types';
-import { hasOwn, isInt, isRecord } from './util';
+import { RESERVED_KEYS, hasOwn, isInt, isRecord } from './util';
+
+/** Cota de entradas de cualquier lista de la configuración (R4-05). */
+export const MAX_CONFIG_LIST = 1000;
 
 const STRATEGIES = ['full-load', 'incremental', 'trigger', 'log-cdc'] as const;
 const SCHEMA_KINDS: readonly SchemaKind[] = ['add-optional', 'add-required', 'change-type', 'rename', 'drop-column'];
@@ -72,7 +75,11 @@ function bool(o: Obj | undefined, k: string, def: boolean, path: string, rep: Re
 function intList(o: Obj | undefined, k: string, min: number, path: string, rep: Report): number[] | null {
   if (!o || !hasOwn(o, k) || o[k] === undefined || o[k] === null) return null;
   const v = o[k];
-  if (!Array.isArray(v) || v.length > 100_000 || !v.every((x) => isInt(x) && x >= min)) {
+  if (Array.isArray(v) && v.length > MAX_CONFIG_LIST) {
+    rep.rej(`${path}${k} tiene ${v.length} entradas: el máximo del simulador es ${MAX_CONFIG_LIST}`);
+    return null;
+  }
+  if (!Array.isArray(v) || !v.every((x) => isInt(x) && x >= min)) {
     rep.norm(`${path}${k} debe ser una lista de enteros ≥ ${min}; se ignora`);
     return null;
   }
@@ -95,7 +102,8 @@ function common(o: Obj, rep: Report): CommonCfg {
   let skips: string[] = [];
   if (srcObj && hasOwn(srcObj, 'appSkipsUpdatedAt')) {
     const v = srcObj.appSkipsUpdatedAt;
-    if (Array.isArray(v) && v.length <= 10_000 && v.every((x) => typeof x === 'string')) skips = [...new Set(v as string[])];
+    if (Array.isArray(v) && v.length > MAX_CONFIG_LIST) rep.rej(`source.appSkipsUpdatedAt tiene ${v.length} entradas: el máximo del simulador es ${MAX_CONFIG_LIST}`);
+    else if (Array.isArray(v) && v.every((x) => typeof x === 'string')) skips = [...new Set(v as string[])];
     else rep.norm('source.appSkipsUpdatedAt debe ser lista de txId; se ignora');
   }
   const me = sub(o, 'manualTargetEdit', '', rep);
@@ -103,7 +111,7 @@ function common(o: Obj, rep: Report): CommonCfg {
   if (me) {
     const at = numOrNull(me, 'at', 0, 1e12, 'manualTargetEdit.', rep);
     const imp = numOrNull(me, 'importe', 0, 1e12, 'manualTargetEdit.', rep);
-    if (at !== null && imp !== null && typeof me.key === 'string' && me.key.length > 0) manual = { at, key: me.key, importe: imp };
+    if (at !== null && imp !== null && typeof me.key === 'string' && me.key.length > 0 && !RESERVED_KEYS.has(me.key)) manual = { at, key: me.key, importe: imp };
     else rep.norm('manualTargetEdit incompleta (at, key, importe); se ignora');
   }
   return { cut, source: { appSkipsUpdatedAt: skips }, manualTargetEdit: manual };
@@ -260,6 +268,15 @@ function logCdc(input: Obj, base: CommonCfg, rep: Report): LogCdcCfg {
   const re = sub(input, 'retention', '', rep);
   known(re, ['keepLast', 'keepMs'], 'retention.', rep);
   const retention = { keepLast: numOrNull(re, 'keepLast', 1, 1e9, 'retention.', rep), keepMs: numOrNull(re, 'keepMs', 1, 1e12, 'retention.', rep) };
+  // R2-07: una ventana más corta que lo mínimo que el conector necesita para leer produciría recovery-required sin desconexión.
+  if (retention.keepMs !== null && retention.keepMs < connector.latencyMs) {
+    rep.norm(`retention.keepMs=${retention.keepMs} es menor que la latencia del conector (${connector.latencyMs} ms): el conector nunca llegaría a leer lo retenido; se usa ${connector.latencyMs}`);
+    retention.keepMs = connector.latencyMs;
+  }
+  if (retention.keepLast !== null && retention.keepLast < 2) {
+    rep.norm(`retention.keepLast=${retention.keepLast} es menor que 2: BEGIN y la primera sentencia de una transacción comparten instante, así que el conector no podría leer ni el BEGIN; se usa 2`);
+    retention.keepLast = 2;
+  }
   const di = sub(input, 'disconnect', '', rep);
   let disconnect: LogCdcCfg['disconnect'] = null;
   if (di) {

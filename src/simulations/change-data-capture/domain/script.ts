@@ -1,4 +1,4 @@
-import { deepFreeze, hasOwn, isInt, isRecord, trunc } from './util';
+import { RESERVED_KEYS, deepFreeze, hasOwn, isInt, isRecord, trunc } from './util';
 
 // ───────────────────────── Contratos K (exactos) ─────────────────────────
 
@@ -63,8 +63,56 @@ export interface ScriptValidation {
 }
 
 const MAX_ERRORS = 20;
+/** Cotas de volumen (R4-05): filas iniciales, transacciones y sentencias (operaciones) de un guion. */
+export const MAX_SCRIPT_ROWS = 10_000;
+export const MAX_SCRIPT_OPERATIONS = 10_000;
+const MAX_CLONE_NODES = 2_000_000;
+const MAX_CLONE_DEPTH = 8;
 
+class CloneError extends Error {}
+
+/**
+ * Copia estructural (solo datos) de una entrada no confiable: cada propiedad se lee una única vez, de modo que getters,
+ * Proxy o valores que cambian entre lecturas no pueden hacer que la validación y la ejecución vean guiones distintos.
+ * Los objetos copiados no tienen prototipo (`__proto__` es una clave ordinaria). Lanza `CloneError` si no es copiable.
+ */
+export function cloneScriptData(input: unknown): unknown {
+  let nodes = 0;
+  const walk = (v: unknown, depth: number): unknown => {
+    if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+    if (typeof v === 'number') return v;
+    if (v === undefined) return undefined;
+    if (typeof v !== 'object') throw new CloneError(`valor no admitido (${typeof v})`);
+    if (depth > MAX_CLONE_DEPTH) throw new CloneError('estructura demasiado profunda');
+    if (++nodes > MAX_CLONE_NODES) throw new CloneError('guion demasiado grande');
+    if (Array.isArray(v)) {
+      const n = v.length;
+      if (n > MAX_CLONE_NODES) throw new CloneError('lista demasiado larga');
+      const out: unknown[] = new Array(n);
+      for (let i = 0; i < n; i++) {
+        out[i] = walk(v[i], depth + 1);
+        nodes++;
+      }
+      return out;
+    }
+    const out = Object.create(null) as Record<string, unknown>;
+    for (const k of Object.keys(v as object)) out[k] = walk((v as Record<string, unknown>)[k], depth + 1);
+    return out;
+  };
+  return walk(input, 0);
+}
+
+/** Valida un guion sin lanzar nunca: lo copia (una lectura por propiedad) y valida la copia. */
 export function validateScript(input: unknown): ScriptValidation {
+  try {
+    return validateScriptData(cloneScriptData(input));
+  } catch (e) {
+    return { valid: false, errors: [e instanceof CloneError ? `el guion no es válido: ${e.message}` : 'el guion no se pudo leer de forma segura (propiedad que lanza o estructura no admisible)'] };
+  }
+}
+
+/** Validación sobre datos ya copiados (`cloneScriptData`). */
+export function validateScriptData(input: unknown): ScriptValidation {
   const errors: string[] = [];
   const err = (m: string) => {
     if (errors.length < MAX_ERRORS) errors.push(m);
@@ -76,6 +124,12 @@ export function validateScript(input: unknown): ScriptValidation {
   if (!Array.isArray(input.initial)) err('initial: lista de filas requerida');
   if (!Array.isArray(input.transactions)) err('transactions: lista requerida');
   if (errors.length > 0) return { valid: false, errors };
+  if ((input.initial as unknown[]).length > MAX_SCRIPT_ROWS) err(`initial: más de ${MAX_SCRIPT_ROWS} filas iniciales (límite del simulador)`);
+  if ((input.transactions as unknown[]).length > MAX_SCRIPT_OPERATIONS) err(`transactions: más de ${MAX_SCRIPT_OPERATIONS} transacciones (límite del simulador)`);
+  if (errors.length > 0) return { valid: false, errors };
+  let statementCount = 0;
+  for (const t of input.transactions as unknown[]) if (isRecord(t) && Array.isArray(t.statements)) statementCount += t.statements.length;
+  if (statementCount > MAX_SCRIPT_OPERATIONS) return { valid: false, errors: [`transactions: más de ${MAX_SCRIPT_OPERATIONS} operaciones (sentencias) en total (límite del simulador)`] };
 
   const initial = input.initial as unknown[];
   const txs = input.transactions as unknown[];
@@ -83,6 +137,7 @@ export function validateScript(input: unknown): ScriptValidation {
   const validRow = (r: unknown, where: string): r is Row => {
     if (!isRecord(r)) return err(`${where}: fila inválida`), false;
     if (typeof r.txn !== 'string' || r.txn.length === 0) return err(`${where}: txn requerido`), false;
+    if (RESERVED_KEYS.has(r.txn)) return err(`${where}: la clave ${r.txn} está reservada y no puede usarse como clave de negocio`), false;
     if (typeof r.cliente !== 'string') return err(`${where}: cliente debe ser cadena`), false;
     if (!isInt(r.importe) || r.importe < 0) return err(`${where}: importe debe ser entero ≥ 0`), false;
     return true;
@@ -103,6 +158,7 @@ export function validateScript(input: unknown): ScriptValidation {
     if (!isRecord(tx)) return err(`transacción #${i}: inválida`), (structural = false);
     const id = typeof tx.txId === 'string' && tx.txId.length > 0 ? tx.txId : null;
     if (id === null) return err(`transacción #${i}: txId requerido`), (structural = false);
+    if (RESERVED_KEYS.has(id)) err(`txId reservado: ${id}`);
     if (txIds.has(id)) err(`txId duplicado: ${id}`);
     txIds.add(id);
     if (tx.outcome !== 'commit' && tx.outcome !== 'rollback') err(`${id}: outcome debe ser commit o rollback`);
@@ -125,6 +181,7 @@ export function validateScript(input: unknown): ScriptValidation {
         else written.add((s.row as Row).txn);
       } else if (s.kind === 'update') {
         if (typeof s.key !== 'string') return err(`${w}: key requerida`), (structural = false);
+        if (RESERVED_KEYS.has(s.key)) err(`${w}: la clave ${s.key} está reservada`);
         if (!isRecord(s.set)) return err(`${w}: set requerido`), (structural = false);
         const set = s.set;
         for (const k of Object.keys(set)) {
@@ -136,6 +193,7 @@ export function validateScript(input: unknown): ScriptValidation {
         written.add(s.key);
       } else if (s.kind === 'delete') {
         if (typeof s.key !== 'string') return err(`${w}: key requerida`), (structural = false);
+        if (RESERVED_KEYS.has(s.key)) err(`${w}: la clave ${s.key} está reservada`);
         written.add(s.key);
       } else {
         err(`${w}: kind inválido`);

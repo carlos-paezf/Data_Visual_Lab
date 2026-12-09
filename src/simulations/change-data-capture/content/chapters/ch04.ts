@@ -145,7 +145,7 @@ export const ch04: ChapterModule = {
       'La marca la fija la sentencia, no el COMMIT: cuando L001 confirma, el watermark ya superó a su marca.',
       'Elija la variante de la transacción larga, avance hasta la confirmación de L001 y mire la fila T007 respecto de la línea del watermark.',
       `Con el mayor valor leído como watermark no se extrae (${cop(LONG_MAX.diffCOP)} COP). La ventana de ${fmtInt(LOOKBACK_MS)} ms la recupera (${cop(LONG_LOOK.diffCOP)} COP) a costa de ${read(LONG_LOOK)} filas leídas contra ${read(LONG_MAX)}; el cursor compuesto no la recupera (${cop(LONG_COMP.diffCOP)} COP).`,
-      'La visibilidad de una fila empieza en el COMMIT, pero su cursor es anterior: ningún cursor de la tabla conoce esa diferencia. Solo releer hacia atrás (con costo) o capturar por el log la cierra.',
+      'La visibilidad de una fila empieza en el COMMIT, pero su cursor es anterior: ningún cursor de la tabla conoce esa diferencia. Releer hacia atrás (con costo) o capturar por el log la cierra; un trigger con tabla de cambios leída por secuencia tampoco la cierra, porque la secuencia se asigna al escribir y no al confirmar.',
       ['Creer que el cursor compuesto resuelve las filas que confirman tarde.', 'Creer que la ventana no tiene costo.'],
       ['incremental:queries', 'incremental:strip'], ['incremental:verdict', 'narrative:why', 'compare:divergence', 'recon:verdict', 'metrics:reconcile', 'diagram:divergence'],
       [cop(LONG_MAX.diffCOP)]),

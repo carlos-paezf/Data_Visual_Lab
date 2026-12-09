@@ -15,7 +15,7 @@
   .cdc-logtable tbody[data-status='aborted'] th[scope='rowgroup'] { border-left: 3px solid var(--cdc-diff); }
   .cdc-logtable tbody[data-status='committed'] th[scope='rowgroup'] { border-left: 3px solid var(--stream); }
   .cdc-logtable tbody[data-status='open'] th[scope='rowgroup'] { border-left: 3px dashed var(--batch); }
-  .cdc-logtable td, .cdc-snaptable td { font-size: 14px; }
+  .cdc-logtable td, .cdc-snaptable td { font-size: max(1em, 14px); }
   .cdc-l2-active { background: color-mix(in srgb, var(--cdc-hl) 20%, transparent); box-shadow: inset 3px 0 0 var(--cdc-hl); animation: cdc-l2-in 700ms ease-out 1; }
   .cdc-l2-old td { color: var(--text-2); }
   .cdc-snaptable tr[data-verdict='gap'] td:last-child { box-shadow: inset 3px 0 0 var(--cdc-diff); }

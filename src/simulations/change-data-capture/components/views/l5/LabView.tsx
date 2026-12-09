@@ -297,8 +297,9 @@ export function LabView({ view, hidden, locked, reducedMotion }: StageViewProps)
 
       <Section id="lab-reference" title="Caso de referencia (reproducible con los controles)">
         <p className="cdc-l5-note">Los controles de reproducción recorren el guion base con CDC correcto, un caso conocido para entender la reconciliación antes de experimentar. No es el experimento de esta vista.</p>
-        <NarrativeCard view={view} chapter={view.chapter} hidden={hidden} locked={locked} />
       </Section>
+      {/* Fuera de la sección para que la narrativa del caso de referencia quede fija al pie del laboratorio en alturas bajas (R3-03). */}
+      <NarrativeCard view={view} chapter={view.chapter} hidden={hidden} locked={locked} />
     </div>
   );
 }

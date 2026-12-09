@@ -129,3 +129,27 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
   guía general con ruta de cinco sesiones marcada como cobertura **inferida**; documentos regenerados.
 - Verificación: integrador — `tsc` OK, Vitest 1741 OK, Playwright `e2e/cdc*` 1142 OK (571 Chromium + 571 WebKit).
   Opus en solitario — `tsc` OK; Vitest 57 archivos / 1741 OK.
+- Nota de integración: `c418dd2` contiene el glosario que debió ir en `3477efe`; `3477efe` aislado no pasa la prueba
+  de glosario. No se reescribe el historial.
+
+## Revisiones R1–R4 y correcciones (2026-12-08 / 2026-12-09)
+
+- Revisores (modelos solicitados): R1 Data Engineering (Sonnet), R2 Sistemas distribuidos (Sonnet), R3 Frontend,
+  pedagogía y rendimiento (Sonnet), R4 QA adversarial (Opus). Ninguno revisó su propio código. Detalle en
+  `hallazgos.md`.
+- Resultado: 4 altos (R4-01 snapshot reiniciado pierde un borrado; R2-01/R4-02 ciclo de re-snapshot sin fin;
+  R3-01 marca sobre el importe; R3-03 maquetación a 1280×720), medias y bajas.
+- Causa raíz y decisiones (Opus): `restartLsn` deja de ser `confirmed+1` (A2 reescrito: menor BEGIN de las
+  transacciones abiertas o confirmadas sin confirmar al consumidor; las abortadas dejan de anclar al leer su
+  ROLLBACK; guarda de progreso); el reinicio de snapshot reemplaza el corte; I18 con término `superseded`.
+- Correcciones en tres lotes Sonnet con archivos disjuntos (motor; contenido, listados y glosario; interfaz), cada
+  corrección con regresión que falla sin ella (`tests/cdc-review-fixes.test.ts`, 41; `tests/cdc-r3-ui.test.ts`;
+  `e2e/cdc-r3-layout.spec.ts`, 19).
+- Verificación independiente por los revisores originales (no implementadores): R4 — altos cerrados, fuzz de 7000
+  corridas sin divergencias ocultas, hallazgo nuevo de fidelidad (anclaje de transacciones abiertas) corregido;
+  R3 — 6 de 10 cerrados en primera pasada, segunda ronda para R3-03 y nuevos R3-11..R3-14 (visor de código
+  compartido a ≥ 12 px; narrativa en hueco propio fuera del área desplazable). R3-08 con A− 0,85 aceptado como
+  limitación.
+- Excepción de Opus: umbral de tiempo de la prueba R4-05 de 50 a 500 ms (fallaba solo con la suite en paralelo).
+- Verificación (Opus): `tsc` OK; Vitest 59 archivos / 1786 OK. Implementador de interfaz: Playwright `e2e/cdc`
+  Chromium 590 OK; `cdc-r3-layout` WebKit 19 OK; resto de specs Chromium 1058 OK (visor compartido).

@@ -4,6 +4,7 @@ import { orderingAt } from './l3-order';
 import { consumerLog } from './run';
 import { stateAt } from './state';
 import type { Run } from './types';
+import { dict } from './util';
 
 /** Cifras de una ejecución completa que usan las conclusiones y preguntas de L3 (todas derivadas del `Run`, nunca escritas a mano). */
 export interface RunSummary {
@@ -35,8 +36,8 @@ export interface RunSummary {
 export function summarize(run: Run): RunSummary {
   const k = run.operations.length;
   const s = stateAt(run, k);
-  const copies: Record<string, number> = {};
-  const value: Record<string, number> = {};
+  const copies = dict<number>();
+  const value = dict<number>();
   let rows = 0;
   let sum = 0;
   for (const [key, list] of Object.entries(s.target.rows)) {

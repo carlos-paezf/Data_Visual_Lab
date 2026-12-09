@@ -1,5 +1,5 @@
 import type { Metric } from '../domain';
-import { METRIC_LABEL, fmtDiff, fmtInt, metricText, UNIT_LABEL } from '../content/format';
+import { METRIC_LABEL, fmtDiff, fmtInt, metricText, unitLabel } from '../content/format';
 import type { CdcView, TargetView } from '../state/view';
 
 type Group = 'metrics:volume' | 'metrics:events' | 'metrics:reconcile';
@@ -11,15 +11,15 @@ const GROUPS: readonly { key: Group; title: string; ids: readonly string[]; esse
 
 const MASKED_REASON = 'motivo no mostrado durante la evaluación';
 
-function Fact({ m, mask, sid }: { m: Metric; mask: boolean; sid: string }) {
+function Fact({ m, mask, sid, essential }: { m: Metric; mask: boolean; sid: string; essential: boolean }) {
   const t = metricText(m, m.id === 'reconcile.diffCOP' ? fmtDiff : fmtInt);
   const reason = t.reason !== null && mask ? MASKED_REASON : t.reason;
   return (
-    <div data-testid={`m-${sid}-${m.id}`} data-available={t.reason === null}>
+    <div data-testid={`m-${sid}-${m.id}`} data-available={t.reason === null} data-essential={essential || undefined}>
       <dt>{METRIC_LABEL[m.id] ?? m.id}</dt>
       <dd className={t.reason === null ? '' : 'na'}>
         <span data-testid={`m-${sid}-${m.id}-value`}>{t.text}</span>
-        {t.reason === null ? <small>{UNIT_LABEL[m.unit] ?? m.unit}</small> : <small data-testid={`m-${sid}-${m.id}-reason`}>{reason}</small>}
+        {t.reason === null ? <small>{unitLabel(m.unit, m.value)}</small> : <small data-testid={`m-${sid}-${m.id}-reason`}>{reason}</small>}
       </dd>
     </div>
   );
@@ -39,7 +39,7 @@ function Block({ t, hidden, essential, many, locked }: { t: TargetView; hidden: 
         if (g.key === 'metrics:events' && t.strategy !== 'log-cdc') return null;
         return (
           <dl className="facts" key={g.key} aria-label={g.title}>
-            {metrics.map((m) => <Fact key={m.id} m={m} mask={mask} sid={t.id} />)}
+            {metrics.map((m) => <Fact key={m.id} m={m} mask={mask} sid={t.id} essential={g.essential.includes(m.id)} />)}
           </dl>
         );
       })}

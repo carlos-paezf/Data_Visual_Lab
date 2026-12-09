@@ -34,7 +34,7 @@ export const ch01: ChapterModule = {
     stage: 'compare', stages: ['compare', 'diagram', 'recon'],
     conclusion: (f) => {
       const full = pick(f, 'full'); const inc = pick(f, 'incremental'); const cdc = pick(f, 'cdc');
-      return `Al mismo corte (${fmtInt(f.cutAt)} ms) el origen confirmado tiene ${f.expectedRows} filas y ${fmtInt(f.expectedSum)} COP. La carga completa deja ${full.rows} filas y ${fmtInt(full.sum)} COP y CDC deja ${cdc.rows} filas y ${fmtInt(cdc.sum)} COP: ambas coinciden con el origen. La incremental por marca temporal deja ${inc.rows} filas y ${fmtInt(inc.sum)} COP: la clave ${keysOf(inc, 'extra')} se eliminó en el origen y el destino la conserva, una divergencia de ${fmtInt(inc.diffCOP ?? 0)} COP, porque un DELETE no deja una fila con marca temporal que la consulta pueda leer. Volumen leído de la tabla: ${fmtInt(full.rowsRead ?? 0)} filas la carga completa, ${fmtInt(inc.rowsRead ?? 0)} la incremental y ${fmtInt(cdc.rowsRead ?? 0)} CDC, que lee el log y aplica ${fmtInt(cdc.eventsApplied ?? 0)} eventos.`;
+      return `Al mismo corte (${fmtInt(f.cutAt)} ms) el origen confirmado tiene ${f.expectedRows} filas y ${fmtInt(f.expectedSum)} COP. La carga completa deja ${full.rows} filas y ${fmtInt(full.sum)} COP y CDC deja ${cdc.rows} filas y ${fmtInt(cdc.sum)} COP: ambas coinciden con el origen. La incremental por marca temporal deja ${inc.rows} filas y ${fmtInt(inc.sum)} COP: la clave ${keysOf(inc, 'extra')} se eliminó en el origen y el destino la conserva, una divergencia de ${fmtInt(inc.diffCOP ?? 0)} COP, porque un DELETE no deja una fila con marca temporal que la consulta pueda leer. Volumen leído de la tabla: ${fmtInt(full.rowsRead ?? 0)} filas la carga completa, ${fmtInt(inc.rowsRead ?? 0)} la incremental y ${fmtInt(cdc.rowsRead ?? 0)} CDC (el snapshot inicial; después lee el log) y aplica ${fmtInt(cdc.eventsApplied ?? 0)} eventos.`;
     },
     limitations: [
       'Principio general: las tres estrategias no son rivales absolutos. La carga completa es simple y correcta pero costosa; la incremental ahorra volumen y exige un cursor fiable; CDC captura también eliminaciones y exige acceso al log y más operación.',
@@ -63,8 +63,8 @@ export const ch01: ChapterModule = {
       'Explicar por qué una consulta por cursor no ve una eliminación física y qué fuente sí la registra.',
       'La consulta incremental lee las filas cuya marca temporal supera al último valor leído. Una de las filas del origen se eliminó con un DELETE.',
       'Avance hasta la operación del DELETE y observe qué lee la consulta siguiente; luego mire el log.',
-      `Un DELETE físico quita la fila: no queda ninguna fila con marca temporal que la consulta pueda devolver, así que el destino nunca se entera. El log sí conserva el borrado (posición ${DELETE_LSN}, con la imagen anterior de la fila), y CDC lo lee y retira la clave del destino.`,
-      'La consulta por cursor observa el estado actual de la tabla, no los cambios. Solo una fuente que registre el cambio (el log, un trigger o una tabla de borrados) puede propagar una eliminación.',
+      `Un DELETE físico quita la fila: no queda ninguna fila con marca temporal que una consulta por cursor simple pueda devolver, así que ese mecanismo no se entera. El log sí conserva el borrado (posición ${DELETE_LSN}, con la imagen anterior de la fila), y el mecanismo que aquí se modela lo lee y retira la clave del destino.`,
+      'La consulta por cursor observa el estado actual de la tabla, no los cambios. Una eliminación solo se propaga si hay una fuente que registre el cambio (el log, un trigger o una tabla de borrados).',
       ['Creer que la marca temporal también se actualiza al eliminar.', 'Creer que la incremental falla con un error visible: la divergencia es silenciosa.'],
       ['compare:tables', 'diagram:log'], ['narrative:why', 'compare:divergence', 'recon:verdict', 'log:outcome'],
       [RECON_LABEL.extra]),
@@ -72,8 +72,8 @@ export const ch01: ChapterModule = {
       'Comparar el volumen transferido por cada estrategia y relacionarlo con su mecanismo.',
       'El costo de una extracción depende de lo que lee. Compare el volumen de cada estrategia al terminar.',
       'Lleve la reproducción al final y lea las filas leídas de cada estrategia en el panel de métricas.',
-      `La carga completa lee ${fmtInt(FULL.rowsRead ?? 0)} filas (una vez, el estado completo al corte), la incremental ${fmtInt(INC.rowsRead ?? 0)} (la carga inicial y las filas que superaron cada watermark) y CDC ${fmtInt(CDC.rowsRead ?? 0)}: no consulta la tabla, lee el log y entrega ${fmtInt(CDC.eventsApplied ?? 0)} eventos de cambio.`,
-      'El volumen no es lo único que importa: la incremental lee menos que la carga completa en cada ciclo, pero a cambio no ve las eliminaciones; CDC no lee la tabla y sí ve todos los cambios confirmados.',
+      `La carga completa lee ${fmtInt(FULL.rowsRead ?? 0)} filas (una vez, el estado completo al corte), la incremental ${fmtInt(INC.rowsRead ?? 0)} (la carga inicial y las filas que superaron cada watermark) y CDC ${fmtInt(CDC.rowsRead ?? 0)}: lee la tabla una sola vez (el snapshot inicial) y después solo el log, que entrega ${fmtInt(CDC.eventsApplied ?? 0)} eventos de cambio.`,
+      'El volumen no es lo único que importa: la incremental lee menos que la carga completa en cada ciclo, pero a cambio no ve las eliminaciones; tras el snapshot inicial, CDC solo lee el log y ve los cambios confirmados que este registra.',
       ['Creer que menos filas leídas implica un destino más correcto.'],
       ['metrics:volume', 'metrics:events'], ['narrative:why']),
   ],
