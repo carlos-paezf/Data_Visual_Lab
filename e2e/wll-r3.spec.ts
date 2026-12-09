@@ -43,7 +43,10 @@ test.describe('R3-01: ninguna superposición entre cabecera, vista, narrativa, m
         for (const mode of ['presentation', 'exploration'] as const) {
           for (const fs of [1, 1.4]) {
             for (const at of ['mid', 'end'] as const) {
-              await apply(page, `m.setMode(${JSON.stringify(mode)}); s.set({ showSide: true, showMetrics: true, fontScale: ${fs} }); const max = p.getSnapshot().max; p.seek(${at === 'mid' ? 'Math.max(1, Math.floor(max / 2))' : 'max'})`);
+              // R5: al entrar en Presentación un efecto de App.tsx cierra el panel lateral; se cambia de modo, se espera a que ese efecto
+              // corra y SOLO después se abre el lateral (con C, como haría el usuario), para medir el caso real con el lateral abierto.
+              await apply(page, `m.setMode(${JSON.stringify(mode)})`);
+              await apply(page, `s.set({ showSide: true, showMetrics: true, fontScale: ${fs} }); const max = p.getSnapshot().max; p.seek(${at === 'mid' ? 'Math.max(1, Math.floor(max / 2))' : 'max'})`);
               const r = await page.evaluate(() => {
                 const box = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
                 const q = (s: string) => document.querySelector(s);
@@ -54,6 +57,8 @@ test.describe('R3-01: ninguna superposición entre cabecera, vista, narrativa, m
                 return { vh: innerHeight, docH: document.documentElement.scrollHeight, boxes };
               });
               const tag = `${w}×${h} cap. ${ch} ${mode} escala ${fs} ${at}`;
+              expect(r.boxes.lateral, `${tag}: el panel lateral está realmente abierto`).not.toBeNull();
+              expect(r.boxes.lateral!.w, `${tag}: el panel lateral tiene ancho`).toBeGreaterThan(50);
               expect(r.docH, `${tag}: sin desplazamiento de página`).toBeLessThanOrEqual(r.vh);
               expect(r.boxes.vista, `${tag}: vista presente`).not.toBeNull();
               expect(r.boxes.vista!.h, `${tag}: altura útil de la vista`).toBeGreaterThanOrEqual(viewMin(h) - 1);
@@ -138,25 +143,46 @@ test.describe('R3-04: ninguna celda ni encabezado parte una palabra', () => {
 
 test.describe('R3-05: el motivo de «no disponible» se lee completo', () => {
   for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
-    test(`${w}×${h}: sin puntos suspensivos ni recorte en ningún motivo`, async ({ page }) => {
+    test(`${w}×${h}: los «no disponible» están visibles con su motivo (completo si h > 800; compacto con title si h ≤ 800)`, async ({ page }) => {
       test.setTimeout(240_000);
       await open(page, w, h, 's.setChapter(1)');
       let seen = 0;
       for (const ch of CHAPTERS.map((c) => c.id)) {
         await apply(page, `s.setChapter(${ch}); s.setVariant(${JSON.stringify(variantsOf(ch)[0].id)}); m.setMode('exploration'); s.set({ showSide: false, showMetrics: true, fontScale: 1 }); p.seek(Math.max(1, Math.floor(p.getSnapshot().max / 2)))`);
-        const r = await page.evaluate(() => [...document.querySelectorAll('[data-testid="metrics"] dd.na small')].map((e) => {
-          const cs = getComputedStyle(e);
-          const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
-          return { text: (e.textContent ?? '').slice(0, 50), ellipsis: cs.textOverflow === 'ellipsis', clippedX: e.scrollWidth > e.clientWidth + 1, clippedY: e.scrollHeight > e.clientHeight + 1, lines: Math.round(e.getBoundingClientRect().height / lh) };
+        // R5: solo se cuentan los «no disponible» REALMENTE visibles (no `display: none`, con caja) y con su etiqueta y su motivo accesible.
+        const r = await page.evaluate(() => [...document.querySelectorAll('[data-testid="metrics"] [data-available="false"]')].map((fact) => {
+          const e = fact.querySelector('dd.na small');
+          const fr = fact.getBoundingClientRect();
+          const cs = e ? getComputedStyle(e) : null;
+          const lh = cs ? parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 : 1;
+          return {
+            visible: getComputedStyle(fact).display !== 'none' && fr.width > 0 && fr.height > 0,
+            label: (fact.querySelector('dt')?.textContent ?? '').trim(),
+            value: (fact.querySelector('dd.na > span')?.textContent ?? '').trim(),
+            text: (e?.textContent ?? '').trim(), title: e?.getAttribute('title') ?? '',
+            ellipsis: cs?.textOverflow === 'ellipsis', clippedX: e ? e.scrollWidth > e.clientWidth + 1 : false, clippedY: e ? e.scrollHeight > e.clientHeight + 1 : false,
+            lines: e ? Math.round(e.getBoundingClientRect().height / lh) : 0,
+          };
         }));
         for (const x of r) {
+          expect(x.visible, `cap. ${ch}: «${x.label}» (no disponible) está oculta`).toBe(true);
+          expect(x.label.length, `cap. ${ch}: métrica sin etiqueta`).toBeGreaterThan(0);
+          expect(x.value, `cap. ${ch}: «${x.label}» debe decir «no disponible»`).toBe('no disponible');
+          expect(x.text.length, `cap. ${ch}: «${x.label}» sin motivo`).toBeGreaterThan(0);
+          expect(x.title, `cap. ${ch}: «${x.label}» motivo accesible (title)`).toBe(x.text);
           seen += 1;
-          expect(x.ellipsis, `cap. ${ch}: «${x.text}» usa puntos suspensivos`).toBe(false);
-          expect(x.clippedX || x.clippedY, `cap. ${ch}: «${x.text}» recortado`).toBe(false);
-          expect(x.lines, `cap. ${ch}: «${x.text}» ocupa demasiadas líneas`).toBeLessThanOrEqual(4);
+          if (h > 800) {
+            // Alturas amplias: el motivo se lee completo, sin elipsis ni recorte.
+            expect(x.ellipsis, `cap. ${ch}: «${x.text}» usa puntos suspensivos`).toBe(false);
+            expect(x.clippedX || x.clippedY, `cap. ${ch}: «${x.text}» recortado`).toBe(false);
+            expect(x.lines, `cap. ${ch}: «${x.text}» ocupa demasiadas líneas`).toBeLessThanOrEqual(4);
+          } else {
+            // Alturas bajas (≤ 800 px): una línea compacta; el motivo completo vive en `title` y en el texto accesible.
+            expect(x.lines, `cap. ${ch}: «${x.label}» compacta en una línea`).toBeLessThanOrEqual(1);
+          }
         }
       }
-      expect(seen, 'se comprobó algún motivo').toBeGreaterThan(5);
+      expect(seen, 'se comprobó algún «no disponible» realmente visible').toBeGreaterThan(5);
     });
   }
 });

@@ -78,6 +78,12 @@ export interface AccessDecisionLite {
   readonly masked?: readonly string[];
   /** Los grupos con menos filas que este umbral se suprimen y se informa. */
   readonly minGroupSize?: number | null;
+  /**
+   * N1: `true` si el rol no está autorizado a ver los valores de esa columna. La traza (rutas `col=valor` y `partition`) redacta
+   * como `***` los valores de las columnas de partición restringidas: la autorización mira las columnas de la consulta, pero la
+   * metadata de la traza también puede filtrar identificadores.
+   */
+  readonly isRestrictedColumn?: (column: string) => boolean;
 }
 /** Autorizador: se invoca al entrar al ejecutor; `onError` audita los intentos que fallan después de autorizarse (R2-04). */
 export type Authorize = ((req: AccessRequest) => AccessDecisionLite) & { readonly onError?: (req: AccessRequest, detail: string) => void };
@@ -166,8 +172,14 @@ class Tracer {
     const c = this.data.get(id)!;
     c[key] = (c[key] ?? 0) + n;
   }
-  build(): ExecTrace {
-    const operators: OperatorTrace[] = this.plan.operators.map((o) => ({ id: o.id, kind: o.kind, counters: { ...this.data.get(o.id)! } }));
+  build(redact: TraceRedaction = NO_REDACTION): ExecTrace {
+    const operators: OperatorTrace[] = this.plan.operators.map((o) => {
+      const counters = { ...this.data.get(o.id)! };
+      const hidden = redact.counts ? REDACTED_COUNTERS.filter((k) => k in counters && o.kind !== 'Sort') : [];
+      // `rowsIn/rowsOut` (y las filas tras pushdown) revelan el tamaño de las celdas suprimidas: se omiten y se declaran en `redacted`.
+      for (const k of hidden) delete counters[k];
+      return { id: o.id, kind: o.kind, counters, ...(hidden.length > 0 ? { redacted: hidden } : {}) };
+    });
     const sum = (key: string): number => operators.reduce((a, o) => a + (o.counters[key] ?? 0), 0);
     const totals: QueryCounters = {
       filesCandidates: sum('filesCandidates'),
@@ -185,12 +197,41 @@ class Tracer {
       deleteFilesRead: sum('deleteFilesRead'),
       bytesSimulated: sum('bytesSimulated'),
     };
+    const totalsOut: QueryCounters = redact.counts ? { ...totals, rowsAfterPushdown: 0 } : totals;
     const files: FileDecision[] = [...this.decisions.values()].map((d) => ({
-      path: d.path, partition: d.partition, opened: d.opened, decision: d.groupsRead > 0 ? 'read' : 'discarded', mechanism: d.mechanism,
+      path: redactPath(d.path, redact.partitionColumns), partition: redactPartition(d.partition, redact.partitionColumns), opened: d.opened,
+      decision: d.groupsRead > 0 ? 'read' : 'discarded', mechanism: d.mechanism,
       groupsRead: d.groupsRead, groupsSkipped: d.groupsSkipped, statsIgnored: d.statsIgnored,
     }));
-    return { operators, totals, files, ...(this.versionMismatches.length > 0 ? { versionMismatches: [...this.versionMismatches] } : {}) };
+    return {
+      operators, totals: totalsOut, files,
+      ...(redact.counts ? { redactedTotals: ['rowsAfterPushdown'] as const } : {}),
+      ...(redact.partitionColumns.length > 0 ? { redactedPartitionColumns: [...redact.partitionColumns] } : {}),
+      ...(this.versionMismatches.length > 0 ? { versionMismatches: this.versionMismatches.map((p) => redactPath(p, redact.partitionColumns)) } : {}),
+    };
   }
+}
+
+/** Redacción de la traza para roles restringidos (N1/N2). */
+interface TraceRedaction {
+  /** Columnas de partición cuyo valor no puede ver el rol: `col=***` en rutas y `partition`. */
+  readonly partitionColumns: readonly string[];
+  /** Hubo supresión por umbral k: se omiten los contadores de filas que revelarían el tamaño de las celdas suprimidas. */
+  readonly counts: boolean;
+}
+const NO_REDACTION: TraceRedaction = { partitionColumns: [], counts: false };
+const REDACTED_COUNTERS: readonly string[] = ['rowsIn', 'rowsOut', 'rowsAfterPushdown'];
+const REDACTED_VALUE = '***';
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function redactPath(path: string, cols: readonly string[]): string {
+  let p = path;
+  for (const c of cols) p = p.replace(new RegExp(`(^|/)${escapeRe(c)}=[^/]*`, 'g'), `$1${c}=${REDACTED_VALUE}`);
+  return p;
+}
+function redactPartition(part: Readonly<Record<string, string>> | null, cols: readonly string[]): Readonly<Record<string, string>> | null {
+  if (part === null || cols.length === 0) return part;
+  return Object.fromEntries(Object.entries(part).map(([k, v]) => [k, cols.includes(k) ? REDACTED_VALUE : v]));
 }
 
 /* ───────────── Evaluación de predicados y estadísticas ───────────── */
@@ -329,6 +370,7 @@ function auditEarlyError(ctx: ExecContext, query: unknown, detail: string): void
 interface AccessTerms {
   readonly masked: readonly string[];
   readonly minGroupSize: number | null;
+  readonly isRestrictedColumn?: (column: string) => boolean;
 }
 const NO_TERMS: AccessTerms = { masked: [], minGroupSize: null };
 
@@ -360,7 +402,10 @@ export function executePlan(plan: Plan, ctx: ExecContext): QueryResult {
         authorize.onError?.(req, detail);
         return errorResult(plan, 'unauthorized', detail, at);
       }
-      terms = { masked, minGroupSize: typeof d.minGroupSize === 'number' && d.minGroupSize > 1 ? d.minGroupSize : null };
+      terms = {
+        masked, minGroupSize: typeof d.minGroupSize === 'number' && d.minGroupSize > 1 ? d.minGroupSize : null,
+        ...(typeof d.isRestrictedColumn === 'function' ? { isRestrictedColumn: d.isRestrictedColumn } : {}),
+      };
     }
     result = exec(plan, ctx, terms);
   } catch (e) {
@@ -740,7 +785,10 @@ function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms): QueryResult {
     rows: terms.masked.length > 0 ? maskRows(plainRows, terms.masked) : plainRows,
     nullReasons,
     plan,
-    trace: tr.build(),
+    trace: tr.build({
+      partitionColumns: terms.isRestrictedColumn ? resolved.partitionSpec.filter((c) => { try { return terms.isRestrictedColumn!(c); } catch { return true; } }) : [],
+      counts: terms.minGroupSize !== null && suppressedGroups > 0,
+    }),
     snapshotVersion: resolved.snapshotVersion,
     ...(terms.masked.length > 0 ? { masked: [...terms.masked] } : {}),
     ...(terms.minGroupSize !== null ? { suppressed: suppressionOf(suppressedGroups, terms.minGroupSize) } : {}),

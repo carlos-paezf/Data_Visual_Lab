@@ -134,10 +134,12 @@ function planOverwrite(a: Alloc): PlanResult {
   const keepDeletes = base.deleteFiles.filter((d) => d.kind !== 'position' || !removedPaths.has(d.target));
   const keepDeletesFinal = want === undefined ? [] : keepDeletes;
   const newFiles = buildRows(a, norm.rows, schema);
+  // N3: el overwrite registra las claves que inserta, para que un borrado/actualización concurrente de esas claves conflictúe por clave.
+  const insertKeys = names.length > 0 ? norm.rows.map((r) => rowKeyString(r, names)) : [];
   const labels = want === undefined ? 'all' as const : [...new Set([...labelsOf(newFiles), ...removed.map((f) => partitionLabel(f.partition)), ...(wantLabel === null ? [] : [wantLabel])])].sort();
   return finish(a, {
     operation: 'overwrite', keepFiles: kept, newFiles, keepDeletes: keepDeletesFinal, newDeletes: [],
-    footprint: fp('overwrite', { removedFiles: [...removedPaths], partitions: labels, overwrite: true }),
+    footprint: fp('overwrite', { insertKeys, removedFiles: [...removedPaths], partitions: labels, overwrite: true }),
     totalRows: keptRows.length + norm.rows.length, filesRemoved: removed.length, counts: { inserted: norm.rows.length },
   });
 }
@@ -246,9 +248,13 @@ function planDml(a: Alloc): PlanResult {
     }
   }
   const added = buildRows(a, newRows, schema);
+  // N3: un borrado por IGUALDAD no tiene archivo objetivo, pero sí toca las particiones de las filas que coinciden con el predicado en
+  // el snapshot base (y, al rebasar, se recalcula contra el snapshot nuevo porque el plan se vuelve a construir). Así «overwrite contra
+  // cualquier escritura en la misma partición» (A5) aplica también a los borrados por igualdad.
+  const touched = new Set<string>([...targets, ...bySource.keys()]);
   return finish(a, {
     operation: kind, keepFiles: base.manifest, newFiles: added, keepDeletes: base.deleteFiles, newDeletes,
-    footprint: fp(kind, { writeKeys, insertKeys: insertedKeys, targetFiles: targets, partitions: labelsFor(base.manifest, new Set(targets), added) }),
+    footprint: fp(kind, { writeKeys, insertKeys: insertedKeys, targetFiles: targets, partitions: labelsFor(base.manifest, touched, added) }),
     totalRows: logical.size, filesRemoved: 0, counts,
   });
 }

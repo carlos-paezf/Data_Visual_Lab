@@ -58,7 +58,7 @@ function Matrix({ m, hidden }: { m: GovModel; hidden: ReadonlySet<string> }) {
           ))}</tbody>
         </table>
       </div>
-      <p className="muted wll-gov-note">Cada celda es una solicitud real a <code>decideAccess</code>: bruto = txn, cliente e importe; publicado = ciudad y suma de importe. Cada decisión quedó en la bitácora. El motivo de cada decisión está en el título de la celda.</p>
+      <p className="muted wll-gov-note">Cada celda es una solicitud real a la regla de acceso del rol: bruto = txn, cliente e importe; publicado = ciudad y suma de importe. Cada decisión quedó en la bitácora. El motivo de cada decisión está en el título de la celda.</p>
     </Section>
   );
 }

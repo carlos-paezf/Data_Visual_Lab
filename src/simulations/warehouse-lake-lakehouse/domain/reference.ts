@@ -400,7 +400,9 @@ export function compareWithOracle(
       for (const c of exp.columns) {
         if (!cellEq(m[i][c], rs[i][c])) {
           bad.push(k);
-          notes.push(`${k}: ${c} = ${cellText(m[i][c])} y se esperaba ${cellText(rs[i][c])}`);
+          // Lenguaje para estudiantes: «la suma da sin valor (nulo)», nunca «sum(monto) = null».
+          const shown = (x: ResultCell): string => (x === null ? 'sin valor (nulo)' : cellText(x));
+          notes.push(`${k}: ${c} da ${shown(m[i][c])} y se esperaba ${shown(rs[i][c])}`);
         }
       }
     }

@@ -2077,7 +2077,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Pregunta:** En la variante «Hipótesis antes de ejecutar», ¿la hipótesis registrada se confirma, se refuta o no es evaluable? ¿Con qué evidencia?
 
-**Respuesta:** La hipótesis «con las optimizaciones, archivos abiertos será menor que sin ellas» queda confirmada: filesOpened: referencia 9, ejecución 4; se esperaba «menor»: se cumple.
+**Respuesta:** La hipótesis «con las optimizaciones, archivos abiertos será menor que sin ellas» queda confirmada: archivos abiertos: referencia 9, ejecución 4; se esperaba «menor»: se cumple.
 
 **Por qué:** Una hipótesis es evaluable porque nombra una métrica y un sentido; se evalúa con los dos valores medidos, no con una impresión.
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { INCIDENTS, LAB_CAPACITY, LAB_DEFAULTS, LAB_REJECT_MS, LAB_STAGES, LAB_WARN_MS, resolveLabParams, type HypothesisMetric, type Json, type LabHypothesis, type LabParams } from '../../domain';
+import { evidenceLabel, evidenceValueText, INCIDENTS, LAB_CAPACITY, LAB_DEFAULTS, LAB_REJECT_MS, LAB_STAGES, LAB_WARN_MS, resolveLabParams, type HypothesisMetric, type Json, type LabHypothesis, type LabParams } from '../../domain';
 import { fmtInt, NOT_AVAILABLE } from '../../content/format';
 import { HYPOTHESIS_EXPECT_LABEL, HYPOTHESIS_METRIC_LABEL, LAB_STAGE_LABEL } from '../../integration/scenarios-e16';
 import { isIncidentVariant } from '../../state/lab';
@@ -205,7 +205,7 @@ function Estimate({ view, hidden }: { view: WllView; hidden: ReadonlySet<string>
       )}
       {!hidden.has('lab:estimate') && previewAdjustments.length > 0 ? (
         <ul className="wll-lab-reasons" data-testid="lab-preview-adjustments" aria-label="Ajustes del borrador">
-          {previewAdjustments.map((a, i) => <li key={`${a.param}-${a.stage}-${i}`}><b aria-hidden="true">≈</b> {a.stage === 'accepted' ? 'aceptado' : 'efectivo'} · {a.param}: se pidió {a.requested} y queda {String(a.value)}. {a.reason}</li>)}
+          {previewAdjustments.map((a, i) => <li key={`${a.param}-${a.stage}-${i}`}><b aria-hidden="true">≈</b> {a.stage === 'accepted' ? 'aceptado' : 'efectivo'} · {PARAM_LABEL[a.param] ?? a.param}: se pidió {a.requested} y queda {String(a.value)}. {a.reason}</li>)}
         </ul>
       ) : null}
       <p className="muted" data-testid="lab-calibration">El límite de {fmtInt(LAB_REJECT_MS)} ms se calibró en esta máquina; el cálculo es síncrono (sin Web Workers) y bloquea la página mientras corre. Medido: en WebKit, el peor caso aceptado tarda cerca del 68 % del límite.</p>
@@ -320,8 +320,8 @@ function Checks({ checks }: { checks: readonly Json[] }) {
         <tbody>
           {checks.map(asObject).map((c) => (
             <tr key={asText(c['key'])} data-testid={`inc-check-${asText(c['key'])}`} data-holds={c['holds'] === true}>
-              <th scope="row">{asText(c['key'])}</th><td>{asText(c['expectation'])}</td>
-              <td className="num" data-testid={`inc-value-${asText(c['key'])}`}>{c['value'] === null || c['value'] === undefined ? NOT_AVAILABLE : typeof c['value'] === 'number' ? fmtInt(c['value']) : typeof c['value'] === 'boolean' ? (c['value'] ? 'sí' : 'no') : asText(c['value'])}</td>
+              <th scope="row">{evidenceLabel(asText(c['key']))}</th><td>{asText(c['expectation'])}</td>
+              <td className="num" data-testid={`inc-value-${asText(c['key'])}`}>{c['value'] === null || c['value'] === undefined ? NOT_AVAILABLE : typeof c['value'] === 'number' ? fmtInt(c['value']) : typeof c['value'] === 'boolean' ? (c['value'] ? 'sí' : 'no') : evidenceValueText(asText(c['value']))}</td>
               <td>{c['holds'] === true ? '✓ sí' : '✕ no'}</td>
             </tr>
           ))}
@@ -377,7 +377,7 @@ function IncidentPanel({ view, hidden }: { view: WllView; hidden: ReadonlySet<st
             {Object.keys(rec).length > 0 ? (
               <>
                 <Checks checks={checks(rec['checks'])} />
-                <p data-testid="inc-outcome" data-outcome={outcome}><b>Resultado observado:</b> {OUTCOME_TEXT[outcome] ?? outcome}. <span className="muted">Declarado: <code>{asText(rec['declaredOutcome'])}</code> · {rec['consistent'] === true ? '✓ coincide con lo observado' : '✕ no coincide'}.</span></p>
+                <p data-testid="inc-outcome" data-outcome={outcome}><b>Resultado observado:</b> {OUTCOME_TEXT[outcome] ?? outcome}. <span className="muted">Declarado: <code>{evidenceValueText(asText(rec['declaredOutcome']))}</code> · {rec['consistent'] === true ? '✓ coincide con lo observado' : '✕ no coincide'}.</span></p>
                 <p className="muted" data-testid="inc-limits">{asText(rec['limits'])}</p>
               </>
             ) : null}

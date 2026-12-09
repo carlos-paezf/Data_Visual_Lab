@@ -175,9 +175,38 @@ function s2LikeRows(n: number, seed: number, skewed: boolean): Row[] {
 }
 
 const claim = (key: string, expectation: string, holds: EvidenceClaim['holds']): EvidenceClaim => ({ key, expectation, holds });
-const eq = (key: string, value: EvidenceValue, text?: string): EvidenceClaim => claim(key, text ?? `${key} = ${String(value)}`, (v) => v === value);
-const gt = (key: string, min: number, text?: string): EvidenceClaim => claim(key, text ?? `${key} > ${min}`, (v) => typeof v === 'number' && v > min);
-const lt = (key: string, max: number, text?: string): EvidenceClaim => claim(key, text ?? `${key} < ${max}`, (v) => typeof v === 'number' && v < max);
+/**
+ * Lenguaje para estudiantes (R5): las claves de evidencia y sus valores son identificadores internos; lo que se muestra es su rótulo.
+ * Las claves siguen siendo estables en los datos (`key`) y en las pruebas; solo cambia el texto visible.
+ */
+const EVIDENCE_LABEL: Readonly<Record<string, string>> = {
+  status: 'Estado de la operación', reason: 'Motivo del aborto', errorKind: 'Tipo de error', total: 'Total de importe', verdict: 'Veredicto frente al oráculo',
+  hasPath: 'El error indica la ruta del archivo', duplicateKeys: 'Claves duplicadas', lakehouseAbortReason: 'Motivo por el que el Lakehouse aborta', partitions: 'Particiones',
+  smallFiles: 'Archivos pequeños', exploded: 'Explosión de particiones', rowsPreserved: 'Las filas se conservan', sameLogicalSet: 'Mismo conjunto lógico de filas', committed: 'La escritura se confirma',
+  groupsRead: 'Grupos de filas leídos', bytesSimulated: 'Bytes SIMULADOS leídos', filesSkippedByStats: 'Archivos descartados por estadísticas', filesOpened: 'Archivos abiertos',
+  registeredVersion: 'Versión registrada en el catálogo', currentVersion: 'Versión vigente de la tabla', staleTotal: 'Total según la versión registrada', currentTotal: 'Total según la versión vigente',
+  finding: 'Hallazgo', tableTotal: 'Total según la tabla', listingTotal: 'Total según el listado de archivos', orphanFiles: 'Archivos fuera de la publicación',
+  danglingReferences: 'Referencias a archivos inexistentes', rollbackStatus: 'Estado del rollback', stillFailingInsideSystem: 'Sigue fallando dentro del sistema', externalRestoreWorks: 'La restauración externa funciona',
+  rowsReturned: 'Filas devueltas', skew: 'Desbalance entre particiones (máx./mediana)', staleDetected: 'Se detecta el catálogo desactualizado',
+  orphans: 'Archivos huérfanos', currentUnchanged: 'La versión vigente no cambia', orphansAfterClean: 'Huérfanos tras la limpieza', conflictKeys: 'Claves en conflicto', versionsAfter: 'Versiones tras la operación',
+  rereadT001: 'T001 releído', finalT001: 'T001 final', stillUnavailable: 'Sigue no disponible', safeCleanupDeletedReferenced: 'Archivos referenciados que borró la limpieza segura', versionsUnchanged: 'Las versiones no cambian',
+  newColumnNullInOldRows: 'La columna nueva queda sin valor (nulo) en las filas antiguas', auditDenied: 'Accesos rechazados en la bitácora', oracleVerdict: 'Veredicto del oráculo', auditAllowed: 'Accesos permitidos en la bitácora',
+  auditorSeesLog: 'El auditor ve la bitácora', rejected: 'Solicitudes rechazadas', maxQueueDepth: 'Profundidad máxima de la cola', overloaded: 'Sistema sobrecargado', maxResponseMs: 'Respuesta máxima (ms SIMULADOS)',
+};
+const VALUE_TEXT: Readonly<Record<string, string>> = {
+  aborted: 'abortada', committed: 'confirmada', error: 'error', ok: 'correcto', unavailable: 'no disponible', conflict: 'conflicto', invariant: 'regla de integridad', 'failure-before-cas': 'falla antes de confirmar',
+  'schema-incompatible': 'esquema incompatible', 'corrupt-file': 'archivo corrupto', 'missing-file': 'archivo ausente', unauthorized: 'acceso no autorizado', equivalent: 'equivalente al oráculo', divergent: 'divergente del oráculo',
+  'not-evaluable': 'no evaluable', expired: 'versión expirada', cataloged: 'registrado en el catálogo', 'file-outside-publication': 'archivo fuera de la publicación', converges: 'converge',
+  'external-recovery-required': 'requiere recuperación externa',
+};
+/** Rótulo de una clave de evidencia (cae al propio texto si no hay rótulo). */
+export const evidenceLabel = (key: string): string => EVIDENCE_LABEL[key] ?? key;
+/** Texto de un valor observado: los códigos internos se traducen; los números y textos libres se muestran tal cual. */
+export const evidenceValueText = (v: unknown): string => (typeof v === 'string' ? (VALUE_TEXT[v] ?? v) : String(v));
+const shown = (value: EvidenceValue): string => (value === true ? 'sí' : value === false ? 'no' : typeof value === 'string' ? evidenceValueText(value) : String(value));
+const eq = (key: string, value: EvidenceValue, text?: string): EvidenceClaim => claim(key, text ?? `${evidenceLabel(key)}: ${shown(value)}`, (v) => v === value);
+const gt = (key: string, min: number, text?: string): EvidenceClaim => claim(key, text ?? `${evidenceLabel(key)}: mayor que ${min}`, (v) => typeof v === 'number' && v > min);
+const lt = (key: string, max: number, text?: string): EvidenceClaim => claim(key, text ?? `${evidenceLabel(key)}: menor que ${max}`, (v) => typeof v === 'number' && v < max);
 
 const lakeFolder = (rows: readonly Row[]): LakeFolder => {
   const c = createLakeFolder({ folder: 'lake/ventas', schema: FACT_SCHEMA, rowsPerFile: 1000, rowsPerGroup: 2 });
@@ -259,7 +288,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     cause: 'Escribir objetos no valida claves: el reintento de un trabajo no es idempotente.',
     evidence: [gt('total', EXPECTED_TOTAL, 'el total supera el esperado'), eq('verdict', 'divergent'), eq('duplicateKeys', 1), eq('lakehouseAbortReason', 'invariant')],
     impact: 'Los importes se cuentan dos veces; el reporte sobrestima las ventas.',
-    outcome: 'El motor devuelve el total inflado y el oráculo lo marca `divergent` (no es silencioso). El Lakehouse, en cambio, aborta el duplicado por invariante de clave.',
+    outcome: 'El motor devuelve el total inflado y el oráculo lo marca como divergente (no es silencioso). El Lakehouse, en cambio, aborta el duplicado por invariante de clave.',
     recovery: { summary: 'Trabajo de corrección: se elimina la clave duplicada y se reescribe una sola vez.', config: { action: 'delete-then-insert', key: 'T001' } },
     recoveryEvidence: [eq('total', EXPECTED_TOTAL), eq('verdict', 'equivalent'), eq('duplicateKeys', 0)],
     recoveryOutcome: 'converges',
@@ -296,7 +325,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     cause: 'Se eligió como partición un atributo casi único: cada partición recibe una fila.',
     evidence: [eq('partitions', 40), eq('smallFiles', 40), eq('exploded', true), eq('rowsPreserved', true)],
     impact: 'Explosión de particiones y de archivos diminutos: más metadatos, más aperturas, nada de pruning útil.',
-    outcome: 'Los datos no se pierden (I3) pero cada consulta abre un archivo por partición.',
+    outcome: 'Los datos no se pierden, pero cada consulta abre un archivo por partición.',
     recovery: { summary: 'Se reparticiona por mes (2 particiones).', config: { partitionBy: 'mes' } },
     recoveryEvidence: [eq('partitions', 2), eq('exploded', false), eq('rowsPreserved', true)],
     recoveryOutcome: 'converges',
@@ -388,7 +417,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     cause: 'El escritor no calculó estadísticas por grupo ni en el manifiesto.',
     evidence: [eq('groupsRead', 6), eq('bytesSimulated', 288), eq('filesSkippedByStats', 0), eq('verdict', 'equivalent')],
     impact: 'Sin data skipping se leen los 6 grupos de la partición (288 B en lugar de 128 B).',
-    outcome: 'Resultado correcto (I2) con más lectura: la optimización solo ahorra, no cambia el resultado.',
+    outcome: 'Resultado correcto con más lectura: la optimización solo ahorra, no cambia el resultado.',
     recovery: { summary: 'Se recalculan las estadísticas (variante completa).', config: { variant: 'complete' } },
     recoveryEvidence: [eq('bytesSimulated', 128), eq('filesOpened', 2), eq('verdict', 'equivalent')],
     recoveryOutcome: 'converges',
@@ -412,8 +441,8 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     title: 'Metadatos desactualizados',
     preconditions: 'Tabla registrada en el catálogo técnico en una versión; luego se publica otra.',
     activation: { summary: 'Se registra la versión 1 y se confirma la versión 2 sin actualizar el catálogo.', config: { registeredVersion: 1, currentVersion: 2 } },
-    cause: 'El catálogo no se actualiza al publicar: guarda `registeredVersion` y las particiones del momento del registro.',
-    evidence: [eq('staleDetected', true, 'el catálogo informa el hallazgo stale-catalog'), eq('registeredVersion', 1), eq('currentVersion', 2), eq('staleTotal', EXPECTED_TOTAL), gt('currentTotal', EXPECTED_TOTAL)],
+    cause: 'El catálogo no se actualiza al publicar: guarda la versión registrada y las particiones del momento del registro.',
+    evidence: [eq('staleDetected', true, 'el catálogo informa el hallazgo de catálogo desactualizado'), eq('registeredVersion', 1), eq('currentVersion', 2), eq('staleTotal', EXPECTED_TOTAL), gt('currentTotal', EXPECTED_TOTAL)],
     impact: 'Quien resuelve la tabla por el catálogo ve la versión vieja y subestima las ventas.',
     outcome: 'El desajuste es detectable (hallazgo `stale-catalog`); el motor no lo corrige solo.',
     recovery: { summary: 'Se vuelve a registrar la tabla en la versión vigente.', config: { action: 're-register' } },
@@ -451,7 +480,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     recovery: { summary: 'Limpieza de huérfanos (umbral 0 ticks): el archivo no referenciado se elimina.', config: { action: 'clean-orphans', olderThanTicks: 0 } },
     recoveryEvidence: [eq('finding', 'cataloged'), eq('listingTotal', EXPECTED_TOTAL), eq('tableTotal', EXPECTED_TOTAL)],
     recoveryOutcome: 'converges',
-    limits: 'Con umbral 0 la limpieza podría borrar una escritura en curso; en producción se usa un umbral mayor (I13).',
+    limits: 'Con umbral 0 la limpieza podría borrar una escritura en curso; en producción se usa un umbral mayor.',
     execute() {
       const t = loadedTable();
       const cat = registerFromStore(EMPTY_CATALOG, t.store, { tableId: TABLE, location: `${TABLE}/`, schema: FACT_SCHEMA, tableFormat: 'educativo', registeredVersion: t.meta.current, versions: [1] }, t.clock);
@@ -508,7 +537,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     title: 'Fallo de escritura antes del commit',
     preconditions: 'Lakehouse con una versión vigente; un escritor falla después de escribir archivos candidatos y antes del CAS.',
     activation: { summary: 'Escritura con fallo inyectado `before-cas`.', config: { fault: 'before-cas', baseVersion: 1 } },
-    cause: 'El proceso cae entre escribir archivos y publicar la versión (I5, I6).',
+    cause: 'El proceso cae entre escribir archivos y publicar la versión: no se pierden datos ni se publica una versión a medias.',
     evidence: [eq('status', 'aborted'), eq('reason', 'failure-before-cas'), gt('orphans', 0), eq('currentUnchanged', true), eq('total', EXPECTED_TOTAL)],
     impact: 'Quedan archivos huérfanos ocupando almacenamiento; la tabla no cambia.',
     outcome: 'La versión vigente sigue intacta; los archivos candidatos son huérfanos hasta que se limpien.',
@@ -603,7 +632,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     cause: 'La retención expiró la versión pedida: time travel solo llega hasta la ventana conservada.',
     evidence: [eq('status', 'unavailable'), eq('reason', 'expired'), eq('rowsReturned', null, 'ni cero ni el estado vigente')],
     impact: 'No se puede reproducir un informe histórico anterior a la ventana.',
-    outcome: 'Resultado `unavailable` con motivo; nunca 0 ni el estado vigente.',
+    outcome: 'Resultado «no disponible» con motivo; nunca 0 ni el estado vigente.',
     recovery: { summary: 'Se intenta restaurar la versión expirada (rollback) y se vuelve a consultar.', config: { action: 'rollback-to-expired' } },
     recoveryEvidence: [eq('rollbackStatus', 'aborted'), eq('stillUnavailable', true)],
     recoveryOutcome: 'unavailable',
@@ -628,7 +657,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     id: 15,
     key: 'premature-deletion',
     title: 'Eliminación prematura de archivo referenciado',
-    preconditions: 'Limpieza propia insegura (mutación de pruebas `deleteReferencedOnExpire`): borra sin comprobar las versiones retenidas.',
+    preconditions: 'Limpieza propia insegura (mutación de pruebas: la limpieza borra aunque el archivo siga referenciado): borra sin comprobar las versiones retenidas.',
     activation: { summary: 'Se expira la versión 1 y la limpieza borra el archivo que la versión 2 todavía referencia.', config: { hook: 'deleteReferencedOnExpire', keepLast: 1 } },
     cause: 'La limpieza no consulta las referencias de las versiones conservadas (retención mal configurada o limpieza defectuosa).',
     evidence: [gt('danglingReferences', 0), eq('status', 'error'), eq('errorKind', 'missing-file'), eq('safeCleanupDeletedReferenced', 0)],
@@ -637,7 +666,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     recovery: { summary: 'Rollback dentro del sistema (falla: la versión previa usa el mismo archivo); sin copia externa no hay recuperación.', config: { action: 'rollback-to-previous', externalCopy: false } },
     recoveryEvidence: [eq('rollbackStatus', 'aborted'), eq('stillFailingInsideSystem', true), eq('externalRestoreWorks', true)],
     recoveryOutcome: 'external-recovery-required',
-    limits: 'Es una mutación de pruebas, no una funcionalidad: demuestra por qué la limpieza debe respetar las versiones retenidas (I12).',
+    limits: 'Es una mutación de pruebas, no una funcionalidad: demuestra por qué la limpieza debe respetar las versiones retenidas.',
     execute() {
       const build = (unsafe: boolean) => {
         let t = loadedTable(1000, unsafe ? { deleteReferencedOnExpire: true } : undefined);
@@ -673,7 +702,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     recovery: { summary: 'Se aplica un cambio compatible: añadir una columna opcional (los archivos viejos leen null).', config: { change: 'add-column', name: 'canal', optional: true } },
     recoveryEvidence: [eq('committed', true), eq('total', EXPECTED_TOTAL), eq('newColumnNullInOldRows', true)],
     recoveryOutcome: 'converges',
-    limits: 'Solo se modelan cambios simples; el renombrado va por `fieldId` y no se prueba aquí.',
+    limits: 'Solo se modelan cambios simples; el renombrado se apoya en el identificador de campo y no se prueba aquí.',
     execute() {
       const t = loadedTable();
       const bad = evolveSchema(t, io, { writerId: 'w', baseVersion: t.meta.current ?? 0, change: { op: 'change-type', fieldId: 2, to: 'long' } });
@@ -695,7 +724,7 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     cause: 'Una consulta pide un atributo cuya clasificación supera la autorización del rol (minimización).',
     evidence: [eq('status', 'error'), eq('errorKind', 'unauthorized'), eq('auditDenied', 1), eq('oracleVerdict', 'not-evaluable')],
     impact: 'El acceso se rechaza antes de leer datos y queda auditado con rol, objeto y motivo.',
-    outcome: 'Error `unauthorized` con el motivo de la política; el oráculo no evalúa permisos.',
+    outcome: 'Error de acceso no autorizado con el motivo de la política; el oráculo no evalúa permisos.',
     recovery: { summary: 'Se sustituye por la consulta minimizada (agregado por ciudad), que sí cumple la política.', config: { action: 'minimize-query' } },
     recoveryEvidence: [eq('status', 'ok'), eq('auditAllowed', 1), eq('verdict', 'equivalent'), eq('auditorSeesLog', true)],
     recoveryOutcome: 'converges',

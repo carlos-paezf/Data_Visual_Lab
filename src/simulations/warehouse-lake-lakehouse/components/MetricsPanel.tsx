@@ -34,7 +34,7 @@ function ChapterFact({ m }: { m: ChapterMetric }) {
       <dt>{m.label}</dt>
       <dd className={unavailable ? 'na' : ''}>
         <span data-testid={`m-chapter-${m.id}-value`}>{unavailable ? NOT_AVAILABLE : m.text}</span>
-        {unavailable ? <small data-testid={`m-chapter-${m.id}-reason`}>{m.reason}</small> : null}
+        {unavailable ? <small data-testid={`m-chapter-${m.id}-reason`} title={m.reason ?? undefined}>{m.reason}</small> : null}
       </dd>
     </div>
   );

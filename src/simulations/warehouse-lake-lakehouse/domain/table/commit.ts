@@ -6,7 +6,7 @@
  */
 import { checkBoundedInt } from '../../../../shared/numeric';
 import type { CommitOutcome, FileIO, TraceEvent } from '../contract';
-import { conflictsSince, POLICIES } from './concurrency';
+import { conflictsSince, overwriteConflictsSince, POLICIES } from './concurrency';
 import { appendVersion, putObjects, tick, traceEvent, versionById } from './metadata';
 import type { PlanOk } from './planning';
 import { planWrite } from './writes';
@@ -182,6 +182,13 @@ export function publish(state: TableState, handle: StageHandle): PublishResult {
     const plan = planWrite(s1, handle.req, cur, handle.io, s1.clock);
     if (!plan.ok) {
       return aborted(s1, plan.rejection.reason, `revalidación tras el rebase: ${plan.rejection.detail}`, [], orphans, [casFail]);
+    }
+    // N3: la regla de conflicto se reevalúa con la huella REBASADA (calculada contra la versión vigente), no solo con la original:
+    // un borrado por igualdad puede tocar particiones distintas en el snapshot nuevo. Si hay conflicto, se aborta (el rebase
+    // automático solo es válido cuando las escrituras intercaladas no tocan lo mismo; fusionar semánticamente no se intenta).
+    const rebasedKeys = overwriteConflictsSince(plan.footprint, intervening);
+    if (rebasedKeys.length > 0) {
+      return aborted(s1, 'conflict', `conflicto con ${intervening.map((v) => `V${v.id}`).join(', ')} tras el rebase: ${rebasedKeys.join('; ')}`, rebasedKeys, orphans, [casFail]);
     }
     const m = materialize(s1, plan, null);
     return cas({ ...m.state }, candidateOf(plan), 1, [casFail, traceEvent('writer', 'storage', 'rebase-and-rewrite', [`manifest@V${cur.id}`], { filesWritten: m.paths.length, bytesWritten: plan.summary['bytesWritten'] ?? 0 })], s1.hooks.keepStaleFootprintOnRebase === true ? handle.footprint : plan.footprint, m.paths);

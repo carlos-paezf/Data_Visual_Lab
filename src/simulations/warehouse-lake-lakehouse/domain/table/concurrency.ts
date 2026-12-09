@@ -38,6 +38,16 @@ export function conflictBetween(h: Footprint, f: Footprint): string[] {
   return [...new Set(out)];
 }
 
+/**
+ * Conflictos por la regla de overwrite/partición (regla 3) de `h` contra las versiones intercaladas. Tras un rebase por retry, las
+ * claves y archivos en común se resuelven volviendo a planificar sobre la versión vigente (es precisamente lo que hace el rebase),
+ * pero el solape de un overwrite con otra escritura en la misma partición no se puede reconciliar automáticamente: se evalúa con la
+ * huella REBASADA (calculada contra el snapshot nuevo) y, si aparece, el commit aborta por conflicto.
+ */
+export function overwriteConflictsSince(h: Footprint, intervening: readonly Version[]): string[] {
+  return conflictsSince(h, intervening).filter((c) => c.startsWith('partición'));
+}
+
 /** Conflictos de `h` contra todas las versiones publicadas después de su base. `null` = historial intermedio no disponible. */
 export function conflictsSince(h: Footprint, intervening: readonly Version[]): string[] {
   return [...new Set(intervening.flatMap((v) => conflictBetween(h, v.footprint)))];

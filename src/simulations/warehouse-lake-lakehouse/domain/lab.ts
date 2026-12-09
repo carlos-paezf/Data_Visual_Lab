@@ -707,6 +707,11 @@ export interface HypothesisOutcome {
 /** Compara la hipótesis registrada ANTES de ejecutar con lo medido (aritmética; sin IA). `null` si falta algún valor. */
 export const HYPOTHESIS_METRICS: readonly HypothesisMetric[] = ['filesOpened', 'bytesSimulated', 'simulatedMs', 'totalCostMilli'];
 
+/** Nombre en lenguaje de estudiante de cada métrica de hipótesis (nunca el identificador interno). */
+const HYPOTHESIS_METRIC_TEXT: Readonly<Record<HypothesisMetric, string>> = {
+  filesOpened: 'archivos abiertos', bytesSimulated: 'bytes SIMULADOS leídos', simulatedMs: 'tiempo SIMULADO (ms)', totalCostMilli: 'costo ilustrativo (milli-uc)',
+};
+
 export function evaluateHypothesis(h: LabHypothesis, baseline: LabMeasured, run: LabMeasured): HypothesisOutcome {
   // R4-08: la métrica se valida contra la lista propia (Object.hasOwn sobre la medición) antes de indexar; nunca se lee «__proto__» ni «toString».
   const metric: unknown = h?.metric;
@@ -716,9 +721,10 @@ export function evaluateHypothesis(h: LabHypothesis, baseline: LabMeasured, run:
   }
   const a = baseline[h.metric];
   const b = run[h.metric];
-  if (a === null || b === null) return { holds: null, text: `no evaluable: ${h.metric} no está disponible en una de las ejecuciones` };
+  const name = HYPOTHESIS_METRIC_TEXT[h.metric];
+  if (a === null || b === null) return { holds: null, text: `no evaluable: ${name} no está disponible en una de las ejecuciones` };
   const holds = h.expect === 'lower' ? b < a : h.expect === 'higher' ? b > a : b === a;
-  return { holds, text: `${h.metric}: referencia ${a}, ejecución ${b}; se esperaba «${h.expect === 'lower' ? 'menor' : h.expect === 'higher' ? 'mayor' : 'igual'}»: ${holds ? 'se cumple' : 'no se cumple'}` };
+  return { holds, text: `${name}: referencia ${a}, ejecución ${b}; se esperaba «${h.expect === 'lower' ? 'menor' : h.expect === 'higher' ? 'mayor' : 'igual'}»: ${holds ? 'se cumple' : 'no se cumple'}` };
 }
 
 /** Capacidad ofrecida medida en esta fase (se actualiza con las mediciones de la prueba del laboratorio). */

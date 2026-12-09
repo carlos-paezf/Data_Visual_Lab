@@ -31,7 +31,7 @@ Zona generada desde `domain/metrics.ts` (`renderMetricsMarkdown`); no la edite a
 | Filas leídas | query | Filas examinadas por el lector antes del filtro superior. | filas | consulta | ExecTrace.rowsExamined | Con pushdown el lector entrega menos filas al operador superior. |
 | Filas devueltas | query | Filas del resultado final. | filas | consulta | ExecTrace.rowsReturned | Un resultado con agregados devuelve una fila por grupo. |
 | Bytes simulados leídos | query | Bytes que el modelo de tamaños asigna a lo que el lector abre. | bytes simulados | consulta | ExecTrace.bytesSimulated | Valor simulado del modelo de tamaños (D.3); no son bytes leídos por el navegador. |
-| Operaciones del plan | query | Operadores del plan ejecutado (los mismos ids que el trace, I22). | operadores | consulta | Plan.operators | Cuenta operadores, no instrucciones de CPU. |
+| Operaciones del plan | query | Operadores del plan ejecutado (los mismos operadores que registra la traza de ejecución). | operadores | consulta | Plan.operators | Cuenta operadores, no instrucciones de CPU. |
 | Tiempo simulado | query | costo fijo + archivos abiertos × apertura + ⌈bytes simulados ÷ ancho de banda⌉ (D.11). | ms simulados | consulta | simulatedLatencyMs (compute.ts) | No es tiempo medido ni se compara con ningún producto. |
 | Commits | transactions | Escrituras que publicaron una versión. | commits | tabla | CommitOutcome (B2) | El Lake sin formato de tabla no tiene commits. |
 | Abortos | transactions | Escrituras que terminaron sin publicar. | abortos | tabla | CommitOutcome (B2) | Un aborto deja huérfanos hasta que se limpien. |

@@ -45,7 +45,7 @@ export const METRIC_CATALOG: readonly MetricDef[] = deepFreeze([
   m('query', 'rowsRead', 'Filas leídas', 'Filas examinadas por el lector antes del filtro superior.', 'filas', 'consulta', 'ExecTrace.rowsExamined', 'Con pushdown el lector entrega menos filas al operador superior.'),
   m('query', 'rowsReturned', 'Filas devueltas', 'Filas del resultado final.', 'filas', 'consulta', 'ExecTrace.rowsReturned', 'Un resultado con agregados devuelve una fila por grupo.'),
   m('query', 'bytesSimulatedRead', 'Bytes simulados leídos', 'Bytes que el modelo de tamaños asigna a lo que el lector abre.', 'bytes simulados', 'consulta', 'ExecTrace.bytesSimulated', SIM),
-  m('query', 'operations', 'Operaciones del plan', 'Operadores del plan ejecutado (los mismos ids que el trace, I22).', 'operadores', 'consulta', 'Plan.operators', 'Cuenta operadores, no instrucciones de CPU.'),
+  m('query', 'operations', 'Operaciones del plan', 'Operadores del plan ejecutado (los mismos operadores que registra la traza de ejecución).', 'operadores', 'consulta', 'Plan.operators', 'Cuenta operadores, no instrucciones de CPU.'),
   m('query', 'simulatedMs', 'Tiempo simulado', 'costo fijo + archivos abiertos × apertura + ⌈bytes simulados ÷ ancho de banda⌉ (D.11).', 'ms simulados', 'consulta', 'simulatedLatencyMs (compute.ts)', 'No es tiempo medido ni se compara con ningún producto.'),
   // Transacciones
   m('transactions', 'commits', 'Commits', 'Escrituras que publicaron una versión.', 'commits', 'tabla', 'CommitOutcome (B2)', 'El Lake sin formato de tabla no tiene commits.'),

@@ -159,7 +159,10 @@
     .wll-metrics .metric-block h3 small { display: none; }
     .wll-metrics .metric-block .facts { display: inline-flex; flex-wrap: wrap; gap: 0 12px; margin: 0 10px 0 0; vertical-align: top; }
     .wll-metrics .metric-block .facts > div { display: flex; gap: 5px; align-items: baseline; }
-    .wll-metrics .metric-block .facts > div:not([data-available='true']) { display: none; }
+    /* R5-M: política `null` con motivo, nunca oculto. En alturas bajas el «no disponible» ocupa una línea (etiqueta + «no disponible» +
+       motivo truncado); el motivo completo queda en el atributo title y en el texto accesible. */
+    .wll-metrics .metric-block .facts > div:not([data-available='true']) dd.na { display: inline-flex; flex-wrap: nowrap; min-width: 0; gap: 5px; }
+    .wll-metrics .metric-block .facts > div:not([data-available='true']) dd.na small { display: block; max-width: 12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wll-view-tabs { position: sticky; top: 0; z-index: 2; background: var(--panel-2); }
   }
   .metric-block { flex: 1 1 280px; min-width: 0; }

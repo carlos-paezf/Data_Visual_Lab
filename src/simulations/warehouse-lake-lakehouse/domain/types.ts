@@ -154,6 +154,8 @@ export interface OperatorTrace {
   readonly id: string;
   readonly kind: OperatorKind;
   readonly counters: Readonly<Record<string, number>>;
+  /** Contadores omitidos («suprimido») para un rol restringido cuando hubo supresión por umbral k: revelarían el tamaño de las celdas suprimidas. */
+  readonly redacted?: readonly string[];
 }
 
 /** Contadores globales (A3), derivados de los contadores por operador. */
@@ -203,6 +205,10 @@ export interface ExecTrace {
   readonly totals: QueryCounters;
   /** Decisión por archivo candidato, en el orden de candidatos. */
   readonly files: readonly FileDecision[];
+  /** Contadores de `totals` suprimidos (su valor es 0 solo por convención: léase «suprimido»). Ausente si no hubo redacción. */
+  readonly redactedTotals?: readonly (keyof QueryCounters)[];
+  /** Columnas de partición cuyo valor se redactó (`col=***`) en `files` por no estar autorizado el rol. */
+  readonly redactedPartitionColumns?: readonly string[];
   /** Archivos abiertos cuya versión en el almacén difiere de la declarada por la referencia (R1-03); ausente si no hubo ninguno. */
   readonly versionMismatches?: readonly string[];
 }

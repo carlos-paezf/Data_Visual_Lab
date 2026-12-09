@@ -76,7 +76,7 @@ export interface AccessAttempt {
   readonly columns: readonly string[];
   /** Objeto no estructurado del Lake (documento o imagen): se clasifica por tipo. */
   readonly opaqueKind?: 'document' | 'image';
-  /** `false` = consulta de filas sin agrupar ni agregar (los roles de solo agregados la rechazan). Omitido = no se evalúa. */
+  /** `true` = consulta agrupada o agregada; `false` = filas sin agrupar. Omitido = fail-closed: filas sin agrupar salvo que alguna columna sea un agregado `fn(col)`. Los roles de solo agregados rechazan las filas. */
   readonly grouped?: boolean;
 }
 
@@ -156,7 +156,10 @@ function decide(a: AccessAttempt): AccessDecision {
     if (!lvl) return deny(a, 'tipo de objeto no estructurado desconocido: se deniega por defecto');
     if (lvl.rank > p.clearanceRank) problems.push(`los objetos ${a.opaqueKind === 'document' ? 'de tipo documento' : 'de tipo imagen'} están clasificados como ${lvl.label}`);
   }
-  if (p.aggregatesOnly && a.grouped === false) {
+  // N2 (fail-closed): si la solicitud no declara `grouped`, se trata como consulta de filas sin agrupar, salvo que ya incluya una
+  // columna agregada (`fn(col)`), que solo puede salir de una consulta agregada. Una lista de columnas simples sin `grouped` se rechaza.
+  const grouped = a.grouped ?? columns.some((c) => baseAttribute(c) !== c);
+  if (p.aggregatesOnly && !grouped) {
     problems.push(`minimización: el rol ${p.label} solo recibe agregados y dimensiones; una consulta de filas sin agrupar no se entrega`);
   }
   for (const c of columns) {
@@ -248,6 +251,16 @@ export function auditedDecision(a: AccessAttempt, audit: AuditLog): AccessDecisi
 }
 
 /**
+ * N1: `true` si el rol no ve en claro los valores de esa columna (supera su autorización o es un identificador para un rol de solo
+ * agregados). Fail-closed: un rol desconocido lo restringe todo. Se usa para redactar los valores de partición de la traza.
+ */
+export function isRestrictedFor(roleId: RoleId, column: string): boolean {
+  const p = policyOf(roleId);
+  if (!p) return true;
+  return levelOfColumn(column).rank > p.clearanceRank || (p.aggregatesOnly && kindOfColumn(column) === 'identifier');
+}
+
+/**
  * Autorizador compatible con `ExecContext.authorize`: fija rol y zona, audita cada decisión del ejecutor y devuelve con la decisión
  * las columnas a enmascarar y el umbral de celda (R2-05/R2-06). `onError` audita los intentos que fallan después de autorizarse (R2-04).
  */
@@ -256,7 +269,7 @@ export function authorizer(opts: { role: RoleId; zone: Zone; audit: AuditLog }):
   const authorize = (req: ExecAccessRequest): ExecAccessDecision => {
     try {
       const d = auditedDecision(attemptOf(req), opts.audit);
-      return { allowed: d.allowed, reason: d.reason, masked: d.masked, minGroupSize: d.minGroupSize };
+      return { allowed: d.allowed, reason: d.reason, masked: d.masked, minGroupSize: d.minGroupSize, isRestrictedColumn: (c: string) => isRestrictedFor(opts.role, c) };
     } catch (e) {
       return { allowed: false, reason: `error al autorizar (${e instanceof Error ? e.message : 'desconocido'}): se deniega por defecto`, masked: [], minGroupSize: null };
     }
