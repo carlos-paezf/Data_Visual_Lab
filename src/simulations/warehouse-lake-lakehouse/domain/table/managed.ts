@@ -30,10 +30,17 @@ export function managedDml(state: TableState, req: TableWriteRequest, io: FileIO
     const clean = removeObjects(r.state.store, r.outcome.orphans);
     return { state: { ...r.state, store: clean }, outcome: { ...r.outcome, orphans: [] }, trace: r.trace };
   }
+  // R2-12: tras un `retry` los segmentos de la primera preparación quedan descartados; el Warehouse limpia lo suyo también al confirmar.
+  let st = r.state;
+  let outcome: CommitOutcome = r.outcome;
+  if (r.outcome.status === 'committed' && r.outcome.orphans && r.outcome.orphans.length > 0) {
+    st = { ...st, store: removeObjects(st.store, r.outcome.orphans) };
+    outcome = { status: 'committed', versionId: r.outcome.versionId, retries: r.outcome.retries };
+  }
   const keep = Number(r.state.meta.properties['retainVersions'] ?? DEFAULT_RETAIN_VERSIONS);
-  const e = expireVersions(r.state, { keepLast: keep });
+  const e = expireVersions(st, { keepLast: keep });
   const d = deleteExpiredFiles(e.state);
-  return { state: d.state, outcome: r.outcome, trace: [...r.trace, ...e.trace, ...d.trace] };
+  return { state: d.state, outcome, trace: [...r.trace, ...e.trace, ...d.trace] };
 }
 
 /* ───────────── Esquema estrella mínimo ───────────── */

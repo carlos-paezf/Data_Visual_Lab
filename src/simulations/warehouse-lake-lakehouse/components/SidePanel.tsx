@@ -10,7 +10,7 @@ import { Masked } from './bits';
 
 const SQL_KEYWORDS: ReadonlySet<string> = new Set(['SELECT', 'FROM', 'WHERE', 'GROUP', 'BY', 'JOIN', 'ON', 'AS', 'SUM', 'AND', 'OR', 'ORDER', 'INNER', 'LEFT', 'COUNT', 'BETWEEN', 'IN', 'AT', 'VERSION', 'OF', 'CREATE', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE']);
 
-export const DISCLAIMER = 'Listado ILUSTRATIVO generado por el módulo (renderSql y renderPlanJson): no se ejecuta ni corresponde a un producto concreto.';
+export const DISCLAIMER = 'Listado ILUSTRATIVO (SQL genérico y JSON del plan) generado por el módulo a partir de la ejecución: es código de ejemplo, no se ejecuta ni corresponde a un producto concreto.';
 
 /** Términos del glosario central del capítulo: núcleo (máximo dos, destacados) y apoyo (plegados). */
 export function chapterTerms(view: WllView): { core: GlossaryTerm[]; support: GlossaryTerm[] } {

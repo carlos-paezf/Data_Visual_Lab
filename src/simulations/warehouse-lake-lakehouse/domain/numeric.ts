@@ -7,7 +7,9 @@ import type { Scalar } from './contract';
 import type { AggregateFn, Ratio } from './types';
 import { compareScalars } from './util';
 
+/** Máximo común divisor de enteros seguros; con cualquier otra entrada devuelve NaN sin iterar (R4-04: antes podía no terminar). */
 export function gcd(a: number, b: number): number {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return Number.NaN;
   let x = Math.abs(a);
   let y = Math.abs(b);
   while (y !== 0) [x, y] = [y, x % y];

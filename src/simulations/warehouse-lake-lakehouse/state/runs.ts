@@ -251,6 +251,9 @@ export function translatePosition(runs: Readonly<Record<ProfileId, Run>>, from: 
 
 export interface MetricValue { readonly id: string; readonly value: number | null; readonly reason: string | null; readonly partial?: boolean }
 const NO_STORAGE = 'todavía no se almacenó ninguna fila en el perfil';
+/** R3-03: tras un commit el motivo «todavía no se almacenó» sería falso; si ya hubo datos y ya no quedan, el almacén se perdió o se vació. */
+const LOST_STORAGE = 'el almacén ya no conserva ninguna fila ni archivo (se perdió o se vació en un paso anterior)';
+const LOST_VERSIONS = 'el almacén se perdió: ya no queda ninguna versión que consultar';
 const ok = (id: string, value: number, partial = false): MetricValue => ({ id, value, reason: null, ...(partial ? { partial } : {}) });
 const na = (id: string, reason: string): MetricValue => ({ id, value: null, reason });
 
@@ -274,16 +277,18 @@ export function metricsAt(run: Run, position: number): readonly MetricValue[] {
   const files = physicalEntries(state).filter((f) => f.role !== 'raw');
   const lake = run.profile === 'lake';
   const stored = files.length > 0;
+  const hadData = !stored && (asNum(state.counters['commits']) ?? 0) > 0;
+  const NO_STORAGE_NOW = hadData ? LOST_STORAGE : NO_STORAGE;
   const out: MetricValue[] = [];
   const logical = Object.keys(state.logical).length;
-  out.push(stored ? ok('logicalRecords', logical) : na('logicalRecords', NO_STORAGE));
-  out.push(stored ? ok('physicalFiles', files.length) : na('physicalFiles', NO_STORAGE));
-  out.push(lake ? na('activeFiles', 'el Lake sin formato de tabla no distingue archivos activos de obsoletos: lo que se lista es lo que se lee') : stored ? ok('activeFiles', files.filter((f) => f.status === 'active').length) : na('activeFiles', NO_STORAGE));
-  out.push(lake ? na('obsoleteFiles', 'el Lake sin formato de tabla no distingue archivos activos de obsoletos') : stored ? ok('obsoleteFiles', files.filter((f) => f.status === 'obsolete' || f.status === 'retained').length) : na('obsoleteFiles', NO_STORAGE));
-  out.push(lake ? na('orphanFiles', 'el Lake sin formato de tabla no tiene versiones que referencien archivos: no hay forma de saber cuáles quedaron huérfanos') : stored ? ok('orphanFiles', files.filter((f) => f.status === 'orphan').length) : na('orphanFiles', NO_STORAGE));
-  out.push(stored ? ok('bytesSimulated', files.reduce((a, f) => a + f.bytes, 0)) : na('bytesSimulated', NO_STORAGE));
+  out.push(stored ? ok('logicalRecords', logical) : na('logicalRecords', NO_STORAGE_NOW));
+  out.push(stored ? ok('physicalFiles', files.length) : na('physicalFiles', NO_STORAGE_NOW));
+  out.push(lake ? na('activeFiles', 'el Lake sin formato de tabla no distingue activos de obsoletos') : stored ? ok('activeFiles', files.filter((f) => f.status === 'active').length) : na('activeFiles', NO_STORAGE_NOW));
+  out.push(lake ? na('obsoleteFiles', 'el Lake sin formato de tabla no distingue activos de obsoletos') : stored ? ok('obsoleteFiles', files.filter((f) => f.status === 'obsolete' || f.status === 'retained').length) : na('obsoleteFiles', NO_STORAGE_NOW));
+  out.push(lake ? na('orphanFiles', 'el Lake sin versiones que referencien archivos no sabe cuáles son huérfanos') : stored ? ok('orphanFiles', files.filter((f) => f.status === 'orphan').length) : na('orphanFiles', NO_STORAGE_NOW));
+  out.push(stored ? ok('bytesSimulated', files.reduce((a, f) => a + f.bytes, 0)) : na('bytesSimulated', NO_STORAGE_NOW));
   const versions = state.metadata['versions'];
-  out.push(lake ? na('versions', 'el Lake sin formato de tabla no tiene versiones') : Array.isArray(versions) && versions.length > 0 ? ok('versions', versions.length) : na('versions', 'todavía no se publicó ninguna versión'));
+  out.push(lake ? na('versions', 'el Lake sin formato de tabla no tiene versiones') : Array.isArray(versions) && versions.length > 0 ? ok('versions', versions.length) : na('versions', hadData ? LOST_VERSIONS : 'todavía no se publicó ninguna versión'));
 
   const q = queryAt(run, position);
   const why = 'sin consulta ejecutada hasta esta posición';

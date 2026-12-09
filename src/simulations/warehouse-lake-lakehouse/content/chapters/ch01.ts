@@ -42,7 +42,7 @@ export const ch01: ChapterModule = {
       if (!s) return 'Sin cifras: la variante no ejecuta un escenario de carga.';
       if (f.variant.scenario === 'S0-load') {
         const w = s.warehouse;
-        return `Los tres perfiles aplican las mismas reglas: de 8 registros brutos, ${w.valid} son válidos, ${w.rejected} se rechazan y ${w.duplicates} es un duplicado excedente. La suma de ventas es ${totalsText(s, 'total')} COP y todos coinciden con el oráculo independiente (I21): la arquitectura cambia el mecanismo, no el resultado válido. Lo que sí cambia es lo que hay debajo: segmentos gestionados en el Warehouse, objetos visibles al listar en el Lake y archivos más un puntero de versión en el Lakehouse.`;
+        return `Los tres perfiles aplican las mismas reglas: de 8 registros brutos, ${w.valid} son válidos, ${w.rejected} se rechazan y ${w.duplicates} es un duplicado excedente. La suma de ventas es ${totalsText(s, 'total')} COP y todos coinciden con el oráculo independiente: la arquitectura cambia el mecanismo, no el resultado válido. Lo que sí cambia es lo que hay debajo: segmentos gestionados en el Warehouse, objetos visibles al listar en el Lake y archivos más un puntero de versión en el Lakehouse.`;
       }
       const mid = MID ? `En el Lake, un lector que lista a mitad de un trabajo ve ${fmtInt(MID.total ?? 0)} COP: el oráculo lo marca divergente, porque ese estado nunca fue una versión.` : 'El Lake no tuvo lecturas intermedias divergentes.';
       return `Tras E1 a E4 el total vigente es ${totalsText(s, 'E4 · total')} COP en los tres perfiles (la consulta final por ciudad coincide con el oráculo). ${mid} En el Lakehouse y en el Warehouse cada cambio se publica de una vez: no existe un estado intermedio observable.`;
@@ -63,7 +63,7 @@ export const ch01: ChapterModule = {
   },
   questions: [
     q('q1-1', 1, 'En S0, ¿cuánto suman las ventas válidas y cuánto vende cada ciudad en cada uno de los tres perfiles? ¿Cambia el resultado entre perfiles?',
-      'Predecir el resultado de la misma consulta en los tres perfiles (I21).',
+      'Predecir el resultado de la misma consulta en los tres perfiles.',
       'Los tres perfiles reciben los mismos ocho registros brutos y aplican las mismas reglas antes de almacenar.',
       'Elija la variante S0, avance hasta el final y compare la fila «Analítico» de las tres columnas con el veredicto del oráculo.',
       `La suma es ${totalsText(S0, 'total')} COP y por ciudad ${S0.lakehouse.final[1].rows.map((r) => `${String(r['ciudad'])} ${fmtInt(Number(r['sum(importe)']))}`).join(', ')}: no cambia entre perfiles, y los tres son equivalentes al oráculo.`,
@@ -72,7 +72,7 @@ export const ch01: ChapterModule = {
       ['cmp:logical'], ['cmp:analytic', 'cmp:verdict', 'narrative:result', 'history:results', 'metrics:query'],
       [fmtInt(total(S0.lakehouse, 'total') ?? 0), '175.000']),
     q('q1-2', 1, '¿Cuántos de los ocho registros brutos llegan a la tabla y cuáles quedan fuera? ¿Por qué regla?',
-      'Distinguir bruto (llegó) de lógico (publicado) y reconocer las reglas R-FEC, R-IMP, R-CLI y R-DUP.',
+      'Distinguir bruto (llegó) de lógico (publicado) y reconocer qué regla de validación rechaza cada registro.',
       'Un registro disponible en la zona de aterrizaje no está validado ni publicado.',
       'Avance las ocho validaciones y compare el estrato «Bruto» con el «Lógico».',
       `Llegan ${S0.warehouse.valid} de 8. Quedan fuera R05 (importe negativo, R-IMP), R06 (31/11 no existe, R-FEC), R07 (cliente C99 inexistente, R-CLI) y R03 (duplicado de la transacción T002, R-DUP, que conserva a R02 por llegar primero). La evidencia del rechazo se conserva.`,
@@ -96,7 +96,7 @@ export const ch01: ChapterModule = {
       `Los tres perfiles tienen esquema: el Warehouse lo declara al escribir (${SCHEMA_POLICY_LABEL[PROFILE_CAPABILITIES.warehouse.schemaPolicy]}); el Lake lo aplica al leer con un esquema de lectura declarado y reglas previas (${SCHEMA_POLICY_LABEL[PROFILE_CAPABILITIES.lake.schemaPolicy]}); el Lakehouse lo guarda en metadatos de tabla y además en cada archivo (${SCHEMA_POLICY_LABEL[PROFILE_CAPABILITIES.lakehouse.schemaPolicy]}).`,
       'Schema-on-read no es «sin esquema»: es esquema aplicado más tarde; sin contrato, los errores aparecen al leer. La diferencia con el Lakehouse es de mecanismo, no de existencia del esquema.',
       ['Creer que un Lake es un almacén desorganizado.', 'Creer que schema-on-write y schema-on-read son categorías excluyentes de arquitecturas.'],
-      ['cmp:logical', 'cmp:physical'], ['cmp:schema', 'cmp:profiles', 'narrative:explanation'],
+      ['cmp:logical', 'cmp:physical'], ['cmp:schema', 'cmp:profiles', 'narrative:explanation', 'metrics:tx'],
       ['schema-on-read', 'schema-on-write']),
   ],
   elementKeys: {

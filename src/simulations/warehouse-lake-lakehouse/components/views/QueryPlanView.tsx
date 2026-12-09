@@ -1,4 +1,5 @@
 import { COUNTER_LABEL, fmtInt, NOT_AVAILABLE, OPERATOR_LABEL, PROFILE_LABEL } from '../../content/format';
+import { fmtValue, labelKey } from '../../content/narrative';
 import { OPTIMIZATION_LABEL } from '../../content/chapters/ch09';
 import { asText, resultOf, totalsOf, TOTAL_KEYS } from '../../state/runs';
 import { playback } from '../../state/store';
@@ -12,7 +13,8 @@ const COUNTER_ORDER = TOTAL_KEYS as readonly string[];
 function paramText(params: Readonly<Record<string, unknown>>): string {
   const e = Object.entries(params);
   if (e.length === 0) return '—';
-  return e.map(([k, v]) => `${k}=${Array.isArray(v) ? `[${v.map(String).join(', ')}]` : typeof v === 'number' ? fmtInt(v) : String(v)}`).join(' · ');
+  // Etiquetas en español y valores formateados (R3-02): nunca `clave=valor` con nombres internos.
+  return e.map(([k, v]) => `${labelKey(k, 0, '')}: ${fmtValue(v as never, k, 1)}`).join(' · ');
 }
 
 /** Resultado, veredicto, optimizaciones ignoradas y nota de la variante: los elementos que dan las conclusiones del capítulo 9. */
@@ -73,7 +75,7 @@ export function QueryPlanView({ view, hidden }: StageViewProps) {
       <div className="wll-plan-head">
         <p data-testid="plan-config"><b>{PROFILE_LABEL[s2.cfg.profile]}</b> · {OPTIMIZATION_LABEL[s2.cfg.optimization]} · formato efectivo {s2.cfg.profile === 'warehouse' ? 'segmento' : s2.cfg.profile === 'lakehouse' ? 'parquet' : s2.cfg.format}</p>
         <span className={`wll-i22 ${s2.query.planMatchesTrace ? 'ok' : 'bad'}`} data-testid="i22-badge" data-i22={s2.query.planMatchesTrace}>
-          <b aria-hidden="true">{s2.query.planMatchesTrace ? '✓' : '✗'}</b> {s2.query.planMatchesTrace ? 'El plan mostrado es la traza ejecutada (I22): contadores medidos, no estimados' : 'El plan no coincide con la traza ejecutada'}
+          <b aria-hidden="true">{s2.query.planMatchesTrace ? '✓' : '✗'}</b> {s2.query.planMatchesTrace ? 'El plan mostrado es la traza ejecutada: contadores medidos, no estimados' : 'El plan no coincide con la traza ejecutada'}
         </span>
         {view.queryStart !== null && view.position < view.queryStart + 1 && (
           <button type="button" className="wll-skip" data-testid="go-query" onClick={() => playback.seek(view.queryStart as number)}>Ir a la consulta (omitir las {view.queryStart} cargas previas)</button>

@@ -4,7 +4,7 @@
   .wll-gov h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
   .wll-gov small { font-size: max(0.85em, 12px); }
   .wll-gov .wll-table-wrap { max-height: clamp(120px, 26vh, 260px); }
-  .wll-gov .wll-table th, .wll-gov .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-gov .wll-table th, .wll-gov .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: break-word; }
   .wll-gov-note { margin: 4px 0 0; font-size: max(0.85em, 12px); }
   .wll-gov-summary { margin: 2px 0 4px; }
   .wll-gov-chip { display: inline-flex; gap: 4px; align-items: baseline; border: 1.5px solid var(--border-strong); border-radius: 999px; padding: 0 8px; font-size: max(0.9em, 12px); white-space: nowrap; }

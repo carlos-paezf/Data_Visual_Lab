@@ -14,7 +14,7 @@ import type { ColumnStats, DataFile, DeleteFileRef, Field, FileFormat, FileRef, 
 import { isDataFile } from '../contract';
 import { aggregateValues } from '../numeric';
 import type { ColumnSource } from '../storage/formats';
-import { coerceValue, locateColumn, rowBytes, traitsOf, typesCompatible } from '../storage/formats';
+import { coerceValue, locateColumn, partitionCell, rowBytes, traitsOf, typesCompatible } from '../storage/formats';
 import { getObject, listObjects } from '../storage/objectStore';
 import { partitionFromPath } from '../storage/partitioning';
 import type {
@@ -26,6 +26,7 @@ import type {
   Optimizations,
   Plan,
   PlanSource,
+  Query,
   Predicate,
   QueryCounters,
   QueryError,
@@ -34,6 +35,7 @@ import type {
   QueryUnavailable,
   QueryUnavailableReason,
   Ratio,
+  SuppressionNote,
   ResultCell,
   ResultRow,
 } from '../types';
@@ -41,7 +43,8 @@ import { OPTIMIZATIONS_ALL } from '../types';
 import { compareScalars, compareTuples, deepFreeze, errMessage, tupleKey } from '../util';
 import { planQuery } from './planner';
 import { sourceFitsProfile } from './profiles';
-import { aggregateLabel, outputColumns, validateQueryAgainstSchema, validateQueryShape } from './validate';
+import { maskRows } from '../classification';
+import { aggregateLabel, baseColumnsOf, baseColumnsOfUnknown, outputColumns, validateQueryAgainstSchema, validateQueryShape } from './validate';
 
 /* ───────────── Contexto ───────────── */
 
@@ -62,8 +65,22 @@ export type LakeSource = LakeListingSource | LakeCatalogSource;
 
 export interface AccessRequest {
   readonly table: string;
+  /** Columnas BASE: select, groupBy, filtros y agregados como `fn(columna)` real (nunca su alias). */
   readonly columns: readonly string[];
+  /** `false` = consulta de filas sin agrupar ni agregar. */
+  readonly grouped?: boolean;
 }
+/** Decisión del autorizador: además de permitir o rechazar, indica qué enmascarar y el tamaño mínimo de grupo (R2-05/R2-06). */
+export interface AccessDecisionLite {
+  readonly allowed: boolean;
+  readonly reason: string;
+  /** Columnas que se entregan enmascaradas; si el ejecutor no puede enmascararlas, deniega. */
+  readonly masked?: readonly string[];
+  /** Los grupos con menos filas que este umbral se suprimen y se informa. */
+  readonly minGroupSize?: number | null;
+}
+/** Autorizador: se invoca al entrar al ejecutor; `onError` audita los intentos que fallan después de autorizarse (R2-04). */
+export type Authorize = ((req: AccessRequest) => AccessDecisionLite) & { readonly onError?: (req: AccessRequest, detail: string) => void };
 export interface ExecContext {
   readonly profile: ProfileId;
   readonly store: ObjectStore;
@@ -75,7 +92,7 @@ export interface ExecContext {
   /** Mutaciones focalizadas (solo pruebas). */
   readonly hooks?: MutationHooks;
   /** Decisión de acceso simulada (gobernanza). Rechazo → error `unauthorized`. */
-  readonly authorize?: (req: AccessRequest) => { readonly allowed: boolean; readonly reason: string };
+  readonly authorize?: Authorize;
 }
 
 export interface RunOptions {
@@ -121,6 +138,8 @@ interface MutableDecision {
 class Tracer {
   private readonly data = new Map<string, Record<string, number>>();
   private readonly decisions = new Map<string, MutableDecision>();
+  /** Archivos abiertos cuya versión en el almacén difiere de la que declaraba la referencia (R1-03). */
+  readonly versionMismatches: string[] = [];
   /** Registra los candidatos (ListOrSelectFiles) en su orden. */
   candidates(files: readonly FileRef[]): void {
     for (const f of files) this.decisions.set(f.path, { path: f.path, partition: f.partition, opened: false, mechanism: 'none', groupsRead: 0, groupsSkipped: 0, statsIgnored: false });
@@ -170,7 +189,7 @@ class Tracer {
       path: d.path, partition: d.partition, opened: d.opened, decision: d.groupsRead > 0 ? 'read' : 'discarded', mechanism: d.mechanism,
       groupsRead: d.groupsRead, groupsSkipped: d.groupsSkipped, statsIgnored: d.statsIgnored,
     }));
-    return { operators, totals, files };
+    return { operators, totals, files, ...(this.versionMismatches.length > 0 ? { versionMismatches: [...this.versionMismatches] } : {}) };
   }
 }
 
@@ -248,31 +267,113 @@ function unavailableResult(plan: Plan, reason: QueryUnavailableReason, detail: s
   return deepFreeze({ status: 'unavailable', reason, detail, plan });
 }
 
+function suppressionOf(groups: number, minGroupSize: number): SuppressionNote {
+  return {
+    groups, minGroupSize,
+    reason: groups > 0
+      ? `se suprimieron ${groups} grupo(s) con menos de ${minGroupSize} filas (umbral mínimo de celda de la política del rol): no se devuelven ni sus cifras ni sus claves`
+      : `ningún grupo quedó por debajo del umbral mínimo de celda (${minGroupSize} filas)`,
+  };
+}
+
 /* ───────────── Entrada principal ───────────── */
 
 /** Valida, planifica y ejecuta. Nunca lanza. */
 export function runQuery(query: unknown, ctx: ExecContext, opts: RunOptions = {}): QueryResult {
+  /** R2-04: un intento que falla antes de llegar al plan (consulta inválida, fuente ausente) también se audita. */
+  const early = (detail: string, problems?: readonly string[]): QueryResult => {
+    auditEarlyError(ctx, query, detail);
+    return errorResult(null, 'invalid-query', detail, null, problems);
+  };
   try {
     const shape = validateQueryShape(query);
-    if (!shape.ok) return errorResult(null, 'invalid-query', `consulta inválida: ${shape.problems.join('; ')}`, null, shape.problems);
+    if (!shape.ok) return early(`consulta inválida: ${shape.problems.join('; ')}`, shape.problems);
     const source = planSourceOf(ctx);
     if (source === null || !sourceFitsProfile(ctx.profile, source)) {
-      return errorResult(null, 'invalid-query', 'el contexto no define la fuente de lectura del perfil (falta lake o reader)', null, ['fuente de lectura ausente']);
+      return early('el contexto no define la fuente de lectura del perfil (falta lake o reader)', ['fuente de lectura ausente']);
     }
-    const plan = planQuery(shape.value, { profile: ctx.profile, source, optimizations: opts.optimizations ?? OPTIMIZATIONS_ALL, format: opts.formatHint ?? null });
+    const spec = partitionSpecOf(ctx, shape.value);
+    const plan = planQuery(shape.value, { profile: ctx.profile, source, optimizations: opts.optimizations ?? OPTIMIZATIONS_ALL, format: opts.formatHint ?? null, ...(spec ? { partitionSpec: spec } : {}) });
     return executePlan(plan, ctx);
   } catch (e) {
-    return errorResult(null, 'invalid-query', `fallo interno controlado: ${errMessage(e)}`, null);
+    return early(`fallo interno controlado: ${errMessage(e)}`);
   }
 }
 
-export function executePlan(plan: Plan, ctx: ExecContext): QueryResult {
+/** Columnas de partición de la fuente, si se pueden conocer sin ejecutar (solo para que el plan muestre a cada operador sus predicados: R1-04). */
+function partitionSpecOf(ctx: ExecContext, q: Query): readonly string[] | null {
   try {
-    return exec(plan, ctx);
-  } catch (e) {
-    if (e instanceof Stop) return e.result;
-    return errorResult(plan, 'invalid-query', `fallo interno controlado: ${errMessage(e)}`, null);
+    if (ctx.profile !== 'lake') {
+      const look = ctx.reader?.snapshotOf(q.table, q.version ?? 'current');
+      return look && look.status === 'ok' ? look.snapshot.partitionSpec : null;
+    }
+    const lake = ctx.lake;
+    if (!lake) return null;
+    if (lake.kind === 'listing') return lake.partitionSpec;
+    return findEntry(lake.catalog, lake.tableId)?.partitionSpec ?? null;
+  } catch {
+    return null;
   }
+}
+
+function auditEarlyError(ctx: ExecContext, query: unknown, detail: string): void {
+  try {
+    const onError = ctx.authorize?.onError;
+    if (onError) onError(baseColumnsOfUnknown(query), detail);
+  } catch {
+    /* la auditoría nunca rompe la consulta */
+  }
+}
+
+/** Lo que la decisión de acceso impone al resultado (R2-05/R2-06). */
+interface AccessTerms {
+  readonly masked: readonly string[];
+  readonly minGroupSize: number | null;
+}
+const NO_TERMS: AccessTerms = { masked: [], minGroupSize: null };
+
+/**
+ * Entra al ejecutor: si hay autorizador, AUTORIZA PRIMERO sobre las columnas base (R2-01) y audita todo intento (R2-04):
+ * rechazado → `unauthorized`; autorizado pero fallido (consulta inválida, versión o tabla desconocida, archivo ausente…) → entrada
+ * de error en la bitácora. Las máscaras y el umbral de celda de la decisión se aplican al resultado.
+ */
+export function executePlan(plan: Plan, ctx: ExecContext): QueryResult {
+  const authorize = ctx.authorize;
+  let req: AccessRequest | null = null;
+  let terms = NO_TERMS;
+  let result: QueryResult;
+  try {
+    if (authorize) {
+      const q = plan.query;
+      req = { table: q.table, columns: baseColumnsOf(q), grouped: q.groupBy.length > 0 || q.aggregates.length > 0 };
+      const d = authorize(req);
+      if (!d || d.allowed !== true) {
+        const at = plan.operators.find((o) => o.kind === 'ResolveMetadata')?.id ?? null;
+        return errorResult(plan, 'unauthorized', `acceso rechazado: ${d && typeof d.reason === 'string' ? d.reason : 'decisión no válida'}`, at);
+      }
+      const masked = Array.isArray(d.masked) ? [...d.masked] : [];
+      const out = outputColumns(q);
+      const unmaskable = masked.filter((c) => !out.includes(c) || q.filters.some((f) => f.column === c));
+      if (unmaskable.length > 0) {
+        const at = plan.operators.find((o) => o.kind === 'ResolveMetadata')?.id ?? null;
+        const detail = `acceso rechazado: no se puede entregar enmascarada la columna ${unmaskable.join(', ')} (no está en la salida o se usa como filtro): se deniega`;
+        authorize.onError?.(req, detail);
+        return errorResult(plan, 'unauthorized', detail, at);
+      }
+      terms = { masked, minGroupSize: typeof d.minGroupSize === 'number' && d.minGroupSize > 1 ? d.minGroupSize : null };
+    }
+    result = exec(plan, ctx, terms);
+  } catch (e) {
+    result = e instanceof Stop ? e.result : errorResult(plan, 'invalid-query', `fallo interno controlado: ${errMessage(e)}`, null);
+  }
+  if (req && authorize && result.status !== 'ok') {
+    try {
+      authorize.onError?.(req, result.status === 'error' ? `${result.kind}: ${result.detail}` : `no disponible (${result.reason}): ${result.detail}`);
+    } catch {
+      /* la auditoría nunca rompe la consulta */
+    }
+  }
+  return result;
 }
 
 /* ───────────── Ejecución ───────────── */
@@ -296,7 +397,7 @@ type RowObj = Record<string, Scalar>;
 type Stopper = (kind: QueryErrorKind, detail: string, at: OperatorKind | null, path?: string, problems?: readonly string[]) => never;
 type EqDelete = Extract<DeleteFileRef, { kind: 'equality' }>;
 
-function exec(plan: Plan, ctx: ExecContext): QueryResult {
+function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms): QueryResult {
   const q = plan.query;
   const tr = new Tracer(plan);
   const stop: Stopper = (kind, detail, at, path, problems) => {
@@ -316,11 +417,6 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
   const schema = resolved.schema;
   const partitionSpec = resolved.partitionSpec;
   const fieldByName = new Map<string, Field>(schema.fields.map((f) => [f.name, f]));
-  if (ctx.authorize) {
-    const cols = [...new Set([...outputColumns(q), ...q.filters.map((f) => f.column)])];
-    const d = ctx.authorize({ table: q.table, columns: cols });
-    if (!d.allowed) stop('unauthorized', `acceso rechazado: ${d.reason}`, 'ResolveMetadata');
-  }
   let dim: Map<string, string> | null = null;
   if (q.join) {
     const dimRows = ctx.dimensions?.dim_cliente;
@@ -347,7 +443,7 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
         const raw = f.partition?.[p.column];
         const field = fieldByName.get(p.column);
         if (raw === undefined || !field) continue;
-        const c = coerceValue(raw, 'text', field.type);
+        const c = partitionCell(raw, field.type);
         if (c.ok && !evalPredicate(p, c.value)) {
           skip = true;
           break;
@@ -435,6 +531,7 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
     }
     const t = traitsOf(obj.format);
     tr.add('OpenFile', 'filesOpened', 1);
+    if (obj.fileVersion !== ref.fileVersion) tr.versionMismatches.push(`: la referencia declaraba la versión ${ref.fileVersion} y el almacén tiene la ${obj.fileVersion}`);
     const opening = tr.decide(ref.path);
     if (opening) opening.opened = true;
     if (t.fixedBytes > 0) {
@@ -519,7 +616,7 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
             if (!c.ok) return stop('schema-incompatible', `${e.file.path}: columna «${src.name}», fila ${kg.offset + i + 1}: ${c.reason}`, 'Scan', e.file.path);
             v = c.value;
           } else if (src.kind === 'partition') {
-            const c = coerceValue(src.value, 'text', field.type);
+            const c = partitionCell(src.value, field.type);
             v = c.ok ? c.value : null;
           } else {
             v = field.defaultValue === undefined ? null : field.defaultValue;
@@ -570,6 +667,7 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
     reasons: { column: string; reason: string }[];
   }
   let out: OutRow[] = [];
+  let suppressedGroups = 0;
   const grouped = q.groupBy.length > 0 || q.aggregates.length > 0;
   if (grouped) {
     tr.add('Aggregate', 'rowsIn', rows.length);
@@ -585,7 +683,12 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
       g.rows.push(r);
     }
     if (q.groupBy.length === 0 && groups.size === 0) groups.set('[]', { key: [], rows: [] });
+    const k = terms.minGroupSize;
     for (const g of groups.values()) {
+      if (k !== null && g.rows.length < k) {
+        suppressedGroups += 1;
+        continue;
+      }
       const row: Record<string, ResultCell> = {};
       const reasons: { column: string; reason: string }[] = [];
       q.groupBy.forEach((c, i) => (row[c] = g.key[i]));
@@ -630,14 +733,17 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
   tr.add('Result', 'rowsReturned', out.length);
   const nullReasons: { row: number; column: string; reason: string }[] = [];
   out.forEach((o, i) => o.reasons.forEach((r) => nullReasons.push({ row: i, column: r.column, reason: r.reason })));
+  const plainRows = out.map((o) => o.row as ResultRow);
   const result: QueryResult = {
     status: 'ok',
     columns: cols,
-    rows: out.map((o) => o.row as ResultRow),
+    rows: terms.masked.length > 0 ? maskRows(plainRows, terms.masked) : plainRows,
     nullReasons,
     plan,
     trace: tr.build(),
     snapshotVersion: resolved.snapshotVersion,
+    ...(terms.masked.length > 0 ? { masked: [...terms.masked] } : {}),
+    ...(terms.minGroupSize !== null ? { suppressed: suppressionOf(suppressedGroups, terms.minGroupSize) } : {}),
   };
   return deepFreeze(result);
 }

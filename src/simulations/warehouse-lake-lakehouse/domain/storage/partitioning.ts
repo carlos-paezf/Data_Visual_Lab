@@ -2,15 +2,12 @@
  * Particionamiento por atributo y sus métricas (D.5): archivos pequeños, particiones vacías, skew (máx./mediana) y
  * explosión por alta cardinalidad. El particionamiento no pierde ni duplica registros (I3).
  */
-import type { DataFile, FileFormat, FileIO, Row, Scalar, Schema } from '../contract';
+import type { DataFile, FileFormat, FileIO, Row, Schema } from '../contract';
 import { reduceRatio } from '../numeric';
 import type { Ratio } from '../types';
 
-export const NULL_PARTITION = '__null__';
-
-export function partitionValueOf(v: Scalar | undefined): string {
-  return v === null || v === undefined ? NULL_PARTITION : String(v);
-}
+import { NULL_PARTITION, partitionValueOf } from '../contract';
+export { NULL_PARTITION, partitionValueOf };
 
 /** `mes=2026-11/ciudad=Cali`; vacío si no hay columnas de partición. */
 export function partitionKey(values: Readonly<Record<string, string>> | null, spec: readonly string[]): string {

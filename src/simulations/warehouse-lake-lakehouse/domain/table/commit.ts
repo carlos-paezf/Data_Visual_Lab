@@ -98,18 +98,32 @@ const aborted = (state: TableState, reason: Rejection['reason'], detail: string,
   state, outcome: { status: 'aborted', reason, detail, conflictKeys, orphans }, trace,
 });
 
-function versionFromCandidate(state: TableState, c: Candidate, handle: StageHandle, parent: number | null): Version {
+/**
+ * ootprint es la de la escritura que REALMENTE se confirma: tras un rebase por etry es la del plan rebasado, no la de la etapa
+ * original (R2-02: guardar la antigua dejaba a los escritores siguientes comparar contra una huella obsoleta).
+ */
+function versionFromCandidate(state: TableState, c: Candidate, handle: StageHandle, parent: number | null, footprint: Footprint = handle.footprint): Version {
   return {
     id: c.versionId, parent, schemaId: c.schemaId, manifest: c.manifest, deleteFiles: c.deleteFiles, committedAt: state.clock,
-    operation: c.operation, summary: c.summary, footprint: handle.footprint, writerId: handle.req.writerId,
+    operation: c.operation, summary: c.summary, footprint, writerId: handle.req.writerId,
   };
 }
+
+/** Registra el handle como publicado (R2-07). */
+const markPublished = (s: TableState, handle: StageHandle): TableState => ({ ...s, publishedHandles: [...(s.publishedHandles ?? []), handle.id] });
 
 export function publish(state: TableState, handle: StageHandle): PublishResult {
   const s1 = tick(state);
   try {
     if (handle === null || typeof handle !== 'object' || handle.stagedPaths === undefined) return aborted(s1, 'invariant', 'handle inválido', [], []);
     const orphans = handle.stagedPaths;
+    // R2-07: el handle debe ser de ESTA tabla y no haberse publicado ya (publicar dos veces duplicaría la versión).
+    if (handle.req === null || typeof handle.req !== 'object' || handle.req.tableId !== state.meta.tableId) {
+      return aborted(s1, 'invariant', `el handle es de otra tabla («${String((handle.req as { tableId?: unknown } | null)?.tableId)}») y no se publica en «${state.meta.tableId}»`, [], orphans);
+    }
+    if ((state.publishedHandles ?? []).includes(handle.id)) {
+      return aborted(s1, 'invariant', `el handle ${handle.id} ya se publicó: no se publica dos veces`, [], orphans);
+    }
     if (state.storeLost) return aborted(s1, 'failure-before-cas', 'el almacén se perdió', [], orphans);
     if (handle.status === 'rejected' || handle.candidate === null) {
       return aborted(s1, handle.rejection?.reason ?? 'invariant', handle.rejection?.detail ?? 'escritura rechazada', [], orphans);
@@ -123,19 +137,19 @@ export function publish(state: TableState, handle: StageHandle): PublishResult {
     if (unsafe) {
       // MUTACIÓN (solo pruebas): publica el candidato sin comparar la base ni validar fallos → viola I6/I9.
       const v = versionFromCandidate(s1, { ...cand, versionId: s1.meta.lastVersionId + 1 }, handle, s1.meta.current);
-      return { state: appendVersion(s1, v, cand.schemas), outcome: { status: 'committed', versionId: v.id, retries: 0 }, trace: [] };
+      return { state: markPublished(appendVersion(s1, v, cand.schemas), handle), outcome: { status: 'committed', versionId: v.id, retries: 0 }, trace: [] };
     }
-    const cas = (s: TableState, c: Candidate, retries: number, extra: TraceEvent[]): PublishResult => {
+    const cas = (s: TableState, c: Candidate, retries: number, extra: TraceEvent[], footprint: Footprint = handle.footprint, rebased: readonly string[] = []): PublishResult => {
       const missing = [...c.manifest.map((f) => f.path), ...c.deleteFiles.map((d) => d.path)].find((p) => !s.store.objects.has(p));
       if (missing !== undefined) {
-        return aborted(s, 'failure-before-cas', `el archivo ${missing} ya no existe (limpiado antes de publicar)`, [], handle.stagedPaths, extra);
+        return aborted(s, 'failure-before-cas', `el archivo ${missing} ya no existe (limpiado antes de publicar)`, [], [...handle.stagedPaths, ...rebased], extra); // R2-11: incluye lo escrito por el rebase
       }
-      const v = versionFromCandidate(s, c, handle, s.meta.current);
+      const v = versionFromCandidate(s, c, handle, s.meta.current, footprint);
       const outcome: CommitOutcome = retries > 0
         ? { status: 'committed', versionId: v.id, retries, orphans: handle.stagedPaths }
         : { status: 'committed', versionId: v.id, retries };
       return {
-        state: appendVersion(s, v, c.schemas), outcome,
+        state: markPublished(appendVersion(s, v, c.schemas), handle), outcome,
         trace: [...extra, traceEvent('table-format', 'metadata', 'cas-current', [`manifest@V${handle.baseVersion}`], { expected: handle.baseVersion, actual: s.meta.current, swapped: 1, versionId: v.id, retries })],
       };
     };
@@ -170,7 +184,7 @@ export function publish(state: TableState, handle: StageHandle): PublishResult {
       return aborted(s1, plan.rejection.reason, `revalidación tras el rebase: ${plan.rejection.detail}`, [], orphans, [casFail]);
     }
     const m = materialize(s1, plan, null);
-    return cas({ ...m.state }, candidateOf(plan), 1, [casFail, traceEvent('writer', 'storage', 'rebase-and-rewrite', [`manifest@V${cur.id}`], { filesWritten: m.paths.length, bytesWritten: plan.summary['bytesWritten'] ?? 0 })]);
+    return cas({ ...m.state }, candidateOf(plan), 1, [casFail, traceEvent('writer', 'storage', 'rebase-and-rewrite', [`manifest@V${cur.id}`], { filesWritten: m.paths.length, bytesWritten: plan.summary['bytesWritten'] ?? 0 })], s1.hooks.keepStaleFootprintOnRebase === true ? handle.footprint : plan.footprint, m.paths);
   } catch (e) {
     return aborted(s1, 'failure-before-cas', `error inesperado: ${e instanceof Error ? e.message : String(e)}`, [], []);
   }

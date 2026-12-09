@@ -142,3 +142,27 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
   muestra entrada y resultado como claves internas y JSON crudo (`computeUnits`, `totalCostMilli`, `lines: [...]`);
   en el cap. 11 la celda «Resultado» del escritor A queda cortada («publicó la»). El panel de métricas del cap. 14
   muestra casi todo «no disponible».
+
+## Incidente de entorno (F8-G, revisión): borrado parcial de node_modules
+
+- Causa raíz (Opus): un agente creó en el scratchpad una copia del repositorio (`dvl-r2-base`) con `node_modules` como
+  junction al del proyecto; al fallar `git worktree remove` sobre esa copia, el borrado recursivo siguió el junction y
+  eliminó buena parte del `node_modules` real (quedaron 40 entradas; faltaban `.bin`, vitest, typescript, Playwright).
+- Contención: se retiró el junction con `rmdir` (solo el enlace). Restauración: `npm ci` con autorización explícita del
+  usuario (0 vulnerabilidades); antes hubo que detener un servidor `vite` huérfano de una ejecución de Playwright que
+  bloqueaba un binario nativo (EPERM).
+- Regla añadida: nunca borrar de forma recursiva una carpeta que contenga un junction; primero `rmdir` del enlace.
+
+## Incremento G — revisiones R1–R4 y correcciones
+
+- Revisiones independientes sobre la base congelada 64b14c9 (worktree `dvl-rev-f8`): R1 Ingeniería de datos (Opus),
+  R2 Transacciones y gobernanza (Opus), R3 Frontend/pedagogía/accesibilidad/rendimiento (Sonnet), R4 QA adversarial
+  (Sonnet). Las cuatro: «apto con condiciones». Ver `hallazgos.md`.
+- Correcciones: dominio/gobernanza (R1, R2, R4, R3-07) por un agente Sonnet; interfaz (R3) por otro, con reparto de
+  archivos. Cada hallazgo con prueba de regresión (`tests/wll-r1-*`, `wll-r2-*`, `wll-r3-*`, `wll-r4-*`,
+  `e2e/wll-r3.spec.ts`); la mayoría falla contra el código anterior (excepciones de fijación declaradas).
+- Verificación de Opus: tsc limpio; Vitest 2984/2984 (121 archivos); Playwright `wll`, `wll-d`, `wll-e`, `wll-r3`,
+  `library` en Chromium + WebKit: 686/686 (25,1 min).
+- Hallazgo de proceso: el patrón `e2e/wll*.spec.ts` lo interpreta Playwright como expresión regular y solo
+  seleccionaba `wll.spec.ts`; los conteos E2E previos de D y E con ese patrón no cubrían todos los specs. Desde ahora
+  los specs se nombran uno a uno.

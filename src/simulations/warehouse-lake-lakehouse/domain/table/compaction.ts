@@ -54,10 +54,12 @@ export function planCompaction(a: Alloc): PlanResult {
     const avg = Math.max(1, Math.ceil(g.reduce((s, f) => s + f.sizeBytes, 0) / Math.max(1, g.reduce((s, f) => s + f.rowCount, 0))));
     return buildRows(a, rows, schema, Math.max(1, Math.floor(target / avg)));
   });
+  const keepFiles = base.manifest.filter((f) => !removed.has(f.path));
   const parts = [...new Set([...base.manifest.filter((f) => removed.has(f.path)).map((f) => partitionLabel(f.partition)), ...added.map((n) => partitionLabel(n.ref.partition))])].sort();
   return finish(a, {
-    operation: 'compact', keepFiles: base.manifest.filter((f) => !removed.has(f.path)), newFiles: added,
-    keepDeletes: base.deleteFiles.filter((d) => d.kind !== 'position' || !removed.has(d.target)), newDeletes: [],
+    operation: 'compact', keepFiles, newFiles: added,
+    // R1-06: un archivo de borrado por igualdad solo se conserva si aún afecta a algún archivo que se queda (los reescritos ya lo aplicaron).
+    keepDeletes: base.deleteFiles.filter((d) => (d.kind === 'position' ? !removed.has(d.target) : keepFiles.some((f) => f.addedInVersion < d.appliesBeforeVersion))), newDeletes: [],
     footprint: { kind: 'compact', writeKeys: [], insertKeys: [], removedFiles: [...removed], targetFiles: [], partitions: parts, overwrite: false, schemaChange: false },
     totalRows: read.rows.length, filesRemoved: removed.size,
   });

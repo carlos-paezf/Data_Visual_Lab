@@ -125,7 +125,7 @@ export const ch10: ChapterModule = {
       ['Creer que escribir los archivos publica la escritura.', 'Creer que el lector ve una versión intermedia (a medias).'],
       EVID, [...KEYS_ALL], [fmtInt(C_DURING.total ?? 0), fmtInt(C_AFTER.total ?? 0)]),
     q('q10-2', 10, 'Si la escritura falla después de dejar sus archivos y antes del CAS, ¿qué versión sigue vigente, cuántos archivos huérfanos quedan y cuánto suma el lector?',
-      'Aplicar I5 e I6: un fallo antes del CAS deja current intacto y los archivos escritos como huérfanos.',
+      'Aplicar la regla de atomicidad del commit: un fallo antes del CAS deja current intacto y los archivos escritos como huérfanos.',
       'La escritura de A se inyecta con un fallo antes del CAS.',
       'Elija «Fallo antes del commit», avance hasta el CAS fallido y lea el estado de los archivos y la consulta posterior del lector.',
       `La vigente sigue siendo la misma de antes de empezar (el CAS no intercambió el puntero, motivo «${F_REASON}»), quedan ${fmtInt(F_ORPHANS_AFTER_FAIL)} archivo(s) huérfano(s) y el lector suma ${money(F_AFTER.total)} COP (${verdictWord(F_AFTER.verdict)}).`,

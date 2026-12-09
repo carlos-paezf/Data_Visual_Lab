@@ -91,7 +91,7 @@ export const ch03: ChapterModule = {
       `dim_cliente ${STAR_ROWS['dim_cliente']} filas, dim_fecha ${STAR_ROWS['dim_fecha']} filas y fact_ventas ${STAR_ROWS['fact_ventas']} filas. No: los segmentos los administra el motor y no se exponen como archivos; solo se ve el total por tabla.`,
       'La tabla es la unidad que ve el usuario; los segmentos son un detalle interno del motor.',
       ['Creer que cada tabla es un archivo que se puede abrir.', 'Creer que las dimensiones tienen tantas filas como los hechos.'],
-      ['storage:objects'], []),
+      ['storage:objects'], [], [`fact_ventas ${STAR_ROWS['fact_ventas']} filas`, 'solo se ve el total por tabla']),
     q('q3-3', 3, 'Un lote de tres filas trae una con un importe que no es un número. ¿Cuántas de sus filas se publican y qué versión sigue vigente?',
       'Aplicar el esquema al escribir: el rechazo del lote es atómico.',
       'Las otras dos filas del lote son válidas.',

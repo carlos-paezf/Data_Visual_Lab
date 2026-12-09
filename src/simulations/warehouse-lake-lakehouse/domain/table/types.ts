@@ -69,6 +69,8 @@ export interface TableState {
   readonly pendingDeletion: readonly string[];
   readonly storeLost: boolean;
   readonly hooks: MutationHooks;
+  /** Ids de los handles ya publicados con éxito en esta tabla: un handle no se publica dos veces (R2-07). */
+  readonly publishedHandles: readonly string[];
 }
 
 /* ───────────── Evolución de esquemas ───────────── */

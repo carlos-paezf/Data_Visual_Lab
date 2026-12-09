@@ -3,7 +3,7 @@
   .wll-lab { display: grid; gap: 10px; align-content: start; min-width: 0; }
   .wll-lab h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
   .wll-lab .wll-table-wrap { max-height: clamp(120px, 28vh, 280px); }
-  .wll-lab .wll-table th, .wll-lab .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-lab .wll-table th, .wll-lab .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: break-word; }
   .wll-lab-note { margin: 0; font-size: max(0.85em, 12px); overflow-wrap: anywhere; }
   .wll-lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 12px; align-items: end; }
   .wll-lab-grid label { display: grid; gap: 2px; min-width: 0; font-size: max(0.9em, 12px); }

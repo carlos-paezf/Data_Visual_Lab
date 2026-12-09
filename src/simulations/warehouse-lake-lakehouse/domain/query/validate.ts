@@ -2,6 +2,7 @@
  * Validación previa de consultas (D.8): modelo tipado, nunca SQL arbitrario. Dos etapas: forma (sin esquema) y
  * contra el esquema de la versión que se lee (columnas existentes, tipos, agregados numéricos). Nunca lanza.
  */
+import { ATTRIBUTE_CLASSIFICATION } from '../classification';
 import type { ColumnType, Schema } from '../contract';
 import type { AggregateFn, AggregateSpec, CompareOp, Predicate, Query } from '../types';
 import { hasOwn, isRecord } from '../util';
@@ -10,6 +11,8 @@ export const COMPARE_OPS: readonly CompareOp[] = ['=', '!=', '<', '<=', '>', '>=
 export const AGGREGATE_FNS: readonly AggregateFn[] = ['sum', 'count', 'avg', 'min', 'max'];
 /** Columnas que aporta la dimensión `dim_cliente` tras el join (la clave `cliente` ya está en el hecho). */
 export const DIM_CLIENTE_COLUMNS: Readonly<Record<string, ColumnType>> = Object.freeze({ ciudad: 'string' });
+
+const CLASSIFIED_NAMES: ReadonlySet<string> = new Set(ATTRIBUTE_CLASSIFICATION.map((a) => a.attribute));
 
 export type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problems: readonly string[] };
 
@@ -21,11 +24,52 @@ export function outputColumns(q: Query): readonly string[] {
   return q.select.slice();
 }
 
+/**
+ * Columnas BASE que la consulta toca, para autorizar (R2-01): cada agregado como `fn(columna)` real (nunca su alias),
+ * más `select`, `groupBy` y las columnas de los filtros. Los alias son solo rótulos de salida y no cambian lo que se lee.
+ * La clave del `join` (`cliente`) no se pide como columna: no se expone si no está en select/groupBy y la dimensión solo
+ * aporta `ciudad`, que sí se autoriza cuando se usa.
+ */
+export function baseColumnsOf(q: Query): readonly string[] {
+  return [...new Set([...q.select, ...q.groupBy, ...q.aggregates.map((a) => `${a.fn}(${a.column})`), ...q.filters.map((f) => f.column)])];
+}
+
+/**
+ * Lo mismo para una consulta que aún no se validó (R2-04: el intento se audita aunque la consulta sea inválida).
+ * Tolerante: ignora lo que no tenga la forma esperada y nunca lanza.
+ */
+export function baseColumnsOfUnknown(input: unknown): { readonly table: string; readonly columns: readonly string[] } {
+  if (!isRecord(input)) return { table: '(consulta no válida)', columns: [] };
+  const out = new Set<string>();
+  const strs = (v: unknown): void => { if (Array.isArray(v)) for (const x of v) if (typeof x === 'string' && x.length > 0) out.add(x); };
+  strs(input.select);
+  strs(input.groupBy);
+  if (Array.isArray(input.aggregates)) for (const a of input.aggregates) if (isRecord(a) && typeof a.fn === 'string' && typeof a.column === 'string') out.add(`${a.fn}(${a.column})`);
+  if (Array.isArray(input.filters)) for (const f of input.filters) if (isRecord(f) && typeof f.column === 'string' && f.column.length > 0) out.add(f.column);
+  return { table: typeof input.table === 'string' && input.table.length > 0 ? input.table : '(tabla no indicada)', columns: [...out] };
+}
+
+/** Un alias no puede hacerse pasar por una columna del esquema ni por un atributo clasificado (R2-01), ni imitar `fn(col)`. */
+function aliasProblem(alias: string, names: ReadonlySet<string>): string | null {
+  if (names.has(alias)) return `el alias «${alias}» coincide con una columna o un atributo clasificado: use otro nombre`;
+  if (/^[A-Za-z_]+\s*\(.*\)$/.test(alias)) return `el alias «${alias}» imita una expresión de agregado: use otro nombre`;
+  return null;
+}
+
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0);
 const isScalar = (v: unknown): boolean => v === null || ['string', 'number', 'boolean'].includes(typeof v);
 
 /** Valida y normaliza la forma de una consulta recibida como dato desconocido. */
 export function validateQueryShape(input: unknown): ValidationResult<Query> {
+  try {
+    return validateQueryShapeInner(input);
+  } catch (e) {
+    // R4-05: un getter o Proxy hostil no debe escapar como excepción.
+    return { ok: false, problems: [`la consulta no se pudo leer (${e instanceof Error ? e.message : 'entrada hostil'})`] };
+  }
+}
+
+function validateQueryShapeInner(input: unknown): ValidationResult<Query> {
   const p: string[] = [];
   if (!isRecord(input)) return { ok: false, problems: ['la consulta no es un objeto'] };
   if (typeof input.table !== 'string' || input.table.length === 0) p.push('table debe ser un texto no vacío');
@@ -53,6 +97,10 @@ export function validateQueryShape(input: unknown): ValidationResult<Query> {
         if (!AGGREGATE_FNS.includes(a.fn as AggregateFn)) p.push(`aggregates[${i}]: función «${a.fn}» no admitida`);
         if (a.column === '*' && a.fn !== 'count') p.push(`aggregates[${i}]: «*» solo es válido con count`);
         if (a.alias !== undefined && (typeof a.alias !== 'string' || a.alias.length === 0)) p.push(`aggregates[${i}]: alias inválido`);
+        else if (typeof a.alias === 'string') {
+          const bad = aliasProblem(a.alias, CLASSIFIED_NAMES);
+          if (bad) p.push(`aggregates[${i}]: ${bad}`);
+        }
       }
     });
   }
@@ -114,7 +162,12 @@ export function validateQueryAgainstSchema(q: Query, schema: Schema, _opts?: Sch
     if (!vals.every((x) => valueFits(t, x))) p.push(`filters[${i}]: el valor no corresponde al tipo ${t} de «${f.column}»`);
     if (t === 'bool' && !['=', '!=', 'in'].includes(f.op)) p.push(`filters[${i}]: un bool solo admite =, ≠ e in`);
   });
+  const reserved = new Set<string>([...CLASSIFIED_NAMES, ...fact.keys(), ...Object.keys(DIM_CLIENTE_COLUMNS)]);
   q.aggregates.forEach((a, i) => {
+    if (a.alias !== undefined) {
+      const bad = aliasProblem(a.alias, reserved);
+      if (bad) p.push(`aggregates[${i}]: ${bad}`);
+    }
     if (a.column === '*') return;
     const t = check(a.column, `aggregates[${i}]`);
     if (t === undefined) return;

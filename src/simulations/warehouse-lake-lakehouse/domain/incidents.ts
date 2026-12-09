@@ -541,10 +541,10 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     evidence: [eq('status', 'aborted'), eq('reason', 'conflict'), gt('conflictKeys', 0), eq('versionsAfter', 2)],
     impact: 'El cambio de B no se aplica; sin intervención se pierde la actualización.',
     outcome: 'Aborto controlado con la clave en conflicto; nada se fusiona automáticamente.',
-    recovery: { summary: 'B relee la versión vigente y vuelve a aplicar su cambio sobre la nueva base.', config: { action: 'rebase-and-resubmit' } },
-    recoveryEvidence: [eq('committed', true), eq('finalT001', 120000), eq('versionsAfter', 3)],
+    recovery: { summary: 'B relee la versión vigente (T001 = 110000, el valor de A) y reaplica su cambio sobre la nueva base: ÚLTIMA ESCRITURA GANA. El valor de A se sobrescribe a propósito; no se fusiona.', config: { action: 'rebase-and-resubmit', semantics: 'last-write-wins' } },
+    recoveryEvidence: [eq('committed', true), eq('rereadT001', 110000), eq('finalT001', 120000), eq('versionsAfter', 3)],
     recoveryOutcome: 'converges',
-    limits: 'No se declara serializabilidad; la decisión de qué valor gana es del negocio, no del motor.',
+    limits: 'No se declara serializabilidad; la decisión de qué valor gana es del negocio, no del motor. La recuperación mostrada es «última escritura gana»: el valor de A se pierde a propósito; una política de negocio distinta (fusionar, rechazar) exige otra lógica.',
     execute() {
       const t = loadedTable();
       const upd = (n: number): TableWriteRequest => req(t, { kind: 'update', writerId: n === 110000 ? 'A' : 'B', changes: [{ op: 'update', key: ['T001'], set: { importe: n } }], baseVersion: 1 });
@@ -552,12 +552,14 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
       const sb = stage(sa.state, upd(120000), io);
       const pa = publish(sb.state, sa.handle);
       const pb = publish(pa.state, sb.handle);
+      const reread = readTable(pb.state, 'current', io);
+      const rereadT001 = reread.status === 'ok' ? (reread.rows.find((r) => r['txn'] === 'T001')?.['importe'] ?? null) : null;
       const again = commitWrite(pb.state, req(pb.state, { kind: 'update', writerId: 'B', changes: [{ op: 'update', key: ['T001'], set: { importe: 120000 } }] }), io);
       const final = readTable(again.state, 'current', io);
       const t001 = final.status === 'ok' ? (final.rows.find((r) => r['txn'] === 'T001')?.['importe'] ?? null) : null;
       return {
         activation: { status: pb.outcome.status, reason: pb.outcome.status === 'aborted' ? pb.outcome.reason : null, conflictKeys: pb.outcome.status === 'aborted' ? pb.outcome.conflictKeys.length : 0, versionsAfter: pb.state.meta.current },
-        recovery: { committed: again.outcome.status === 'committed', finalT001: t001 as EvidenceValue, versionsAfter: again.state.meta.current },
+        recovery: { committed: again.outcome.status === 'committed', rereadT001: rereadT001 as EvidenceValue, finalT001: t001 as EvidenceValue, versionsAfter: again.state.meta.current },
         observedOutcome: again.outcome.status === 'committed' && t001 === 120000 ? 'converges' : 'unavailable',
       };
     },
@@ -758,6 +760,15 @@ const check = (claims: readonly EvidenceClaim[], ev: Evidence): ClaimCheck[] =>
 
 /** Ejecuta un incidente (activación y recuperación) contra el motor. Nunca lanza. */
 export function runIncident(idOrKey: number | string, seed = 1): IncidentExecution {
+  try {
+    return runIncidentInner(idOrKey, seed);
+  } catch (e) {
+    // R4-05: entradas hostiles (identificador con toString que lanza, etc.) producen un error controlado.
+    return { status: 'error', id: -1, key: 'desconocido', reason: `incidente no ejecutable (${errMessage(e)})` };
+  }
+}
+
+function runIncidentInner(idOrKey: number | string, seed: number): IncidentExecution {
   const def = typeof idOrKey === 'number' ? incidentById(idOrKey) : incidentByKey(idOrKey);
   if (!def) return { status: 'error', id: typeof idOrKey === 'number' ? idOrKey : -1, key: String(idOrKey), reason: `incidente desconocido (${String(idOrKey)})` };
   try {

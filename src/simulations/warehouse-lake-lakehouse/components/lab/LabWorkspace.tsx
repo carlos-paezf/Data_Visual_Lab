@@ -76,17 +76,17 @@ function Form({ view }: { view: WllView }) {
             </select>
           </label>
         ))}
-        {NUMBERS.map(([k, lo, hi]) => (
+        {NUMBERS.map(([k]) => (
           <label key={k}><span>{PARAM_LABEL[k]}</span>
-            <input type="number" inputMode="numeric" min={lo} max={hi} value={val(k) === undefined || val(k) === null ? '' : String(val(k))} data-testid={`lab-param-${k}`}
+            <input type="number" inputMode="numeric" value={val(k) === undefined || val(k) === null ? '' : String(val(k))} data-testid={`lab-param-${k}`}
               onChange={(e) => setDraft({ params: { [k]: e.target.value === '' ? undefined : Number(e.target.value) } })} />
           </label>
         ))}
         <label><span>{PARAM_LABEL.retentionKeepLast}</span>
-          <input type="number" inputMode="numeric" min={1} max={1000} placeholder="sin retención" value={val('retentionKeepLast') === null || val('retentionKeepLast') === undefined ? '' : String(val('retentionKeepLast'))} data-testid="lab-param-retentionKeepLast"
+          <input type="number" inputMode="numeric" placeholder="sin retención" value={val('retentionKeepLast') === null || val('retentionKeepLast') === undefined ? '' : String(val('retentionKeepLast'))} data-testid="lab-param-retentionKeepLast"
             onChange={(e) => setDraft({ params: { retentionKeepLast: e.target.value === '' ? null : Number(e.target.value) } })} />
         </label>
-        <label><span>{PARAM_LABEL.incidents} (identificadores 1–18, separados por coma)</span>
+        <label><span>{PARAM_LABEL.incidents} (identificadores 1–18, separados por coma; el laboratorio NO los aplica: se descartan con un ajuste visible)</span>
           <input type="text" value={Array.isArray(val('incidents')) ? (val('incidents') as number[]).join(', ') : ''} data-testid="lab-param-incidents"
             onChange={(e) => setDraft({ params: { incidents: e.target.value.split(',').map((x) => x.trim()).filter(Boolean).map(Number) } })} />
         </label>
@@ -190,6 +190,8 @@ function Estimate({ view, hidden }: { view: WllView; hidden: ReadonlySet<string>
   const preview = useMemo(() => resolveLabParams(draft.params), [draft.params]);
   const previewMs = preview.cost ? preview.cost.effective.ms : null;
   const previewState = preview.status === 'rejected' ? 'rejected' : preview.cost?.warn ? 'warn' : 'ok';
+  // R3-07: si el motor ajustó el borrador, la vista previa lo dice (solicitado → aceptado → efectivo con motivo).
+  const previewAdjustments = preview.status === 'rejected' ? [] : preview.adjustments;
   const glyph = (s: string): string => (s === 'rejected' ? '✕ rechazo' : s === 'warn' ? '⚠ aviso' : s === 'ok' ? '✓ dentro del límite' : '… pendiente');
   return (
     <section aria-label="Estimación previa" data-testid="lab-estimate">
@@ -201,6 +203,12 @@ function Estimate({ view, hidden }: { view: WllView; hidden: ReadonlySet<string>
           <div><dt>Borrador del formulario</dt><dd data-testid="lab-preview" data-state={previewState}>{glyph(previewState)}{previewMs !== null ? <> · <span data-testid="lab-preview-ms" data-value={previewMs}>{ms(previewMs)}</span> estimados</> : null}</dd></div>
         </dl>
       )}
+      {!hidden.has('lab:estimate') && previewAdjustments.length > 0 ? (
+        <ul className="wll-lab-reasons" data-testid="lab-preview-adjustments" aria-label="Ajustes del borrador">
+          {previewAdjustments.map((a, i) => <li key={`${a.param}-${a.stage}-${i}`}><b aria-hidden="true">≈</b> {a.stage === 'accepted' ? 'aceptado' : 'efectivo'} · {a.param}: se pidió {a.requested} y queda {String(a.value)}. {a.reason}</li>)}
+        </ul>
+      ) : null}
+      <p className="muted" data-testid="lab-calibration">El límite de {fmtInt(LAB_REJECT_MS)} ms se calibró en esta máquina; el cálculo es síncrono (sin Web Workers) y bloquea la página mientras corre. Medido: en WebKit, el peor caso aceptado tarda cerca del 68 % del límite.</p>
       {!hidden.has('lab:estimate') && preview.status === 'rejected' ? <p className="wll-lab-reasons" data-testid="lab-preview-reason"><b aria-hidden="true">✕</b> {preview.reasons.join('; ')}</p> : null}
     </section>
   );

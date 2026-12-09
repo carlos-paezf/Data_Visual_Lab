@@ -26,6 +26,9 @@ export function conflictBetween(h: Footprint, f: Footprint): string[] {
   if (isEmptyEffect(f)) return [];
   const out: string[] = [];
   for (const k of inter(h.writeKeys, [...f.writeKeys, ...f.insertKeys])) out.push(`clave ${k}`);
+  // R1-05 (A5): dos escrituras que insertan la MISMA clave nueva conflictúan por clave, salvo append contra append (esa la detecta la
+  // revalidación de invariantes tras el rebase y aborta por `invariant`).
+  if (!(h.kind === 'append' && f.kind === 'append')) for (const k of inter(h.insertKeys, f.insertKeys)) out.push(`clave ${k}`);
   for (const p of inter(touchedFiles(h), touchedFiles(f))) out.push(`archivo ${p}`);
   if (h.overwrite || f.overwrite) {
     if (h.partitions === 'all' || f.partitions === 'all') out.push('partición *');

@@ -43,6 +43,15 @@ export type ComputeValidation = { readonly ok: true; readonly config: ComputeCon
 
 /** Valida una configuración desconocida. Nunca lanza; devuelve motivos. */
 export function validateComputeConfig(input: unknown): ComputeValidation {
+  try {
+    return validateComputeConfigInner(input);
+  } catch (e) {
+    // R4-05: un getter o Proxy hostil no debe escapar como excepción.
+    return { ok: false, reasons: [`la configuración de cómputo no se pudo leer (${e instanceof Error ? e.message : 'entrada hostil'})`] };
+  }
+}
+
+function validateComputeConfigInner(input: unknown): ComputeValidation {
   const reasons: string[] = [];
   if (input === null || typeof input !== 'object') return { ok: false, reasons: ['la configuración de cómputo no es un objeto'] };
   const o = input as Record<string, unknown>;

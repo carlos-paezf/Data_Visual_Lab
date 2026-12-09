@@ -10,7 +10,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q1-1
 
-**Objetivo:** Predecir el resultado de la misma consulta en los tres perfiles (I21).
+**Objetivo:** Predecir el resultado de la misma consulta en los tres perfiles.
 
 **Contexto:** Los tres perfiles reciben los mismos ocho registros brutos y aplican las mismas reglas antes de almacenar.
 
@@ -33,7 +33,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q1-2
 
-**Objetivo:** Distinguir bruto (llegó) de lógico (publicado) y reconocer las reglas R-FEC, R-IMP, R-CLI y R-DUP.
+**Objetivo:** Distinguir bruto (llegó) de lógico (publicado) y reconocer qué regla de validación rechaza cada registro.
 
 **Contexto:** Un registro disponible en la zona de aterrizaje no está validado ni publicado.
 
@@ -98,7 +98,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Evidencia:** `cmp:logical`, `cmp:physical`
 
-**Oculta bajo el candado:** `cmp:schema`, `cmp:profiles`, `narrative:explanation`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `cmp:schema`, `cmp:profiles`, `narrative:explanation`, `metrics:tx`, `chapter:conclusion`, `chapter:limitations`
 
 ## Capítulo 2 · Tipos de datos y almacenamiento
 
@@ -654,7 +654,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Pregunta:** Con las mismas 24 filas, ¿cuántos bytes simulados ocupa el archivo en cada formato y cuál es el menor y el mayor?
 
-**Respuesta:** CSV 816, JSON 1.056, Avro 848, Parquet 848 bytes simulados: el menor es CSV y el mayor JSON. JSON paga el nombre del campo en cada fila; Avro y Parquet guardan tipos y un pie fijo de 32 bytes simulados.
+**Respuesta:** CSV 816, JSON 1.056, Avro 848, Parquet 848 bytes simulados: el menor es CSV y el mayor JSON. JSON paga el nombre del campo en cada fila; Avro guarda tipos y una CABECERA con el esquema; Parquet guarda tipos y un PIE con las estadísticas; en ambos se simulan 32 bytes fijos.
 
 **Por qué:** El tamaño depende de lo que el formato añade (nombres de campo, cabecera, pie), no de las filas, que son las mismas.
 
@@ -1070,7 +1070,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Objetivo:** Reconocer el riesgo de confiar en una estadística que no describe la versión actual del archivo.
 
-**Contexto:** F4 contiene 120.000 (Bogotá), pero la estadística de metadatos dice que su máximo es 90.000.
+**Contexto:** F4 contiene un importe mayor que el máximo que declara su estadística de metadatos.
 
 **Pregunta:** Si las estadísticas de F4 están desactualizadas (F4 se reescribió fuera del protocolo), ¿qué resultado devuelve la consulta con la política segura y con la política insegura?
 
@@ -1139,7 +1139,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q10-2
 
-**Objetivo:** Aplicar I5 e I6: un fallo antes del CAS deja current intacto y los archivos escritos como huérfanos.
+**Objetivo:** Aplicar la regla de atomicidad del commit: un fallo antes del CAS deja current intacto y los archivos escritos como huérfanos.
 
 **Contexto:** La escritura de A se inyecta con un fallo antes del CAS.
 
@@ -1402,7 +1402,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Pregunta:** Mire el manifiesto de la versión 4 y el de la versión 5: ¿cuántos archivos referencia cada una y cuántos comparten?
 
-**Respuesta:** La versión 4 referencia 4 archivos y la 5 4; comparten 3. Solo se escribió lo que cambió; el resto se reutiliza.
+**Respuesta:** La versión 4 referencia 4 archivos y la 5 4; 3 son comunes a ambas. Solo se escribió lo que cambió; el resto se reutiliza.
 
 **Por qué:** Los archivos son inmutables: una versión nueva reutiliza los que no cambian y añade o retira referencias en el manifiesto, por eso conservar versiones cuesta menos que copiar la tabla.
 
@@ -1442,7 +1442,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q12-4
 
-**Objetivo:** Entender que la retención acota el time travel y que la limpieza solo elimina archivos que ninguna versión retenida referencia (I12).
+**Objetivo:** Entender que la retención acota el time travel y que la limpieza solo elimina archivos que ninguna versión retenida referencia.
 
 **Contexto:** Se expiran las versiones anteriores a la ventana y después se eliminan los archivos de las expiradas.
 
@@ -1531,7 +1531,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Evidencia:** `snap:schema`
 
-**Oculta bajo el candado:** `code:active`, `narrative:result`, `narrative:metrics`, `narrative:explanation`, `history:results`, `inspector:step`, `metrics:query`, `snap:reads`, `snap:timeline`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `code:active`, `narrative:result`, `narrative:metrics`, `narrative:explanation`, `history:results`, `inspector:step`, `metrics:query`, `snap:reads`, `snap:timeline`, `metrics:tx`, `chapter:conclusion`, `chapter:limitations`
 
 ## Capítulo 13 · Escrituras y compactación
 
@@ -1677,7 +1677,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q14-1
 
-**Objetivo:** Observar el efecto de añadir plazas de ejecución sobre la espera de una ráfaga y reconocer la sobrecarga de la cola.
+**Objetivo:** Observar el efecto de añadir plazas de ejecución sobre la espera de una ráfaga y reconocer cuándo la cola se desborda.
 
 **Contexto:** Todas las consultas llegan a la vez, piden lo mismo y se atienden por orden de llegada; la cola admite un máximo de consultas esperando.
 
@@ -1700,7 +1700,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q14-2
 
-**Objetivo:** Reconocer que el escalado del cómputo está acotado y que el módulo no afirma escalabilidad ilimitada.
+**Objetivo:** Reconocer que el escalado del cómputo está acotado y que el módulo no promete un escalado sin tope.
 
 **Contexto:** El escalado es manual y solo admite algunos valores; un valor fuera de ese conjunto se rechaza con motivo.
 
@@ -1791,7 +1791,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q14-6
 
-**Objetivo:** Aceptar que una decisión puede resultar en «ninguna opción cumple las restricciones» y leer el motivo de cada descarte.
+**Objetivo:** Aceptar que una decisión puede no tener ganadora y leer el motivo de cada descarte.
 
 **Contexto:** W-NONE pide respuesta subsegundo con miles de clientes simultáneos y un presupuesto mínimo.
 
@@ -1868,7 +1868,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Pregunta:** El Analista pide las ventas por cliente. ¿Qué responde el motor y qué devuelve su consulta por ciudad?
 
-**Respuesta:** La consulta por cliente se rechaza («minimización: cliente: Restringido — identificador seudónimo de una persona: permite reidentificar al cruzarlo con otras fuentes; el rol Analista solo recibe agregados y dimensiones») y no devuelve ningún resultado; la consulta por ciudad devuelve Bogotá 175.000, Cali 55.000, Medellín 50.000 y es equivalente al oráculo.
+**Respuesta:** La consulta por cliente se rechaza («minimización: cliente: Restringido — identificador seudónimo de una persona: permite reidentificar al cruzarlo con otras fuentes; el rol Analista solo recibe agregados y dimensiones») y no devuelve ningún resultado; la consulta por ciudad devuelve Bogotá 175.000 (se suprimieron 2 grupo(s) con menos de 2 filas: umbral mínimo de celda) y es equivalente al oráculo.
 
 **Por qué:** El rechazo es de la solicitud, no del dato: lo que no identifica a nadie (agregados por ciudad) sí se entrega. El oráculo valida el resultado permitido, no el permiso.
 
@@ -1893,7 +1893,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Respuesta:** Recibe enmascarada: cliente. El cliente C01 se ve como h64b29c29; el importe llega en claro (100.000 para la primera fila) porque su autorización máxima (Confidencial de negocio) lo cubre.
 
-**Por qué:** Se enmascara lo que supera la autorización del rol y la máscara sale del nivel del atributo (seudónimo con hash para el restringido). El mismo cliente da siempre el mismo seudónimo, así que se pueden contar clientes sin identificarlos.
+**Por qué:** Se enmascara lo que supera la autorización del rol y la máscara sale del nivel del atributo (seudónimo con hash para el restringido). El mismo cliente da siempre el mismo seudónimo, así que se pueden contar y enlazar filas por cliente. Es SEUDONIMIZACIÓN simulada, no anonimización: el hash no lleva clave y cualquiera que pruebe los identificadores candidatos reproduce los seudónimos (ataque por diccionario).
 
 **Cómo comprobarlo:** Elija «Clasificar para enmascarar», avance hasta la lectura del Data Scientist y compare las dos tablas (sin y con enmascaramiento).
 
@@ -1914,7 +1914,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 **Pregunta:** Si el Analista pide el detalle (txn, cliente e importe), ¿qué recibe finalmente y cuál es el veredicto del oráculo?
 
-**Respuesta:** El detalle se rechaza y se le entrega el agregado por ciudad: Bogotá 175.000, Cali 55.000, Medellín 50.000, equivalente al oráculo.
+**Respuesta:** El detalle se rechaza y se le entrega el agregado por ciudad: Bogotá 175.000 (se suprimieron 2 grupo(s) con menos de 2 filas: umbral mínimo de celda), equivalente al oráculo.
 
 **Por qué:** La minimización conserva la utilidad analítica entregando solo lo necesario; el veredicto compara el agregado entregado con el esperado.
 
@@ -2000,7 +2000,7 @@ Total: 92 preguntas (88 claves de elemento).
 
 ### q15-8
 
-**Objetivo:** Reconocer la opción híbrida y el caso en que ninguna opción cumple las restricciones.
+**Objetivo:** Reconocer la opción híbrida y el caso en que no hay opción viable.
 
 **Contexto:** W-HYB combina brutos no estructurados con una capa servida a BI; W-NONE exige latencia y presupuesto incompatibles.
 

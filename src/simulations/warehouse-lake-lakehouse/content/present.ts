@@ -8,7 +8,8 @@
  */
 import type { Json, Step } from '../domain';
 import { asNum, asObject, asText } from '../state/runs';
-import { COUNTER_LABEL, fmtInt, LOCATION_LABEL, metricText, NOT_AVAILABLE, OPERATOR_LABEL, STEP_KIND_LABEL, VERDICT_LABEL } from './format';
+import { LOCATION_LABEL, NOT_AVAILABLE, OPERATOR_LABEL, STEP_KIND_LABEL, VERDICT_LABEL } from './format';
+import { COMPONENT_LABEL, fmtCost, fmtPair, fmtValue, humanText, labelKey, metadataLabel } from './narrative';
 
 export interface MaskFlags {
   readonly result: boolean;
@@ -64,15 +65,16 @@ export function maskFlags(step: Step, hidden: ReadonlySet<string>): MaskFlags {
   };
 }
 
-const cell = (v: Json): string => (typeof v === 'number' ? fmtInt(v) : v === null ? NOT_AVAILABLE : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const cell = (v: Json): string => fmtValue(v);
 
+/** Pares «Rótulo: valor» de un conjunto de datos del paso, con rótulos del dominio y formato por tipo de dato. */
 function pairs(o: Readonly<Record<string, Json>>, skip: readonly string[] = []): string {
-  return Object.entries(o).filter(([k]) => !skip.includes(k)).map(([k, v]) => `${COUNTER_LABEL[k] ?? k}: ${cell(v)}`).join(' · ');
+  return Object.entries(o).filter(([k]) => !skip.includes(k)).map(([k, v]) => fmtPair(k, v)).join(' · ');
 }
 
 function inputSummary(step: Step): string {
   if (step.kind === 'query-operator') {
-    const params = Object.entries(asObject(step.input['params'])).map(([k, v]) => `${k}=${Array.isArray(v) ? `[${(v as Json[]).map(cell).join(', ')}]` : cell(v as Json)}`).join(' · ');
+    const params = Object.entries(asObject(step.input['params'])).map(([k, v]) => fmtPair(k, v as Json).replace(/^./, (c) => c.toLowerCase())).join(' · ');
     return `${asText(step.input['operator'])}${params ? ` (${params})` : ''}`;
   }
   if (step.kind === 'validate') return `registro ${asText(step.input['record'])} · transacción ${asText(step.input['txn'])} · cliente ${asText(step.input['cliente'])} · importe ${cell(step.input['importe'])} · fecha ${asText(step.input['fecha'])}`;
@@ -84,17 +86,17 @@ function resultSummary(step: Step): string {
   if (step.kind === 'verdict') {
     const kind = asText(o['kind']);
     const reason = asText(o['reason']);
-    return `${VERDICT_LABEL[kind] ?? kind}${reason ? ` · ${reason}` : ''}`;
+    return `${VERDICT_LABEL[kind] ?? kind}${reason ? ` · ${humanText(reason)}` : ''}`;
   }
   if (step.kind === 'query-operator') {
     const c = pairs(asObject(o['counters']));
-    const rows = Array.isArray(o['rows']) ? (o['rows'] as Json[]).map((r) => Object.entries(asObject(r)).map(([k, v]) => `${k} = ${cell(v)}`).join(', ')).join(' | ') : '';
+    const rows = Array.isArray(o['rows']) ? (o['rows'] as Json[]).map((r) => Object.entries(asObject(r)).map(([k, v]) => `${k} = ${fmtValue(v, k)}`).join(', ')).join(' | ') : '';
     return `${c}${rows ? ` · filas: ${rows}` : ''}`;
   }
   if (step.kind === 'validate') {
     const st = asText(o['status']);
     const reason = asText(o['reason']);
-    return st === 'valid' ? 'válido' : `${st.startsWith('duplicate') ? 'duplicado' : 'rechazado'} · ${asText(o['rule'])}${reason ? ` · ${reason}` : ''}`;
+    return st === 'valid' ? 'válido' : `${st.startsWith('duplicate') ? 'duplicado' : 'rechazado'} · ${asText(o['rule'])}${reason ? ` · ${humanText(reason)}` : ''}`;
   }
   return pairs(o) || '—';
 }
@@ -102,23 +104,22 @@ function resultSummary(step: Step): string {
 function metricsSummary(step: Step): string {
   const entries = Object.entries(step.metrics);
   if (entries.length === 0) return 'sin métricas en este paso';
-  return entries.map(([k, v]) => `${COUNTER_LABEL[k] ?? k}: ${v === null ? `${NOT_AVAILABLE} (${step.metricReasons[k] ?? 'sin motivo'})` : metricText(v)}`).join(' · ');
+  return entries.map(([k, v]) => `${labelKey(k).replace(/\s*\(milli-uc\)/, '')}: ${v === null ? `${NOT_AVAILABLE} (${humanText(step.metricReasons[k] ?? 'sin motivo')})` : (/milli-uc/.test(k) ? fmtCost(v) : fmtValue(v, k))}`).join(' · ');
 }
-
 export function presentStep(step: Step, hidden: ReadonlySet<string> = new Set()): PresentedStep {
   const flags = maskFlags(step, hidden);
   return {
     label: stepLabel(step),
     location: LOCATION_LABEL[step.location] ?? step.location,
-    component: step.component === 'variant' ? 'Preparación' : step.component,
+    component: step.component === 'variant' ? 'Preparación' : (COMPONENT_LABEL[step.component] ?? OPERATOR_LABEL[step.component] ?? step.component),
     operation: step.kind === 'query-operator' ? (OPERATOR_LABEL[step.component] ?? step.component) : (STEP_KIND_LABEL[step.kind] ?? step.kind),
-    metadataUsed: step.metadataUsed.length > 0 ? step.metadataUsed.join(', ') : 'ninguno',
+    metadataUsed: step.metadataUsed.length > 0 ? step.metadataUsed.map(metadataLabel).join(', ') : 'ninguno',
     input: flags.input ? null : inputSummary(step),
     result: flags.result ? null : resultSummary(step),
     metrics: flags.metrics ? null : metricsSummary(step),
     code: flags.code ? null : step.codeRef,
-    explanation: flags.explanation ? null : step.explanation,
-    limitation: flags.explanation ? null : step.limitation,
+    explanation: flags.explanation ? null : humanText(step.explanation),
+    limitation: flags.explanation ? null : humanText(step.limitation),
     flags,
   };
 }

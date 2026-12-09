@@ -38,7 +38,10 @@ describe('E15-governance', () => {
     const city = m.reads.find((r) => r.id === 'analyst-city')!;
     expect(city.allowed).toBe(true);
     expect(city.verdict).toBe('equivalent');
-    expect(city.rowsShown!.map((r) => r['sum(importe)'])).toEqual([175000, 55000, 50000]);
+    // R2-06: Medellín y Cali tienen una sola venta (< k = 2): se suprimen y la supresión es visible.
+    expect(city.rowsShown!.map((r) => r['sum(importe)'])).toEqual([175000]);
+    expect(city.suppressed).toMatchObject({ groups: 2, minGroupSize: 2 });
+    expect(city.suppressed!.reason).toMatch(/suprimieron 2 grupo/);
     const client = m.reads.find((r) => r.id === 'analyst-client')!;
     expect(client.allowed).toBe(false);
     expect(client.rowsShown).toBeNull();

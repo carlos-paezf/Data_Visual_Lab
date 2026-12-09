@@ -8,7 +8,7 @@ import type {
   ColumnStats, DataFile, DeleteFileRef, FileFormat, FileRef, MutationHooks, ObjectStore, Row, Scalar, Schema, StatsByField,
   StoredObject, TableSnapshot, TraceEvent,
 } from '../contract';
-import { isDataFile } from '../contract';
+import { isDataFile, partitionValueOf } from '../contract';
 import type { Footprint, TableMetadata, TableProfile, TableState, Version } from './types';
 
 export const EMPTY_FOOTPRINT: Footprint = {
@@ -40,7 +40,7 @@ export const keyTupleString = (key: readonly Scalar[]): string => JSON.stringify
 export function partitionOf(row: Row, spec: readonly string[]): Record<string, string> | null {
   if (spec.length === 0) return null;
   const p: Record<string, string> = {};
-  for (const c of spec) p[c] = String(row[c] ?? null);
+  for (const c of spec) p[c] = partitionValueOf(row[c]); // centinela único compartido con el almacén (R1-01)
   return p;
 }
 export const partitionLabel = (p: Readonly<Record<string, string>> | null): string =>
@@ -234,7 +234,7 @@ export function createTable(opts: CreateTableOptions): CreateTableResult {
         current: 0, lastVersionId: 0, properties: opts.properties ?? {},
       },
       store: opts.store ?? emptyStore(), clock: 1, profile, fileFormat: opts.fileFormat ?? (profile === 'warehouse' ? 'segment' : 'parquet'),
-      rowsPerGroup: rpg.value, rowsPerFile: rpf.value, nextFileSeq: 1, pendingDeletion: [], storeLost: false, hooks: opts.hooks ?? {},
+      rowsPerGroup: rpg.value, rowsPerFile: rpf.value, nextFileSeq: 1, pendingDeletion: [], storeLost: false, hooks: opts.hooks ?? {}, publishedHandles: [],
     };
     return {
       status: 'ok', state,

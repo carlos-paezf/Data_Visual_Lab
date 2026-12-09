@@ -61,3 +61,9 @@ desarrollo recargando en caliente; cinco fallos de WebKit no pudieron atribuirse
 5. Los fallos se clasifican por separado: producto, entorno, prueba y edición concurrente. Los resultados originales
    se conservan; una repetición aislada que pasa se registra como «repetido», nunca como ejecución limpia.
 6. No se repite la regresión completa de forma sucesiva sin cambios relevantes entre ejecuciones.
+
+### Enlaces de dependencias en copias de trabajo (desde la Fase 8)
+
+Un worktree o copia que enlace `node_modules` (junction o symlink) al del proyecto se limpia retirando primero el
+enlace (`cmd /c rmdir <copia>\node_modules`) y solo después la carpeta. Un borrado recursivo que siga el enlace
+destruye las dependencias del proyecto principal (incidente F8-G).

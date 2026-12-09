@@ -72,7 +72,7 @@ export const ch02: ChapterModule = {
       `${CLASSES}. Los ${TABULAR.length} primeros tienen filas que un motor puede leer; los ${OPAQUE.length} opacos no (objeto opaco: el motor de consulta no lo lee).`,
       'La estructura depende del contenido (columnas fijas, contenido autodescrito o ninguno), no de la carpeta ni del tamaño: el almacén los guarda con el mismo mecanismo.',
       ['Creer que JSON es «no estructurado» porque no es una tabla.', 'Creer que un objeto es más «estructurado» cuanto más pequeño es.', 'Creer que la carpeta decide la estructura.'],
-      ['storage:objects', 'storage:tree'], []),
+      ['storage:objects', 'storage:tree'], [], ['opacos no (objeto', 'no la carpeta ni el tamaño']),
     q('q2-2', 2, 'Una consulta de suma de importes sobre la carpeta de objetos no estructurados: ¿cuántos archivos candidatos encuentra y qué valor devuelve?',
       'Entender que un objeto opaco está guardado pero no es consultable por un motor de consulta.',
       'La carpeta contiene un documento y una imagen; ningún archivo tiene columnas.',
@@ -104,7 +104,7 @@ export const ch02: ChapterModule = {
       `En común: una ruta, un tamaño en bytes SIMULADOS y la forma de listarlos. Los distingue el contenido: el Parquet tiene esquema, filas (${fmtInt(TABULAR.find((o) => o.format === 'parquet')?.rows ?? 0)}) y estadísticas; el documento es un objeto opaco y ${fmtInt(OPAQUE.length)} de los ${fmtInt(OBJS.length)} objetos del almacén ${OPAQUE.length === 1 ? 'es' : 'son'} así.`,
       'El almacén de objetos ofrece persistencia; la capacidad de consulta la da el formato que el motor entiende, no el hecho de estar guardado.',
       ['Creer que un almacén de objetos es una base de datos.', 'Creer que el tamaño en bytes indica cuánta información útil hay.'],
-      ['storage:objects', 'storage:tree'], []),
+      ['storage:objects', 'storage:tree'], [], ['la forma de listarlos']),
   ],
   elementKeys: { ...STORAGE_KEYS },
 };

@@ -52,6 +52,7 @@ export const ch04: ChapterModule = {
     limitations: [
       PROFILE_LIMIT,
       'Decisión del escenario: el trabajo de escritura (actualizar T001 e insertar T009) es el cambio E4 de S1, ejecutado por pasos; el estado intermedio es observable por diseño de la simulación y no describe a todo Lake (con un formato de tabla encima el perfil sería otro).',
+      'Pérdida de actualización (lost update): sin formato de tabla el Lake no tiene CAS ni detección de conflictos, así que dos trabajos concurrentes que reescriben los mismos datos no se avisan: el último en escribir pisa al otro sin error. No es un fallo de este escenario sino la lección: los formatos de tabla (capítulos 10 y 11) existen para detectarlo.',
       'El catálogo del escenario es técnico (ruta, formato, esquema, archivos activos): no modela dueños, políticas ni linaje, que son gobernanza y no están en el perfil.',
       'Lo que el oráculo considera «publicado» es la tabla antes del archivo suelto; que ese archivo deba o no publicarse es una decisión de quien opera la carpeta, no del motor.',
       'Bytes y tiempos son SIMULADOS.',
@@ -89,7 +90,7 @@ export const ch04: ChapterModule = {
       `Nada: el almacén guarda los ${INGEST_RECORDS} registros tal como llegaron. El esquema lo declara quien lee y se aplica al leer cada archivo; si el lector declara otro, lee otra cosa de los mismos archivos.`,
       'Schema-on-read mueve la validación a la lectura: no significa «sin esquema», significa que el esquema se aplica después.',
       ['Creer que un Lake no tiene esquema.', 'Creer que guardar un archivo lo valida.', 'Creer que el esquema está escrito en la carpeta.'],
-      ['storage:objects'], [...RESULT_SURFACES]),
+      ['storage:objects'], [...RESULT_SURFACES], ['tal como llegaron', 'se aplica al leer cada archivo']),
     q('q4-4', 4, 'Sobre la misma carpeta, ¿qué total devuelve el lector que lista y cuál el motor que consulta con catálogo?',
       'Ver que el catálogo define qué archivos cuentan como publicados.',
       'Alguien dejó en la carpeta un archivo con una venta que nunca se registró en el catálogo.',
@@ -113,7 +114,7 @@ export const ch04: ChapterModule = {
       'Porque el motor lee lo que hay en la carpeta en ese instante; el problema es que la escritura del trabajo no se publica de una vez. El oráculo marca la divergencia respecto del estado esperado, no un error del plan.',
       'La causa está en la escritura (varios pasos visibles) y no en la lectura: hace falta un protocolo de publicación para que el cambio sea atómico.',
       ['Creer que el motor debería «esperar» a que termine el trabajo.', 'Creer que reintentar la consulta arregla el estado intermedio.'],
-      ['storage:tree'], [...RESULT_SURFACES]),
+      ['storage:tree'], [...RESULT_SURFACES], ['no se publica de una vez', 'estado esperado']),
   ],
   elementKeys: { ...STORAGE_KEYS, ...META_KEYS },
 };

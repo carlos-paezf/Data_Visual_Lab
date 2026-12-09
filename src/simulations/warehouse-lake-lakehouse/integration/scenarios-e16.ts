@@ -102,7 +102,7 @@ export function buildLabRun(sel: LabSelection, variantId: string): RunResult {
       kind: 'lab-stage', location: 'engine', component: 'solicitud',
       input: { parameters: Object.keys(res.requested).length }, output: { requested: j(res.requested), capacity },
       metrics: { parametersRequested: Object.keys(res.requested).length },
-      code: sel.params,
+      code: res.requested, // ya normalizado a primitivos: un BigInt o un ciclo del borrador no rompe la serialización (R4-08)
       explanation: 'El estudiante pide valores; todavía no se ejecuta nada. Lo solicitado puede ser hostil o incoherente (fuera de rango, de otro tipo, desconocido): el dominio nunca lo ejecuta tal cual, primero lo sanea y lo hace coherente.',
       limitation: `La capacidad oficial del laboratorio es ${LAB_CAPACITY.official} registros y la experimental ${LAB_CAPACITY.experimental}; el cálculo ocurre en el navegador. ${SIM_LIMIT}`,
     }));
@@ -328,15 +328,20 @@ export function buildIncidentRun(id: number, variantId: string = incidentVariant
 
 /* ───────────── Registro ───────────── */
 
+// R4-01: leer `opts` puede lanzar (getter o Proxy hostil); el constructor nunca lanza, devuelve `rejected`.
 function labBuilder(opts: ScenarioOptions): RunResult {
-  const p = prepare(opts, E16_LAB_VARIANTS);
-  if (typeof p === 'string') return { status: 'rejected', reason: p };
-  return buildLabRun(defaultsOf(p.variant), p.variant);
+  return guard(() => {
+    const p = prepare(opts, E16_LAB_VARIANTS);
+    if (typeof p === 'string') return { status: 'rejected', reason: p };
+    return buildLabRun(defaultsOf(p.variant), p.variant);
+  });
 }
 function incidentBuilder(opts: ScenarioOptions): RunResult {
-  const p = prepare(opts, E16_INCIDENT_VARIANTS);
-  if (typeof p === 'string') return { status: 'rejected', reason: p };
-  return buildIncidentRun(Number(p.variant.slice('incidente-'.length)), p.variant);
+  return guard(() => {
+    const p = prepare(opts, E16_INCIDENT_VARIANTS);
+    if (typeof p === 'string') return { status: 'rejected', reason: p };
+    return buildIncidentRun(Number(p.variant.slice('incidente-'.length)), p.variant);
+  });
 }
 
 export const E_BUILDERS_16: EBuilders = { 'E16-lab': labBuilder, 'E16-incident': incidentBuilder };

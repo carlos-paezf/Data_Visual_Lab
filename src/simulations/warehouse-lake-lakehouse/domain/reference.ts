@@ -324,7 +324,7 @@ export function oracleEvaluate(query: Query, source: OracleSource): OracleResult
 /* ───────────── Veredicto motor vs. oráculo ───────────── */
 
 export type Verdict =
-  | { readonly kind: 'equivalent' }
+  | { readonly kind: 'equivalent'; readonly notes?: readonly string[] }
   | { readonly kind: 'divergent'; readonly architecture: ProfileId | null; readonly reason: string; readonly keys: readonly string[] }
   | { readonly kind: 'not-evaluable'; readonly reason: string };
 
@@ -341,7 +341,15 @@ const cellText = (c: ResultCell): string => (isRatio(c) ? `${c.num}/${c.den}` : 
  * Compara el resultado del motor con el del oráculo por clave de grupo: filas, columnas, agregados, ausencia de
  * pérdidas y de duplicados. `architecture` solo rotula el veredicto.
  */
-export function compareWithOracle(query: Query, source: OracleSource, engine: QueryResult, architecture: ProfileId | null = null): Verdict {
+export function compareWithOracle(
+  query: Query, source: OracleSource, engine: QueryResult, architecture: ProfileId | null = null,
+  /** Enmascarador de la política (inyectado: el oráculo no importa la clasificación). Sin él, un resultado enmascarado no es comparable. */
+  maskRows?: (rows: readonly ResultRow[], masked: readonly string[]) => readonly ResultRow[],
+): Verdict {
+  // R4-03: si el motor rechazó la consulta por inválida (validación contra el esquema), no hay nada que comparar: no es una divergencia.
+  if (engine.status === 'error' && engine.kind === 'invalid-query') {
+    return { kind: 'not-evaluable', reason: `la consulta no es válida para el esquema (${engine.detail}${engine.problems && engine.problems.length > 0 ? `: ${engine.problems.join('; ')}` : ''}); el oráculo no la evalúa` };
+  }
   const exp = oracleEvaluate(query, source);
   if (exp.status === 'not-evaluable') return { kind: 'not-evaluable', reason: exp.reason };
   if (engine.status === 'unavailable') return { kind: 'not-evaluable', reason: `el motor informó «no disponible» (${engine.reason}): ${engine.detail}` };
@@ -363,13 +371,22 @@ export function compareWithOracle(query: Query, source: OracleSource, engine: Qu
     mine.set(k, [...(mine.get(k) ?? []), r]);
   }
   const theirs = new Map<string, ResultRow[]>();
-  for (const r of exp.rows) {
+  // La decisión de acceso puede enmascarar columnas (R2-05) y suprimir grupos pequeños (R2-06): el oráculo se enmascara igual y
+  // solo se admite la ausencia de tantos grupos como el motor declaró suprimidos (nunca una pérdida silenciosa).
+  if (engine.masked && engine.masked.length > 0 && !maskRows) return { kind: 'not-evaluable', reason: 'el resultado llegó enmascarado y no se proveyó el enmascarador de la política para compararlo' };
+  const expRows = engine.masked && engine.masked.length > 0 && maskRows ? maskRows(exp.rows, engine.masked) : exp.rows;
+  let suppressedLeft = engine.suppressed?.groups ?? 0;
+  for (const r of expRows) {
     const k = keyOf(r);
     theirs.set(k, [...(theirs.get(k) ?? []), r]);
   }
   for (const [k, rs] of theirs) {
     const m = mine.get(k);
     if (!m) {
+      if (suppressedLeft >= rs.length) {
+        suppressedLeft -= rs.length;
+        continue;
+      }
       bad.push(k);
       notes.push(`pérdida: falta ${k}`);
       continue;
@@ -394,6 +411,8 @@ export function compareWithOracle(query: Query, source: OracleSource, engine: Qu
       notes.push(`fila sobrante: ${k}`);
     }
   }
-  if (bad.length === 0) return { kind: 'equivalent' };
-  return { kind: 'divergent', architecture, reason: notes.join('; '), keys: [...new Set(bad)] };
+  // R1-03: un archivo cuyo objeto cambió fuera del protocolo y SE ABRIÓ queda registrado; si se descartó sin abrir solo lo detecta el oráculo.
+  const mism = engine.trace.versionMismatches ?? [];
+  if (bad.length === 0) return mism.length > 0 ? { kind: 'equivalent', notes: mism.map((m) => `versión del archivo distinta de la declarada: ${m}`) } : { kind: 'equivalent' };
+  return { kind: 'divergent', architecture, reason: [...notes, ...mism.map((m) => `versión del archivo distinta de la declarada: ${m}`)].join('; '), keys: [...new Set(bad)] };
 }

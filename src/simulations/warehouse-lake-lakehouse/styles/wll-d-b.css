@@ -22,6 +22,6 @@
   .wll-schema-table col.col-id { width: 9.5em; }
   .wll-schema-table col.col-type { width: 9em; }
   .wll-schema-table col.col-req { width: 8em; }
-  .wll-schema-table th.col-id, .wll-schema-table td.col-id { text-align: left; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .wll-schema-table th, .wll-schema-table td { overflow-wrap: anywhere; }
+  .wll-schema-table th.col-id, .wll-schema-table td.col-id { text-align: left; font-variant-numeric: tabular-nums; overflow-wrap: break-word; white-space: nowrap; }
+  .wll-schema-table th, .wll-schema-table td { overflow-wrap: break-word; }
 }

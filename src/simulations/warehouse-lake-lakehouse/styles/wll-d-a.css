@@ -15,5 +15,5 @@
   .wll-active-mark { font-weight: 700; white-space: nowrap; }
   .wll-storage .mono { font-family: var(--mono, ui-monospace, monospace); font-size: max(0.9em, 12px); }
   .wll-storage .wll-table-wrap { max-height: clamp(120px, 24vh, 240px); }
-  .wll-storage .wll-table th, .wll-storage .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-storage .wll-table th, .wll-storage .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: break-word; }
 }

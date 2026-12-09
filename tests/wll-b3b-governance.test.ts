@@ -82,7 +82,9 @@ describe('autorización y auditoría', () => {
     expect(ok.status).toBe('ok');
     if (ok.status === 'ok') {
       const by = Object.fromEntries(ok.rows.map((r) => [r['ciudad'], r['sum(importe)']]));
-      expect(by).toEqual({ Bogotá: 175000, Medellín: 50000, Cali: 55000 });
+      // R2-06: el analista solo recibe celdas con al menos 2 filas; Medellín y Cali (1 venta cada una) se suprimen, de forma visible.
+      expect(by).toEqual({ Bogotá: 175000 });
+      expect(ok.suppressed).toMatchObject({ groups: 2, minGroupSize: 2 });
       expect(ok.columns).not.toContain('cliente');
     }
     const no = runQuery(BY_CLIENT, ctx);
@@ -101,7 +103,7 @@ describe('autorización y auditoría', () => {
     expect(e.map((x) => x.decision)).toEqual(['allowed', 'denied']);
     expect(e[1]).toMatchObject({ role: 'analyst', zone: 'published', object: 'fact_ventas', seq: 2 });
     expect(e[1]?.reason.length).toBeGreaterThan(10);
-    expect(audit.summary()).toEqual({ allowed: 1, denied: 1, total: 2 });
+    expect(audit.summary()).toEqual({ allowed: 1, denied: 1, errors: 0, total: 2 });
     expect(() => { (e as unknown as unknown[]).push(1); }).toThrow(); // copia inmutable
   });
 
@@ -150,10 +152,11 @@ describe('autorización y auditoría', () => {
   it('retención derivada de la clasificación y resumen de gobernanza', () => {
     const w = world();
     const imp = retentionImpact(w.store, 10_000_000);
+    if (imp.affected === null) throw new Error(imp.reason);
     expect(imp.affected.length).toBe(imp.examined); // todo es más antiguo que la ventana más corta
     expect(retentionImpact(w.store, 5).affected).toEqual([]);
-    expect(Object.values(imp.windows)[0]).toBe(retentionTicksOf('cliente'));
-    expect(retentionImpact(w.store, 100, 10).affected.length).toBe(imp.examined);
+    expect(Object.values(imp.windows!)[0]).toBe(retentionTicksOf('cliente'));
+    expect(retentionImpact(w.store, 100, 10).affected?.length).toBe(imp.examined);
     const audit = createAuditLog();
     const cat = registerFromStore(EMPTY_CATALOG, w.store, { tableId: 'fact_ventas', location: 'fact_ventas/', schema: FACT_SCHEMA }, 1);
     const s = governanceSummary(cat, audit, imp);

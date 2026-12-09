@@ -4,6 +4,7 @@
  * Los controles son SIMULADOS: no protegen nada real y no sustituyen a un sistema de gestión de identidades.
  * `authorizer` es compatible con `ExecContext.authorize` del ejecutor de consultas.
  */
+import { checkBoundedInt } from '../../../shared/numeric';
 import type { ObjectStore } from './contract';
 import { isDataFile } from './contract';
 import {
@@ -14,13 +15,13 @@ import {
   classificationText,
   kindOfColumn,
   levelOfColumn,
-  maskValue,
   opaqueRetentionTicks,
   retentionTicksOfColumns,
 } from './classification';
 import type { Catalog } from './catalog';
-import type { AccessRequest as ExecAccessRequest } from './query/executor';
-import type { Query, ResultRow } from './types';
+import type { AccessDecisionLite as ExecAccessDecision, AccessRequest as ExecAccessRequest, ExecContext } from './query/executor';
+import { baseColumnsOf } from './query/validate';
+import type { Query } from './types';
 import { deepFreeze } from './util';
 
 /* ───────────── Roles y zonas ───────────── */
@@ -71,10 +72,12 @@ export interface AccessAttempt {
   readonly zone: Zone;
   /** Tabla, ruta u objeto al que se accede. */
   readonly object: string;
-  /** Columnas de salida y de filtro (`fn(col)` = agregado). */
+  /** Columnas BASE tocadas (salida, agrupación y filtros): `fn(col)` = agregado real, nunca un alias. */
   readonly columns: readonly string[];
   /** Objeto no estructurado del Lake (documento o imagen): se clasifica por tipo. */
   readonly opaqueKind?: 'document' | 'image';
+  /** `false` = consulta de filas sin agrupar ni agregar (los roles de solo agregados la rechazan). Omitido = no se evalúa. */
+  readonly grouped?: boolean;
 }
 
 export interface AccessDecision {
@@ -85,45 +88,103 @@ export interface AccessDecision {
   readonly columns: readonly string[];
   /** Columnas que se entregan enmascaradas (solo con `allowed`). */
   readonly masked: readonly string[];
+  /** Tamaño mínimo de grupo para entregar una celda agregada (k); `null` = sin umbral. Solo con `allowed`. */
+  readonly minGroupSize: number | null;
   readonly reason: string;
 }
 
 const UNKNOWN_ROLE_REASON = 'rol desconocido: se deniega por defecto';
+/** Umbral mínimo de celda para los roles de solo agregados (R2-06): los grupos con menos filas se suprimen. */
+export const MIN_GROUP_SIZE = 2;
+/** Funciones que devuelven un valor concreto de una fila (no una cifra resumida): sobre identificadores reidentifican (R2-06). */
+const VALUE_PICKING_FNS: readonly string[] = ['min', 'max', 'first', 'last', 'any', 'any_value', 'arbitrary', 'head', 'mode'];
 
-const deny = (a: AccessAttempt, reason: string): AccessDecision => deepFreeze({ allowed: false, role: a.role, zone: a.zone, object: a.object, columns: [...a.columns], masked: [], reason });
+/** Decisiones producidas por `decideAccess`: `AuditLog.record` solo acepta estas (R2-13). */
+const PRODUCED = new WeakSet<object>();
 
-/** Decide un acceso. Pura y total: nunca lanza; lo desconocido se deniega. */
+const asText = (v: unknown): string => (typeof v === 'string' ? v : '(no válido)');
+const safeColumns = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : '(no válido)')) : []);
+
+function finish(d: AccessDecision): AccessDecision {
+  const frozen = deepFreeze(d);
+  PRODUCED.add(frozen);
+  return frozen;
+}
+
+/** Lee sin lanzar (la solicitud puede ser un objeto hostil con propiedades que fallan al leerse). */
+const peek = (get: () => unknown): unknown => {
+  try {
+    return get();
+  } catch {
+    return undefined;
+  }
+};
+
+const deny = (a: Partial<AccessAttempt> | null | undefined, reason: string): AccessDecision =>
+  finish({
+    allowed: false, role: asText(peek(() => a?.role)) as RoleId, zone: asText(peek(() => a?.zone)) as Zone, object: asText(peek(() => a?.object)),
+    columns: safeColumns(peek(() => a?.columns)), masked: [], minGroupSize: null, reason,
+  });
+
+const isTextList = (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** Decide un acceso. Pura y total, FAIL-CLOSED: nunca lanza; lo desconocido, mal formado o inesperado se deniega. */
 export function decideAccess(a: AccessAttempt): AccessDecision {
+  try {
+    return decide(a);
+  } catch (e) {
+    return deny(a, `error interno al decidir el acceso (${e instanceof Error ? e.message : 'desconocido'}): se deniega por defecto`);
+  }
+}
+
+function decide(a: AccessAttempt): AccessDecision {
+  if (a === null || typeof a !== 'object') return deny(null, 'solicitud de acceso no válida: se deniega por defecto');
+  if (typeof a.role !== 'string') return deny(a, UNKNOWN_ROLE_REASON);
   const p = policyOf(a.role);
   if (!p) return deny(a, UNKNOWN_ROLE_REASON);
-  if (!p.zones.includes(a.zone)) return deny(a, `el rol ${p.label} no accede a la zona «${ZONE_LABEL[a.zone] ?? String(a.zone)}»`);
+  if (typeof a.zone !== 'string' || !Object.hasOwn(ZONE_LABEL, a.zone)) return deny(a, `zona desconocida «${asText(a.zone)}»: se deniega por defecto`);
+  if (!p.zones.includes(a.zone)) return deny(a, `el rol ${p.label} no accede a la zona «${ZONE_LABEL[a.zone]}»`);
+  if (!isTextList(a.columns)) return deny(a, 'las columnas de la solicitud no son una lista de textos: se deniega por defecto');
+  const columns = a.columns;
   if (a.zone === 'audit-log' || a.zone === 'catalog') {
-    return deepFreeze({ allowed: true, role: a.role, zone: a.zone, object: a.object, columns: [...a.columns], masked: [], reason: `${p.label} lee ${ZONE_LABEL[a.zone]}` });
+    return finish({ allowed: true, role: a.role, zone: a.zone, object: asText(a.object), columns: [...columns], masked: [], minGroupSize: null, reason: `${p.label} lee ${ZONE_LABEL[a.zone]}` });
   }
-  const columns = Array.isArray(a.columns) ? a.columns : [];
   const masked: string[] = [];
   const problems: string[] = [];
   if (a.opaqueKind !== undefined) {
-    const lvl = OPAQUE_KIND_CLASSIFICATION[a.opaqueKind];
+    const lvl = typeof a.opaqueKind === 'string' && Object.hasOwn(OPAQUE_KIND_CLASSIFICATION, a.opaqueKind) ? OPAQUE_KIND_CLASSIFICATION[a.opaqueKind] : undefined;
     if (!lvl) return deny(a, 'tipo de objeto no estructurado desconocido: se deniega por defecto');
     if (lvl.rank > p.clearanceRank) problems.push(`los objetos ${a.opaqueKind === 'document' ? 'de tipo documento' : 'de tipo imagen'} están clasificados como ${lvl.label}`);
   }
+  if (p.aggregatesOnly && a.grouped === false) {
+    problems.push(`minimización: el rol ${p.label} solo recibe agregados y dimensiones; una consulta de filas sin agrupar no se entrega`);
+  }
   for (const c of columns) {
     const lvl = levelOfColumn(c);
-    const aggregated = baseAttribute(c) !== c;
+    const base = baseAttribute(c);
+    const aggregated = base !== c;
     if (p.aggregatesOnly && !aggregated && kindOfColumn(c) === 'identifier') {
-      problems.push(`minimización: ${classificationText(baseAttribute(c))}; el rol ${p.label} solo recibe agregados y dimensiones`);
+      problems.push(`minimización: ${classificationText(base)}; el rol ${p.label} solo recibe agregados y dimensiones`);
       continue;
+    }
+    if (p.aggregatesOnly && aggregated && base !== '*' && kindOfColumn(c) === 'identifier') {
+      const fn = c.slice(0, c.indexOf('('));
+      if (VALUE_PICKING_FNS.includes(fn)) {
+        problems.push(`minimización: ${fn}(${base}) devolvería un valor concreto del identificador (${classificationText(base)}); el rol ${p.label} solo recibe agregados y dimensiones`);
+        continue;
+      }
     }
     if (lvl.rank > p.clearanceRank) {
       if (p.aboveClearance === 'mask' && !aggregated) masked.push(c);
-      else problems.push(`minimización: ${classificationText(baseAttribute(c))}; supera la autorización del rol ${p.label}`);
+      else problems.push(`minimización: ${classificationText(base)}; supera la autorización del rol ${p.label}`);
     }
   }
   if (problems.length > 0) return deny(a, problems.join('; '));
   const where = ZONE_LABEL[a.zone];
   const note = masked.length > 0 ? `; se entregan enmascaradas: ${masked.join(', ')}` : '';
-  return deepFreeze({ allowed: true, role: a.role, zone: a.zone, object: a.object, columns: [...columns], masked, reason: `${p.label} accede a ${where}${note}` });
+  const k = p.aggregatesOnly ? MIN_GROUP_SIZE : null;
+  const kNote = k !== null ? `; los grupos con menos de ${k} filas se suprimen (umbral mínimo de celda)` : '';
+  return finish({ allowed: true, role: a.role, zone: a.zone, object: asText(a.object), columns: [...columns], masked, minGroupSize: k, reason: `${p.label} accede a ${where}${note}${kNote}` });
 }
 
 /* ───────────── Auditoría ───────────── */
@@ -131,7 +192,8 @@ export function decideAccess(a: AccessAttempt): AccessDecision {
 export interface AuditEntry {
   /** Orden de registro (1, 2, …): reloj lógico de la auditoría. */
   readonly seq: number;
-  readonly decision: 'allowed' | 'denied';
+  /** `error` = el intento fue válido para la política pero la consulta falló (inválida, versión o tabla desconocida…). */
+  readonly decision: 'allowed' | 'denied' | 'error';
   readonly role: RoleId;
   readonly zone: Zone;
   readonly object: string;
@@ -143,23 +205,37 @@ export interface AuditEntry {
 export interface AuditLog {
   /** Copia inmutable del registro actual (solo se añade, nunca se borra ni se edita). */
   readonly entries: () => readonly AuditEntry[];
+  /**
+   * Registra una decisión. API INTERNA del módulo (R2-13): solo acepta decisiones producidas por `decideAccess`; una decisión
+   * fabricada a mano lanza un error y no se registra.
+   */
   readonly record: (d: AccessDecision) => AuditEntry;
-  readonly summary: () => { readonly allowed: number; readonly denied: number; readonly total: number };
+  /** Registra un intento cuyo resultado fue un error de ejecución (no una decisión de la política). */
+  readonly recordError: (a: AccessAttempt, detail: string) => AuditEntry;
+  readonly summary: () => { readonly allowed: number; readonly denied: number; readonly errors: number; readonly total: number };
 }
 
 /** Registro de auditoría de solo anexado. No se puede desactivar desde esta API (declarado). */
 export function createAuditLog(): AuditLog {
   const items: AuditEntry[] = [];
+  const push = (e: Omit<AuditEntry, 'seq'>): AuditEntry => {
+    const entry: AuditEntry = deepFreeze({ seq: items.length + 1, ...e });
+    items.push(entry);
+    return entry;
+  };
   return {
     entries: () => deepFreeze(items.slice()),
     record(d) {
-      const e: AuditEntry = deepFreeze({ seq: items.length + 1, decision: d.allowed ? 'allowed' : 'denied', role: d.role, zone: d.zone, object: d.object, columns: [...d.columns], masked: [...d.masked], reason: d.reason });
-      items.push(e);
-      return e;
+      if (d === null || typeof d !== 'object' || !PRODUCED.has(d)) throw new Error('la bitácora solo registra decisiones producidas por decideAccess');
+      return push({ decision: d.allowed ? 'allowed' : 'denied', role: d.role, zone: d.zone, object: d.object, columns: [...d.columns], masked: [...d.masked], reason: d.reason });
+    },
+    recordError(a, detail) {
+      return push({ decision: 'error', role: asText(a?.role) as RoleId, zone: asText(a?.zone) as Zone, object: asText(a?.object), columns: safeColumns(a?.columns), masked: [], reason: detail });
     },
     summary() {
       const denied = items.filter((e) => e.decision === 'denied').length;
-      return { allowed: items.length - denied, denied, total: items.length };
+      const errors = items.filter((e) => e.decision === 'error').length;
+      return { allowed: items.length - denied - errors, denied, errors, total: items.length };
     },
   };
 }
@@ -171,12 +247,28 @@ export function auditedDecision(a: AccessAttempt, audit: AuditLog): AccessDecisi
   return d;
 }
 
-/** Autorizador compatible con `ExecContext.authorize`: fija rol y zona, audita cada decisión del ejecutor. */
-export function authorizer(opts: { role: RoleId; zone: Zone; audit: AuditLog }): (req: ExecAccessRequest) => { readonly allowed: boolean; readonly reason: string } {
-  return (req) => {
-    const d = auditedDecision({ role: opts.role, zone: opts.zone, object: req.table, columns: req.columns }, opts.audit);
-    return { allowed: d.allowed, reason: d.reason };
+/**
+ * Autorizador compatible con `ExecContext.authorize`: fija rol y zona, audita cada decisión del ejecutor y devuelve con la decisión
+ * las columnas a enmascarar y el umbral de celda (R2-05/R2-06). `onError` audita los intentos que fallan después de autorizarse (R2-04).
+ */
+export function authorizer(opts: { role: RoleId; zone: Zone; audit: AuditLog }): NonNullable<ExecContext['authorize']> {
+  const attemptOf = (req: ExecAccessRequest): AccessAttempt => ({ role: opts.role, zone: opts.zone, object: req.table, columns: req.columns, ...(req.grouped !== undefined ? { grouped: req.grouped } : {}) });
+  const authorize = (req: ExecAccessRequest): ExecAccessDecision => {
+    try {
+      const d = auditedDecision(attemptOf(req), opts.audit);
+      return { allowed: d.allowed, reason: d.reason, masked: d.masked, minGroupSize: d.minGroupSize };
+    } catch (e) {
+      return { allowed: false, reason: `error al autorizar (${e instanceof Error ? e.message : 'desconocido'}): se deniega por defecto`, masked: [], minGroupSize: null };
+    }
   };
+  authorize.onError = (req: ExecAccessRequest, detail: string): void => {
+    try {
+      opts.audit.recordError(attemptOf(req), detail);
+    } catch {
+      /* la bitácora nunca debe romper la consulta */
+    }
+  };
+  return authorize;
 }
 
 /* ───────────── Minimización ───────────── */
@@ -187,8 +279,8 @@ export function authorizer(opts: { role: RoleId; zone: Zone; audit: AuditLog }):
  * autorizadas se descartan y se informa. Si ya es autorizada se devuelve intacta.
  */
 export function minimizeQuery(roleId: RoleId, q: Query): { readonly query: Query; readonly minimized: boolean; readonly note: string } {
-  const touched = [...q.select, ...q.groupBy, ...q.aggregates.map((a) => `${a.fn}(${a.column})`), ...q.filters.map((f) => f.column)];
-  const before = decideAccess({ role: roleId, zone: 'published', object: q.table, columns: touched });
+  const grouped = q.groupBy.length > 0 || q.aggregates.length > 0;
+  const before = decideAccess({ role: roleId, zone: 'published', object: q.table, columns: baseColumnsOf(q), grouped });
   if (before.allowed) return { query: q, minimized: false, note: 'la consulta ya cumple la minimización del rol' };
   const filters = q.filters.filter((f) => decideAccess({ role: roleId, zone: 'published', object: q.table, columns: [f.column] }).allowed);
   const minimized: Query = deepFreeze({
@@ -204,18 +296,7 @@ export function minimizeQuery(roleId: RoleId, q: Query): { readonly query: Query
   return { query: minimized, minimized: true, note: `se entrega el agregado por ciudad; motivo del rechazo original: ${before.reason}${dropped > 0 ? `; se descartaron ${dropped} filtro(s) sobre columnas no autorizadas` : ''}` };
 }
 
-/** Aplica las máscaras de una decisión a las filas de un resultado. */
-export function maskRows(rows: readonly ResultRow[], masked: readonly string[]): readonly ResultRow[] {
-  if (masked.length === 0) return rows;
-  return rows.map((r) => {
-    const out: Record<string, ResultRow[string]> = { ...r };
-    for (const c of masked) {
-      const v = out[c];
-      if (v !== undefined && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null)) out[c] = maskValue(baseAttribute(c), v);
-    }
-    return out;
-  });
-}
+export { maskRows } from './classification';
 
 /* ───────────── Retención ───────────── */
 
@@ -225,13 +306,32 @@ export interface RetentionImpact {
   readonly examined: number;
   /** Ventana aplicada por objeto (ticks). */
   readonly windows: Readonly<Record<string, number>>;
+  readonly reason: null;
 }
+
+/** Entrada inválida (reloj o ventana): no hay resultado, solo el motivo (nunca un 0 ni una lista vacía engañosos). */
+export interface RetentionRejected {
+  readonly affected: null;
+  readonly examined: null;
+  readonly windows: null;
+  readonly reason: string;
+}
+
+const MAX_TICKS = 1_000_000_000;
+const rejectedRetention = (reason: string): RetentionRejected => deepFreeze({ affected: null, examined: null, windows: null, reason });
 
 /**
  * Elementos afectados por la retención: la ventana de cada objeto es la de su atributo MÁS sensible (derivada de la
  * clasificación). `overrideTicks` permite reducirla para una demostración sin cambiar la clasificación.
  */
-export function retentionImpact(store: ObjectStore, clock: number, overrideTicks?: number): RetentionImpact {
+export function retentionImpact(store: ObjectStore, clock: number, overrideTicks?: number): RetentionImpact | RetentionRejected {
+  // R2-10: entradas validadas; NaN, Infinity, negativos o no enteros no producen un resultado engañoso.
+  const c = checkBoundedInt(clock, 0, MAX_TICKS);
+  if (!c.ok) return rejectedRetention(`reloj lógico ${c.reason}`);
+  if (overrideTicks !== undefined) {
+    const o = checkBoundedInt(overrideTicks, 0, MAX_TICKS);
+    if (!o.ok) return rejectedRetention(`ventana de retención ${o.reason}`);
+  }
   const affected: string[] = [];
   const windows: Record<string, number> = {};
   let examined = 0;
@@ -241,7 +341,7 @@ export function retentionImpact(store: ObjectStore, clock: number, overrideTicks
     windows[o.path] = window;
     if (clock - o.writtenAt > window) affected.push(o.path);
   }
-  return deepFreeze({ affected: affected.sort(), examined, windows });
+  return deepFreeze({ affected: affected.sort(), examined, windows, reason: null });
 }
 
 /* ───────────── Resumen para métricas (D.13) ───────────── */
@@ -255,14 +355,14 @@ export interface GovernanceSummary {
   readonly retentionReason: string | null;
 }
 
-export function governanceSummary(catalog: Catalog, audit: AuditLog, retention?: RetentionImpact): GovernanceSummary {
+export function governanceSummary(catalog: Catalog, audit: AuditLog, retention?: RetentionImpact | RetentionRejected): GovernanceSummary {
   const s = audit.summary();
   return {
     objectsCataloged: catalog.entries.length,
     attributesClassified: ATTRIBUTE_CLASSIFICATION.length,
     accessAllowed: s.allowed,
     accessDenied: s.denied,
-    retentionAffected: retention ? retention.affected.length : null,
-    retentionReason: retention ? null : 'no se evaluó la retención (sin almacén ni reloj lógico)',
+    retentionAffected: retention && retention.affected ? retention.affected.length : null,
+    retentionReason: retention ? retention.reason : 'no se evaluó la retención (sin almacén ni reloj lógico)',
   };
 }

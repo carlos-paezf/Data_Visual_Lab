@@ -7,10 +7,10 @@
   .wll-cv-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; }
   .wll-cv-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 2px 10px; margin: 0 0 6px; }
   .wll-cv-counts > div { min-width: 0; }
-  .wll-cv-counts dt { color: var(--text-2); font-size: max(0.85em, 12px); overflow-wrap: anywhere; }
+  .wll-cv-counts dt { color: var(--text-2); font-size: max(0.85em, 12px); overflow-wrap: break-word; }
   .wll-cv-counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
   .wll-cv .wll-table-wrap { max-height: clamp(120px, 26vh, 260px); }
-  .wll-cv .wll-table th, .wll-cv .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-cv .wll-table th, .wll-cv .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: break-word; }
   .wll-cv .wll-table tr[data-status='orphan'] { background: color-mix(in srgb, var(--wll-diff) 10%, transparent); }
   .wll-cv .wll-table tr[data-status='candidate'] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
   .wll-cv .wll-table tr[data-status='retained'], .wll-cv .wll-table tr[data-status='obsolete'] { color: var(--text-2); }

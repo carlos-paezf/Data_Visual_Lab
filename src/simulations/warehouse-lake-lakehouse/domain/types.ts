@@ -203,12 +203,21 @@ export interface ExecTrace {
   readonly totals: QueryCounters;
   /** Decisión por archivo candidato, en el orden de candidatos. */
   readonly files: readonly FileDecision[];
+  /** Archivos abiertos cuya versión en el almacén difiere de la declarada por la referencia (R1-03); ausente si no hubo ninguno. */
+  readonly versionMismatches?: readonly string[];
 }
 
 /* ───────────── Resultado ───────────── */
 
 export type QueryErrorKind = 'missing-file' | 'corrupt-file' | 'schema-incompatible' | 'invalid-query' | 'unauthorized';
 export type QueryUnavailableReason = UnavailableReason | 'versioning-not-supported' | 'no-table-metadata';
+
+/** Supresión por umbral mínimo de celda (k) de un rol de solo agregados: visible, nunca silenciosa (R2-06). */
+export interface SuppressionNote {
+  readonly groups: number;
+  readonly minGroupSize: number;
+  readonly reason: string;
+}
 
 export interface QueryOk {
   readonly status: 'ok';
@@ -220,6 +229,10 @@ export interface QueryOk {
   readonly trace: ExecTrace;
   /** Versión de tabla leída (`null` en el Lake sin metadatos de tabla). */
   readonly snapshotVersion: number | null;
+  /** Columnas entregadas enmascaradas por la decisión de acceso (R2-05). */
+  readonly masked?: readonly string[];
+  /** Presente cuando la decisión de acceso impuso un umbral mínimo de celda (R2-06). */
+  readonly suppressed?: SuppressionNote;
 }
 export interface QueryUnavailable {
   readonly status: 'unavailable';

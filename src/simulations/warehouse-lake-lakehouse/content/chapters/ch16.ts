@@ -130,6 +130,7 @@ export const ch16: ChapterModule = {
     },
     limitations: [
       `La capacidad oficial del laboratorio es ${fmtInt(LAB_CAPACITY.official)} registros y la experimental ${fmtInt(LAB_CAPACITY.experimental)}; el cálculo ocurre en el navegador y el estimador avisa desde ${fmtInt(LAB_WARN_MS)} ms y rechaza desde ${fmtInt(LAB_REJECT_MS)} ms de CPU estimados (no es el tiempo SIMULADO de la consulta).`,
+      'El límite de 3000 ms se calibró en esta máquina; el cálculo es síncrono (sin Web Workers) y bloquea la página mientras corre. Cifra medida: en WebKit el peor caso aceptado tarda cerca del 68 % del límite; en un equipo más lento puede acercarse más.',
       'Los bytes, los tiempos y los costos son SIMULADOS o ilustrativos (milli-uc): no son una medición de rendimiento ni precios de ningún proveedor.',
       'Una hipótesis confirmada vale para estos datos sintéticos y esta carga; no se generaliza a otros volúmenes, perfiles ni formatos.',
       'Los incidentes son configuraciones del motor simulado, no reproducciones de fallas de productos; sus recuperaciones se observan, no se suponen.',
@@ -190,7 +191,7 @@ export const ch16: ChapterModule = {
       'El simulador no inventa una solución: informa cuando la recuperación debe venir de fuera o cuando lo perdido no se puede entregar.',
       ['Creer que toda falla se recupera dentro del sistema.', 'Creer que «no disponible» equivale a cero.'],
       ['inc:catalog'], [...ANSWER_SURFACES, 'inc:recovery', 'inc:evidence'],
-      []),
+      ['falta un recurso fuera del sistema', 'sigue sin poder entregarse']),
     q('q16-6', 16, `En el incidente ${INC_OK.id} («${INC_OK.title}»), ¿qué resultado tiene la recuperación y coincide con el declarado por el catálogo?`,
       'Comparar lo declarado con lo observado en la recuperación de un incidente.',
       'Cada incidente declara de antemano cuál será el resultado de su recuperación; el motor lo observa de verdad.',
@@ -199,7 +200,7 @@ export const ch16: ChapterModule = {
       'Declarar y observar son cosas distintas: la prueba de que la recuperación funcionó es el valor observado, no la intención del catálogo.',
       ['Creer que declarar un resultado equivale a obtenerlo.'],
       ['inc:catalog'], [...ANSWER_SURFACES, 'inc:recovery', 'inc:evidence'],
-      []),
+      [`lo declarado es «${INC_OK.declared}»`, 'coincide con lo observado']),
   ],
   elementKeys: {
     'lab:form': 'Evidencia · formulario de parámetros solicitados y de la hipótesis (nunca contiene resultados)',

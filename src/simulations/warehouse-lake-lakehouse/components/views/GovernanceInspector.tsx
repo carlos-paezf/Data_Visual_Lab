@@ -107,7 +107,8 @@ function Reads({ m, hidden }: { m: GovModel; hidden: ReadonlySet<string> }) {
             </header>
             <p data-testid={`gov-read-${r.id}-reason`}>{r.reason}</p>
             {r.minimizedFrom ? <p className="muted" data-testid={`gov-read-${r.id}-minimized`}>{r.minimizedFrom}</p> : null}
-            {r.masked.length > 0 ? <p data-testid={`gov-read-${r.id}-masked`}>Columnas enmascaradas: {r.masked.join(', ')}</p> : null}
+            {r.masked.length > 0 ? <p data-testid={`gov-read-${r.id}-masked`}>Columnas enmascaradas por el motor: {r.masked.join(', ')}</p> : null}
+            {r.suppressed ? <p data-testid={`gov-read-${r.id}-suppressed`} data-groups={r.suppressed.groups} className="wll-gov-suppressed"><b>Umbral mínimo de celda (k = {r.suppressed.minGroupSize}):</b> {r.suppressed.reason}.</p> : null}
             <div className="wll-gov-rows">
               {r.rowsClear && r.masked.length > 0 ? <RowsTable rows={r.rowsClear} label="Sin enmascarar (lo que calcula el motor)" testId={`gov-read-${r.id}-clear`} /> : null}
               {r.rowsShown ? <RowsTable rows={r.rowsShown} label={r.masked.length > 0 ? 'Con enmascaramiento (lo que recibe el rol)' : 'Lo que recibe el rol'} testId={`gov-read-${r.id}-shown`} /> : <p className="muted" data-testid={`gov-read-${r.id}-none`}>No se entregó ningún resultado: {NOT_AVAILABLE}.</p>}
@@ -124,7 +125,7 @@ function Audit({ m, hidden }: { m: GovModel; hidden: ReadonlySet<string> }) {
   return (
     <Section k="gov:audit" label="Bitácora de auditoría (incluye los rechazos)" hidden={hidden} testId="gov-audit">
       <p data-testid="gov-audit-summary" className="wll-gov-summary">
-        Decisiones registradas: <b data-testid="gov-audit-total" data-value={s.total}>{fmtInt(s.total)}</b> · permitidas: <b data-testid="gov-audit-allowed" data-value={s.allowed}>{fmtInt(s.allowed)}</b> · rechazadas: <b data-testid="gov-audit-denied" data-value={s.denied}>{fmtInt(s.denied)}</b>
+        Decisiones registradas: <b data-testid="gov-audit-total" data-value={s.total}>{fmtInt(s.total)}</b> · permitidas: <b data-testid="gov-audit-allowed" data-value={s.allowed}>{fmtInt(s.allowed)}</b> · rechazadas: <b data-testid="gov-audit-denied" data-value={s.denied}>{fmtInt(s.denied)}</b>{s.errors > 0 ? <> · con error: <b data-testid="gov-audit-errors" data-value={s.errors}>{fmtInt(s.errors)}</b></> : null}
         {m.auditRead ? <> · el Auditor vio <b data-testid="gov-audit-seen" data-value={m.auditRead.entriesSeen}>{fmtInt(m.auditRead.entriesSeen)}</b> entradas</> : null}
       </p>
       <div className="wll-table-wrap" tabIndex={0} role="region" aria-label="Bitácora de auditoría (tabla desplazable)">
@@ -133,7 +134,7 @@ function Audit({ m, hidden }: { m: GovModel; hidden: ReadonlySet<string> }) {
           <tbody>{m.audit.map((a) => (
             <tr key={a.seq} data-testid="gov-audit-row" data-decision={a.decision}>
               <td className="num">{fmtInt(a.seq)}</td>
-              <td><span className={`wll-gov-chip ${a.decision === 'allowed' ? 'ok' : 'no'}`}><b aria-hidden="true">{a.decision === 'allowed' ? '✓' : '✕'}</b> {a.decision === 'allowed' ? 'permitido' : 'rechazado'}</span></td>
+              <td><span className={`wll-gov-chip ${a.decision === 'allowed' ? 'ok' : 'no'}`}><b aria-hidden="true">{a.decision === 'allowed' ? '✓' : a.decision === 'error' ? '!' : '✕'}</b> {a.decision === 'allowed' ? 'permitido' : a.decision === 'error' ? 'con error' : 'rechazado'}</span></td>
               <td>{m.roles.find((r) => r.id === a.role)?.label ?? a.role}</td><td>{ZONE_NAME[a.zone] ?? a.zone}</td><td>{a.object}</td><td>{a.reason}</td>
             </tr>
           ))}</tbody>

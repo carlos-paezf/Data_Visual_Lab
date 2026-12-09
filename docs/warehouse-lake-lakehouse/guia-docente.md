@@ -33,7 +33,7 @@ Capítulos: 16. Preguntas: 92.
 - Variante «Lake gobernado»: muestre el esquema de lectura declarado y pregunte qué le falta al Lake para publicar un cambio de forma atómica.
 - Variante «Parquet no es una tabla»: avance con el Lake hasta E4 y compare la lectura intermedia con las versiones del Lakehouse.
 
-**Conclusión del capítulo:** Los tres perfiles aplican las mismas reglas: de 8 registros brutos, 4 son válidos, 3 se rechazan y 1 es un duplicado excedente. La suma de ventas es Warehouse 280.000 · Lake 280.000 · Lakehouse 280.000 COP y todos coinciden con el oráculo independiente (I21): la arquitectura cambia el mecanismo, no el resultado válido. Lo que sí cambia es lo que hay debajo: segmentos gestionados en el Warehouse, objetos visibles al listar en el Lake y archivos más un puntero de versión en el Lakehouse.
+**Conclusión del capítulo:** Los tres perfiles aplican las mismas reglas: de 8 registros brutos, 4 son válidos, 3 se rechazan y 1 es un duplicado excedente. La suma de ventas es Warehouse 280.000 · Lake 280.000 · Lakehouse 280.000 COP y todos coinciden con el oráculo independiente: la arquitectura cambia el mecanismo, no el resultado válido. Lo que sí cambia es lo que hay debajo: segmentos gestionados en el Warehouse, objetos visibles al listar en el Lake y archivos más un puntero de versión en el Lakehouse.
 
 **Limitaciones**
 
@@ -151,6 +151,7 @@ Capítulos: 16. Preguntas: 92.
 
 - Warehouse, Lake y Lakehouse son perfiles arquitectónicos definidos por capacidades «en este perfil simulado»: no describen productos comerciales ni son categorías mutuamente excluyentes.
 - Decisión del escenario: el trabajo de escritura (actualizar T001 e insertar T009) es el cambio E4 de S1, ejecutado por pasos; el estado intermedio es observable por diseño de la simulación y no describe a todo Lake (con un formato de tabla encima el perfil sería otro).
+- Pérdida de actualización (lost update): sin formato de tabla el Lake no tiene CAS ni detección de conflictos, así que dos trabajos concurrentes que reescriben los mismos datos no se avisan: el último en escribir pisa al otro sin error. No es un fallo de este escenario sino la lección: los formatos de tabla (capítulos 10 y 11) existen para detectarlo.
 - El catálogo del escenario es técnico (ruta, formato, esquema, archivos activos): no modela dueños, políticas ni linaje, que son gobernanza y no están en el perfil.
 - Lo que el oráculo considera «publicado» es la tabla antes del archivo suelto; que ese archivo deba o no publicarse es una decisión de quien opera la carpeta, no del motor.
 - Bytes y tiempos son SIMULADOS.
@@ -189,6 +190,7 @@ Capítulos: 16. Preguntas: 92.
 
 - Warehouse, Lake y Lakehouse son perfiles arquitectónicos definidos por capacidades «en este perfil simulado»: no describen productos comerciales ni son categorías mutuamente excluyentes.
 - Formato de tabla educativo: no emula Iceberg, Delta Lake ni Hudi. Modela solo versiones, manifiesto, un puntero vigente con CAS y archivos de datos; el protocolo real de cada producto tiene más piezas.
+- Comparación CONCEPTUAL, no emulada: Iceberg registra cada versión en un árbol de metadatos (archivo de metadatos, listas de manifiestos y manifiestos) y publica cambiando de forma atómica el puntero que guarda el catálogo; Delta Lake registra las versiones en un log ordenado de transacciones junto a la tabla; Hudi lleva una línea de tiempo de instantes y ofrece tablas Copy-on-Write y Merge-on-Read. Los tres usan concurrencia optimista: cada escritor prepara sus archivos y, al confirmar, se comprueba que ningún cambio concurrente entre en conflicto con el suyo. Este módulo solo emula la versión con manifiesto, el puntero con CAS y las dos estrategias de escritura (CoW y MoR).
 - Decisión del escenario: las dos escrituras concurrentes se intercalan en un orden fijo (las dos se preparan antes de que la primera se publique) y la política del segundo escritor es abortar; con la política de reintento el resultado podría ser otro.
 - Los archivos huérfanos permanecen en el almacén hasta una limpieza explícita, que este capítulo no ejecuta.
 - Bytes y tiempos son SIMULADOS.
@@ -231,6 +233,7 @@ Capítulos: 16. Preguntas: 92.
 - No hay codificación binaria ni compresión real: los tamaños y los bytes leídos son SIMULADOS con anchos fijos (txn 6 B, ciudad 8 B, importe 8 B, fecha 4 B, pie 32 B) y el sobrecoste de campo de JSON es una regla del escenario, no una medición.
 - Decisión del escenario: 24 filas sin partición en cuatro grupos de seis filas; la consulta es una sola, tipada, con el mismo filtro para todos los formatos (sin SQL arbitrario).
 - Un formato de archivo real tiene muchas más opciones (compresión, diccionarios, anidamiento); aquí solo se modelan las que cambian lo que el lector puede hacer: orientación, tipos, identificadores de campo y estadísticas por grupo.
+- Simplificación del modelo: la cabecera de Avro lleva el esquema y en este módulo se simula con 32 bytes y con identificadores de campo (fieldId); el Avro real identifica los campos por nombre y los renombrados se resuelven con alias. Parquet lleva el pie al final del archivo y Avro la cabecera al principio.
 - El «formato de tabla» del contraste es el educativo de este módulo: no describe a Iceberg, Delta Lake ni Hudi.
 - Los datos son sintéticos (ventas en COP), los tamaños y los tiempos son SIMULADOS y los listados son ilustrativos: la aplicación no ejecuta SQL arbitrario ni emula ningún producto (Iceberg, Delta Lake y Hudi se presentan solo de forma conceptual).
 
@@ -349,6 +352,7 @@ Capítulos: 16. Preguntas: 92.
 - Warehouse, Lake y Lakehouse son perfiles arquitectónicos definidos por capacidades «en este perfil simulado»: no describen productos comerciales ni son categorías mutuamente excluyentes.
 - Los bytes y los tiempos son SIMULADOS con los anchos declarados de la especificación (txn 6 B, ciudad 8 B, importe 8 B, fecha 4 B, pie 32 B); no son bytes reales leídos por el navegador ni una medición de rendimiento.
 - Decisión del escenario: 24 filas en 6 archivos de 2 grupos y una sola consulta tipada (sin SQL arbitrario); el plan sigue el orden ResolveTable, ResolveMetadata, ListOrSelectFiles, PartitionPrune, FileSkip, OpenFile, RowGroupSkip, Scan, Filter, Aggregate y Result, y un operador que el perfil no puede aplicar no aparece.
+- Límite de la política segura: compara la versión del archivo del manifiesto con la de las estadísticas y, si abre el archivo, también con la del almacén (la discrepancia queda en la traza y en el veredicto); NO detecta un objeto reescrito fuera del protocolo que se descarta SIN abrirse. Eso solo lo detecta el oráculo independiente.
 - La variante «insegura» existe solo para mostrar el riesgo de confiar en una estadística desactualizada: el motor por defecto usa la política segura.
 - Los datos son sintéticos (ventas en COP), los tamaños y los tiempos son SIMULADOS y los listados son ilustrativos: la aplicación no ejecuta SQL arbitrario ni emula ningún producto (Iceberg, Delta Lake y Hudi se presentan solo de forma conceptual).
 
@@ -783,12 +787,14 @@ Capítulos: 16. Preguntas: 92.
 - Que el estudiante explique una decisión de acceso con su motivo y la ubique en la bitácora.
 - Que justifique una recomendación arquitectónica nombrando los criterios cumplidos e incumplidos y sin apelar a una preferencia por un perfil.
 
-**Conclusión del capítulo:** El Analista accede a 2 de 4 zonas (publicado, catálogo) y se le rechazan bruto, auditoría. Su consulta por ciudad devuelve Bogotá 175.000, Cali 55.000, Medellín 50.000 (equivalente al oráculo); la consulta por cliente se rechaza: «minimización: cliente: Restringido — identificador seudónimo de una persona: permite reidentificar al cruzarlo con otras fuentes; el rol Analista solo recibe agregados y dimensiones». Todas las decisiones quedaron en la bitácora (30 entradas, 11 rechazos). Los controles son simulados.
+**Conclusión del capítulo:** El Analista accede a 2 de 4 zonas (publicado, catálogo) y se le rechazan bruto, auditoría. Su consulta por ciudad devuelve Bogotá 175.000 (se suprimieron 2 grupo(s) con menos de 2 filas: umbral mínimo de celda) (equivalente al oráculo); la consulta por cliente se rechaza: «minimización: cliente: Restringido — identificador seudónimo de una persona: permite reidentificar al cruzarlo con otras fuentes; el rol Analista solo recibe agregados y dimensiones». Todas las decisiones quedaron en la bitácora (30 entradas, 11 rechazos). Los controles son simulados.
 
 **Limitaciones**
 
 - Warehouse, Lake y Lakehouse son perfiles arquitectónicos definidos por capacidades «en este perfil simulado»: no describen productos comerciales ni son categorías mutuamente excluyentes.
 - Los controles de acceso, el enmascaramiento y la auditoría son SIMULADOS: no protegen nada real, no cifran, y no sustituyen a un sistema de gestión de identidades. El catálogo técnico (capítulo 8) no es la gobernanza completa.
+- La seudonimización simulada es un hash determinista sin clave: es reversible por diccionario (se calcula el hash de cada identificador candidato y se compara), así que NO anonimiza ni protege de quien conozca el espacio de identificadores. Una protección real exigiría un HMAC con clave custodiada o una tokenización con bóveda, fuera de este módulo.
+- Minimización: los roles de solo agregados no reciben min/max/primeros de identificadores y solo reciben celdas con al menos 2 filas (umbral mínimo de celda, k = 2); los grupos más pequeños se suprimen y la supresión se informa. Es una defensa simple, no garantiza anonimato (k-anonimato) frente a consultas diferenciales repetidas.
 - Decisión del escenario: la gobernanza del módulo no depende del perfil (las mismas políticas aplican en Warehouse, Lake y Lakehouse), por eso «gobernanza» es un criterio que no discrimina entre ellos; sí discriminan las capacidades de D.4.
 - La retención usa el reloj lógico y dos instantes elegidos por el escenario; las ventanas son las de la clasificación y no corresponden a ninguna norma.
 - Las cargas, las cantidades y los precios de la decisión arquitectónica son ILUSTRATIVOS (milli-uc), sin proveedores ni precios reales; la recomendación vale para esos supuestos y cambia si cambian.
@@ -863,6 +869,7 @@ Capítulos: 16. Preguntas: 92.
 **Limitaciones**
 
 - La capacidad oficial del laboratorio es 5.000 registros y la experimental 10.000; el cálculo ocurre en el navegador y el estimador avisa desde 1.000 ms y rechaza desde 3.000 ms de CPU estimados (no es el tiempo SIMULADO de la consulta).
+- El límite de 3000 ms se calibró en esta máquina; el cálculo es síncrono (sin Web Workers) y bloquea la página mientras corre. Cifra medida: en WebKit el peor caso aceptado tarda cerca del 68 % del límite; en un equipo más lento puede acercarse más.
 - Los bytes, los tiempos y los costos son SIMULADOS o ilustrativos (milli-uc): no son una medición de rendimiento ni precios de ningún proveedor.
 - Una hipótesis confirmada vale para estos datos sintéticos y esta carga; no se generaliza a otros volúmenes, perfiles ni formatos.
 - Los incidentes son configuraciones del motor simulado, no reproducciones de fallas de productos; sus recuperaciones se observan, no se suponen.

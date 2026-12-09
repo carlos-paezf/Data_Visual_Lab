@@ -15,6 +15,9 @@ export interface GovRead {
   readonly id: string; readonly role: string; readonly label: string; readonly columns: readonly string[]; readonly allowed: boolean; readonly reason: string;
   readonly masked: readonly string[]; readonly rowsClear: readonly Readonly<Record<string, Json>>[] | null; readonly rowsShown: readonly Readonly<Record<string, Json>>[] | null;
   readonly minimizedFrom: string | null; readonly verdict: string | null;
+  /** Grupos suprimidos por el umbral mínimo de celda del rol (R2-06), o 
+ull si no hubo umbral. */
+  readonly suppressed: { readonly groups: number; readonly minGroupSize: number; readonly reason: string } | null;
 }
 export interface GovAudit { readonly seq: number; readonly decision: string; readonly role: string; readonly zone: string; readonly object: string; readonly masked: readonly string[]; readonly reason: string }
 export interface GovRetentionObject { readonly path: string; readonly kind: string; readonly columns: string; readonly writtenAt: number; readonly window: number; readonly age: number; readonly affected: boolean }
@@ -31,7 +34,7 @@ export interface GovModel {
   readonly policies: readonly string[];
   readonly reads: readonly GovRead[];
   readonly audit: readonly GovAudit[];
-  readonly auditSummary: { readonly allowed: number; readonly denied: number; readonly total: number };
+  readonly auditSummary: { readonly allowed: number; readonly denied: number; readonly errors: number; readonly total: number };
   readonly auditRead: { readonly entriesSeen: number; readonly allowed: boolean } | null;
   readonly retention: readonly GovRetention[];
   readonly decisions: readonly GovDecision[];
@@ -39,6 +42,11 @@ export interface GovModel {
 }
 
 const rowsOf = (v: Json | undefined): GovRead['rowsShown'] => (Array.isArray(v) ? (v as readonly Json[]).map((r) => asObject(r)) : null);
+
+const suppressedOf = (v: Json | undefined): GovRead['suppressed'] => {
+  const o = asObject(v);
+  return Object.keys(o).length === 0 ? null : { groups: asNum(o['groups']) ?? 0, minGroupSize: asNum(o['minGroupSize']) ?? 0, reason: asText(o['reason']) };
+};
 
 /** Modelo de gobernanza de una posición, o `null` si la ejecución todavía no publicó nada de gobernanza. */
 export function govModel(state: RunState): GovModel | null {
@@ -60,10 +68,10 @@ export function govModel(state: RunState): GovModel | null {
     policies: strs(g['policies']),
     reads: list(g['reads']).map((r): GovRead => {
       const o = asObject(r);
-      return { id: asText(o['id']), role: asText(o['role']), label: asText(o['label']), columns: strs(o['columns']), allowed: o['allowed'] === true, reason: asText(o['reason']), masked: strs(o['masked']), rowsClear: rowsOf(o['rowsClear']), rowsShown: rowsOf(o['rowsShown']), minimizedFrom: typeof o['minimizedFrom'] === 'string' ? o['minimizedFrom'] : null, verdict: typeof o['verdict'] === 'string' ? o['verdict'] : null };
+      return { id: asText(o['id']), role: asText(o['role']), label: asText(o['label']), columns: strs(o['columns']), allowed: o['allowed'] === true, reason: asText(o['reason']), masked: strs(o['masked']), rowsClear: rowsOf(o['rowsClear']), rowsShown: rowsOf(o['rowsShown']), minimizedFrom: typeof o['minimizedFrom'] === 'string' ? o['minimizedFrom'] : null, verdict: typeof o['verdict'] === 'string' ? o['verdict'] : null, suppressed: suppressedOf(o['suppressed']) };
     }),
     audit: list(g['audit']).map((a) => { const o = asObject(a); return { seq: asNum(o['seq']) ?? 0, decision: asText(o['decision']), role: asText(o['role']), zone: asText(o['zone']), object: asText(o['object']), masked: strs(o['masked']), reason: asText(o['reason']) }; }),
-    auditSummary: { allowed: asNum(sum['allowed']) ?? 0, denied: asNum(sum['denied']) ?? 0, total: asNum(sum['total']) ?? 0 },
+    auditSummary: { allowed: asNum(sum['allowed']) ?? 0, denied: asNum(sum['denied']) ?? 0, errors: asNum(sum['errors']) ?? 0, total: asNum(sum['total']) ?? 0 },
     auditRead: Object.keys(ar).length === 0 ? null : { entriesSeen: asNum(ar['entriesSeen']) ?? 0, allowed: ar['allowed'] === true },
     retention: list(g['retention']).map((r): GovRetention => {
       const o = asObject(r);

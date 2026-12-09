@@ -13,6 +13,7 @@ import { isDataFile, PROFILES } from '../domain/contract';
 import { createRunBuilder, DEFAULT_KEYFRAME_EVERY, toJson } from '../domain/run';
 import type { Json, JsonObject, NextSections, Run, RunBuilder, ScenarioId, SectionData, StepSpec } from '../domain/run';
 import { querySteps, stepFromTraceEvent, lakeWriteStep, verdictStep } from '../domain/steps';
+import { maskRows } from '../domain/classification';
 import { compareWithOracle } from '../domain/reference';
 import type { OracleSource, Verdict } from '../domain/reference';
 import { applyRules } from '../domain/rules';
@@ -276,7 +277,7 @@ export class Session {
       this.b.add(spec, { ...extra, counters: { ...this.counters } });
     });
     const oq: Query = opts.oracleVersion !== undefined ? { ...q, version: opts.oracleVersion } : q;
-    const verdict = compareWithOracle(oq, oracle, result, this.engine.profile);
+    const verdict = compareWithOracle(oq, oracle, result, this.engine.profile, maskRows);
     if (verdict.kind === 'divergent') this.counters.divergent += 1;
     this.verdicts[`v:${queryId}`] = toJson({ label, verdict: verdict.kind, ...(verdict.kind === 'equivalent' ? {} : { reason: verdict.reason }) });
     this.b.add(verdictStep({ queryId, label, verdict, query: oq }), { analytic: { last: this.lastQuery, ...this.verdicts }, counters: { ...this.counters } });

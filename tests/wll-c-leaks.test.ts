@@ -107,3 +107,18 @@ describe('Incremento C · candado de evaluación', () => {
     expect(JSON.stringify(surfaces(c1, new Set()))).toContain('280.000');
   });
 });
+
+describe('R3-09 · cada pregunta declara su fuga y no se delata a sí misma', () => {
+  for (const chapter of CHAPTERS) {
+    for (const question of questionsOf(chapter.id)) {
+      it(`${question.id}: tiene fragmentos de fuga (leaks) y ninguno aparece en lo que se muestra antes de responder`, () => {
+        expect(question.leaks.length, `${question.id} sin leaks`).toBeGreaterThan(0);
+        const shown = `${question.prompt} ${question.objective} ${question.context} ${question.demo}`.toLowerCase();
+        for (const l of question.leaks) {
+          expect(l.trim().length, `${question.id} leak vacío`).toBeGreaterThan(2);
+          expect(shown.includes(l.toLowerCase()), `${question.id}: «${l}» aparece en el enunciado, el contexto o la demostración`).toBe(false);
+        }
+      });
+    }
+  }
+});

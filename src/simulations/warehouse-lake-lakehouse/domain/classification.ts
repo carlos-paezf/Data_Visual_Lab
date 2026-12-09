@@ -5,6 +5,7 @@
  *
  * Los controles son SIMULADOS y declarados como tales: clasificar aquí no cifra ni protege nada en el navegador.
  */
+import type { ResultRow } from './types';
 import { deepFreeze } from './util';
 
 /* ───────────── Niveles ───────────── */
@@ -156,6 +157,19 @@ export function maskValue(attribute: string, value: string | number | boolean | 
     case 'pseudonym-hash':
       return `h${fnv1a(`${attribute}:${String(value)}`).toString(16).padStart(8, '0')}`;
   }
+}
+
+/** Aplica las máscaras de una decisión a las filas de un resultado (el ejecutor la usa al entregar el resultado: R2-05). */
+export function maskRows(rows: readonly ResultRow[], masked: readonly string[]): readonly ResultRow[] {
+  if (masked.length === 0) return rows;
+  return rows.map((r) => {
+    const out: Record<string, ResultRow[string]> = { ...r };
+    for (const c of masked) {
+      const v = out[c];
+      if (v !== undefined && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null)) out[c] = maskValue(baseAttribute(c), v);
+    }
+    return out;
+  });
 }
 
 /** Clasificación para la entrada del catálogo técnico (`CatalogEntry.classification`): atributo → id de nivel. */

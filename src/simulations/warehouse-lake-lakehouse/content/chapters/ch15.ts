@@ -1,6 +1,6 @@
 import type { Json } from '../../domain';
 import { formatMilli } from '../../domain';
-import { govModel, type GovModel } from '../../state/models-e-gov';
+import { govModel, type GovModel, type GovRead } from '../../state/models-e-gov';
 import { runFor, stateOf } from '../../state/runs';
 import { fmtInt } from '../format';
 import { ANSWER_SURFACES } from './da-shared';
@@ -30,7 +30,13 @@ const ZONE_IDS = ['raw', 'published', 'catalog', 'audit-log'] as const;
 const roleLabel = (m: GovModel, id: string): string => m.roles.find((r) => r.id === id)?.label ?? id;
 const num = (n: number | null | undefined): string => (n === null || n === undefined ? 'no disponible' : fmtInt(n));
 const readOf = (m: GovModel, id: string) => m.reads.find((r) => r.id === id);
-const cityText = (rows: readonly Readonly<Record<string, Json>>[] | null | undefined): string =>
+/** Ciudades entregadas y, si el umbral mínimo de celda del rol suprimió grupos, cuántos y por qué (visible, nunca silencioso: R2-06). */
+const cityText = (read: GovRead | undefined): string => {
+  const s = read?.suppressed;
+  const base = rowsText(read?.rowsShown);
+  return s && s.groups > 0 ? `${base} (se suprimieron ${num(s.groups)} grupo(s) con menos de ${num(s.minGroupSize)} filas: umbral mínimo de celda)` : base;
+};
+const rowsText = (rows: readonly Readonly<Record<string, Json>>[] | null | undefined): string =>
   (rows ?? []).map((r) => ({ c: String(r['ciudad']), n: Number(r['sum(importe)']) })).sort((a, b) => a.c.localeCompare(b.c, 'es')).map((x) => `${x.c} ${fmtInt(x.n)}`).join(', ') || 'sin filas';
 const verdictText = (k: string | null | undefined): string => (k === 'equivalent' ? 'equivalente al oráculo' : k === 'divergent' ? 'DIVERGENTE del oráculo' : 'no evaluable por el oráculo (no hay resultado que comparar)');
 
@@ -39,7 +45,7 @@ const A_DENIED = ZONE_IDS.filter((z) => !ROLES.matrix['analyst']?.[z]?.allowed);
 const A_RAW = ROLES.matrix['analyst']?.['raw']?.reason ?? 'no disponible';
 const A_CITY = readOf(ROLES, 'analyst-city');
 const A_CLIENT = readOf(ROLES, 'analyst-client');
-const A_CITY_TEXT = cityText(A_CITY?.rowsShown);
+const A_CITY_TEXT = cityText(A_CITY);
 const A_CITY_FIRST = fmtInt(Number(A_CITY?.rowsShown?.[0]?.['sum(importe)'] ?? 0));
 const A_CLIENT_REASON = A_CLIENT?.reason ?? 'no disponible';
 const ZONE_WORD: Readonly<Record<string, string>> = { raw: 'bruto', published: 'publicado', catalog: 'catálogo', 'audit-log': 'auditoría' };
@@ -53,7 +59,7 @@ const DS_SHOWN = String(DS?.rowsShown?.[0]?.['cliente'] ?? 'no disponible');
 const DS_AMOUNT = fmtInt(Number(DS?.rowsShown?.[0]?.['importe'] ?? 0));
 const DS_CLEARANCE = CLS.roles.find((r) => r.id === 'data-scientist')?.clearance ?? 'no disponible';
 const CLASS_OF = (a: string): string => CLS.classification.find((c) => c.attribute === a)?.level ?? 'no disponible';
-const MIN_TEXT = cityText(MIN?.rowsShown);
+const MIN_TEXT = cityText(MIN);
 const MIN_FIRST = fmtInt(Number(MIN?.rowsShown?.[0]?.['sum(importe)'] ?? 0));
 
 const AUD_SUM = AUD.auditSummary;
@@ -109,6 +115,8 @@ export const ch15: ChapterModule = {
     limitations: [
       PROFILE_LIMIT,
       'Los controles de acceso, el enmascaramiento y la auditoría son SIMULADOS: no protegen nada real, no cifran, y no sustituyen a un sistema de gestión de identidades. El catálogo técnico (capítulo 8) no es la gobernanza completa.',
+      'La seudonimización simulada es un hash determinista sin clave: es reversible por diccionario (se calcula el hash de cada identificador candidato y se compara), así que NO anonimiza ni protege de quien conozca el espacio de identificadores. Una protección real exigiría un HMAC con clave custodiada o una tokenización con bóveda, fuera de este módulo.',
+      'Minimización: los roles de solo agregados no reciben min/max/primeros de identificadores y solo reciben celdas con al menos 2 filas (umbral mínimo de celda, k = 2); los grupos más pequeños se suprimen y la supresión se informa. Es una defensa simple, no garantiza anonimato (k-anonimato) frente a consultas diferenciales repetidas.',
       'Decisión del escenario: la gobernanza del módulo no depende del perfil (las mismas políticas aplican en Warehouse, Lake y Lakehouse), por eso «gobernanza» es un criterio que no discrimina entre ellos; sí discriminan las capacidades de D.4.',
       'La retención usa el reloj lógico y dos instantes elegidos por el escenario; las ventanas son las de la clasificación y no corresponden a ninguna norma.',
       'Las cargas, las cantidades y los precios de la decisión arquitectónica son ILUSTRATIVOS (milli-uc), sin proveedores ni precios reales; la recomendación vale para esos supuestos y cambia si cambian.',
@@ -145,7 +153,7 @@ export const ch15: ChapterModule = {
       'La tabla de clasificación asigna un nivel a cada atributo y el rol tiene una autorización máxima.',
       'Elija «Clasificar para enmascarar», avance hasta la lectura del Data Scientist y compare las dos tablas (sin y con enmascaramiento).',
       `Recibe enmascarada: ${DS_MASKED}. El cliente ${DS_CLEAR} se ve como ${DS_SHOWN}; el importe llega en claro (${DS_AMOUNT} para la primera fila) porque su autorización máxima (${DS_CLEARANCE}) lo cubre.`,
-      'Se enmascara lo que supera la autorización del rol y la máscara sale del nivel del atributo (seudónimo con hash para el restringido). El mismo cliente da siempre el mismo seudónimo, así que se pueden contar clientes sin identificarlos.',
+      'Se enmascara lo que supera la autorización del rol y la máscara sale del nivel del atributo (seudónimo con hash para el restringido). El mismo cliente da siempre el mismo seudónimo, así que se pueden contar y enlazar filas por cliente. Es SEUDONIMIZACIÓN simulada, no anonimización: el hash no lleva clave y cualquiera que pruebe los identificadores candidatos reproduce los seudónimos (ataque por diccionario).',
       ['Creer que se enmascara todo lo sensible por igual.', 'Creer que el hash es un cifrado que protege de verdad (aquí es una máscara ilustrativa).'],
       ['gov:classification', 'gov:roles'], ['gov:reads', ...ANSWER_SURFACES], [DS_SHOWN]),
     q('q15-4', 15, 'Si el Analista pide el detalle (txn, cliente e importe), ¿qué recibe finalmente y cuál es el veredicto del oráculo?',
@@ -181,7 +189,7 @@ export const ch15: ChapterModule = {
       ['Creer que el Lakehouse es siempre la mejor opción.', 'Creer que la opción más barata gana aunque incumpla un criterio.'],
       ['gov:criteria'], ['gov:decision', ...ANSWER_SURFACES], [winnerCost('W-BI'), winnerCost('W-ARCH')]),
     q('q15-8', 15, 'En W-HYB y en W-NONE, ¿qué recomienda la evaluación?',
-      'Reconocer la opción híbrida y el caso en que ninguna opción cumple las restricciones.',
+      'Reconocer la opción híbrida y el caso en que no hay opción viable.',
       'W-HYB combina brutos no estructurados con una capa servida a BI; W-NONE exige latencia y presupuesto incompatibles.',
       'Avance hasta W-HYB y W-NONE y lea la recomendación y los motivos de descarte de cada opción.',
       `W-HYB: ${winnerOf('W-HYB')} (${winnerCost('W-HYB')}), porque ningún perfil único cumple los dos componentes. W-NONE: ${D('W-NONE')?.winner === 'none' ? NONE_REASON : winnerOf('W-NONE')}; por ejemplo, ${blockerOf('W-NONE', 'warehouse')}.`,

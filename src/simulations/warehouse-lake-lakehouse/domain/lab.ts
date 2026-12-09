@@ -315,6 +315,12 @@ function resolveUnsafe(input: unknown): LabResolution {
   if (eff.records < eff.files) { eadj('files', eff.files, eff.records, 'no puede haber más archivos que registros'); e['files'] = eff.records; }
   if (eff.versions === 0 && eff.concurrentWriters > 1) { eadj('concurrentWriters', eff.concurrentWriters, 1, 'sin rondas de escritura no hay escritores concurrentes'); e['concurrentWriters'] = 1; }
 
+  // R2-09: la corrida del laboratorio no inyecta incidentes; pedirlos nunca se acepta en silencio.
+  if (eff.incidents.length > 0) {
+    eadj('incidents', eff.incidents.join(','), null, 'la corrida del laboratorio no aplica incidentes (se estudian en el capítulo de incidentes con su propio escenario): se descartan y no alteran el resultado');
+    e['incidents'] = [];
+  }
+
   const aCost = estimateLabCost(accepted);
   const eCost = estimateLabCost(eff);
   if (eCost.ms > LAB_REJECT_MS) {
@@ -636,7 +642,11 @@ function run(resolution: LabResolution, p: LabParams, clock: (() => number) | nu
     retention: PROFILES.includes(p.profile) && p.profile !== 'lake' ? Math.ceil((Math.max(0, retained - 1) * storedBytes) / 1000 / Math.max(1, retained)) : 0,
     compaction: p.compaction ? Math.ceil(storedBytes / 1000) : 0,
   } satisfies Record<CostParamId, number>;
+  // R1-09: si la consulta no terminó bien no hay lecturas que valorar: el costo es null con motivo, nunca un 0 silencioso.
+  const queryOk = result.status === 'ok';
   const cost = costOfQuantities(p.profile, q, modelOf(p));
+  const costLines = queryOk ? cost.lines : [];
+  const costReason = queryOk ? cost.reason : 'la consulta no terminó con un resultado correcto: no hay lecturas que valorar y el costo no se calcula';
   const verdictReason = verdict.kind === 'divergent' || verdict.kind === 'not-evaluable' ? verdict.reason : null;
   const measured: LabMeasured = {
     verdict: verdict.kind,
@@ -655,15 +665,15 @@ function run(resolution: LabResolution, p: LabParams, clock: (() => number) | nu
     partitions: pm.partitionCount,
     versionsRetained: state ? retained : null,
     timeTravelV1: timeTravel,
-    costLines: cost.lines,
-    totalCostMilli: cost.totalMilli,
-    costReason: cost.reason,
+    costLines,
+    totalCostMilli: queryOk ? cost.totalMilli : null,
+    costReason,
   };
   const metrics = computeMetrics({
     ...(state ? { table: state as TableState } : {}),
     query: result,
     outcomes,
-    costLines: cost.lines,
+    costLines,
     simulatedMs: measured.simulatedMs,
     partitions: pm.partitionCount,
     logicalRecords: state ? (() => { const r = readTable(state as TableState, 'current', io); return r.status === 'ok' ? r.rows.length : null; })() : null,
@@ -695,7 +705,15 @@ export interface HypothesisOutcome {
 }
 
 /** Compara la hipótesis registrada ANTES de ejecutar con lo medido (aritmética; sin IA). `null` si falta algún valor. */
+export const HYPOTHESIS_METRICS: readonly HypothesisMetric[] = ['filesOpened', 'bytesSimulated', 'simulatedMs', 'totalCostMilli'];
+
 export function evaluateHypothesis(h: LabHypothesis, baseline: LabMeasured, run: LabMeasured): HypothesisOutcome {
+  // R4-08: la métrica se valida contra la lista propia (Object.hasOwn sobre la medición) antes de indexar; nunca se lee «__proto__» ni «toString».
+  const metric: unknown = h?.metric;
+  if (typeof metric !== 'string' || !HYPOTHESIS_METRICS.includes(metric as HypothesisMetric) || !Object.hasOwn(baseline, metric) || !Object.hasOwn(run, metric)
+    || (h.expect !== 'lower' && h.expect !== 'higher' && h.expect !== 'equal')) {
+    return { holds: null, text: 'no evaluable: la hipótesis no usa una métrica ni una expectativa válidas' };
+  }
   const a = baseline[h.metric];
   const b = run[h.metric];
   if (a === null || b === null) return { holds: null, text: `no evaluable: ${h.metric} no está disponible en una de las ejecuciones` };

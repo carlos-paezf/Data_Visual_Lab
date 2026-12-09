@@ -228,6 +228,8 @@ export interface MutationHooks {
   readonly skipStatsVersionCheck?: boolean;
   readonly publishBeforeCas?: boolean;
   readonly deleteReferencedOnExpire?: boolean;
+  /** MUTACIÓN (solo pruebas, R2-02): tras un rebase por `retry` guarda la huella de la etapa original en vez de la del plan rebasado. */
+  readonly keepStaleFootprintOnRebase?: boolean;
 }
 
 /* ───────────── Trazas (insumo de los pasos de reproducción) ───────────── */
@@ -252,5 +254,11 @@ export const PROFILES: readonly ProfileId[] = ['warehouse', 'lake', 'lakehouse']
 
 /** Importes en COP: enteros seguros con |v| ≤ 10^11. */
 export const MAX_AMOUNT_COP = 100_000_000_000;
+
+/** Centinela ÚNICO de «valor nulo» en una columna de partición (ruta y metadatos); al leer se materializa como `null` (R1-01). */
+export const NULL_PARTITION = '__null__';
+export function partitionValueOf(v: Scalar | undefined): string {
+  return v === null || v === undefined ? NULL_PARTITION : String(v);
+}
 /** Costos ilustrativos en milésimas de unidad de costo (uc). */
 export const COST_SCALE = 1000;

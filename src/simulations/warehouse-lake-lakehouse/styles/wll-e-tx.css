@@ -4,7 +4,7 @@
   .wll-tx h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
   .wll-tx small { font-size: max(0.85em, 12px); }
   .wll-tx .wll-table-wrap { max-height: clamp(120px, 26vh, 260px); }
-  .wll-tx .wll-table th, .wll-tx .wll-table td { overflow-wrap: anywhere; }
+  .wll-tx .wll-table th, .wll-tx .wll-table td { overflow-wrap: break-word; }
   .wll-tx-boundary { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px; }
   .wll-tx-boundary li { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
   .wll-tx-boundary li[data-state='hecho'] { border-color: var(--wll-ok); }

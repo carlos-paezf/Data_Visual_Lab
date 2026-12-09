@@ -15,7 +15,11 @@
   .chapter select { max-width: min(30em, 100%); width: auto; text-overflow: ellipsis; }
   .chapter { flex-basis: 22em; }
   .objective { font-size: max(1em, 14px); }
-  .timeline-info { font-size: max(0.86em, 12px); }
+  .timeline-info { font-size: max(0.86em, 12px); align-items: flex-start; }
+  /* R3-01: el detalle del paso tiene alto máximo (2 líneas) y desplazamiento propio: la barra de controles no crece con el texto. */
+  .timeline-info > span:first-child { white-space: nowrap; flex: none; }
+  .timeline-info > span:has(> .wll-progress-detail) { flex: 1 1 0; min-width: 0; }
+  .wll-progress-detail { display: block; min-width: 0; max-height: calc(2 * 1.35em + 2px); line-height: 1.35; overflow-y: auto; text-align: right; overflow-wrap: break-word; }
   .segmented button, .btn.toggle { font-size: max(0.86em, 12px); }
   .log-row { font-size: max(1em, 14px); }
 
@@ -58,6 +62,10 @@
   .wll-table thead th, .wll-table tfoot th { color: var(--text-2); font-size: max(0.85em, 12px); font-weight: 600; }
   .wll-table th[scope='row'] { font-weight: 600; }
   .wll-table td.num { text-align: right; }
+  /* R3-04: las cabeceras no parten palabras ni se apilan letra a letra: la tabla se ensancha y el contenedor se desplaza. */
+  .wll-table thead th, .wll-table tfoot th { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  .wll-table th, .wll-table td { word-break: normal; }
+  .wll-table td.num, .wll-table th.num { white-space: nowrap; }
   .wll-table tr[data-active] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
   .status-chip { display: inline-block; border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; font-size: max(0.85em, 12px); white-space: nowrap; }
   .wll-verdict { display: inline-flex; gap: 4px; align-items: baseline; font-weight: 700; border: 1.5px solid var(--border-strong); border-radius: 6px; padding: 1px 8px; font-size: max(1em, 14px); }
@@ -104,7 +112,10 @@
   .wll-i22.bad { border-color: var(--wll-diff); color: var(--wll-diff); }
   .wll-plan-table { table-layout: auto; }
   .wll-plan-table tr[data-state='pending'] { color: var(--text-2); }
-  .wll-params { font-family: var(--mono); font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  /* R3-04: los parámetros ya están en español (no son código); nunca se parte una palabra, la tabla se desplaza. */
+  .wll-params { min-width: 26ch; font-size: max(0.92em, 12px); overflow-wrap: break-word; }
+  .wll-plan-table td { min-width: 13ch; }
+  .wll-plan-table td:first-child { min-width: 0; }
   .wll-counters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; }
   .wll-counters li { display: inline-flex; gap: 4px; align-items: baseline; }
   .wll-counters li span { color: var(--text-2); font-size: max(0.85em, 12px); }
@@ -154,11 +165,11 @@
   .metric-block { flex: 1 1 280px; min-width: 0; }
   .metric-block h3 { margin: 0 0 2px; font-size: 1em; }
   .metric-block .facts { margin: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr)); gap: 2px 12px; }
-  .metric-block dt { overflow-wrap: anywhere; color: var(--text-2); font-size: max(0.85em, 12px); }
+  .metric-block dt { overflow-wrap: break-word; color: var(--text-2); font-size: max(0.85em, 12px); }
   .metric-block dd { margin: 0; font-weight: 700; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
   .metric-block dd.na { color: var(--text-2); font-weight: 400; }
   .metric-block dd small { color: var(--text-2); font-weight: 400; }
-  /* El motivo de un «no disponible» ocupa una línea (completo en el título y en el texto del DOM). */
+  /* R3-05: el motivo de un «no disponible» se muestra completo (hasta 3 líneas; más allá, la franja de métricas se desplaza), sin elipsis ni depender del título. */
   .metric-block dd.na { display: block; }
-  .metric-block dd.na small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .metric-block dd.na small { display: block; white-space: normal; overflow-wrap: break-word; max-width: 100%; line-height: 1.3; }
 }

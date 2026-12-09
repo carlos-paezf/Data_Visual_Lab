@@ -362,7 +362,12 @@ reduce la tipografía para acomodar elementos.
 
 Formatos sin codificación binaria; tamaños simulados; una sola tabla de hechos por escenario principal; cómputo y
 costos ilustrativos; durabilidad solo del estado simulado; sin SQL arbitrario; Iceberg, Delta Lake y Hudi solo
-conceptuales; controles de acceso simulados; Firefox no verificable en este entorno.
+conceptuales; controles de acceso simulados; Firefox no verificable en este entorno. La seudonimización simulada es un hash
+sin clave, reversible por diccionario (no anonimiza). Los roles de solo agregados reciben celdas con al menos 2 filas
+(k = 2) y no reciben min/max/primeros de identificadores. En el Lake sin formato de tabla dos trabajos concurrentes
+pierden actualizaciones sin aviso (lección del capítulo 4). Los incidentes del laboratorio no se inyectan en la corrida:
+se descartan con un ajuste visible. El límite de 3000 ms del laboratorio se calibró en esta máquina; el cálculo es
+síncrono (sin Web Workers, decisión de fase) y el peor caso aceptado midió cerca del 68 % del límite en WebKit.
 
 ## Apéndice A · Decisiones de Opus tras la coplanificación con Sonnet (normativo; prevalece)
 
@@ -382,7 +387,10 @@ La sección «B. Experiencia» pasa a llamarse **X** para no chocar con los Incr
   (máx. 90000, `statsFileVersion` = 1); después F4 se reescribió fuera del protocolo (`fileVersion` = 2) con 120000 y
   con un pie nuevo y correcto. En Lake (solo pies) no aplica: lección «las estadísticas del pie viajan con el
   archivo; las de metadatos pueden quedar atrás». Política segura: estadística con `statsFileVersion ≠ fileVersion` se
-  ignora y el archivo se abre. El oráculo usa las filas actuales.
+  ignora y el archivo se abre. El oráculo usa las filas actuales. **Límite declarado:** la política segura compara
+  la versión del manifiesto con la de las estadísticas y, al abrir un archivo, con la del almacén (la discrepancia
+  queda en la traza y en el veredicto); NO detecta un objeto reescrito fuera del protocolo que se descarta sin
+  abrirse: eso solo lo detecta el oráculo.
 - **A2** `mes` no está en el archivo: el lector lo materializa desde la ruta. Sin partition pruning las filas de
   noviembre se leen y el filtro `mes` las descarta (no contaminan el resultado).
 - **A3 Operadores:** `FileSkip` solo usa estadísticas de manifiesto (Lakehouse) o de catálogo de segmentos

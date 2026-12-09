@@ -3,7 +3,7 @@
  * hasta el límite declarado (`LAB_REJECT_MS`), así que el resultado se guarda por selección: el modelo de vista se reconstruye en cada paso de la
  * reproducción y nunca debe volver a ejecutar `labExecute`. No recalcula ninguna regla del dominio.
  */
-import type { Run } from '../domain';
+import { resolveLabParams, type Run } from '../domain';
 import type { Variant } from '../content/chapters/common';
 import { buildIncidentRun, buildLabRun, defaultsOf, type LabSelection } from '../integration/scenarios-e16';
 
@@ -17,12 +17,32 @@ export const labDefaultsFor = (variant: Variant): LabSelection => defaultsOf(var
 /** Variante de incidentes: el capítulo la reconoce por el identificador de su escenario. */
 export const isIncidentVariant = (variant: Variant): boolean => variant.scenario === 'E16-incident';
 
+/**
+ * Clave de caché (R4-08): se normaliza ANTES de serializar. `resolveLabParams` nunca lanza y devuelve los parámetros solicitados ya como
+ * primitivos (texto, número, booleano o null), así que ningún valor hostil (BigInt, ciclos, getters) llega a `JSON.stringify`.
+ */
+function cacheKeyOf(s: LabSelection): string {
+  try {
+    const r = resolveLabParams(s.params);
+    let h = 'none';
+    const hyp = s.hypothesis;
+    if (hyp !== null && hyp !== undefined) {
+      const m = (hyp as { metric?: unknown }).metric;
+      const e = (hyp as { expect?: unknown }).expect;
+      h = `${typeof m === 'string' ? m : '?'}/${typeof e === 'string' ? e : '?'}`;
+    }
+    return JSON.stringify([r.status, r.requested, r.reasons, h]);
+  } catch {
+    return 'sin-clave';
+  }
+}
+
 /** Ejecución del capítulo 16 para una variante y una selección (en caché). Un rechazo del dominio es un error de programación. */
 export function labRunFor(variant: Variant, sel: LabSelection | undefined): Run {
   const s = sel ?? labDefaultsFor(variant);
   const variantId = variant.options?.variantId ?? '';
   const incident = isIncidentVariant(variant);
-  const key = incident ? `inc|${s.incidentId}` : `lab|${variantId}|${JSON.stringify({ p: s.params, h: s.hypothesis })}`;
+  const key = incident ? `inc|${s.incidentId}` : `lab|${variantId}|${cacheKeyOf(s)}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const result = incident ? buildIncidentRun(s.incidentId) : buildLabRun(s, variantId);

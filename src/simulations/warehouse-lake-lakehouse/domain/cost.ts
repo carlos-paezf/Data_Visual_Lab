@@ -78,6 +78,8 @@ export const DEFAULT_COST_MODEL: CostModel = deepFreeze({
 
 /** Copia del modelo con un precio cambiado (un «supuesto» alterado). `profile` null = los tres perfiles. */
 export function withPrice(model: CostModel, id: CostParamId, profile: ProfileId | null, value: number): CostModel {
+  // R4-07: un precio es un entero seguro ≥ 0 (milli-uc); NaN, Infinity, negativos o fraccionarios se rechazan con motivo.
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`precio no válido (${String(value)}): debe ser un entero seguro ≥ 0`);
   const next: Record<string, Record<ProfileId, number>> = {};
   for (const k of COST_PARAM_IDS) next[k] = { ...model.prices[k] };
   const row = next[id];
@@ -219,14 +221,24 @@ export interface ComponentCost {
   readonly totalReason: string | null;
 }
 
+/**
+ * `ceil(a·b·c / 1000)` con aritmética ENTERA (R1-08): sin coma flotante, 100 consultas × 70 B dan 7 KB y no 8 por el error de
+ * representación de 0,07. Si algún factor no es un entero seguro se usa el cálculo decimal (nunca ocurre con las cargas normativas).
+ */
+export function ceilDiv1000(a: number, b: number, c: number): number {
+  if (![a, b, c].every((x) => Number.isSafeInteger(x) && x >= 0)) return Math.ceil((a * b * c) / 1000);
+  const n = BigInt(a) * BigInt(b) * BigInt(c);
+  const q = (n + 999n) / 1000n;
+  return q > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(q);
+}
+
 /** Cantidades de un componente en un perfil: la parte común de la fórmula única. */
 export function quantitiesOf(c: WorkloadComponent, profile: ProfileId): Record<CostParamId, number> {
   const d = profileDemand(profile, c.queryClass);
   const cap = capabilityOf(profile);
-  const perQueryKB = (d.bytesSimulated * c.queryScale) / 1000;
   return {
     storage: c.storedKB,
-    read: Math.ceil(c.queries * perQueryKB),
+    read: ceilDiv1000(c.queries, d.bytesSimulated, c.queryScale),
     write: c.writtenKB,
     transfer: 0,
     filesOpened: c.queries * d.filesOpened * c.queryScale,

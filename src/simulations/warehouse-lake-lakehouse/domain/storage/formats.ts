@@ -19,6 +19,7 @@ import type {
   StatsByField,
 } from '../contract';
 import { compareScalars, deepFreeze, hasOwn } from '../util';
+import { NULL_PARTITION, partitionValueOf } from '../contract';
 
 /** Pie de archivo Parquet/segmento o cabecera Avro con esquema (D.3). */
 export const FOOTER_BYTES = 32;
@@ -52,6 +53,8 @@ export interface FormatTraits {
 export const FORMAT_TRAITS: Readonly<Record<FileFormat, FormatTraits>> = deepFreeze({
   parquet: { columnar: true, groupStats: true, fieldIds: true, typed: true, fixedBytes: FOOTER_BYTES, perFieldOverhead: 0, grouped: true },
   segment: { columnar: true, groupStats: true, fieldIds: true, typed: true, fixedBytes: FOOTER_BYTES, perFieldOverhead: 0, grouped: true },
+  // Simplificación del modelo (R1-11): Avro lleva una CABECERA (no un pie) con el esquema; `fieldIds: true` es una decisión didáctica
+  // del módulo: el Avro real resuelve campos por nombre (y alias), no por identificador numérico.
   avro: { columnar: false, groupStats: false, fieldIds: true, typed: true, fixedBytes: FOOTER_BYTES, perFieldOverhead: 0, grouped: true },
   csv: { columnar: false, groupStats: false, fieldIds: false, typed: false, fixedBytes: 0, perFieldOverhead: 0, grouped: false },
   json: { columnar: false, groupStats: false, fieldIds: false, typed: true, fixedBytes: 0, perFieldOverhead: JSON_FIELD_OVERHEAD, grouped: false },
@@ -91,6 +94,15 @@ const INT_TEXT = /^-?\d+$/;
 
 /** Interpreta un valor del archivo con el tipo de lectura (schema-on-read para texto). Nunca lanza. */
 export function coerceValue(value: Scalar, from: ColumnType | 'text', to: ColumnType): CoerceResult {
+  try {
+    return coerceValueInner(value, from, to);
+  } catch (e) {
+    // R4-05: valores hostiles (p. ej. un objeto cuyo toString lanza) producen un resultado controlado.
+    return { ok: false, reason: `el valor no se pudo interpretar (${e instanceof Error ? e.message : 'entrada hostil'})` };
+  }
+}
+
+function coerceValueInner(value: Scalar, from: ColumnType | 'text', to: ColumnType): CoerceResult {
   if (value === null) return { ok: true, value: null };
   if (from !== 'text') {
     return typesCompatible(from, to) ? { ok: true, value } : { ok: false, reason: `el tipo ${from} del archivo no es compatible con ${to}` };
@@ -175,8 +187,10 @@ export interface BuildSpec {
   readonly writtenAt: number;
 }
 
-function partitionValue(v: Scalar | undefined): string {
-  return v === null || v === undefined ? '__null__' : String(v);
+/** Lee el valor de una columna de partición (texto en la ruta o los metadatos): el centinela único `NULL_PARTITION` es `null` (R1-01). */
+export function partitionCell(raw: string, to: ColumnType): CoerceResult {
+  if (raw === NULL_PARTITION) return { ok: true, value: null };
+  return coerceValue(raw, 'text', to);
 }
 
 export function buildFile(spec: BuildSpec): DataFile {
@@ -204,7 +218,7 @@ export function buildFile(spec: BuildSpec): DataFile {
   });
   const partition =
     partitionSpec.length > 0 && rows.length > 0
-      ? Object.fromEntries(partitionSpec.map((p) => [p, partitionValue(rows[0][p])]))
+      ? Object.fromEntries(partitionSpec.map((p) => [p, partitionValueOf(rows[0][p])]))
       : null;
   return deepFreeze({
     path: spec.path,
@@ -244,7 +258,7 @@ export function readFile(file: DataFile, schema: Schema): readonly Row[] {
           const c = coerceValue(raw === undefined ? null : raw, src.type, field.type);
           v = c.ok ? c.value : null;
         } else if (src.kind === 'partition') {
-          const c = coerceValue(src.value, 'text', field.type);
+          const c = partitionCell(src.value, field.type);
           v = c.ok ? c.value : null;
         } else {
           v = field.defaultValue === undefined ? null : field.defaultValue;

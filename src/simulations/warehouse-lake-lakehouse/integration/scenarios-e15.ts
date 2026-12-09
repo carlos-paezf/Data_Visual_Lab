@@ -10,15 +10,17 @@
  *    evalúa en dos instantes lógicos.
  *  - `decision-arquitectonica`: las cinco cargas normativas evaluadas por criterios con la misma fórmula; el ganador emerge.
  */
+import type { ExecContext } from '../domain/query/executor';
 import type { DataFile, ObjectStore, OpaqueObject, ProfileId, StoredObject } from '../domain/contract';
 import type { OracleSource } from '../domain/reference';
 import type { Json } from '../domain/run';
 import { toJson } from '../domain/run';
-import type { Query } from '../domain/types';
+import { runQuery } from '../domain/query/executor';
+import type { Query, SuppressionNote } from '../domain/types';
 import { FACT_SCHEMA, Q_BY_CITY, S0_INITIAL_ROWS, S0_MASTER, S2_ROWS, S2_SCHEMA } from '../domain/scenario';
 import { ATTRIBUTE_CLASSIFICATION, LEVEL_ORDER, derivedPolicies, maskDescription } from '../domain/classification';
 import {
-  ROLE_POLICIES, ZONE_LABEL, authorizer, auditedDecision, createAuditLog, decideAccess, maskRows, minimizeQuery, retentionImpact,
+  ROLE_POLICIES, ZONE_LABEL, authorizer, auditedDecision, createAuditLog, decideAccess, minimizeQuery, retentionImpact,
   type AccessAttempt, type AccessDecision, type AuditLog, type RoleId, type Zone,
 } from '../domain/governance';
 import { COST_FORMULA, capabilityOf, evaluateWorkload, formatMilli, type OptionCost, type Workload } from '../domain/cost';
@@ -81,7 +83,7 @@ interface Gov {
 }
 const newGov = (): Gov => ({ roles: [], matrix: {}, classification: [], policies: [], reads: [], audit: [], auditSummary: { allowed: 0, denied: 0, total: 0 }, auditRead: null, retention: [], decisions: [], summary: null });
 
-interface Box { st: TableState; audit: AuditLog; authorize: ((r: { table: string; columns: readonly string[] }) => { allowed: boolean; reason: string }) | undefined; gov: Gov }
+interface Box { st: TableState; audit: AuditLog; authorize: ExecContext['authorize']; gov: Gov }
 
 const decisionJson = (d: AccessDecision): Json => toJson({ allowed: d.allowed, role: d.role, zone: d.zone, object: d.object, columns: d.columns, masked: d.masked, reason: d.reason });
 
@@ -157,16 +159,16 @@ function probeRole(s: Session, box: Box, role: RoleId): void {
   });
 }
 
-function recordRead(s: Session, box: Box, p: { id: string; role: RoleId; label: string; columns: readonly string[]; allowed: boolean; reason: string; masked?: readonly string[]; rowsClear?: Json[]; rowsShown?: Json[]; minimizedFrom?: string; verdict?: string }): void {
-  box.gov.reads.push(toJson({ masked: [], rowsClear: null, rowsShown: null, minimizedFrom: null, verdict: null, ...p }));
+function recordRead(s: Session, box: Box, p: { id: string; role: RoleId; label: string; columns: readonly string[]; allowed: boolean; reason: string; masked?: readonly string[]; rowsClear?: Json[]; rowsShown?: Json[]; minimizedFrom?: string; verdict?: string; suppressed?: SuppressionNote | null }): void {
+  box.gov.reads.push(toJson({ masked: [], rowsClear: null, rowsShown: null, minimizedFrom: null, verdict: null, ...p, suppressed: p.suppressed ?? null }));
   govEmit(s, box, {
     kind: 'access', location: 'engine', component: 'governed-read', input: { rol: roleLabel(p.role), consulta: p.label },
-    output: { allowed: p.allowed, reason: p.reason, masked: p.masked ?? [], rows: p.rowsShown ?? null, verdict: p.verdict ?? null },
+    output: { allowed: p.allowed, reason: p.reason, masked: p.masked ?? [], rows: p.rowsShown ?? null, suppressed: p.suppressed ?? null, verdict: p.verdict ?? null },
     metrics: { 'filas entregadas': p.rowsShown ? p.rowsShown.length : null, ...metricsOfAudit(box) }, metricReasons: p.rowsShown ? {} : { 'filas entregadas': 'el acceso fue rechazado: no se entregó ningún resultado' },
     metadataUsed: ['políticas de rol', 'clasificación de atributos'],
     code: { role: p.role, columns: p.columns, allowed: p.allowed, masked: p.masked ?? [], reason: p.reason },
     explanation: p.allowed
-      ? `El motor de consulta pidió autorización antes de leer (${roleLabel(p.role)}) y la decisión quedó auditada. ${p.masked && p.masked.length > 0 ? 'Las columnas por encima de la autorización del rol se entregan enmascaradas.' : 'El resultado se entrega tal como lo calcula el motor.'}`
+      ? `El motor de consulta pidió autorización antes de leer (${roleLabel(p.role)}) y la decisión quedó auditada. ${p.masked && p.masked.length > 0 ? 'El propio motor entregó enmascaradas las columnas por encima de la autorización del rol.' : 'El resultado se entrega tal como lo calcula el motor.'}${p.suppressed && p.suppressed.groups > 0 ? ` Además, ${p.suppressed.reason}.` : ''}`
       : `El motor de consulta pidió autorización y el acceso fue rechazado: no se lee nada ni se entrega un resultado parcial. El rechazo queda en la bitácora con su motivo.`,
     limitation: GOV_LIMIT,
   });
@@ -174,13 +176,28 @@ function recordRead(s: Session, box: Box, p: { id: string; role: RoleId; label: 
 
 const lastDeniedReason = (box: Box): string => ([...box.audit.entries()].reverse().find((e) => e.decision === 'denied')?.reason ?? '');
 
-function runRead(s: Session, box: Box, role: RoleId, q: Query, label: string): { ok: boolean; rows: Json[]; reason: string; verdict: string } {
+interface ReadOut { ok: boolean; rows: Json[]; clearRows: Json[] | null; masked: readonly string[]; suppressed: SuppressionNote | null; reason: string; verdict: string }
+
+/**
+ * Lectura gobernada: el motor autoriza, ENMASCARA y suprime grupos pequeños (R2-05/R2-06); aquí solo se recoge lo que entregó. Las filas
+ * «sin enmascarar» (para comparar en pantalla) se calculan con el mismo motor sin autorizador y no forman parte del recorrido del rol.
+ */
+function runRead(s: Session, box: Box, role: RoleId, q: Query, label: string): ReadOut {
   const before = box.audit.entries().length;
   useRole(box, role);
   const { result, verdict } = s.query(q, label, oracle, { oracleVersion: 1 });
   const entries = box.audit.entries().slice(before);
   const allowed = result.status === 'ok';
-  return { ok: allowed, rows: allowed ? rowsOf(result) : [], reason: allowed ? (entries.at(-1)?.reason ?? '') : lastDeniedReason(box), verdict: verdict.kind };
+  const masked = result.status === 'ok' ? (result.masked ?? []) : [];
+  let clearRows: Json[] | null = null;
+  if (allowed && masked.length > 0) {
+    const clear = runQuery(q, { profile: 'lakehouse', store: box.st.store, reader: tableReader(box.st), dimensions: DIMS });
+    clearRows = clear.status === 'ok' ? toJson(clear.rows) as Json[] : null;
+  }
+  return {
+    ok: allowed, rows: allowed ? rowsOf(result) : [], clearRows, masked, suppressed: result.status === 'ok' ? (result.suppressed ?? null) : null,
+    reason: allowed ? (entries.find((e) => e.decision === 'allowed')?.reason ?? '') : lastDeniedReason(box), verdict: verdict.kind,
+  };
 }
 
 /* ───────────── Variantes ───────────── */
@@ -192,7 +209,7 @@ function buildRoles(opts: ScenarioOptions, seed: number): RunResult {
   defineRoles(s, box);
   for (const r of ROLE_POLICIES) probeRole(s, box, r.id);
   const a = runRead(s, box, 'analyst', Q_BY_CITY, 'Analista · ventas por ciudad');
-  recordRead(s, box, { id: 'analyst-city', role: 'analyst', label: 'ventas por ciudad', columns: ['ciudad', 'sum(importe)'], allowed: a.ok, reason: a.reason, rowsShown: a.rows, verdict: a.verdict });
+  recordRead(s, box, { id: 'analyst-city', role: 'analyst', label: 'ventas por ciudad', columns: ['ciudad', 'sum(importe)'], allowed: a.ok, reason: a.reason, rowsShown: a.rows, suppressed: a.suppressed, verdict: a.verdict });
   const b = runRead(s, box, 'analyst', Q_BY_CLIENT, 'Analista · ventas por cliente');
   recordRead(s, box, { id: 'analyst-client', role: 'analyst', label: 'ventas por cliente', columns: ['cliente', 'sum(importe)'], allowed: b.ok, reason: b.reason, verdict: b.verdict });
   return done(s);
@@ -219,17 +236,16 @@ function buildClassification(opts: ScenarioOptions, seed: number): RunResult {
   });
   // Data Engineer: lectura en claro del detalle.
   const e = runRead(s, box, 'data-engineer', Q_DETAIL, 'Data Engineer · detalle de ventas');
-  const eDecision = decideAccess({ role: 'data-engineer', zone: 'published', object: FACT, columns: Q_DETAIL.select as string[] });
-  recordRead(s, box, { id: 'engineer-detail', role: 'data-engineer', label: 'detalle de ventas', columns: [...Q_DETAIL.select], allowed: e.ok, reason: e.reason, masked: eDecision.masked, rowsClear: e.rows, rowsShown: maskRows(e.rows as never, eDecision.masked) as Json[], verdict: e.verdict });
+  recordRead(s, box, { id: 'engineer-detail', role: 'data-engineer', label: 'detalle de ventas', columns: [...Q_DETAIL.select], allowed: e.ok, reason: e.reason, masked: e.masked, rowsClear: e.rows, rowsShown: e.rows, verdict: e.verdict });
   // Data Scientist: mismas filas, `cliente` seudonimizado.
+  // El motor entrega el resultado YA enmascarado (la máscara viaja con la decisión): aquí no se enmascara una segunda vez.
   const d = runRead(s, box, 'data-scientist', Q_DETAIL, 'Data Scientist · detalle de ventas');
-  const dDecision = decideAccess({ role: 'data-scientist', zone: 'published', object: FACT, columns: Q_DETAIL.select as string[] });
-  recordRead(s, box, { id: 'scientist-detail', role: 'data-scientist', label: 'detalle de ventas', columns: [...Q_DETAIL.select], allowed: d.ok, reason: d.reason, masked: dDecision.masked, rowsClear: d.rows, rowsShown: maskRows(d.rows as never, dDecision.masked) as Json[], verdict: d.verdict });
+  recordRead(s, box, { id: 'scientist-detail', role: 'data-scientist', label: 'detalle de ventas', columns: [...Q_DETAIL.select], allowed: d.ok, reason: d.reason, masked: d.masked, ...(d.clearRows ? { rowsClear: d.clearRows } : {}), rowsShown: d.rows, verdict: d.verdict });
   // Analista: el detalle se minimiza al agregado por ciudad.
   const first = auditedDecision({ role: 'analyst', zone: 'published', object: FACT, columns: Q_DETAIL.select as string[] }, box.audit);
   const m = minimizeQuery('analyst', Q_DETAIL);
   const a = runRead(s, box, 'analyst', m.query, 'Analista · detalle de ventas, segundo intento');
-  recordRead(s, box, { id: 'analyst-minimized', role: 'analyst', label: 'detalle de ventas (segundo intento)', columns: ['ciudad', 'sum(importe)'], allowed: a.ok, reason: a.reason, rowsShown: a.rows, minimizedFrom: `El detalle pedido fue rechazado (${first.reason}). ${m.note}`, verdict: a.verdict });
+  recordRead(s, box, { id: 'analyst-minimized', role: 'analyst', label: 'detalle de ventas (segundo intento)', columns: ['ciudad', 'sum(importe)'], allowed: a.ok, reason: a.reason, rowsShown: a.rows, suppressed: a.suppressed, minimizedFrom: `El detalle pedido fue rechazado (${first.reason}). ${m.note}`, verdict: a.verdict });
   return done(s);
 }
 
@@ -275,6 +291,7 @@ function buildAudit(opts: ScenarioOptions, seed: number): RunResult {
   const { store, objects } = retentionStore();
   for (const clock of RETENTION_CLOCKS) {
     const imp = retentionImpact(store, clock);
+    if (imp.affected === null || imp.windows === null) return { status: 'rejected', reason: `retención no evaluable: ${imp.reason}` };
     box.gov.retention.push(toJson({
       clock, examined: imp.examined, affected: imp.affected,
       objects: objects.map((o) => ({ ...o, window: imp.windows[o.path], age: clock - o.writtenAt, affected: imp.affected.includes(o.path) })),

@@ -94,7 +94,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       stage={(
         <NarrativeSlotContext.Provider value={narrativeSlot}>
           <div className="wll-stage">
-            <div className="wll-scroll">
+            <div className="wll-scroll" tabIndex={0} role="region" aria-label={`Vista principal del capítulo ${view.chapter.id}`}>
               {notice && (
                 <p className="wll-notice" role="status" data-testid="notice">
                   {notice}
