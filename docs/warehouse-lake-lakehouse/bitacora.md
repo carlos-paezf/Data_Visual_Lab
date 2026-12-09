@@ -85,3 +85,15 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
   semántica de `ConflictPolicy`.
 - Lanzadas **B3a** (integración B1×B2, prueba de contrato, reproducción `stateAt`) y **B3b** (clasificación,
   gobernanza, cómputo, costos, cargas, incidentes, laboratorio, métricas), Sonnet, archivos disjuntos.
+- **B3a** (Sonnet): `domain/run.ts`, `replay.ts`, `steps.ts`, `integration/scenarios-run.ts` (los escenarios combinan
+  B1 y B2 y viven fuera de `domain/`); `tests/wll-contract.test.ts` (49: S2 por B1 y por B2 equivalentes; S0/S1 en
+  los tres perfiles = oráculo; Lake intermedio de E4 `divergent` 250000) y reproducción (67: I18, I19, I20, I22).
+- **B3b** (Sonnet): `classification.ts` (fuente única), `governance.ts`, `compute.ts`, `cost.ts`, `workloads.ts`
+  (ganadores emergen de la fórmula: W-BI Warehouse, W-ARCH Lake, W-MIX Lakehouse, W-HYB híbrida, W-NONE ninguno),
+  `incidents.ts` (18 incidentes ejecutados; 10 y 15 `external-recovery-required`, 14 `unavailable`), `lab.ts`
+  (propuesta: oficial 5000, experimental 10000; aviso 1 s, rechazo 3 s estimados), `metrics.ts` (33 métricas).
+- Decisión de Opus: la prohibición de importar `table/` se limita al núcleo de B1 (consultas, almacén, reglas,
+  escenario, catálogo, numérico, oráculo); los archivos de integración pueden usar B1 y B2.
+- Clase raíz CSS del módulo: `.wll` (declarada en `tests/extensibility.test.ts`).
+- Gate F8 cerrado en `786950b`. 420 pruebas `tests/wll*` (con `--testTimeout=60000`; 2 tiempos agotados bajo carga con
+  el valor por defecto).
