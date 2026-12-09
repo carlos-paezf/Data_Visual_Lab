@@ -14,8 +14,8 @@ import { eventTimeConfig, introConfig, pressureConfig } from '../src/simulations
 
 describe('plataforma: catálogo y rutas', () => {
   it('hay seis módulos disponibles y cinco planificados, con identificadores únicos', () => {
-    expect(CATALOG.filter((e) => e.status === 'available').map((e) => metaOf(e).id)).toEqual(['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture']);
-    expect(CATALOG.filter((e) => e.status === 'planned')).toHaveLength(5);
+    expect(CATALOG.filter((e) => e.status === 'available').map((e) => metaOf(e).id)).toEqual(['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse']);
+    expect(CATALOG.filter((e) => e.status === 'planned')).toHaveLength(4);
     const ids = CATALOG.map((e) => metaOf(e).id);
     expect(new Set(ids).size).toBe(ids.length);
   });

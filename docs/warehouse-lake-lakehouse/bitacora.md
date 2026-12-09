@@ -97,3 +97,16 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
 - Clase raíz CSS del módulo: `.wll` (declarada en `tests/extensibility.test.ts`).
 - Gate F8 cerrado en `786950b`. 420 pruebas `tests/wll*` (con `--testTimeout=60000`; 2 tiempos agotados bajo carga con
   el valor por defecto).
+
+## Incremento C — primera experiencia vertical (capítulos 1 y 9)
+
+- Sonnet: módulo completo (app, state, content, components, `.wll`), catálogo `available`, glosario (+12 términos),
+  candado con `presentStep` único, gancho `__dvl_wll` solo en DEV/bench, layout con mínimo de vista
+  `clamp(220px, 34vh, 440px)` desde el inicio.
+- Verificación: `tsc` limpio; Vitest 2308/2308 (87 archivos, `--testTimeout=120000`); Playwright `wll`, `library`,
+  `app` 116/116 en Chromium + WebKit (axe en 4 modos, geometría en 5 resoluciones, I22 en la UI, fugas del candado);
+  `dist/` sin `__dvl_wll`. Revisión visual de Opus de las capturas 1280×720 (caps. 1 y 9): sin superposiciones.
+- Carencias de dominio detectadas (se resuelven en D): `ExecTrace` sin decisión por archivo; `Run` sin instantánea de
+  métricas (se calculan en la capa de interfaz).
+- Decisión de Sonnet mantenida: elegir «S2-stale» desde el Lake cambia a Lakehouse (las estadísticas viven en los
+  metadatos de tabla); en q9-1 solo «408» es fuga declarada (816 son los bytes almacenados, visibles por diseño).

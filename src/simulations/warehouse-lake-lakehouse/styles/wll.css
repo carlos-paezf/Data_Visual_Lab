@@ -1,0 +1,164 @@
+/* Data Warehouse, Data Lake y Lakehouse: estilos propios del módulo, todos bajo su clase raíz. */
+.wll {
+  --wll-hl: #fde68a;
+  --wll-diff: #fb7185;
+  --wll-ok: var(--stream);
+  .muted { color: var(--text-2); }
+  .mono { font-family: var(--mono); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  small { font-size: max(0.85em, 12px); }
+  .brand span { font-size: max(0.82em, 12px); }
+  .status { font-size: max(0.8em, 12px); }
+  .btn.small { font-size: max(0.84em, 12px); }
+  h4 { font-size: max(0.95em, 14px); margin: 4px 0; }
+  code { font-size: max(0.92em, 12px); }
+  .chapter select { max-width: min(30em, 100%); width: auto; text-overflow: ellipsis; }
+  .chapter { flex-basis: 22em; }
+  .objective { font-size: max(1em, 14px); }
+  .timeline-info { font-size: max(0.86em, 12px); }
+  .segmented button, .btn.toggle { font-size: max(0.86em, 12px); }
+  .log-row { font-size: max(1em, 14px); }
+
+  /* PRESUPUESTO DE ALTURA de la columna del escenario: la vista principal (.wll-scroll) conserva un mínimo garantizado
+     --wll-view-min = clamp(220px, 34vh, 440px). La narrativa y las métricas ceden, con desplazamiento propio. */
+  --wll-view-min: clamp(220px, 34vh, 440px);
+  --wll-narr-min: calc(5.4em + 14px);
+  --wll-metrics-min: calc(2.7em + 6px);
+  .stage { flex: 1 1 auto; min-height: calc(var(--wll-view-min) + 14px); }
+  .stage:has(.wll-narr) { min-height: calc(var(--wll-view-min) + var(--wll-narr-min) + 20px); }
+  .wll-stage { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 6px 10px 8px; overflow: hidden; }
+  .wll-scroll { flex: 1 0 var(--wll-view-min); min-height: var(--wll-view-min); overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .wll-narr-slot { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .wll-narr-slot:has(.wll-narr) { min-height: var(--wll-narr-min); }
+  .wll-narr-slot:not(:empty) { margin-top: 6px; }
+  .wll-notice { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--batch); border-radius: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--batch) 12%, var(--panel)); }
+  .wll-notice-close, .wll-skip { background: transparent; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text); padding: 2px 8px; min-height: 24px; font: inherit; font-size: max(0.85em, 12px); cursor: pointer; }
+  .wll-skip:hover, .wll-notice-close:hover { background: var(--panel-2); }
+  .wll-views { flex: 1 0 auto; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .wll-view-tabs button { padding: 0.4em 0.8em; font-size: max(1em, 14px); }
+  .wll-view-body { flex: 1 0 auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+
+  /* ── Narrativa y cierre ── */
+  .wll-narr, .wll-closing { flex: none; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
+  .wll-narr { flex: 0 1 auto; min-height: 0; max-height: 28vh; overflow: auto; }
+  .wll-narr header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  .wll-narr h2 { margin: 0; font-size: 1.05em; }
+  .wll-op-tag { font-family: var(--mono); color: var(--source); font-weight: 700; }
+  .wll-op-actor { color: var(--text-2); font-size: max(0.88em, 12px); }
+  .wll-narr p, .wll-closing p { margin: 2px 0; }
+  .n-grid { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 14px; }
+  .n-f dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .n-f dd { margin: 0; overflow-wrap: anywhere; }
+  .n-f { min-width: 0; }
+  .wll-closing ul { margin: 2px 0 0 18px; padding: 0; }
+
+  /* ── Elementos comunes ── */
+  .wll-table { width: 100%; border-collapse: collapse; font-size: max(1em, 14px); }
+  .wll-table th, .wll-table td { padding: 2px 6px; border-bottom: 1px solid var(--border-soft, var(--border)); text-align: left; vertical-align: top; }
+  .wll-table thead th, .wll-table tfoot th { color: var(--text-2); font-size: max(0.85em, 12px); font-weight: 600; }
+  .wll-table th[scope='row'] { font-weight: 600; }
+  .wll-table td.num { text-align: right; }
+  .wll-table tr[data-active] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
+  .status-chip { display: inline-block; border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; font-size: max(0.85em, 12px); white-space: nowrap; }
+  .wll-verdict { display: inline-flex; gap: 4px; align-items: baseline; font-weight: 700; border: 1.5px solid var(--border-strong); border-radius: 6px; padding: 1px 8px; font-size: max(1em, 14px); }
+  .wll-verdict.v-equivalent { border-color: var(--wll-ok); }
+  .wll-verdict.v-divergent { border-color: var(--wll-diff); color: var(--wll-diff); }
+  .wll-verdict.v-not-evaluable { border-style: dashed; }
+  .wll-verdict small { font-weight: 400; color: var(--text-2); }
+  .wll-masked { font-style: italic; }
+  .wll-divergent { margin: 0; border: 2px solid var(--wll-diff); border-radius: 8px; padding: 6px 10px; background: color-mix(in srgb, var(--wll-diff) 14%, var(--panel)); font-size: max(1em, 14px); }
+  .wll-empty { padding: 8px; }
+
+  /* ── Comparador (capítulo 1) ── */
+  .wll-cmp { display: flex; flex-direction: column; gap: 6px; }
+  .wll-cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .wll-cmp-note { font-size: max(0.85em, 12px); }
+  .wll-cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; align-items: start; }
+  .wll-col { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; }
+  .wll-col[data-focus] { border-color: var(--source); border-width: 2px; }
+  .wll-col > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+  .wll-col h3 { margin: 0; font-size: 1.05em; }
+  .wll-glyph { display: inline-block; min-width: 1.8em; text-align: center; border: 1.5px solid var(--border-strong); border-radius: 5px; font-family: var(--mono); font-weight: 700; font-size: 0.9em; }
+  .stratum { border-top: 1px dashed var(--border); padding-top: 3px; margin-top: 4px; }
+  .stratum h4 small { font-weight: 400; color: var(--text-2); }
+  .wll-files, .wll-queries { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: max(1em, 14px); }
+  .wll-files li[data-active] { outline: 2px solid var(--wll-hl); outline-offset: 1px; border-radius: 4px; }
+  .wll-queries li { display: grid; gap: 2px; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+  .wll-rows { font-family: var(--mono); overflow-wrap: anywhere; }
+  .wll-caps { border-top: 1px dashed var(--border); margin-top: 4px; padding-top: 3px; }
+  .wll-caps p { margin: 2px 0; }
+  .wll-caps-list { margin: 0; display: grid; gap: 2px; }
+  .wll-caps-list div { display: grid; }
+  .wll-caps-list dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .wll-caps-list dd { margin: 0; }
+
+  /* ── Consulta (capítulo 9) ── */
+  .wll-qc { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .wll-qc fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .wll-qc legend { color: var(--text-2); font-size: max(0.85em, 12px); padding: 0; }
+  .wll-qc .segmented { flex-wrap: wrap; }
+  .wll-plan, .wll-prune { display: flex; flex-direction: column; gap: 6px; }
+  .wll-plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .wll-plan-head p { margin: 0; }
+  .wll-i22 { display: inline-flex; gap: 4px; border: 1.5px solid var(--wll-ok); border-radius: 6px; padding: 1px 8px; font-size: max(0.9em, 12px); }
+  .wll-i22.bad { border-color: var(--wll-diff); color: var(--wll-diff); }
+  .wll-plan-table { table-layout: auto; }
+  .wll-plan-table tr[data-state='pending'] { color: var(--text-2); }
+  .wll-params { font-family: var(--mono); font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-counters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .wll-counters li { display: inline-flex; gap: 4px; align-items: baseline; }
+  .wll-counters li span { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .wll-outcome { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 14px; border-top: 1px dashed var(--border); padding-top: 4px; }
+  .wll-outcome ul { margin: 0; padding-left: 18px; }
+  .wll-funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .wll-funnel li { display: grid; grid-template-columns: minmax(10em, 18em) minmax(60px, 1fr) 5em minmax(8em, 14em); gap: 8px; align-items: center; font-size: max(1em, 14px); }
+  .f-bar { height: 12px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--panel); overflow: hidden; }
+  .f-bar i { display: block; height: 100%; background: var(--source); }
+  .f-val { text-align: right; font-variant-numeric: tabular-nums; }
+  .wll-mechs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+  .wll-mech { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 8px; min-width: 0; }
+  .wll-mech[data-state='ignorada'] { border-style: dashed; border-color: var(--batch); }
+  .wll-mech[data-state='no pedida'] { opacity: 0.85; }
+  .wll-mech p { margin: 2px 0; }
+  .wll-cross { border-top: 1px dashed var(--border); padding-top: 4px; }
+  .wll-cross tr[data-current] { background: color-mix(in srgb, var(--wll-hl) 12%, transparent); }
+
+  /* ── Panel lateral y métricas ── */
+  .side-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px; }
+  .code-kinds { margin-bottom: 6px; flex-wrap: wrap; }
+  .explain-block { margin-bottom: 10px; }
+  .explain-block h3 { margin: 0 0 4px; font-size: 1em; }
+  .eos { margin: 0; display: grid; gap: 4px; }
+  .eos dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .eos dd { margin: 0; }
+  .wll-inspector { margin: 0; display: grid; gap: 4px; }
+  .wll-inspector div { display: grid; }
+  .wll-inspector dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .wll-inspector dd { margin: 0; overflow-wrap: anywhere; }
+  .metrics.wll-metrics { display: flex; flex-direction: column; overflow: hidden; height: auto; flex: 0 8 auto; min-height: var(--wll-metrics-min); max-height: min(var(--metrics-h, calc(352px * var(--scale))), 27vh); }
+  .wll-metrics .metric-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-content: flex-start; }
+  @media (max-height: 800px) { .metrics.wll-metrics { max-height: min(var(--metrics-h, calc(352px * var(--scale))), 40vh); } }
+  &.compact .stage-col .metrics.wll-metrics { position: static; z-index: auto; box-shadow: none; border-top: 1px solid var(--border-strong); height: auto; max-height: min(var(--metrics-h, 300px), 36vh); flex: 0 8 auto; min-height: var(--wll-metrics-min); }
+  &.compact .main:has(> .side-col) .stage-col { margin-right: min(480px, 46vw); }
+  @media (max-height: 800px) {
+    &.compact .stage-col .metrics.wll-metrics { max-height: 7.2em; }
+    .wll-metrics .metric-wrap { padding: 2px 10px; gap: 2px 14px; align-content: flex-start; }
+    .wll-metrics .metric-block { flex: 1 1 18em; }
+    .wll-metrics .metric-block h3 { display: block; margin: 0; }
+    .wll-metrics .metric-block h3 small { display: none; }
+    .wll-metrics .metric-block .facts { display: inline-flex; flex-wrap: wrap; gap: 0 12px; margin: 0 10px 0 0; vertical-align: top; }
+    .wll-metrics .metric-block .facts > div { display: flex; gap: 5px; align-items: baseline; }
+    .wll-metrics .metric-block .facts > div:not([data-available='true']) { display: none; }
+    .wll-view-tabs { position: sticky; top: 0; z-index: 2; background: var(--panel-2); }
+  }
+  .metric-block { flex: 1 1 280px; min-width: 0; }
+  .metric-block h3 { margin: 0 0 2px; font-size: 1em; }
+  .metric-block .facts { margin: 0 0 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr)); gap: 2px 12px; }
+  .metric-block dt { overflow-wrap: anywhere; color: var(--text-2); font-size: max(0.85em, 12px); }
+  .metric-block dd { margin: 0; font-weight: 700; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .metric-block dd.na { color: var(--text-2); font-weight: 400; }
+  .metric-block dd small { color: var(--text-2); font-weight: 400; }
+  /* El motivo de un «no disponible» ocupa una línea (completo en el título y en el texto del DOM). */
+  .metric-block dd.na { display: block; }
+  .metric-block dd.na small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
