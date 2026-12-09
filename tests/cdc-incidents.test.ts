@@ -65,7 +65,7 @@ describe('incidentes 1–20: efecto real y recuperación', () => {
   it('6 evento duplicado: append duplica el efecto; versioned-upsert lo descarta', () => {
     const a = exec(I(6).activation);
     expect(opsOf(a.run, 'queue.duplicate')).toHaveLength(1);
-    expect(bad(a)).toContain('T008:duplicate');
+    expect(bad(a)).toEqual(['T001:duplicate', 'T002:duplicate', 'T008:duplicate']);
     const r = exec(I(6).recoveryScenario!);
     expect(bad(r)).toEqual([]);
     expect(endState(r.run).counters.skippedDuplicate).toBe(1);
@@ -182,12 +182,12 @@ describe('incidentes 1–20: efecto real y recuperación', () => {
     expect(endState(r.run).counters.snapshots).toBe(2);
   });
 
-  it('19 re-captura: event-id no reconoce los eventos reemitidos; dedup por posición los descarta', () => {
+  it('19 re-captura: event-id no reconoce los eventos reemitidos; posición + versioned-upsert converge', () => {
     const a = exec(I(19).activation);
     expect(opsOf(a.run, 'connector.restart')).toHaveLength(1);
-    expect(bad(a)).toContain('T009:duplicate');
+    expect(bad(a)).toEqual(['T001:duplicate', 'T002:duplicate', 'T009:duplicate']);
     const r = exec(I(19).recoveryScenario!);
-    expect(bad(r)).not.toContain('T009:duplicate');
+    expect(bad(r)).toEqual([]);
     expect(endState(r.run).counters.skippedDuplicate).toBeGreaterThan(0);
   });
 
@@ -199,5 +199,14 @@ describe('incidentes 1–20: efecto real y recuperación', () => {
     const r = exec(I(20).recoveryScenario!);
     expect(bad(r)).toEqual([]);
     expect(endState(r.run).counters.loads).toBe(2);
+  });
+});
+
+describe('recuperación de los 20 incidentes', () => {
+  it('cada recoveryScenario deja la reconciliación sin diferencias', () => {
+    for (const i of INCIDENTS) {
+      if (!i.recoveryScenario) continue;
+      expect({ id: i.id, bad: bad(exec(i.recoveryScenario)) }).toEqual({ id: i.id, bad: [] });
+    }
   });
 });

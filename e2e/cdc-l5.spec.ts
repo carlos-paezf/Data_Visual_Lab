@@ -179,7 +179,7 @@ test.describe('L5 · capítulo 16: laboratorio', () => {
     await page.getByTestId('lab-param-operations').fill('8000');
     await expect(page.getByTestId('lab-requested-operations')).toHaveText('8000');
     await expect(page.getByTestId('lab-accepted-operations')).toHaveText('5000');
-    await expect(page.locator('[data-param="operations"]')).toContainText('acotado provisionalmente');
+    await expect(page.locator('[data-param="operations"]')).toContainText('volumen oficial hasta');
     await page.getByTestId('lab-experimental').check();
     await expect(page.getByTestId('lab-accepted-operations')).toHaveText('8000');
     await expect(page.getByTestId('lab-experimental-badge')).toBeVisible();

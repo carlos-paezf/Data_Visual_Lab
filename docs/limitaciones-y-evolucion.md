@@ -101,7 +101,7 @@ Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
 
 Limitaciones propias de cada simulador: [ETL vs. ELT](etl-vs-elt/limitaciones.md),
 [Data Quality & Integrity](data-quality/limitaciones.md) e
-[Integración vs. Federación](integration-vs-federation/limitaciones.md) y [Arquitectura Medallion](medallion/limitaciones.md).
+[Integración vs. Federación](integration-vs-federation/limitaciones.md) y [Arquitectura Medallion](medallion/limitaciones.md) y [Carga completa, incremental y CDC](change-data-capture/limitaciones.md).
 
 Límites del núcleo compartido tras la Fase 3:
 
@@ -135,6 +135,14 @@ Estado del núcleo tras la Fase 6 (vigente; actualizado el 2026-12-08, Fase 7):
 - Limitaciones propias de Medallion (datos sintéticos, seudonimización simulada, linaje de columna declarado, resultados `technical-error` y `pending` no producidos, sin flujo de aprobación para la revisión, capacidad del laboratorio: 5.000 registros oficial y 10.000 experimental, medidas en el motor y, desde la Fase 7, también en la interfaz):
   [medallion/limitaciones.md](medallion/limitaciones.md).
 - Candidatos a evolución específicos de Medallion: un flujo de aprobación para `require-review`. Estado posterior (2026-12-08, Fase 7): una prueba (`tests/medallion-docs.test.ts`) ya mantiene al día la guía docente y el banco de preguntas con el código, y la capacidad de la interfaz del laboratorio con 5.000 y 10.000 filas ya está medida en el navegador ([medallion/benchmarks.md](medallion/benchmarks.md)); ambos candidatos originales quedan cerrados.
+
+Estado de la Fase 7 (Change Data Capture; 2026-12-09):
+
+- Sexto consumidor real del núcleo: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion y CDC, más el fixture. Detalle y límites propios en [change-data-capture/limitaciones.md](change-data-capture/limitaciones.md).
+- CDC registra dos ganchos de prueba, `window.__dvl_cdc` y `window.__dvl_cdc_lab`, solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausentes del build normal. El candado de evaluación también es pedagógico.
+- Limitaciones destacadas del modelo: una sola tabla y una sola partición, posiciones sintéticas consecutivas, sin protocolo de ningún producto, retención como ventana fija frente a los slots de PostgreSQL, listados SQL ilustrativos, capacidad del laboratorio (5.000 ofrecidos, 10.000 experimentales y síncronos: la revisión R4 observó un bloqueo de 17 a 21 s con 10.000 operaciones) y Firefox sin ejecutar.
+- Cobertura académica **inferida**: no existe un programa de la asignatura en el repositorio ([change-data-capture/cobertura-academica.md](change-data-capture/cobertura-academica.md)).
+- Pendiente: regresión final de los seis simuladores y mediciones de rendimiento de CDC ([regresion.md](change-data-capture/regresion.md), [benchmarks.md](change-data-capture/benchmarks.md)).
 
 ## Recomendaciones de evolución
 

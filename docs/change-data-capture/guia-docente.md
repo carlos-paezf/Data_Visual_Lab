@@ -588,7 +588,7 @@ Capítulos: 16 (disponibles: 16). Preguntas: 58.
 **Limitaciones**
 
 - Decisión del escenario: el laboratorio es un experimento activo. Sus resultados son visibles aunque la evaluación esté bloqueada, porque son la evidencia de lo que quien experimenta configuró; lo que el candado sigue ocultando son la conclusión y la narrativa del caso de referencia. Es la misma decisión que toma el laboratorio de Medallion (R4-12).
-- Decisión del escenario: el volumen ofrecido se acota provisionalmente a 5.000 operaciones y registros iniciales; 10.000 (el máximo del motor) se ofrece como experimental y rotulado, pendiente del benchmark de interfaz. El cálculo se hace en el navegador, se difiere un fotograma para mostrar «Ejecutando…» y puede tardar varios segundos.
+- Decisión del escenario: volumen oficial hasta 5.000 operaciones y registros iniciales (medido en la interfaz de producción); 10.000 (el máximo del motor) es experimental y rotulado: puede bloquear la página alrededor de 1 s. El cálculo se hace en el navegador y se difiere un fotograma para mostrar «Ejecutando…».
 - Decisión del escenario: la hipótesis se compara solo con cifras (veredicto, claves divergentes y diferencia en COP); no hay evaluación automática del enunciado ni IA. El enunciado queda registrado para la discusión en clase.
 - Decisión del escenario: el guion se genera con una semilla (misma semilla y parámetros, mismo resultado), por lo que no reproduce los importes fijos del escenario base; el caso de referencia sí los usa.
 - Una sola tabla y una sola partición; las posiciones del log son enteros sintéticos y consecutivos (en un motor real son opacas); sin protocolo de ningún producto; lectura confirmada (read committed) simplificada.

@@ -1022,7 +1022,7 @@ Total: 58 preguntas (66 claves de elemento).
 
 **Pregunta:** Pide 8.000 operaciones. ¿Qué cantidad se acepta con el volumen ofrecido y cuál con el volumen experimental activado?
 
-**Respuesta:** Sin el volumen experimental se aceptan 5000 operaciones (motivo: volumen ofrecido acotado provisionalmente); con el volumen experimental se aceptan 8000, el experimento queda rotulado «experimental» y la ejecución puede tardar varios segundos.
+**Respuesta:** Sin el volumen experimental se aceptan 5000 operaciones (motivo: el volumen oficial llega hasta 5.000); con el volumen experimental se aceptan 8000, el experimento queda rotulado «experimental» y puede bloquear la página alrededor de 1 s.
 
 **Por qué:** Un límite honesto se declara y se explica: la cota es de la interfaz, no del motor, y no se oculta cuando se amplía.
 

@@ -11,11 +11,11 @@ import { isRecord } from './util';
 
 /**
  * Laboratorio experimental (capítulo 16): capa pura sobre `domain/lab.ts`. Añade lo que el capítulo necesita y el motor no tiene:
- * el volumen ofrecido (acotado provisionalmente), la tabla solicitado → aceptado → efectivo → medido, la hipótesis registrada antes de
+ * el volumen oficial (hasta 5.000, medido en la interfaz de producción), la tabla solicitado → aceptado → efectivo → medido, la hipótesis registrada antes de
  * ejecutar y su comparación con las métricas y con la reconciliación contra el oráculo. Sin IA: la comparación es aritmética.
  */
 
-/** Volumen ofrecido por defecto en la interfaz, provisional hasta el benchmark de interfaz. */
+/** Volumen oficial en la interfaz: hasta 5.000, medido en la interfaz de producción; 10.000 es experimental. */
 export const LAB_VOLUME_OFFERED = 5000;
 /** Máximo del motor (D.14): se ofrece solo como experimental y rotulado. */
 export const LAB_VOLUME_EXPERIMENTAL = 10_000;
@@ -101,7 +101,7 @@ function resolveOfferedUnsafe(input: unknown, experimental: boolean): LabOffered
       const v = c[k];
       if (typeof v === 'number' && Number.isFinite(v) && v > LAB_VOLUME_OFFERED) {
         c[k] = LAB_VOLUME_OFFERED;
-        extra.push({ param: k, stage: 'accepted', requested: v, value: LAB_VOLUME_OFFERED, reason: `volumen ofrecido acotado provisionalmente a ${LAB_VOLUME_OFFERED.toLocaleString('es-CO')}: el máximo del motor, ${LAB_VOLUME_EXPERIMENTAL.toLocaleString('es-CO')}, solo se ofrece como experimental` });
+        extra.push({ param: k, stage: 'accepted', requested: v, value: LAB_VOLUME_OFFERED, reason: `volumen oficial hasta ${LAB_VOLUME_OFFERED.toLocaleString('es-CO')} (medido en la interfaz de producción): el máximo del motor, ${LAB_VOLUME_EXPERIMENTAL.toLocaleString('es-CO')}, solo se ofrece como experimental` });
       }
     }
     capped = c;
@@ -117,7 +117,7 @@ function resolveOfferedUnsafe(input: unknown, experimental: boolean): LabOffered
   if (res.effective) {
     if (res.effective.abortPct >= 100) warnings.push('Todas las transacciones terminan en ROLLBACK: no hay cambios confirmados y la reconciliación coincidirá de forma trivial.');
     if (res.effective.operations === 0) warnings.push('Sin operaciones: el destino solo refleja la carga inicial.');
-    if (experimentalVolume) warnings.push(`Volumen experimental (más de ${LAB_VOLUME_OFFERED.toLocaleString('es-CO')}): pendiente del benchmark de interfaz; la ejecución puede tardar varios segundos.`);
+    if (experimentalVolume) warnings.push(`Volumen experimental (más de ${LAB_VOLUME_OFFERED.toLocaleString('es-CO')}): experimental y rotulado: puede bloquear la página alrededor de 1 s.`);
   }
   return { ...res, requested, adjustments, status, experimentalVolume, warnings };
 }

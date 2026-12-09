@@ -268,7 +268,7 @@ export function LabView({ view, hidden, locked, reducedMotion }: StageViewProps)
             <input id={expId} type="checkbox" checked={experimental} disabled={hypothesis !== null} onChange={(e) => setExperimental(e.target.checked)} data-testid="lab-experimental" />
             Volumen experimental (hasta {fmtInt(LAB_VOLUME_EXPERIMENTAL)})
           </label>
-          <small>Volumen ofrecido: hasta {fmtInt(LAB_VOLUME_OFFERED)} operaciones y registros iniciales, acotado de forma provisional. Los {fmtInt(LAB_VOLUME_EXPERIMENTAL)} del motor se ofrecen como experimentales, pendientes del benchmark de interfaz.</small>
+          <small>Volumen ofrecido: hasta {fmtInt(LAB_VOLUME_OFFERED)} operaciones y registros iniciales (volumen oficial, medido en la interfaz de producción). Los {fmtInt(LAB_VOLUME_EXPERIMENTAL)} del motor se ofrecen como experimentales y rotulados: pueden bloquear la página alrededor de 1 s.</small>
         </div>
         {shown.experimentalVolume && <p className="cdc-l5-badge" data-testid="lab-experimental-badge">Experimental: volumen superior a {fmtInt(LAB_VOLUME_OFFERED)}</p>}
         {hypothesis !== null && <p className="cdc-l5-note" data-testid="lab-frozen">Parámetros congelados por la hipótesis registrada.</p>}

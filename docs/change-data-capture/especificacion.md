@@ -216,7 +216,7 @@ snapshot exportado, snapshot incremental con marcas de agua tipo DBLog) y que el
 ### D.8 Retención y recuperación
 
 - El consumidor/conector puede desconectarse (incidente 15) durante un intervalo; el retraso crece.
-- Si `checkpoint.lsn + 1 < retainedFrom` (la posición siguiente necesaria ya no existe), el conector pasa a
+- Si `restartLsn < retainedFrom` (A2; la posición necesaria ya no existe), el conector pasa a
   `recovery-required` y **se detiene** con evidencia (posición necesaria, primera disponible). Nunca continúa
   silenciosamente (I6).
 - Recuperación: nuevo snapshot consistente + reanudación desde su corte + reconciliación.
@@ -238,7 +238,8 @@ conservan siempre. No se construye un Schema Registry.
 Comparación por clave entre el **estado esperado** (oráculo, §D.11) y el destino al corte:
 `match`, `missing` (en origen, falta en destino), `extra` (en destino, no en origen), `different` (valores o versión
 distintos), `pending` (la clave tiene eventos confirmados no aplicados todavía dentro del corte) y `not-evaluable`
-(destino bloqueado o en `recovery-required`: no se emite veredicto). Agregados: filas, suma de importe y diferencia
+(destino bloqueado o en `recovery-required`: no se emite veredicto). En el código `not-evaluable` es el veredicto de
+la reconciliación completa (sin categorías por clave); la capa de gobernanza (L5) lo muestra como categoría. Agregados: filas, suma de importe y diferencia
 monetaria. La reconciliación se calcula con el oráculo, nunca con el estado de origen del propio motor.
 
 ### D.11 Oráculo independiente (`domain/reference.ts`)
@@ -280,7 +281,8 @@ Cada incidente declara precondiciones, impacto, evidencia (operaciones y métric
 
 Cada métrica: `{ id, value: number | null, unit, scope, reason? }`. `null` exige `reason`. Unidades distintas para:
 eventos (`events`), claves vigentes (`keys`), efectos persistidos (`effects`), posición (`lsn`), distancia lógica entre
-posiciones (`positions`, válida solo por la convención consecutiva declarada), tiempo (`ms`), dinero (`COP`).
+posiciones (`positions`, válida solo por la convención consecutiva declarada), tiempo (`ms`), dinero (`COP`), filas
+(`rows`), transacciones (`transactions`) y checkpoints (`checkpoints`).
 Lista mínima: registros disponibles en origen, registros transferidos, filas insertadas/actualizadas/eliminadas en
 destino, eventos capturados/entregados/aplicados/duplicados descartados/pendientes (contados, nunca restando
 posiciones), transacciones confirmadas/abortadas, checkpoints persistidos, retraso (ms entre `commitTime` del último
@@ -377,8 +379,8 @@ de las transacciones no abortadas aún no confirmadas al consumidor (abiertas, o
 `commitLsn > confirmedCommitLsn`); si no hay ninguna, la posición siguiente al último registro leído por el conector.
 Los registros de transacciones abortadas cuyo ROLLBACK ya se leyó no anclan la reanudación (revisión R2-01/R2-03; la
 redacción anterior, `confirmedCommitLsn + 1`, provocaba falsos `recovery-required` y un ciclo de re-snapshot sin fin).
-Guarda de progreso: si un re-snapshot no hace avanzar la posición requerida, el conector termina en fallo con motivo
-explícito y la ejecución acaba (R4-02). Una transacción abierta (BEGIN leído, desenlace aún no leído) ancla sea cual
+Guarda de progreso: si un re-snapshot no hace avanzar la posición requerida (o tras 50 ciclos), el conector emite un
+`connector.recovery-required` final (`detail.final = true`, sin estado `failed` adicional) con motivo explícito y la ejecución acaba (R4-02). Una transacción abierta (BEGIN leído, desenlace aún no leído) ancla sea cual
 sea su desenlace, como en un conector real; deja de anclar cuando su ROLLBACK ya fue leído. Análogo a
 `restart_lsn` / `confirmed_flush_lsn`, sin afirmar su protocolo. `consumerCheckpoint = { offset, commitLsn }` (offset
 de la cola y su `commitLsn`). La comprobación de retención (D.8) usa `restartLsn ≥ retainedFrom`; si no, `recovery-required`.

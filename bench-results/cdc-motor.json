@@ -1,0 +1,1513 @@
+{
+  "entorno": {
+    "fecha": "2026-12-09T11:37:24.519Z",
+    "node": "v22.15.0",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+    "hilos": 12,
+    "so": "win32 10.0.26300",
+    "medicion": "vitest (node), una iteración de calentamiento descartada y 3 medidas; mediana y máximo",
+    "nota": "runLab_total_ms es la ejecución completa del laboratorio; f1..f8 repiten las fases por separado (suma ≈ total más medición de perfil y comprobaciones)"
+  },
+  "puntos": [
+    {
+      "perfil": "log-cdc por defecto",
+      "operaciones": 100,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 925,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 7.6,
+          "max": 8.3,
+          "crudos": [
+            7.6,
+            8.3,
+            5
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 5.9,
+          "max": 7.5,
+          "crudos": [
+            5.5,
+            5.9,
+            7.5
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.1,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.1,
+            0.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.3,
+          "max": 0.6,
+          "crudos": [
+            0.3,
+            0.6,
+            0.3
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 4.9,
+          "max": 5,
+          "crudos": [
+            5,
+            3.4,
+            4.9
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 0.4,
+          "max": 0.7,
+          "crudos": [
+            0.7,
+            0.3,
+            0.4
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.1,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.1,
+            0.1
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.1,
+          "max": 0.4,
+          "crudos": [
+            0.4,
+            0.1,
+            0.1
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc por defecto",
+      "operaciones": 500,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 4178,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 15.7,
+          "max": 17.3,
+          "crudos": [
+            17.3,
+            12.6,
+            15.7
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 16.1,
+          "max": 22.1,
+          "crudos": [
+            22.1,
+            14.3,
+            16.1
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.5,
+          "max": 1,
+          "crudos": [
+            1,
+            0.5,
+            0.4
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.6,
+          "max": 0.6,
+          "crudos": [
+            0.6,
+            0.6,
+            0.6
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 9.7,
+          "max": 10.3,
+          "crudos": [
+            9.7,
+            8.9,
+            10.3
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 2.2,
+          "max": 2.3,
+          "crudos": [
+            2.3,
+            2.2,
+            2.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.2,
+          "max": 0.5,
+          "crudos": [
+            0.2,
+            0.2,
+            0.5
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc por defecto",
+      "operaciones": 2000,
+      "registros_iniciales": 80,
+      "operaciones_del_run": 16698,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 57.6,
+          "max": 59.5,
+          "crudos": [
+            57.6,
+            59.5,
+            55.6
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 87.7,
+          "max": 95.6,
+          "crudos": [
+            87.7,
+            95.6,
+            76
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.5,
+          "max": 1.3,
+          "crudos": [
+            0.5,
+            1.3,
+            0.4
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 2.1,
+          "max": 4.9,
+          "crudos": [
+            2.1,
+            4.9,
+            2.1
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 56.5,
+          "max": 88.1,
+          "crudos": [
+            56.5,
+            88.1,
+            50.2
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 17.7,
+          "max": 18.1,
+          "crudos": [
+            18.1,
+            17.7,
+            17.5
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.4,
+          "max": 0.5,
+          "crudos": [
+            0.4,
+            0.5,
+            0.4
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.7,
+          "max": 1,
+          "crudos": [
+            0.6,
+            1,
+            0.7
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.6,
+          "max": 0.6,
+          "crudos": [
+            0.5,
+            0.6,
+            0.6
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0.1,
+          "crudos": [
+            0,
+            0.1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc por defecto",
+      "operaciones": 5000,
+      "registros_iniciales": 200,
+      "operaciones_del_run": 41753,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 181.8,
+          "max": 245.2,
+          "crudos": [
+            174.9,
+            181.8,
+            245.2
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 357.5,
+          "max": 361.9,
+          "crudos": [
+            357.5,
+            318.7,
+            361.9
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 2.2,
+          "max": 2.6,
+          "crudos": [
+            2.6,
+            1.4,
+            2.2
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 11.9,
+          "max": 12,
+          "crudos": [
+            12,
+            7.9,
+            11.9
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 213.5,
+          "max": 240.5,
+          "crudos": [
+            240.5,
+            191,
+            213.5
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 119,
+          "max": 148.4,
+          "crudos": [
+            148.4,
+            119,
+            111.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.9,
+          "max": 1,
+          "crudos": [
+            1,
+            0.9,
+            0.9
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 1.7,
+          "max": 2.1,
+          "crudos": [
+            2.1,
+            1.6,
+            1.7
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 1.3,
+          "max": 1.6,
+          "crudos": [
+            1.6,
+            1.3,
+            1.3
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.1,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.1,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc por defecto",
+      "operaciones": 10000,
+      "registros_iniciales": 400,
+      "operaciones_del_run": 82961,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 569.4,
+          "max": 611.5,
+          "crudos": [
+            504.1,
+            569.4,
+            611.5
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 1106,
+          "max": 1239.7,
+          "crudos": [
+            1034.2,
+            1106,
+            1239.7
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 3.6,
+          "max": 5.1,
+          "crudos": [
+            2.5,
+            3.6,
+            5.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 19.2,
+          "max": 22.4,
+          "crudos": [
+            19.2,
+            18.4,
+            22.4
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 552.3,
+          "max": 568.3,
+          "crudos": [
+            568.3,
+            552.3,
+            535.8
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 659.8,
+          "max": 667.7,
+          "crudos": [
+            475.1,
+            667.7,
+            659.8
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 1.7,
+          "max": 2.4,
+          "crudos": [
+            1.7,
+            2.4,
+            1.7
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 3.2,
+          "max": 6.8,
+          "crudos": [
+            3.2,
+            6.8,
+            3.2
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 4,
+          "max": 5.1,
+          "crudos": [
+            5.1,
+            3.1,
+            4
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc, duplicados 10 %, desorden 10 %",
+      "operaciones": 100,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 950,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 2.3,
+          "max": 2.4,
+          "crudos": [
+            2.4,
+            2.3,
+            2.3
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 3,
+          "max": 4.4,
+          "crudos": [
+            4.4,
+            3,
+            2.9
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.1,
+          "max": 0.9,
+          "crudos": [
+            0.9,
+            0.1,
+            0.1
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 2.3,
+          "max": 3.2,
+          "crudos": [
+            2.3,
+            3.2,
+            2.1
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc, duplicados 10 %, desorden 10 %",
+      "operaciones": 500,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 4347,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 13.9,
+          "max": 15.6,
+          "crudos": [
+            13.9,
+            13.5,
+            15.6
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 15.1,
+          "max": 16.1,
+          "crudos": [
+            16.1,
+            15.1,
+            14.7
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.6,
+          "max": 0.6,
+          "crudos": [
+            0.6,
+            0.6,
+            0.5
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 10.5,
+          "max": 11.2,
+          "crudos": [
+            10.5,
+            10.2,
+            11.2
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 2.9,
+          "max": 3.6,
+          "crudos": [
+            2.9,
+            3.6,
+            1.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc, duplicados 10 %, desorden 10 %",
+      "operaciones": 2000,
+      "registros_iniciales": 80,
+      "operaciones_del_run": 17495,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 64,
+          "max": 100.3,
+          "crudos": [
+            100.3,
+            55.6,
+            64
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 100.2,
+          "max": 106.1,
+          "crudos": [
+            82.3,
+            100.2,
+            106.1
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 1.3,
+          "max": 1.8,
+          "crudos": [
+            1.3,
+            1.8,
+            0.7
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 3.6,
+          "max": 5.2,
+          "crudos": [
+            2.2,
+            5.2,
+            3.6
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 58,
+          "max": 70.4,
+          "crudos": [
+            55.8,
+            70.4,
+            58
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 18.6,
+          "max": 20.1,
+          "crudos": [
+            18,
+            18.6,
+            20.1
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.4,
+          "max": 0.4,
+          "crudos": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.6,
+          "max": 1.2,
+          "crudos": [
+            1.2,
+            0.6,
+            0.6
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.5,
+          "max": 0.5,
+          "crudos": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc, duplicados 10 %, desorden 10 %",
+      "operaciones": 5000,
+      "registros_iniciales": 200,
+      "operaciones_del_run": 43706,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 281.4,
+          "max": 322.7,
+          "crudos": [
+            272.5,
+            322.7,
+            281.4
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 461.2,
+          "max": 618.6,
+          "crudos": [
+            618.6,
+            461.2,
+            385.8
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 1.5,
+          "max": 3,
+          "crudos": [
+            3,
+            1.5,
+            1.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 12.1,
+          "max": 16.2,
+          "crudos": [
+            16.2,
+            12.1,
+            8.4
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 212.7,
+          "max": 278.5,
+          "crudos": [
+            212.7,
+            278.5,
+            210.1
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 129.1,
+          "max": 130.2,
+          "crudos": [
+            121.2,
+            129.1,
+            130.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 1,
+          "max": 1.7,
+          "crudos": [
+            1,
+            1.7,
+            1
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 2.7,
+          "max": 3,
+          "crudos": [
+            1.9,
+            3,
+            2.7
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 2.1,
+          "max": 3.9,
+          "crudos": [
+            2.1,
+            3.9,
+            1.4
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "log-cdc, duplicados 10 %, desorden 10 %",
+      "operaciones": 10000,
+      "registros_iniciales": 400,
+      "operaciones_del_run": 86887,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 974.6,
+          "max": 1043.9,
+          "crudos": [
+            974.6,
+            728,
+            1043.9
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 1888.5,
+          "max": 2202.9,
+          "crudos": [
+            1888.5,
+            2202.9,
+            1441.8
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 4.5,
+          "max": 7,
+          "crudos": [
+            4.5,
+            7,
+            2.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 26.4,
+          "max": 41.6,
+          "crudos": [
+            26.4,
+            41.6,
+            20.7
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 751.1,
+          "max": 1234.8,
+          "crudos": [
+            751.1,
+            1234.8,
+            617.4
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 1047,
+          "max": 1167.7,
+          "crudos": [
+            1047,
+            1167.7,
+            532.3
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 3.6,
+          "max": 5.1,
+          "crudos": [
+            5.1,
+            3.6,
+            1.8
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 10.5,
+          "max": 11.5,
+          "crudos": [
+            11.5,
+            10.5,
+            4.7
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 11.3,
+          "max": 11.7,
+          "crudos": [
+            11.3,
+            11.7,
+            2.5
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.5,
+          "max": 0.6,
+          "crudos": [
+            0.6,
+            0.5,
+            0.3
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "incremental",
+      "operaciones": 100,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 231,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 1.9,
+          "max": 2.2,
+          "crudos": [
+            1.5,
+            2.2,
+            1.9
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 3.1,
+          "max": 4.4,
+          "crudos": [
+            3.1,
+            4.4,
+            2.8
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.2,
+          "max": 0.3,
+          "crudos": [
+            0.3,
+            0.2,
+            0.2
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 1.6,
+          "max": 3,
+          "crudos": [
+            3,
+            1.6,
+            1.3
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 0.2,
+          "max": 0.3,
+          "crudos": [
+            0.1,
+            0.3,
+            0.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.1,
+            0.2,
+            0.2
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.4,
+          "max": 0.4,
+          "crudos": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "incremental",
+      "operaciones": 500,
+      "registros_iniciales": 20,
+      "operaciones_del_run": 1109,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 3.7,
+          "max": 5.6,
+          "crudos": [
+            5.6,
+            3.4,
+            3.7
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 7.1,
+          "max": 7.6,
+          "crudos": [
+            7.6,
+            7.1,
+            6.9
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 0.5,
+          "max": 0.6,
+          "crudos": [
+            0.6,
+            0.5,
+            0.5
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 3.2,
+          "max": 3.3,
+          "crudos": [
+            3.2,
+            2.7,
+            3.3
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 2.6,
+          "max": 2.9,
+          "crudos": [
+            2.6,
+            2.4,
+            2.9
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.1,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.1,
+            0.1
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.2,
+          "max": 0.2,
+          "crudos": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "incremental",
+      "operaciones": 2000,
+      "registros_iniciales": 80,
+      "operaciones_del_run": 4401,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 16.3,
+          "max": 17.9,
+          "crudos": [
+            17.9,
+            16.3,
+            16
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 45.8,
+          "max": 49.4,
+          "crudos": [
+            45.8,
+            42.5,
+            49.4
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 0.4,
+          "max": 0.8,
+          "crudos": [
+            0.4,
+            0.4,
+            0.8
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 2.3,
+          "max": 4.4,
+          "crudos": [
+            2.3,
+            2.1,
+            4.4
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 15.2,
+          "max": 16.3,
+          "crudos": [
+            15.1,
+            15.2,
+            16.3
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 23.3,
+          "max": 25.4,
+          "crudos": [
+            21.4,
+            23.3,
+            25.4
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.4,
+          "max": 0.6,
+          "crudos": [
+            0.4,
+            0.4,
+            0.6
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 0.6,
+          "max": 1.4,
+          "crudos": [
+            1.4,
+            0.5,
+            0.6
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 0.5,
+          "max": 0.5,
+          "crudos": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0,
+          "max": 0,
+          "crudos": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "incremental",
+      "operaciones": 5000,
+      "registros_iniciales": 200,
+      "operaciones_del_run": 11033,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 62.6,
+          "max": 95.4,
+          "crudos": [
+            58.5,
+            62.6,
+            95.4
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 198,
+          "max": 255.8,
+          "crudos": [
+            198,
+            255.8,
+            181.5
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 1,
+          "max": 1.1,
+          "crudos": [
+            1,
+            1.1,
+            1
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 8.7,
+          "max": 10.1,
+          "crudos": [
+            8.1,
+            10.1,
+            8.7
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 51.7,
+          "max": 54.9,
+          "crudos": [
+            54.9,
+            51.7,
+            48.8
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 136,
+          "max": 158.8,
+          "crudos": [
+            136,
+            158.8,
+            103.2
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 0.8,
+          "max": 0.8,
+          "crudos": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 1.4,
+          "max": 2.9,
+          "crudos": [
+            2.9,
+            1.4,
+            1.3
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 1.9,
+          "max": 3.3,
+          "crudos": [
+            1.3,
+            3.3,
+            1.9
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.1,
+          "max": 0.1,
+          "crudos": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "perfil": "incremental",
+      "operaciones": 10000,
+      "registros_iniciales": 400,
+      "operaciones_del_run": 20979,
+      "repeticiones": 3,
+      "calentamiento": 1,
+      "resumen": {
+        "labExecute_ms": {
+          "mediana": 148.6,
+          "max": 166.3,
+          "crudos": [
+            166.3,
+            145.1,
+            148.6
+          ]
+        },
+        "runLab_total_ms": {
+          "mediana": 702.1,
+          "max": 736.8,
+          "crudos": [
+            628.6,
+            736.8,
+            702.1
+          ]
+        },
+        "f1_generateScript_ms": {
+          "mediana": 4.7,
+          "max": 6,
+          "crudos": [
+            3,
+            6,
+            4.7
+          ]
+        },
+        "f2_validateScript_ms": {
+          "mediana": 22.7,
+          "max": 28.5,
+          "crudos": [
+            18.2,
+            28.5,
+            22.7
+          ]
+        },
+        "f3_runScenario_ms": {
+          "mediana": 141,
+          "max": 152.6,
+          "crudos": [
+            118.4,
+            141,
+            152.6
+          ]
+        },
+        "f4_expectedState_ms": {
+          "mediana": 515.4,
+          "max": 591.1,
+          "crudos": [
+            451.3,
+            591.1,
+            515.4
+          ]
+        },
+        "f5_reconcileAt_ms": {
+          "mediana": 1.4,
+          "max": 1.7,
+          "crudos": [
+            1.3,
+            1.7,
+            1.4
+          ]
+        },
+        "f6_metricsAt_ms": {
+          "mediana": 2.5,
+          "max": 8.4,
+          "crudos": [
+            2.4,
+            8.4,
+            2.5
+          ]
+        },
+        "f7_stateAt_compareWithExpected_ms": {
+          "mediana": 3.2,
+          "max": 8.3,
+          "crudos": [
+            2.1,
+            8.3,
+            3.2
+          ]
+        },
+        "f8_measureScript_ms": {
+          "mediana": 0.2,
+          "max": 0.5,
+          "crudos": [
+            0.2,
+            0.5,
+            0.2
+          ]
+        }
+      }
+    }
+  ]
+}

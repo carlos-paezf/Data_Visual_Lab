@@ -81,14 +81,14 @@ describe('L5 · laboratorio: solicitado → aceptado → efectivo con motivos', 
     expect(labTable(del).every((r) => r.accepted === '—' && r.effective === '—')).toBe(true);
   });
 
-  it('acota provisionalmente el volumen a 5.000 y lo admite como experimental hasta 10.000', () => {
+  it('fija el volumen oficial en 5.000 y lo admite como experimental hasta 10.000', () => {
     expect(LAB_VOLUME_OFFERED).toBe(5000);
     expect(LAB_VOLUME_EXPERIMENTAL).toBe(10_000);
     const r = resolveOffered({ operations: 8000, initialRecords: 6000 }, false);
     expect(r.accepted).toMatchObject({ operations: 5000, initialRecords: 5000 });
     expect(r.requested).toMatchObject({ operations: 8000, initialRecords: 6000 });
     expect(r.experimentalVolume).toBe(false);
-    expect(r.adjustments.filter((a) => a.param === 'operations')[0].reason).toMatch(/acotado provisionalmente/);
+    expect(r.adjustments.filter((a) => a.param === 'operations')[0].reason).toMatch(/volumen oficial hasta 5\.000/);
     const e = resolveOffered({ operations: 8000 }, true);
     expect(e.accepted?.operations).toBe(8000);
     expect(e.experimentalVolume).toBe(true);

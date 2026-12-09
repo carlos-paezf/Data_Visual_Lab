@@ -189,6 +189,27 @@ src/simulations/medallion/
 - Los tiempos son instantes simulados; las cifras salen del motor y un oráculo independiente las contrasta.
 - Ganchos de prueba: registra dos, `window.__dvl_med` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_lab` (`{ store }`, `state/lab.ts`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`. No existe `window.__dvl_medallion`. Los E2E usan `__dvl_med`.
 
+## Módulo `change-data-capture` (Fase 7)
+
+Sexto simulador. Documentación propia en [change-data-capture/](change-data-capture/README.md) (arquitectura en [change-data-capture/arquitectura.md](change-data-capture/arquitectura.md)).
+
+```
+src/simulations/change-data-capture/
+  domain/      Motor puro (`runScenario` → `Run` inmutable de operaciones con deltas y keyframes), guiones, configuración (`validateConfig`), estrategias (carga completa,
+               incremental, triggers, CDC por log), métricas, reconciliación, incidentes, laboratorio, oráculo independiente (`reference.ts`) y código ilustrativo
+  state/       Almacén (reproducción por operaciones), ejecución memorizada por variante (`scenario.ts`), vista derivada (`view.ts`) y estado del laboratorio
+  content/     16 capítulos (`chapters/chNN.ts`), 58 preguntas, narrativa, enmascarado del candado (`mask.ts`) y guía docente
+  components/  Armazón de la interfaz, diagrama principal y vistas del escenario (`components/views/`)
+  styles/      `cdc.css` y `lN.css` bajo la raíz `.cdc`
+```
+
+- Sin motor SQL ni Kafka: el log, el conector, la cola y el consumidor son un modelo en memoria; los listados SQL y el JSON de eventos son ilustrativos y lo dicen.
+- El dominio solo importa de `shared` el generador con semilla (`shared/random`, en `lab.ts`); no importa React, Zustand ni otros simuladores.
+- La reproducción es por posición lógica (`stateAt(run, k)`): no usa `Kernel` ni reloj de eventos discretos; la ejecución es síncrona y completa antes de crear el controlador.
+- Las cifras salen del motor y un oráculo independiente (`domain/reference.ts`) las contrasta; la guía docente, el banco de preguntas y la lista de capítulos se generan desde el código y `tests/cdc-docs.test.ts` exige que coincidan.
+- Ganchos de prueba: registra dos, `window.__dvl_cdc` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_cdc_lab` (`{ store }`, `state/lab.ts`), **solo** con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; no existen en el build de producción normal. Los E2E los usan.
+- La clase raíz `cdc` está registrada en la guarda ARQ-F3-06 de `tests/extensibility.test.ts`.
+
 ## Seguridad
 
 - CSP por `<meta>` inyectada en la compilación de producción (`vite.config.ts`). Sin scripts ni estilos en línea en

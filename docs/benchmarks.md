@@ -259,6 +259,10 @@ Las mediciones de la Fase 6 están en [medallion/benchmarks.md](medallion/benchm
 - Esta medición del motor es en Node y **no** cubre el pintado ni la interacción en el navegador; no mide `runPipeline` por separado. La capacidad oficial del laboratorio (5.000 registros) y la experimental (10.000) las fija ese documento.
 - Estado posterior (2026-12-08, Fase 7, F7-G01): la interfaz también está medida, con el mismo método de la Fase 5 (compilación de producción y script de medición en el navegador, `scripts/bench-med-ui.mjs`; Chromium). Capacidad: motor (Node) 5.000 oficial / 10.000 experimental; interfaz (Chromium, build de producción) 5.000 oficial / 10.000 experimental. Condiciones y cifras en [medallion/benchmarks.md](medallion/benchmarks.md).
 
+## Fase 7: Change Data Capture
+
+Medido (2026-12-09): motor (Node, fases de `runLab`) y interfaz (compilación de producción con `VITE_DVL_BENCH=1`, `scripts/bench-cdc-ui.mjs`, Chromium). Capacidad: motor 5.000 oficial / 10.000 experimental; interfaz 5.000 oficial (total ≤ 0,29 s, long task máx 268 ms, «Ejecutando…» en el primer fotograma) / 10.000 experimental (0,8–1,0 s con long task de hasta 1,0 s). Cambio de capítulo y variante ≤ 26 ms, sin long tasks. Cifras y método en [change-data-capture/benchmarks.md](change-data-capture/benchmarks.md); resultados en `bench-results/cdc-ui-produccion.json` y `bench-results/cdc-motor.json`.
+
 ## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
 
 El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se

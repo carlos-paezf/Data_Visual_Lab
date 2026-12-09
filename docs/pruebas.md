@@ -66,6 +66,21 @@ Qué añade la fase a la estrategia de pruebas: **oráculo independiente** (`ref
 (nombres como `__proto__`, instantes no enteros, enumerados con espacios), **pruebas de contenido** que fijan las cifras de la prosa frente al motor, valores dorados del generador compartido
 (`tests/shared-random.test.ts`) y E2E de legibilidad (objetivo en dos líneas, desbordes a 2560 y 3840, tipografía mínima de 12 px).
 
+## Fase 7 (CDC): sexto simulador
+
+La Fase 7 añade el simulador Carga completa, carga incremental y captura de cambios (`change-data-capture`). Inventario por archivo y tipo de prueba: [change-data-capture/pruebas.md](change-data-capture/pruebas.md). La regresión final de los seis simuladores está **pendiente**
+([change-data-capture/regresion.md](change-data-capture/regresion.md)); las cifras de abajo no son esa regresión.
+
+| Tipo | Estado al redactar esta sección (2026-12-09) |
+|---|---|
+| Unitarias, propiedad, diferencial, adversarial, mutación, fugas y sincronía documental | `npx vitest run tests/cdc-`: 17 archivos, 410 casos, 0 fallidos |
+| E2E | Siete archivos `e2e/cdc*.spec.ts`: 590 pruebas por proyecto según `playwright test --list` (Chromium); no se ejecutaron al redactar esta sección. La bitácora registra 590 en Chromium y 19 de `cdc-r3-layout` en WebKit |
+| Regresión final de los 6 simuladores | pendiente: regresión final de los 6 simuladores |
+| Firefox | No ejecutado: no arranca en este equipo (igual que en fases anteriores) |
+
+Qué añade la fase a la estrategia de pruebas: **oráculo independiente** escrito por otro agente que no vio el motor (`reference.ts`) y pruebas diferenciales motor-oráculo; **propiedades con 320 secuencias aleatorias con semilla**; **pruebas de mutación** (`MutationHooks`) que rompen a propósito `versioned-upsert`, `commit-only` y la detección de huecos;
+**pruebas de fugas** del candado (capítulo × variante × posición); **regresiones por hallazgo** de las revisiones R1–R4 (`cdc-review-fixes.test.ts`) y **pruebas geométricas** de maquetación (`e2e/cdc-r3-layout.spec.ts`). Los ganchos `window.__dvl_cdc` y `window.__dvl_cdc_lab` solo existen con `DEV` o `VITE_DVL_BENCH=1`.
+
 ## Cierre de la Fase 3 (ETL vs. ELT)
 
 Última ejecución: 6 de diciembre de 2026, Windows 11, sobre el commit `ba77099` (los commits posteriores solo cambian

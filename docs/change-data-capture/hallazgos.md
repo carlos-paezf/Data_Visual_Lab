@@ -35,7 +35,7 @@ Veredicto del revisor: aprobado condicionado (1 alta bloqueante). Convergencia, 
 
 | Id | Sev. | Tema | Causa raíz (Opus) | Decisión |
 |---|---|---|---|---|
-| R2-01 | alta | Bucle `recovery-required → resnapshot` sin fin (OOM) | `restartLsn = confirmed+1` (literal de A2) ancla la reanudación en registros de una transacción abortada ya expirada; el re-snapshot no avanza esa posición. Misma raíz que R4-02 | C: `restartLsn` = mínimo BEGIN de las transacciones no abortadas aún no confirmadas; si no hay, la posición siguiente al último registro leído. Además, guarda de progreso: si un resnapshot no cambia la posición requerida, el conector termina en `failed` con motivo. A2 actualizado |
+| R2-01 | alta | Bucle `recovery-required → resnapshot` sin fin (OOM) | `restartLsn = confirmed+1` (literal de A2) ancla la reanudación en registros de una transacción abortada ya expirada; el re-snapshot no avanza esa posición. Misma raíz que R4-02 | C: `restartLsn` = mínimo BEGIN de las transacciones no abortadas aún no confirmadas; si no hay, la posición siguiente al último registro leído. Además, guarda de progreso: si un resnapshot no cambia la posición requerida, el conector emite un `recovery-required` final (`detail.final`) con motivo. A2 actualizado |
 | R2-02 | media | Checkpoint `same-transaction` no se emite cuando todo el lote es obsoleto | Delta de checkpoint solo en la rama `applied&gt;0` | C |
 | R2-03 | media | Falso `recovery-required` cuando solo falta un ROLLBACK expirado | Misma raíz que R2-01 | C (con R2-01) |
 | R2-04 | media | `restartConsumer` reencola offsets ya en `ready`: orden roto y duplicados espurios | No vacía ni deduplica la cola antes de reencolar | C |

@@ -126,7 +126,7 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
   `lang` por listado; enmascarado general (`content/mask.ts`, 13 reglas activadas por `concealedKeys`; conserva ids,
   posiciones y offsets como evidencia) y `tests/cdc-leaks.test.ts` (un `it` por capítulo, ≤ 1 s cada uno; por
   mutación, sin reglas fallan 11 capítulos); 43 términos de glosario; capturas solo desde Chromium (`saveDocShot`);
-  guía general con ruta de cinco sesiones marcada como cobertura **inferida**; documentos regenerados.
+  ruta de cinco sesiones en el panel docente (`content/teacherGuide.ts`), marcada como cobertura **inferida** (no hay `guia-general.md` en CDC); documentos regenerados.
 - Verificación: integrador — `tsc` OK, Vitest 1741 OK, Playwright `e2e/cdc*` 1142 OK (571 Chromium + 571 WebKit).
   Opus en solitario — `tsc` OK; Vitest 57 archivos / 1741 OK.
 - Nota de integración: `c418dd2` contiene el glosario que debió ir en `3477efe`; `3477efe` aislado no pasa la prueba
@@ -153,3 +153,18 @@ contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorn
 - Excepción de Opus: umbral de tiempo de la prueba R4-05 de 50 a 500 ms (fallaba solo con la suite en paralelo).
 - Verificación (Opus): `tsc` OK; Vitest 59 archivos / 1786 OK. Implementador de interfaz: Playwright `e2e/cdc`
   Chromium 590 OK; `cdc-r3-layout` WebKit 19 OK; resto de specs Chromium 1058 OK (visor compartido).
+
+## Cierre de la Fase 7 (2026-12-09)
+
+- Benchmark de interfaz CDC (Sonnet; `scripts/bench-cdc-ui.mjs`, build de producción, Chromium): capacidad oficial
+  5.000 (motor e interfaz), experimental 10.000. El bloqueo a 5.000 no se reproduce en producción; el 85–90 % es
+  motor (oráculo superlineal). R4-08 aclarado: 17–21 s era un perfil extremo en Node.
+- Documentación completa (Sonnet, 23 documentos nuevos y documentos generales). Ocho incoherencias detectadas al
+  redactar: dos defectos de catálogo (recuperación del incidente 19 con `append`, que nunca converge; impacto
+  inexacto del incidente 6) corregidos por Sonnet con prueba para los 20 incidentes; el resto, redacción de la
+  especificación, hallazgos y bitácora corregida por Opus.
+- Textos de capacidad «provisional» sustituidos por la decisión medida.
+- Excepción de Opus: aserción E2E de `cdc-l5` actualizada al texto nuevo de capacidad.
+- Regresión final (Opus): `tsc` OK; Vitest 59 / 1787 OK; build, CSP, sin ganchos ni peticiones externas; `npm audit`
+  0 / 0; Playwright 6 simuladores Chromium + WebKit 3288 OK, 3 omitidas, 5 intermitentes por edición concurrente que
+  pasan aisladas; E2E CDC final 1180 OK. Veredicto: **GO** (ver `informe-final.md`).
