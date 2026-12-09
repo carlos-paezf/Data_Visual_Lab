@@ -1,15 +1,16 @@
 # Escenarios · Arquitectura Medallion
 
-Código: `domain/scenarios.ts` (escenarios de dominio), `content/chapters/*.ts` (escenarios propios de cada capítulo) y `state/scenarios.ts` (registro). Un escenario es una función **pura y determinista** que devuelve
-`{ state, run }`: el estado del lago y la ejecución que se reproduce paso a paso. No hay datos aleatorios ni reloj real (el laboratorio usa `shared/random` con semilla; ver [dominio.md](dominio.md)).
+Generado desde `state/scenarios.ts` (registro), `domain/scenarios.ts` (escenarios de dominio) y `content/chapters/*.ts` (escenarios propios de cada capítulo). No lo edite a mano:
+regénerelo con `UPDATE_MED_DOCS=1 npx vitest run medallion-docs`. Un escenario es una función **pura y determinista** que devuelve `{ state, run }`: el estado del lago y la ejecución que se reproduce paso a paso. No hay datos aleatorios ni reloj real (el laboratorio usa `shared/random` con semilla; ver [dominio.md](dominio.md)).
 
-Total: **60 escenarios** registrados. La tabla se obtuvo ejecutando el motor; las columnas «Silver» muestran aceptadas/originales/rechazadas/duplicados/retenidas de la versión de Silver de la ejecución.
-«Publicado» es la versión vigente de `ventas_por_ciudad` y su total en COP tras la ejecución (en blanco si no hay publicación).
+Total: **60 escenarios** registrados. La tabla se obtiene ejecutando el motor con las opciones por defecto de cada escenario; las columnas «Silver» muestran aceptadas/originales/rechazadas/duplicados/retenidas de la versión de Silver de la ejecución.
+«Publicado» es la versión vigente de `ventas_por_ciudad` y su total en COP tras la ejecución (— si no hay publicación); «Calidad» es el `qualityStatus` de esa versión.
+
+La relación entre capítulos, variantes y escenarios está en [capitulos.md](capitulos.md).
 
 ## Escenarios base
 
-Son los que recorren el hilo del caso (ver [dominio.md](dominio.md)): `v1` (carga inicial, 280.000), `v2` (reproceso, 400.000), `v3` (incremental, 420.000), `v3-retry`, `strict`, `exception`, `publish-failure`, `publish-recovery`,
-`non-idempotent`, `only-ingest-unprotected` y `only-append-unprotected`.
+Son los del dominio (`domain/scenarios.ts`), los que recorren el hilo del caso (ver [dominio.md](dominio.md)): `v1`, `v2`, `v3`, `v3-retry`, `strict`, `exception`, `publish-failure`, `publish-recovery`, `non-idempotent`, `only-ingest-unprotected`, `only-append-unprotected`. Los demás son escenarios propios de un capítulo (`chNN-…`).
 
 ## Inventario completo
 
@@ -83,3 +84,4 @@ Notas de lectura:
 - Los escenarios `ch15-iNN` inyectan el incidente `INN` y `ch15-iNN-recup` aplica su recuperación; ver [incidentes.md](incidentes.md).
 - Las variantes del laboratorio (capítulo 16) no figuran aquí: se generan a partir de los parámetros y de los presets (ver [dominio.md](dominio.md) y la sección del capítulo 16 en [guia-docente.md](guia-docente.md)).
 - El registro (`state/scenarios.ts`, `scenarioSpec`) devuelve `undefined` para un identificador desconocido y no ejecuta código de usuario.
+

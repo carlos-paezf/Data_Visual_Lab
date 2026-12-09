@@ -5,7 +5,7 @@ vista del capítulo 14 en `components/views/GovernanceView.tsx`. Todos los datos
 
 ## Decisión sobre los atributos restringidos
 
-Solo **`email` y `documento`** son atributos restringidos (`RESTRICTED_ATTRIBUTES`). Aparecen en el catálogo de clientes del CRM (`bronze.clientes_raw`) y nunca
+Los atributos restringidos **declarados** son **`email` y `documento`** (`RESTRICTED_ATTRIBUTES`, lista derivada de `ATTRIBUTE_CLASSIFICATION` y solo informativa). La política de depuración no usa esa lista: un atributo se minimiza y se depura si `classify(atributo) === 'restricted'`, lo que incluye cualquier atributo **no declarado** (falla cerrado; F7-G05). `email` y `documento` aparecen en el catálogo de clientes del CRM (`bronze.clientes_raw`) y nunca
 en las ventas. `cliente` (el identificador `customerId`) se clasifica **`internal`**: es la clave de negocio que permite el cruce con el catálogo, y el dato personal del
 escenario es el correo y el documento. Es una decisión del escenario, no una verdad general: en un caso real el identificador del cliente puede ser dato personal.
 Lo registran la bitácora y el capítulo 14.
@@ -62,7 +62,7 @@ Auditor, Consumidor y Data Scientist nunca modifican el lago ni autorizan excepc
 
 ## Retención y eliminación controlada
 
-- `applyBronzeRetention(estado, keepVersions, actor)`: elimina `email` y `documento` de las filas de Bronze **fuera** de las últimas `keepVersions` versiones y de los catálogos asociados; cada
+- `applyBronzeRetention(estado, keepVersions, actor)`: elimina todo atributo restringido (`classify(k) === 'restricted'`, incluidos los no declarados; hoy `email` y `documento` en los datos del escenario) de las filas de Bronze **fuera** de las últimas `keepVersions` versiones y de los catálogos asociados; cada
   fila depurada conserva `redaction` con los atributos eliminados y el **hash del payload original** como evidencia; también depura las copias de esos atributos en las peticiones
   guardadas de las ejecuciones (R2-06), salvo las de filas cuyo payload sigue vigente. Lo que se depura no se recupera: queda la prueba del hecho, no el dato.
 - `applyLayerRetention(estado, { silverKeepLast, goldKeepLast }, actor)`: purga el contenido de versiones antiguas de Silver y Gold (ver [versionado.md](versionado.md)).

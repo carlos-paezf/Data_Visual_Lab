@@ -20,6 +20,8 @@ export interface LabState {
   execution: LabExecution | null;
   check: LabHypothesisCheck | null;
   running: boolean;
+  /** Mensaje visible si el cálculo diferido lanzó una excepción; `null` si no. */
+  error: string | null;
   comparison: LabComparison | null;
   pairId: string;
 
@@ -31,7 +33,22 @@ export interface LabState {
   reset: () => void;
 }
 
-const initial = () => ({ draft: {} as Record<string, unknown>, hypothesis: null, acceptance: null, execution: null, check: null, running: false, comparison: null, pairId: LAB_STRATEGY_PAIRS[0].id });
+/**
+ * Ejecuta `fn` después de que el navegador haya pintado un fotograma. Un `setTimeout(0)` solo no basta: el temporizador suele
+ * vencer ANTES del siguiente fotograma, de modo que el cálculo síncrono bloquea el hilo y «Ejecutando…» nunca llega a verse
+ * (medido con 5.000 registros: el primer fotograma tras el clic llegaba al terminar el motor, ≈ 0,3–0,5 s). Si no hay
+ * `requestAnimationFrame` (pruebas en Node) o la pestaña está oculta (no hay fotogramas), una guarda de 100 ms ejecuta igual.
+ */
+export function afterPaint(fn: () => void): void {
+  let done = false;
+  const go = () => { if (!done) { done = true; fn(); } };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => setTimeout(go, 0));
+    setTimeout(go, 100);
+  } else setTimeout(go, 0);
+}
+
+const initial = () => ({ draft: {} as Record<string, unknown>, hypothesis: null, acceptance: null, execution: null, check: null, running: false, error: null as string | null, comparison: null, pairId: LAB_STRATEGY_PAIRS[0].id });
 
 const validHypothesis = (h: LabHypothesis): boolean =>
   Number.isInteger(h.accepted) && h.accepted >= 0 && (h.total === null || (Number.isInteger(h.total) && h.total >= 0))
@@ -53,14 +70,20 @@ export const useLab = create<LabState>((set, get) => ({
   execute: () => {
     const s = get();
     if (s.hypothesis === null || s.acceptance === null || s.execution !== null || s.running) return;
-    set({ running: true });
-    // Se cede el hilo un instante para que la interfaz pinte «Ejecutando…» antes de un cálculo que puede tardar varios segundos.
-    setTimeout(() => {
-      const current = get();
-      if (current.hypothesis === null || current.acceptance === null) return set({ running: false });
-      const execution = labExecute(current.acceptance.accepted);
-      set({ execution, check: labCheckHypothesis(current.hypothesis, execution.result), running: false });
-    }, 0);
+    set({ running: true, error: null });
+    // Se espera a que la interfaz pinte «Ejecutando…» antes de un cálculo que puede tardar varios segundos.
+    afterPaint(() => {
+      try {
+        const current = get();
+        if (current.hypothesis === null || current.acceptance === null) return;
+        const execution = labExecute(current.acceptance.accepted);
+        set({ execution, check: labCheckHypothesis(current.hypothesis, execution.result) });
+      } catch (e) {
+        set({ error: `El experimento falló: ${e instanceof Error ? e.message : String(e)}` });
+      } finally {
+        set({ running: false });
+      }
+    });
   },
   compare: (pairId) => {
     const s = get();

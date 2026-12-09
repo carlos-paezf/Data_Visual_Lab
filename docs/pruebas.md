@@ -22,9 +22,9 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
-## Baseline vigente: cierre de la Fase 5 (cuatro simuladores)
+## Baseline de la Fase 5 (cuatro simuladores; histórico)
 
-Ejecución del 7 de diciembre de 2026 sobre `5cff12d`.
+Ejecución del 7 de diciembre de 2026 sobre `5cff12d`. Estado posterior (2026-12-08): este baseline fue superado por la regresión de la Fase 6 (cinco simuladores, sección siguiente); se conserva sin cambios como registro de la Fase 5.
 
 **Entorno:** Windows 11 Home, Node v22.15.0, Vitest 5.1.2, Playwright 1.65.2.
 
@@ -49,16 +49,18 @@ Las secciones siguientes son históricas.
 
 ## Fase 6 (Medallion): quinto simulador
 
-La Fase 6 añade el simulador Arquitectura Medallion. El baseline de arriba sigue siendo el de cuatro simuladores; las cifras de la Fase 6 están en [medallion/regresion.md](medallion/regresion.md) y el inventario de suites en
+La Fase 6 añade el simulador Arquitectura Medallion. El baseline de arriba es el de cuatro simuladores (Fase 5). La regresión de la Fase 6, la más reciente y de cinco simuladores, se ejecutó sobre el commit `079e93a` (no sobre `e0caf08`, el HEAD publicado en `origin/main` al arrancar la Fase 7). Sus cifras están en [medallion/regresion.md](medallion/regresion.md) y el inventario de suites en
 [medallion/pruebas.md](medallion/pruebas.md).
 
 | Tipo | Resultado reportado al cierre de la Fase 6 (detalle y entorno en `medallion/regresion.md`) |
 |---|---|
 | Tipos | `npm run typecheck` sin errores |
+| Commit ejecutado | `079e93a` (la Fase 6 está publicada en `e0caf08`) |
 | Unitarias e integración | `npm test`: **1357/1357** (40 archivos), con 12 archivos `tests/medallion-*.test.ts` y `tests/shared-random.test.ts` |
 | E2E | Chromium y WebKit con `--workers=3`: 2049 pasan, 3 omitidas, 0 fallan (unos 25 min); cuatro archivos `e2e/medallion*.spec.ts` |
 | Benchmark | `bench/medallion.bench.ts`: 10 mediciones (2 perfiles × 5 tamaños), todas equivalentes a la referencia independiente |
 | Firefox | No ejecutado: no arranca en este equipo (igual que en la Fase 5) |
+| Omitidas (3) | WebKit; son pruebas de capturas que solo escriben desde Chromium: `e2e/dq.spec.ts:917` (dos resoluciones) e `e2e/ivf.spec.ts:1142`. Mismo motivo que las 3 de la Fase 5 |
 
 Qué añade la fase a la estrategia de pruebas: **oráculo independiente** (`reference.ts` y `labReference.ts` se contrastan con el motor, incluida una prueba de fuzz con concesiones), **pruebas adversariales de datos hostiles**
 (nombres como `__proto__`, instantes no enteros, enumerados con espacios), **pruebas de contenido** que fijan las cifras de la prosa frente al motor, valores dorados del generador compartido

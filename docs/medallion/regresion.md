@@ -4,6 +4,8 @@ Verificación de la Fase F del simulador Medallion sobre el commit `079e93a38dd2
 (`git rev-parse HEAD`). Ese commit está 13 commits por delante de `origin/main` (`a07b94962578e260dab3e9d43113011a1c975edc`,
 `a07b949`), que es su ancestro. El árbol de trabajo estaba limpio al empezar.
 
+Estado posterior (2026-12-08): la Fase 6 quedó publicada en GitHub; `origin/main` y el HEAD de partida de la Fase 7 son `e0caf08`. Toda la regresión de este documento se ejecutó sobre `079e93a`, no sobre `e0caf08`; las cifras no se han repetido ni modificado.
+
 ## Entorno
 
 | Elemento | Valor |
@@ -41,9 +43,10 @@ Fila 10: el resultado que consta es el del director, que es el registro verifica
 - **Vulnerabilidades:** ninguna. `npm audit` y `npm audit --omit=dev` no reportan vulnerabilidades.
 - **CSP:** el build de producción incluye la meta CSP y no se produjo ninguna violación ni en Chromium ni en WebKit,
   con los 16 capítulos recorridos.
-- **Hook de pruebas solo en desarrollo:** `window.__dvl_med` (`src/simulations/medallion/state/store.ts`) solo se
-  instala con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`. Por eso el recorrido de producción se hizo mediante el
+- **Hooks de pruebas solo en desarrollo:** `window.__dvl_med` (`src/simulations/medallion/state/store.ts`) y `window.__dvl_lab` (`state/lab.ts`) solo se
+  instalan con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`. Por eso el recorrido de producción se hizo mediante el
   selector de capítulo (`#chapter-select`) y el botón «Siguiente operación», no con el hook. Es un diseño intencionado.
+- **Pruebas omitidas (3, fila 10):** son de WebKit y deliberadas: pruebas de capturas que solo escriben desde Chromium, `e2e/dq.spec.ts:917` (dos resoluciones) y `e2e/ivf.spec.ts:1142`; justificación en [../pruebas.md](../pruebas.md). No son de Medallion.
 - **Capítulo 16 (laboratorio):** no tiene operaciones de reproducción (`stage: 'lab'`), así que el avance es 0. Es el
   comportamiento esperado.
 - **Aviso de tamaño en el build:** el fragmento `App-*.js` pesa 627,73 kB (179,55 kB gzip), por encima del umbral de

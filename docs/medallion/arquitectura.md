@@ -11,8 +11,8 @@ contrato del dominio está en la [especificación](especificacion.md); este docu
 src/simulations/medallion/
 ├── domain/      puro y determinista: sin React, sin zustand; solo importa shared/random (lab.ts)
 ├── state/       almacén (zustand), registro de escenarios, vista derivada, estado del laboratorio
-├── content/     16 capítulos (chapters/chNN.ts), preguntas, narrativa, formato, listados de código
-├── components/  armazón de la interfaz y 22 vistas del escenario (components/views/)
+├── content/     capítulos (chapters/chNN.ts; ver [capitulos.md](capitulos.md)), preguntas, narrativa, formato, listados de código
+├── components/  armazón de la interfaz y 22 vistas registradas en STAGE_VIEWS (13 archivos en components/views/)
 ├── styles/      med.css y styles/views/*.css, con raíz `.med`
 ├── app/App.tsx  montaje en SimulationShell
 └── index.ts     contrato del módulo (SimulationModule) para el catálogo
@@ -31,7 +31,7 @@ src/simulations/medallion/
   `scenario.ts` ejecuta un escenario una sola vez por (escenario, opciones) con caché, porque el motor es determinista;
   `view.ts` deriva la vista como función pura de (ejecución, posición); `lab.ts` guarda el estado del capítulo 16.
 - **Contenido** (`content/`): `chapters.ts` agrega los 16 módulos `chNN.ts` y documenta el contrato de capítulo;
-  `questions.ts` agrega las 63 preguntas y las claves de elementos del candado (`ELEMENT_KEYS`); `narrative.ts` y
+  `questions.ts` agrega las preguntas (ver [preguntas.md](preguntas.md)) y las claves de elementos del candado (`ELEMENT_KEYS`); `narrative.ts` y
   `format.ts` construyen los textos desde el motor.
 
 ## Cómo se muestra una ejecución
@@ -71,7 +71,7 @@ ofrece como pestaña. Una prueba comprueba que cada vista declarada exista.
 | Glosario | `shared/glossary` | 62 términos del módulo (`modules` incluye `medallion`) |
 
 Componentes propios del módulo (no extraídos): `Diagram`, `NarrativeCard`, `MetricsPanel`, `RecordInspector`, `SidePanel`,
-`TeacherDrawer`, `ChapterClosing` y las 22 vistas. Decisiones de extracción de la especificación: `mulberry32`, `createRng`
+`TeacherDrawer`, `ChapterClosing` y las 22 vistas registradas. Decisiones de extracción de la especificación: `mulberry32`, `createRng`
 y `deriveSeed` se **extrajeron** a `src/shared/random/rng.ts` (cuatro copias idénticas bit a bit; valores dorados en
 `tests/shared-random.test.ts`); `PlanDiagram` de IvF y la vista de linaje **no se extrajeron** (contratos distintos, sin
 segundo consumidor demostrado). Los cambios del núcleo propios de la fase están en [nucleo-compartido.md](../nucleo-compartido.md).
@@ -87,8 +87,7 @@ segundo consumidor demostrado). Los cambios del núcleo propios de la fase está
 - **No disponible no es cero**: una métrica de una ejecución fallida o bloqueada es `null` con motivo ([observabilidad.md](observabilidad.md)).
 - **Cifras desde el motor**: la interfaz no escribe cifras a mano; las de la prosa de los capítulos se comprueban contra el
   motor en `tests/medallion-content.test.ts`.
-- **Sin ganchos de prueba globales**: a diferencia de otros simuladores, no existe `window.__dvl_medallion`; las pruebas
-  E2E usan la interfaz y los `data-testid`.
+- **Ganchos de prueba solo en desarrollo**: registra `window.__dvl_med` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_lab` (`{ store }`, `state/lab.ts`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausentes de la compilación normal. No existe `window.__dvl_medallion`. Los E2E de Medallion usan `__dvl_med` y la interfaz (`data-testid`).
 - **Carga diferida**: `load: () => import('./app/App')`; no aumenta el peso inicial de la biblioteca.
 - **Estado de catálogo**: la entrada pasó de `planned` a `available` cuando la experiencia vertical recorrió el escenario
   completo y pasaron las pruebas de plataforma (`src/platform/catalog.ts`).

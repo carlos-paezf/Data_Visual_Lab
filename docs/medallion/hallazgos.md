@@ -130,6 +130,7 @@ Lotes de corrección:
     recepción solo se acredite con filas propias.
 - **Decisión declarada (sin cambio):** `RESTRICTED_ATTRIBUTES` = email y documento, coherente con
   `ATTRIBUTE_CLASSIFICATION`. Un atributo no declarado no se depura. Esto se documenta en las limitaciones.
+  **Resolución posterior (2026-12-08, Fase 7, F7-G05):** esta decisión quedó superada. La eliminación controlada ya no usa una lista fija: depura todo atributo con `classify(k) === 'restricted'`, incluidos los no declarados, que fallan cerrado (`isRestrictedAttribute` en `domain/governance.ts`). `RESTRICTED_ATTRIBUTES` es ahora una lista derivada de `ATTRIBUTE_CLASSIFICATION` y solo informativa.
 
 ## Discrepancias detectadas al documentar (Fase F)
 
@@ -143,6 +144,6 @@ Lotes de corrección:
 | DOC-06 | Hay módulos y campos que la spec §5 no prevé (`authority.ts`, `classification.ts`, `freeze.ts`, `safe.ts`, `scenarios.ts`, `labReference.ts`, `GateDecision.exceptions`). | Aceptado: salieron de las revisiones R1–R4 y están documentados en `dominio.md`. |
 | DOC-07 | El comentario «Decisión a validar por Opus» en `governance.ts` quedó obsoleto. | **Corregido**. |
 | DOC-08 | `authorizedBy = 'steward-ventas'` no figura en `ROLES`. | Sin cambio: es el identificador de la persona responsable, con rol `data-steward`, no un rol. Las concesiones de excepción sí validan el rol. |
-| DOC-09 | La capacidad aparece como provisional en la bitácora y en la spec. | Se resuelve con `benchmarks.md`: 5.000 registros como capacidad oficial y 10.000 como experimental (medidos en Node). |
-| DOC-10 | No hay una prueba que mantenga sincronizados la guía docente y el banco de preguntas con el código (IvF sí la tiene: `ivf-docs.test.ts`). | Limitación declarada. Queda como mejora para una fase posterior. |
+| DOC-09 | La capacidad aparece como provisional en la bitácora y en la spec. | Se resuelve con `benchmarks.md`: 5.000 registros como capacidad oficial y 10.000 como experimental (medidos en Node). **Estado posterior (2026-12-08, Fase 7, F7-G01):** la capacidad también está medida en la interfaz (Chromium, compilación de producción): 5.000 registros oficial y 10.000 experimental; ver `benchmarks.md`. |
+| DOC-10 | No hay una prueba que mantenga sincronizados la guía docente y el banco de preguntas con el código (IvF sí la tiene: `ivf-docs.test.ts`). | Limitación declarada. Queda como mejora para una fase posterior. **Corregido en Fase 7 (F7-G02):** `tests/medallion-docs.test.ts` genera `guia-docente.md`, `preguntas.md`, `capitulos.md` y `escenarios.md` desde el código (`UPDATE_MED_DOCS=1 npx vitest run medallion-docs`) y falla si alguno quedó viejo; además comprueba que cada capítulo tenga guía y pregunta, que los ids de pregunta y de variante sean únicos, que las claves `evidence` y `reveals` existan y que los escenarios referenciados estén registrados. El material que no está en el código pasó a `guia-general.md` (no generado, sin cifras). |
 | DOC-11 | Las cifras de benchmark de la bitácora difieren de las de `benchmarks.md`. | Sin cambio: la bitácora conserva el valor de la medición histórica. La cifra vigente es la de `benchmarks.md`. |

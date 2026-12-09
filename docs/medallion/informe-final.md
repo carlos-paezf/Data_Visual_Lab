@@ -3,6 +3,7 @@
 - **Fecha:** 8/12/2026.
 - **Base:** `a07b949`, cierre de la Fase 5 con GO CONDICIONAL.
 - **Rama:** `main` local. La publicación (push) requiere autorización del director y no se ha hecho.
+- **Estado posterior (2026-12-08):** la Fase 6 está publicada en GitHub; `origin/main` y el HEAD de partida de la Fase 7 son `e0caf08`. Las afirmaciones de este informe describen el cierre de la Fase 6 (commit `079e93a`) y se conservan.
 
 ## 1. Veredicto
 
@@ -113,15 +114,17 @@ Ver [benchmarks.md](benchmarks.md).
 
 `origin/main` sigue en `a07b949`.
 
+Estado posterior (2026-12-08): publicados; `origin/main` = `e0caf08`.
+
 ## 9. Condiciones del GO
 
-1. **Publicación:** el push a `origin/main` requiere autorización explícita del director.
+1. **Publicación:** el push a `origin/main` requiere autorización explícita del director. Estado posterior (2026-12-08): publicado, `origin/main` = `e0caf08`.
 2. **Firefox:** sin verificar, porque el navegador está bloqueado en el entorno. El soporte declarado es Chromium y WebKit.
-3. **Rendimiento en navegador:** la capacidad se midió en Node. Falta medir el renderizado en el navegador con 5.000 y 10.000 registros.
+3. **Rendimiento en navegador:** la capacidad se midió en Node. Falta medir el renderizado en el navegador con 5.000 y 10.000 registros. Estado posterior (2026-12-08, F7-G01): medido en la interfaz (Chromium, build de producción): 5.000 oficial y 10.000 experimental; ver [benchmarks.md](benchmarks.md).
 4. **Módulos de la cátedra:** no constan en el repositorio. La matriz de cobertura está inferida y el director debe validarla.
-5. **Documentación generada sin prueba de sincronía:** el banco de preguntas y la guía docente se generaron desde el código, pero ninguna prueba los mantiene al día (DOC-10).
+5. **Documentación generada:** corregido en la Fase 7 (F7-G02, DOC-10): `tests/medallion-docs.test.ts` mantiene al día la guía por capítulo, el banco de preguntas, los capítulos y el inventario de escenarios.
 6. **Tamaño del bundle principal:** 628 kB. Es un aviso de Vite, no un fallo.
-7. **Atributos restringidos:** solo email y documento se depuran. Un atributo personal nuevo debe declararse en `ATTRIBUTE_CLASSIFICATION` y `RESTRICTED_ATTRIBUTES`.
+7. **Atributos restringidos:** corregido en la Fase 7 (F7-G05). La eliminación controlada depura todo atributo con `classify(k) === 'restricted'`, incluidos los no declarados (fallan cerrado). Un atributo personal nuevo se declara en `ATTRIBUTE_CLASSIFICATION` con su clasificación; `RESTRICTED_ATTRIBUTES` se deriva de ella y es solo informativo. (Redacción original: «solo email y documento se depuran».)
 
 ## 10. Fuera de alcance (no realizado, según el brief)
 

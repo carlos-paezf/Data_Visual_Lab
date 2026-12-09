@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as labDomain from '../src/simulations/medallion/domain/lab';
 import { createRng } from '../src/shared/random/rng';
 import {
   labAccept, labCheckHypothesis, labCompareFacts, labCompareStrategies, labExecute, labGenerate, labPlan, labRefConfig, labRefRuns, labTable, LAB_DEFAULTS, LAB_KEYS, LAB_LIMITS, LAB_PARAMS,
@@ -603,5 +604,21 @@ describe('Laboratorio: estado, hipótesis previa y candado', () => {
       for (const k of [...x.evidence, ...x.reveals]) expect(k in ELEMENT_KEYS, k).toBe(true);
     }
     expect(questionsOf(16)).toHaveLength(qs.length);
+  });
+});
+
+describe('Laboratorio: un cálculo diferido que lanza no deja la interfaz ocupada', () => {
+  it('execute restablece running y deja un mensaje de error', async () => {
+    useLab.getState().reset();
+    useLab.getState().registerHypothesis({ accepted: 0, total: null, gate: 'blocked' } as never);
+    const spy = vi.spyOn(labDomain, 'labExecute').mockImplementation(() => { throw new Error('fallo forzado'); });
+    try {
+      useLab.getState().execute();
+      expect(useLab.getState().running).toBe(true);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(useLab.getState().running).toBe(false);
+      expect(useLab.getState().execution).toBeNull();
+      expect(useLab.getState().error).toContain('fallo forzado');
+    } finally { spy.mockRestore(); useLab.getState().reset(); }
   });
 });

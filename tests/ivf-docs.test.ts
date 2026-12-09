@@ -52,7 +52,10 @@ describe('documentación generada de IvF', () => {
   for (const [path, make] of [[GUIDE, guideMarkdown], [BANK, bankMarkdown]] as const) {
     it(`${path} está al día con el código`, () => {
       const md = make();
-      if (process.env.UPDATE_IVF_DOCS === '1') writeFileSync(path, md, 'utf8');
+      if (process.env.UPDATE_IVF_DOCS === '1') {
+        if (process.env.CI) throw new Error('No se regenera documentación en CI: quite UPDATE_IVF_DOCS=1 o regenérela localmente.');
+        writeFileSync(path, md, 'utf8');
+      }
       expect(existsSync(path)).toBe(true);
       expect(readFileSync(path, 'utf8').replace(/\r\n/g, '\n')).toBe(md);
     });

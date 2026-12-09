@@ -256,8 +256,8 @@ Las mediciones de la Fase 6 están en [medallion/benchmarks.md](medallion/benchm
 
 - `bench/medallion.bench.ts` mide `labExecute` (motor Medallion y referencia independiente `labReference.ts`) con 100, 500, 2.000, 5.000 y 10.000 registros, mediana de 5 ejecuciones, en dos perfiles (un lote con `merge` y cuatro lotes con APPEND).
   Se ejecuta con `npm run bench -- bench/medallion.bench.ts` y comprueba en cada medición que el motor coincide con la referencia.
-- Mide el motor en Node, **no** el pintado ni la interacción en el navegador; no mide `runPipeline` por separado. La capacidad oficial del laboratorio (5.000 registros) y la experimental (10.000) las fija ese documento.
-- Para la interfaz se usa el mismo método de la Fase 5 (compilación de producción y script de medición en el navegador); ver las condiciones en el documento de Medallion.
+- Esta medición del motor es en Node y **no** cubre el pintado ni la interacción en el navegador; no mide `runPipeline` por separado. La capacidad oficial del laboratorio (5.000 registros) y la experimental (10.000) las fija ese documento.
+- Estado posterior (2026-12-08, Fase 7, F7-G01): la interfaz también está medida, con el mismo método de la Fase 5 (compilación de producción y script de medición en el navegador, `scripts/bench-med-ui.mjs`; Chromium). Capacidad: motor (Node) 5.000 oficial / 10.000 experimental; interfaz (Chromium, build de producción) 5.000 oficial / 10.000 experimental. Condiciones y cifras en [medallion/benchmarks.md](medallion/benchmarks.md).
 
 ## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
 

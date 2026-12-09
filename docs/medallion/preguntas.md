@@ -1,10 +1,11 @@
 # Banco de preguntas · Arquitectura Medallion
 
-Generado desde `src/simulations/medallion/content/chapters/ch01.ts` … `ch16.ts` (agregadas por `content/questions.ts`). Las respuestas se escriben en cada capítulo y sus cifras las verifica `tests/medallion-content.test.ts` contra el motor. No hay todavía una prueba que compare este documento con el código (a diferencia de la guía de Integración vs. Federación): si cambia una pregunta, regenere este archivo.
+Generado desde `src/simulations/medallion/content/chapters/*.ts` (agregadas por `content/questions.ts`). No lo edite a mano:
+regénerelo con `UPDATE_MED_DOCS=1 npx vitest run medallion-docs`. Las respuestas se escriben en cada capítulo y sus cifras las verifica `tests/medallion-content.test.ts` contra el motor.
 
-Política del candado (estándar §16): `evidence` son los elementos de la interfaz que la pregunta necesita visibles; `reveals`, los que contienen su conclusión y se ocultan en Evaluación mientras no se autoricen las respuestas. Si una clave es evidencia de otra pregunta del mismo capítulo, la evidencia gana (`concealedKeys`). El constructor `q()` añade siempre `chapter:conclusion` y `chapter:limitations` a `reveals`. Las claves comunes y las de cada capítulo (85 en total) se describen en `ELEMENT_KEYS`.
+Política del candado (estándar §16): `evidence` son los elementos de la interfaz que la pregunta necesita visibles; `reveals`, los que contienen su conclusión y se ocultan en Evaluación mientras no se autoricen las respuestas. Si una clave es evidencia de otra pregunta del mismo capítulo, la evidencia gana (`concealedKeys`). El constructor `q()` añade siempre `chapter:conclusion` y `chapter:limitations` a `reveals`. Las claves comunes y las de cada capítulo se describen en `ELEMENT_KEYS`.
 
-Total: 63 preguntas en 16 capítulos. Cada pregunta declara `objective`, `context`, `demo`, `evidence` y `reveals`.
+Total: 63 preguntas en 16 capítulos (85 claves de elemento). Cada pregunta declara `objective`, `context`, `demo`, `evidence` y `reveals`.
 
 ## Capítulo 1 · Fundamentos
 
@@ -730,4 +731,3 @@ Total: 63 preguntas en 16 capítulos. Cada pregunta declara `objective`, `contex
 - **Concepciones erróneas:** Creer que si el resultado difiere de la hipótesis el motor tiene un error. · Creer que la referencia es una copia del motor.
 - **Comprobación en el simulador:** Ejecute un experimento con defectos (preset «Datos con defectos»), compare la hipótesis y lea la línea de la referencia independiente.
 - **Evidencia visible:** `lab:params`, `lab:data` · **Oculta con candado:** `lab:result`, `lab:gate`, `lab:comparison`, `lab:strategies`, `diagram:reasons`, `diagram:gates`, `narrative:result`, `narrative:rule`, `narrative:evidence`, `narrative:advance`, `record:rules`, `metrics:gates`, `history:results`, `code:active`, `chapter:conclusion`, `chapter:limitations`
-

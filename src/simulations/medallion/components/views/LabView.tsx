@@ -4,7 +4,7 @@ import {
   labAccept, labTable, LAB_PARAMS, LAB_PRESETS, LAB_STRATEGY_PAIRS, showValue, type LabBoolSpec, type LabEnumSpec, type LabExecution, type LabGroup, type LabHypothesis, type LabNumberSpec, type LabParamSpec, type LabSetSpec,
 } from '../../domain/lab';
 import type { GateOutcome, Metric, RunOutcome } from '../../domain/types';
-import { useLab, type LabState } from '../../state/lab';
+import { afterPaint, useLab, type LabState } from '../../state/lab';
 import type { StageViewDef, StageViewProps } from './types';
 import '../../styles/views/lab.css';
 
@@ -291,6 +291,8 @@ function Strategies({ hidden }: { hidden: ReadonlySet<string> }) {
   const pairId = useL((s) => s.pairId);
   const compare = useL((s) => s.compare);
   const [pick, setPick] = useState(pairId);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const id = useId();
   if (hidden.has('lab:strategies')) return <Masked what="Comparación de estrategias" />;
   const rowsOf = (e: LabExecution) => ({
@@ -305,8 +307,9 @@ function Strategies({ hidden }: { hidden: ReadonlySet<string> }) {
         <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} data-testid="lab-pair">
           {LAB_STRATEGY_PAIRS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-        <button type="button" className="lab-btn" onClick={() => compare(pick)} data-testid="lab-compare">Comparar sobre los mismos datos</button>
+        <button type="button" className="lab-btn" disabled={busy} onClick={() => { setBusy(true); setErr(null); afterPaint(() => { try { compare(pick); } catch (e) { setErr(`La comparación falló: ${e instanceof Error ? e.message : String(e)}`); } finally { setBusy(false); } }); }} data-testid="lab-compare">{busy ? 'Comparando…' : 'Comparar sobre los mismos datos'}</button>
       </div>
+      <p role="status" aria-live="polite" className="lab-note" data-testid="lab-compare-status">{busy ? 'Comparando las dos estrategias' : (err ?? '')}</p>
       {comparison && (() => {
         const a = rowsOf(comparison.a); const b = rowsOf(comparison.b);
         return (
@@ -335,6 +338,7 @@ export function LabView({ hidden, reducedMotion }: StageViewProps) {
   const hypothesis = useL((s) => s.hypothesis);
   const execution = useL((s) => s.execution);
   const running = useL((s) => s.running);
+  const error = useL((s) => s.error);
   const run = useL((s) => s.execute);
   const reset = useL((s) => s.reset);
   const preset = useL((s) => s.applyPreset);
@@ -361,7 +365,7 @@ export function LabView({ hidden, reducedMotion }: StageViewProps) {
         <button type="button" className="lab-btn primary" disabled={hypothesis === null || execution !== null || running} onClick={run} aria-describedby="lab-run-note" data-testid="lab-run">{running ? 'Ejecutando…' : 'Ejecutar experimento'}</button>
         <span id="lab-run-note" className="lab-note">{hypothesis === null ? 'Registre una hipótesis para poder ejecutar.' : large ? `Con ${fmtInt(acceptance.accepted.records)} registros la ejecución puede tardar varios segundos.` : 'Ejecuta el motor real sobre los datos generados.'}</span>
       </div>
-      <p role="status" aria-live="polite" className="lab-status" data-testid="lab-status">{running ? 'Ejecutando el experimento' : execution ? 'Experimento ejecutado' : ''}</p>
+      <p role="status" aria-live="polite" className="lab-status" data-testid="lab-status">{running ? 'Ejecutando el experimento' : error ? error : execution ? 'Experimento ejecutado' : ''}</p>
 
       {execution && (
         <>

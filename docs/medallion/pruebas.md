@@ -14,7 +14,7 @@ en [benchmarks.md](benchmarks.md). Las pruebas generales de la plataforma están
 | `npm run build` | `tsc --noEmit` y `vite build` |
 
 Estado reportado en la bitácora al cierre de la implementación: `tsc` limpio; Vitest 40 archivos y 1357 pruebas pasadas; Playwright en Chromium y WebKit con 2049 pasadas, 3 omitidas y 0 fallos (unos 25 minutos).
-Es lo que registró el implementador del dominio y de la interfaz; la verificación final independiente es [regresion.md](regresion.md).
+Es lo que registró el implementador del dominio y de la interfaz; la verificación final independiente es [regresion.md](regresion.md). Estado posterior (2026-12-08): esas cifras corresponden al commit `079e93a`; la Fase 6 está publicada en `e0caf08`.
 
 ## Pruebas de Vitest (`tests/medallion-*.test.ts`)
 
@@ -31,6 +31,7 @@ Los números son bloques `it(...)` del archivo (algunos se expanden en varios ca
 | `medallion-lab.test.ts` | 46 | Laboratorio: reproducibilidad por semilla, rechazo controlado de configuraciones inválidas (`labAccept`), solicitado/aceptado/efectivo, equivalencia con `labReference`, invariantes, ningún indicador no disponible como 0, presets y comparación de estrategias, plan de ejecuciones, estado, hipótesis previa y candado |
 | `medallion-module.test.ts` | 44 | Registro del módulo y capítulos, correspondencia narrativa-dominio, código ilustrativo, preguntas y candado, glosario y terminología, orden de capítulos, registro de escenarios y variantes, enrutado de vistas, el candado no distingue aprobado de bloqueado (VC-01), `inc-flow` no adelanta el resultado (VC-02), pruebas de interfaz del lote U |
 | `medallion-content.test.ts` | 34 | Cierre de cada capítulo, limitaciones declaradas, narrativa derivada del manifiesto, listados de código, glosario alineado con el motor, cifras de la prosa frente al motor |
+| `medallion-docs.test.ts` | 10 | `guia-docente.md`, `preguntas.md`, `capitulos.md` y `escenarios.md` coinciden con lo generado desde el código (`UPDATE_MED_DOCS=1` los regenera); guía y pregunta por capítulo, ids únicos, claves de evidencia y revelación registradas, escenarios referenciados existentes |
 | `medallion-e1.test.ts`, `-e2.test.ts`, `-e3.test.ts` | 15, 13, 27 | Incrementos de interfaz E1 (capítulos 6, 7, 8), E2 (9, 11, 12) y E3 (10, 13, 14, 15): contenido, cifras derivadas del motor, listados de código sincronizados, vistas bajo el candado y sin él, sin adelantar el estado final |
 
 Otras suites compartidas que ejercen Medallion: `shared-core.test.ts` y `shared-random.test.ts` (el generador `mulberry32` conserva exactamente las secuencias previas y la salida de cada generador no cambia).
@@ -52,7 +53,7 @@ Otras suites compartidas que ejercen Medallion: `shared-core.test.ts` y `shared-
 | `medallion-e4.spec.ts` | 4 | Laboratorio del capítulo 16 |
 | `medallion-u.spec.ts` | 19 | Lote U: objetivo de la cabecera en dos líneas (R3-01), texto SVG dentro de su caja (R3-03), valores por defecto de la Presentación (R3-04), narrativa a 720p (R3-05), regiones desplazables enfocables (R3-06), foco del inspector de registro (R3-07), laboratorio sin transporte ni métricas ajenas (R3-08), desbordes a 2560 y 3840 (R3-09), tipografía mínima de 12 px (R3-10), prerrequisito, conclusión y limitaciones (R3-11), claves únicas y retroceso exacto (R4-02), fugas del estado final bajo el candado (R4-03), rótulos de variante (R4-04) |
 
-La regresión de la Fase 6 los ejecutó en `chromium` y `webkit`. No hay `window.__dvl_medallion`: las pruebas usan la interfaz y los atributos `data-*` públicos.
+La regresión de la Fase 6 los ejecutó en `chromium` y `webkit`. Los E2E usan la interfaz y los atributos `data-*` públicos; los ganchos `window.__dvl_med` y `window.__dvl_lab` solo existen en desarrollo o con `VITE_DVL_BENCH=1`. `__dvl_medallion` no existe. Las 3 pruebas omitidas de la regresión no son de Medallion: son capturas de `e2e/dq.spec.ts:917` y `e2e/ivf.spec.ts:1142` que solo escriben desde Chromium.
 
 ## Benchmarks
 
@@ -61,7 +62,5 @@ Resultados y la capacidad oficial del laboratorio: [benchmarks.md](benchmarks.md
 
 ## Lo que no se prueba (y por qué)
 
-- No hay una prueba que mantenga al día la guía docente y el banco de preguntas de estos documentos (el simulador Integración vs. Federación tiene `ivf-docs.test.ts` para eso). La guía generada se
-  verificó a mano contra los módulos de contenido; ver [limitaciones.md](limitaciones.md).
 - No se prueban relojes reales ni entornos de motores (Delta Lake, Iceberg, Spark): el simulador no los ejecuta.
 - La accesibilidad automática (axe) no sustituye una revisión con lector de pantalla.

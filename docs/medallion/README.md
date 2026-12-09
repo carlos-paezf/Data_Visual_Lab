@@ -8,7 +8,7 @@ La fuente de verdad es el código y las pruebas; estos documentos lo describen y
 
 | Si usted es… | Lea primero |
 |---|---|
-| Docente | [guia-docente.md](guia-docente.md), [preguntas.md](preguntas.md), [cobertura-academica.md](cobertura-academica.md) |
+| Docente | [guia-general.md](guia-general.md), [guia-docente.md](guia-docente.md), [preguntas.md](preguntas.md), [cobertura-academica.md](cobertura-academica.md) |
 | Quien mantiene el simulador | [arquitectura.md](arquitectura.md), [dominio.md](dominio.md), [pruebas.md](pruebas.md) |
 | Quien revisa el diseño | [especificacion.md](especificacion.md), [bitacora.md](bitacora.md), [hallazgos.md](hallazgos.md), [limitaciones.md](limitaciones.md) |
 
@@ -39,10 +39,12 @@ La fuente de verdad es el código y las pruebas; estos documentos lo describen y
 
 | Documento | Contenido |
 |---|---|
-| [escenarios.md](escenarios.md) | Los 60 escenarios registrados con su resultado medido |
+| [escenarios.md](escenarios.md) | Inventario de los escenarios registrados con su resultado medido (generado) |
+| [capitulos.md](capitulos.md) | Capítulos con prerrequisito, variantes y escenarios por id, conclusión y limitaciones (generado) |
 | [incidentes.md](incidentes.md) | Catálogo de incidentes I01–I18 con causa, consecuencia y recuperación |
-| [guia-docente.md](guia-docente.md) | Modos, candado de Evaluación, atajos, errores frecuentes, ruta de dos horas y guía por capítulo |
-| [preguntas.md](preguntas.md) | Banco de 63 preguntas con evidencia y revelaciones |
+| [guia-docente.md](guia-docente.md) | Guía por capítulo: objetivo, pregunta guía, vistas, variantes, guion, conclusión, limitaciones y preguntas (generada) |
+| [guia-general.md](guia-general.md) | Modos, candado de Evaluación, atajos, errores frecuentes, ruta de dos horas y solución de problemas (a mano, sin cifras) |
+| [preguntas.md](preguntas.md) | Banco de preguntas con evidencia y revelaciones (generado) |
 | [cobertura-academica.md](cobertura-academica.md) | Matriz de cobertura y secuencia de cinco sesiones de dos horas (inferida) |
 
 ### Calidad y límites
@@ -50,7 +52,7 @@ La fuente de verdad es el código y las pruebas; estos documentos lo describen y
 | Documento | Contenido |
 |---|---|
 | [pruebas.md](pruebas.md) | Inventario de suites de Vitest y Playwright y qué cubren |
-| [benchmarks.md](benchmarks.md) | Mediciones del laboratorio y capacidad oficial (lo escribe otro agente) |
+| [benchmarks.md](benchmarks.md) | Mediciones del laboratorio (motor en Node e interfaz en Chromium) y capacidad oficial |
 | [regresion.md](regresion.md) | Regresión final de la Fase 6 |
 | [informe-final.md](informe-final.md) | Informe final y veredicto de la Fase 6 |
 | [limitaciones.md](limitaciones.md) | Limitaciones y decisiones del escenario |

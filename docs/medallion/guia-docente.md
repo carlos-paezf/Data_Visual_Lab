@@ -1,98 +1,14 @@
 # Guía docente · Arquitectura Medallion
 
-Guía para usar el simulador «Arquitectura Medallion» de Data Visual Lab. La sección «Guía por capítulo» se generó a partir de los módulos de contenido
-(`src/simulations/medallion/content/chapters/*.ts`: objetivo, pregunta guía, variantes, notas, conclusión y limitaciones). **No hay una prueba que la mantenga al día** con el código: si cambia un capítulo, vuelva a generarla.
-Las notas no necesitan cifras propias: las cifras salen del simulador. El [banco de preguntas](preguntas.md) (63 preguntas) acompaña esta guía. Las guías de los demás simuladores están enlazadas desde la [guía general](../guia-docente.md).
+Generada desde `src/simulations/medallion/content/chapters/*.ts` (objetivo, pregunta guía, prerrequisito, vistas, variantes, notas, conclusión, limitaciones y preguntas). No la edite a mano:
+regénerelo con `UPDATE_MED_DOCS=1 npx vitest run medallion-docs`. Las cifras de la prosa salen del motor (las comprueba `tests/medallion-content.test.ts`); este archivo no añade ninguna.
 
-Fuente de verdad: el código y las pruebas (ver [pruebas.md](pruebas.md)); la especificación original está en [especificacion.md](especificacion.md).
+El material que no está en el código (modos de uso, candado de Evaluación, atajos, ruta de dos horas, errores frecuentes y solución de problemas) está en la [guía docente general](guia-general.md), que se edita a mano. Complementan esta guía el [banco de preguntas](preguntas.md), los [capítulos y sus escenarios](capitulos.md) y el [inventario de escenarios](escenarios.md).
 
-## Antes de la clase
-
-1. `npm run dev` y abrir http://localhost:5173 (o servir `dist/` tras `npm run build`). En la biblioteca, abra «Arquitectura Medallion».
-2. Pantalla completa con `F`. Por debajo de 1900×1000 la maquetación es compacta: el diagrama ocupa el escenario y el código, las métricas y el panel del docente se abren de uno en uno, bajo demanda, como superposiciones (se cierran con `Esc`);
-   a partir de 1920×1080 se muestran acoplados. El objetivo del capítulo ocupa como máximo dos líneas en la cabecera (el texto completo está en su atributo `title`) y se oculta en la maquetación compacta.
-3. Elija el modo de uso (abajo). El botón **Glosario** de la cabecera explica cada término en español con su nombre técnico en inglés (62 términos propios de Medallion).
-4. Prepare el caso: ocho ventas ficticias en tres lotes; tres registros se rechazan, uno es duplicado y cuatro avanzan; Gold publica `ventas_por_ciudad@1` con Bogotá 175.000 (R01 y R04), Medellín 50.000, Cali 55.000 y un total de 280.000
-   (resumen derivado, no una cuarta ciudad) y promedio 70.000 (ver [dominio.md](dominio.md)).
-
-## Modos de uso
-
-El modo se elige en la barra inferior. Cambiar de modo **conserva** el capítulo, la posición y los resultados.
-
-| Modo | Para qué | Qué permite | Qué oculta o bloquea |
-|---|---|---|---|
-| **Presentación** | Proyectar | Reproducción, pasos, variantes; métricas esenciales | Panel lateral cerrado por defecto (`P`); sin panel del docente |
-| **Exploración** (por defecto) | Explicar y preguntar | Todo lo anterior y el panel del docente (`D`) con Preguntas, Notas y Laboratorio | Edición de la política de la variante |
-| **Laboratorio** | Experimentar | Cambiar la variante de política en la pestaña Laboratorio del panel del docente | — |
-| **Evaluación** | Evaluación formativa | Reproducción, diagrama, código opcional, métricas y preguntas sin respuesta | Respuestas y explicaciones, pestaña Explicación, objetivo, guía, cierre del capítulo, motivos de las métricas (enmascarados) y nombres de variante (neutros) |
-
-Notas: el **capítulo 16** (Laboratorio experimental) tiene su propio formulario de experimento, que **no depende del modo**; el formulario se congela al registrar la hipótesis. Sus resultados son visibles aunque la evaluación esté bloqueada: las predicciones no se evalúan con el candado (decisión R4-12).
-Las instrucciones «cambie… la política» de las notas requieren el modo Laboratorio.
-
-## El candado de Evaluación
-
-En Evaluación, cada pregunta (`QuestionContent`) declara dos listas de claves de elementos de la interfaz: `evidence` (lo que el estudiante necesita ver para responder) y `reveals` (lo que contiene la respuesta y se oculta mientras no se autoricen las respuestas).
-El constructor `q()` añade siempre `chapter:conclusion` y `chapter:limitations` a `reveals`; si una clave es evidencia de otra pregunta del mismo capítulo, la evidencia gana. Hay 85 claves de elemento (`ELEMENT_KEYS`) y la lista de cada pregunta está en el [banco de preguntas](preguntas.md).
-Bajo el candado además: se quita la pestaña Explicación, se enmascaran los motivos de las métricas, las variantes se muestran con rótulos neutros (no distinguen aprobado de bloqueado o fallido) y la vista `inc-flow` no adelanta el resultado.
-
-- **Código del docente (opcional)**: al activar la evaluación se puede fijar un código que se pide para desbloquear las respuestas.
-- La marca vive en `sessionStorage` con la clave `dvl:medallion:eval`: recargar la página dentro de la misma pestaña conserva el candado; otra pestaña no.
-- **Es un control pedagógico, no de seguridad**: no impide que alguien con conocimientos de navegador lo salte. No lo use para exámenes con consecuencias sin supervisión.
-- Cómo recuperar las respuestas: al salir de Evaluación (o al desbloquear) el diálogo pide el código del docente si se fijó uno, o una confirmación si no; al salir vuelven a estar disponibles las respuestas, las explicaciones y la lectura del resultado.
-
-## Durante la clase
-
-Atajos: `Espacio` reproduce o pausa; `←` y `→` avanzan operación por operación (cada paso resalta la línea de código y actualiza la explicación); `R` reinicia el capítulo; `F` pantalla completa;
-`C` oculta o muestra el código; `M` muestra o recoge las métricas; `D` abre el panel del docente; `P` alterna Presentación y Exploración; `Esc` cierra una superposición.
-Un clic sobre un registro abre su **inspector**; con teclado, `Tab` hasta una ficha del diagrama, flechas para recorrerlas e `Intro` para abrirla.
-
-Las 22 vistas por capítulo (diagrama, esquema, linaje, gobernanza, observabilidad, contrato, gate, cuarentena, comparador de versiones, Backfill, explorador de producto y laboratorio, entre otras) se
-asignan por capítulo: cada capítulo declara cuál abre primero (`stage`) y cuáles ofrece (`stages`).
-
-## Cómo usar las preguntas
-
-1. Pida una **predicción** antes de reproducir («¿cuántos registros llegarán a Gold?»).
-2. Reproduzca y detenga en el primer registro retenido: ¿en qué capa y por qué regla?
-3. Compare con la **variante** (política estricta, reproceso, retención) y pida qué cambió y por qué.
-4. Cierre con la conclusión del capítulo y su limitación, que es parte de la lección: el simulador declara lo que no modela.
-
-En Evaluación, deje las respuestas ocultas hasta que el grupo haya respondido; después salga del modo y discuta con la explicación de cada pregunta.
-
-## Ruta de dos horas
-
-Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura-academica.md](cobertura-academica.md)):
-
-| Minutos | Capítulos | Modo | Objetivo |
-|---|---|---|---|
-| 0–10 | 1 | Presentación | Predecir cuántos de los ocho registros llegan a Gold |
-| 10–30 | 4, 6 | Exploración | Qué decide Silver y qué promete cada contrato |
-| 30–55 | 7, 8 | Exploración | Por qué R05, R06 y R07 no pasan; remediar con corrección y catálogo (400.000) |
-| 55–80 | 11, 12 | Exploración y Laboratorio | Time Travel `@1`, `@2`, `@3`; restauración frente a rollback; reproceso |
-| 80–95 | 13, 14 | Exploración | Rastrear 175.000 hasta R01 y R04; roles y atributos restringidos |
-| 95–115 | Preguntas de 7, 8, 11 y 14 | Evaluación | Respuesta individual sin respuestas visibles |
-| 115–120 | 16 | Exploración | Dejar una hipótesis para el laboratorio como tarea |
-
-## Errores frecuentes de los estudiantes
-
-- Creer que **Bronze se corrige** al remediar: Bronze es append-only; la remediación agrega evidencia (corrección, catálogo, concesión) y reprocesa. La fila original no cambia.
-- Confundir **consulta histórica, restauración, rollback y reproceso** (capítulo 11): la consulta no cambia nada, la restauración crea una versión, el rollback mueve el puntero y el reproceso recalcula con evidencia nueva.
-- Pensar que el **total 280.000 es una cuarta ciudad**: es un resumen derivado de las tres.
-- Creer que una **métrica en «no disponible» vale cero**: significa que no hay resultado; un 0 sería «no hubo ventas».
-- Creer que la **idempotencia es una sola protección**: la ingestión por `eventId`, la deduplicación de negocio y el contenido idéntico protegen en capas; quitar solo una no basta para duplicar (capítulo 9).
-- Creer que **APPEND es siempre igual a recalcular**: es equivalente salvo el duplicado de negocio entre lotes, que el motor advierte.
-- Creer que la **seudonimización es anonimización**: el token se puede reidentificar; Silver conserva `customerId`.
-- Creer que una **excepción autorizada borra el fallo**: el registro avanza rotulado como excepción y el `fail` original se conserva.
-- Creer que una **publicación incompleta se oculta**: se rotula, no se oculta.
-- Creer que el **candado de Evaluación es seguro**: es pedagógico.
-
-## Solución de problemas
-
-- **No veo el panel del docente**: está en Exploración o Laboratorio (`D`); en Presentación y Evaluación no existe.
-- **No puedo cambiar la política**: requiere el modo Laboratorio (excepto el capítulo 16, que tiene su formulario propio).
-- **Quedó una evaluación bloqueada**: cierre la pestaña o borre la clave `dvl:medallion:eval` de `sessionStorage`.
-- **El laboratorio tarda con muchos registros**: el motor y el oráculo recalculan todo en el navegador; vea [benchmarks.md](benchmarks.md).
+Capítulos: 16. Preguntas: 63.
 
 ## Guía por capítulo
+
 
 ### Capítulo 1 · Fundamentos
 
@@ -100,7 +16,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 **Pregunta guía:** ¿Qué le pasa a cada uno de los ocho registros de ventas desde la fuente hasta el consumo?
 
-**Vistas:** Diagrama (diagrama de capas)
+**Vistas:** Diagrama
 
 **Variantes:**
 
@@ -120,6 +36,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 - Principio general frente a este escenario: Medallion es un patrón de organización lógico. Bronze, Silver y Gold pueden ser esquemas, tablas o zonas de un mismo almacenamiento (por ejemplo, en la nube) y no sistemas físicos separados; el simulador representa solo las capas lógicas y no modela infraestructura, nube ni costos.
 - Decisión del escenario: el duplicado R03 se aparta antes de validar y la regla referencial de cliente (la de R07) es la única bloqueante. Otro escenario podría decidir distinto.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q1-1`, `q1-2`
 
@@ -129,7 +46,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 **Pregunta guía:** ¿Qué hace la ingestión con un importe negativo o una fecha que no existe?
 
-**Vistas:** Diagrama (diagrama de capas)
+**Vistas:** Diagrama
 
 **Variantes:**
 
@@ -147,6 +64,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 - Decisión del escenario: una entrega rechazada en la frontera (rechazo técnico o campo obligatorio ausente) no conserva su contenido. El registro de recepciones guarda el evento, los identificadores de registro y el motivo, pero no el payload rechazado; la fuente debe reenviarlo. En producción suele existir una zona de rechazo o cola de errores que lo conserva para reprocesarlo.
 - Principio general frente a este escenario: la ingestión no interpreta ni corrige el contenido; exige únicamente la estructura técnica (los campos del esquema). Que un campo venga vacío o con un valor absurdo se decide en Silver.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q2-1`, `q2-2`
 
@@ -158,7 +76,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 **Prerrequisito:** Zona Raw y estrategias de carga: simulador «ETL frente a ELT».
 
-**Vistas:** Diagrama (diagrama de capas)
+**Vistas:** Diagrama
 
 **Variantes:**
 
@@ -178,6 +96,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Principio general frente a este escenario: el procesamiento no modifica ni borra filas de Bronze y las correcciones son registros nuevos. Sí puede cambiar Bronze una decisión de gobernanza registrada: la retención elimina de forma controlada atributos restringidos (capítulo 14) y conserva la identidad y el hash de la fila. «Solo agregar» describe el procesamiento, no una inmutabilidad absoluta.
 - Bronze exige estructura técnica (los campos del esquema) y no valida el contenido. Una entrega a la que le faltan campos obligatorios se rechaza en la ingestión y no llega a Bronze (capítulo 2).
 - En una plataforma real, Bronze suele vivir en almacenamiento de objetos en la nube bajo tablas transaccionales. El simulador representa solo la capa lógica.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q3-1`, `q3-2`
 
@@ -189,7 +108,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 **Prerrequisito:** Reglas, cuarentena y deduplicación: simulador «Calidad e integridad de datos».
 
-**Vistas:** Diagrama (diagrama de capas)
+**Vistas:** Diagrama
 
 **Variantes:**
 
@@ -208,6 +127,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: la deduplicación por clave de negocio se aplica antes de validar. R03 se aparta como duplicado excedente de R02 sin evaluarse con las reglas de validez, de modo que no puede llamarse «válido»: solo repite una clave ya aceptada. Otro diseño podría validar primero y deduplicar después.
 - Decisión del escenario: gana la fuente ecommerce sobre stores y, a igualdad, el menor identificador de registro. Es una precedencia declarada, no un principio general.
 - Decisión del escenario: el importe negativo se trata como incumplimiento porque las devoluciones quedan fuera del caso.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q4-1`, `q4-2`, `q4-3`
 
@@ -219,7 +139,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 **Prerrequisito:** Linaje y vigencia de datos: simulador «Integración frente a federación».
 
-**Vistas:** Diagrama (diagrama de capas)
+**Vistas:** Diagrama
 
 **Variantes:**
 
@@ -238,6 +158,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 - Decisión del escenario: solo hay dos productos de Gold. ventas_detalle se restringe a un consumidor autorizado y expone únicamente el token seudonimizado del cliente.
 - Cada ejecución calcula un candidato y lo publica por reemplazo atómico de la versión vigente; no se modelan particiones, vistas materializadas ni actualización incremental de los agregados.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q5-1`, `q5-2`, `q5-3`, `q5-4`
 
@@ -269,6 +190,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Declarado pero no ejecutado: el contrato muestra la vigencia (desde y hasta), la frecuencia, el productor, el consumidor y el responsable, pero el motor no los hace cumplir (no valida fechas de vigencia ni la periodicidad). La compatibilidad solo interviene al evaluar un cambio de esquema (capítulo 10).
 - Declarado pero no producido: el tipo de condición «regla de negocio» existe en el modelo y ninguna condición de conjunto de este escenario lo usa; la regla de importe mínimo de rules-v2 es una regla por registro, y las reglas por registro no llevan tipo.
 - Decisión del escenario: los contratos 2.0 se aplican a toda la ejecución de la variante; no se modela la convivencia de versiones ni la migración de los consumidores.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q6-1`, `q6-2`, `q6-3`, `q6-4`
 
@@ -305,6 +227,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Declarado pero no producido: el modelo define los resultados «error técnico» y «pendiente», pero el motor no los genera en ninguna validación. Un error técnico detiene la ejecución y se registra como fallo de la ejecución, no como resultado de una regla. Tampoco se usa el tipo de condición «regla de negocio». Se mantienen en el vocabulario para que ninguno cuente como cumplido.
 - Decisión del escenario: ningún registro tiene solo avisos, porque el duplicado se aparta antes de validar. Por eso allow-warnings coincide aquí con la política por registro; con datos que tuvieran solo avisos la diferencia sería visible.
 - El contrafactual de «sin evidencia como cumplida» se calcula en memoria con la función de decisión del motor; no es una ejecución real.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q7-1`, `q7-2`, `q7-3`, `q7-4`
 
@@ -342,6 +265,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: la cuarentena no tiene una política propia, se deriva de la política de promoción. Entra el registro que incumple una regla y el duplicado excedente; el registro válido que el gate retiene (por ejemplo, con block-all) queda «retenido» y no en cuarentena.
 - Decisión del escenario: el duplicado excedente R03 se aparta antes de validar y no se evalúa con las reglas de validez, de modo que no puede llamarse «válido»: solo repite la clave del registro ganador.
 - «Solicitar a la fuente» y «excluir de la publicación» son registros de flujo de trabajo de la vista: no ejecutan nada ni cambian las cifras. No hay un flujo de aprobación completo.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q8-1`, `q8-2`, `q8-3`, `q8-4`
 
@@ -378,6 +302,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: hay un solo evento reentregado. En producción la clave de idempotencia debe elegirse y conservarse con cuidado (ventana de retención, orden de llegada, eventos fuera de orden), y aquí no se modelan.
 - Decisión del escenario: el registro de recepciones, y no Bronze, conserva todas las recepciones, también las repetidas. Bronze solo guarda las filas de las entregas persistidas.
 - La variante sin ninguna protección es pedagógica y no una recomendación.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q9-1`, `q9-2`, `q9-3`, `q9-4`
 
@@ -410,6 +335,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: la base contra la que se evalúa no incluye la columna canal, aunque C-INGESTA-BRONZE v1.0 la conserva como opcional por el incidente I14. Es una decisión de la dirección técnica para poder evaluar su alta.
 - Solo el alta de canal y el renombramiento de cliente tienen una ejecución propia en el motor; los demás casos parten de la base v1 y se evalúan con la función de compatibilidad, sin ejecutar la migración. El código de migración es ilustrativo.
 - Decisión del escenario: una entrega con el contrato incompatible (I09) se rechaza en la ingestión y su contenido no se conserva (capítulo 2). La recuperación exige un alias o una migración y la reentrega.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q10-1`, `q10-2`, `q10-3`, `q10-4`, `q10-5`
 
@@ -445,6 +371,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Límite de los motores reales: la ventana consultable está acotada por la retención y por la limpieza de archivos antiguos; pasada esa ventana una versión ya no se puede consultar aunque su metadato exista. Time Travel no sustituye a una copia de respaldo.
 - Los tiempos de ingestión, procesamiento y publicación son instantes simulados (minutos desde el inicio del escenario) y no relojes reales; el simulador publica en el mismo instante en que procesa. El tiempo del dato es el de la venta, y la fecha de R06 en @2 procede de una corrección, no del origen.
 - La retención y las operaciones de consulta, restauración y rollback se calculan sobre una copia del lago: no modifican el lago que se muestra.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q11-1`, `q11-2`, `q11-3`, `q11-4`, `q11-5`
 
@@ -480,6 +407,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: el Backfill reprocesa un único intervalo (lotes o fechas de venta) y lo combina con el Silver vigente; en producción también hay que coordinar particiones, costos y el orden de reprocesamiento.
 - Decisión del escenario: la política de escritura por defecto es replace-partition y un Backfill cuyo resultado no cambia lo publicado no crea una versión de Gold.
 - Los listados SQL y PySpark del Backfill son ilustrativos: usan una vista validada con las reglas indicadas, pero la aplicación no los ejecuta.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q12-1`, `q12-2`, `q12-3`, `q12-4`, `q12-5`
 
@@ -513,6 +441,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 
 - Decisión del escenario: el linaje de tabla y de columna es declarado (catálogo y contratos del escenario) y el motor no lo mide. El de registro, ejecución y versión sale de las ejecuciones simuladas.
 - El grafo se deriva de las operaciones del motor; no se modela la captura automática del linaje desde herramientas externas ni su intercambio con otros sistemas.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q13-1`, `q13-2`, `q13-3`, `q13-4`
 
@@ -547,6 +476,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: cliente (C01) es interno porque es un código opaco ficticio, mientras que email y documento son restringidos. No es un principio general: la clasificación la decide el Data Owner y cambia con el contexto.
 - Limitación declarada: la seudonimización solo protege en el producto de detalle de Gold. Dentro de Silver cada fila conserva el código de cliente junto a su token, de modo que el seudónimo no impide reidentificar en esa capa y la protección depende del control de acceso a Silver.
 - La seudonimización es simulada (token determinista con una sal fija del escenario) y no es anonimización: quien conozca la sal puede reidentificar. No se implementa seguridad real (cifrado, autenticación ni auditoría de accesos).
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q14-1`, `q14-2`, `q14-3`, `q14-4`, `q14-5`, `q14-6`
 
@@ -582,6 +512,7 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: ante un rechazo técnico en la ingestión (I09) el contenido rechazado no se conserva; solo queda la recepción con su motivo. Una zona de rechazo permitiría reprocesarlo sin pedir la reentrega a la fuente.
 - Decisión del escenario: cada incidente se inyecta en un contexto fijo (I10, I11, I12 y de I15 a I18 sobre un reproceso v2; I13 sobre un reintento; el resto sobre la carga inicial). Otro contexto podría dar otra consecuencia.
 - Es una selección de incidentes del anexo D.3, no un simulador de operaciones: no hay planificadores, alertas ni paneles de infraestructura, y las estimaciones (antigüedad en minutos simulados) no son medidas reales.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q15-1`, `q15-2`, `q15-3`, `q15-4`, `q15-5`, `q15-6`
 
@@ -592,6 +523,10 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 **Pregunta guía:** ¿Qué habría que cambiar para que mi predicción fuera cierta, y por qué lo efectivo no siempre es lo que pedí?
 
 **Vistas:** Laboratorio (abre en «Laboratorio»)
+
+**Variantes:**
+
+- `base` · Política por registro (reject-affected)
 
 **Guion sugerido**
 
@@ -609,6 +544,6 @@ Para una sola sesión (ver la secuencia completa de cinco sesiones en [cobertura
 - Decisión del escenario: el laboratorio es un experimento activo. Solo ofrece los incidentes I02, I10, I11 e I12, y los resultados son visibles aunque la evaluación esté bloqueada: las predicciones no se evalúan con el candado.
 - Decisión del escenario: la política de cuarentena no se configura por separado, la determina la política de promoción. La tasa de rechazo es una advertencia salvo que se marque como bloqueante.
 - Decisión del escenario: el escenario base usa los ocho registros fijos de la especificación, porque un generador no puede reproducir esos importes con una semilla; los demás experimentos usan datos generados con la semilla elegida.
+- Los datos son sintéticos (empresa ficticia, cifras en COP) y los listados de código son ilustrativos: la aplicación simula estos conceptos y no ejecuta SQL, Python ni ningún motor de datos.
 
 **Preguntas:** `q16-1`, `q16-2`, `q16-3`
-

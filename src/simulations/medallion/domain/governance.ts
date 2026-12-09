@@ -16,9 +16,6 @@ import type { BronzeRow, CatalogVersion, Classification, LakeAction, LakeState, 
 // Clasificación de atributos
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Atributos restringidos ficticios del catálogo del CRM. */
-export const RESTRICTED_ATTRIBUTES: readonly string[] = ['email', 'documento'];
-
 /**
  * Clasificación por atributo. Un atributo desconocido se trata como `restricted` (falla cerrado).
  * Decisión de Opus (ver bitácora): `cliente`/`customerId` se clasifican `internal` (clave de negocio); el dato personal es `email`/`documento`.
@@ -35,6 +32,10 @@ export const ATTRIBUTE_CLASSIFICATION: Readonly<Record<string, Classification>> 
 export { classificationRank };
 export const maxClassification = (cs: readonly Classification[]): Classification => cs.reduce<Classification>((m, c) => (classificationRank(c) > classificationRank(m) ? c : m), 'public');
 export const classify = (attribute: string): Classification => (hasOwn(ATTRIBUTE_CLASSIFICATION, attribute) ? ATTRIBUTE_CLASSIFICATION[attribute] : 'restricted');
+/** Atributos restringidos DECLARADOS (derivado de `ATTRIBUTE_CLASSIFICATION`; solo informativo). La depuración NO usa esta lista: usa `isRestrictedAttribute`. */
+export const RESTRICTED_ATTRIBUTES: readonly string[] = Object.entries(ATTRIBUTE_CLASSIFICATION).filter(([, c]) => c === 'restricted').map(([k]) => k);
+/** Fuente única de la política de depuración: un atributo se minimiza/depura si `classify` lo trata como restringido (incluye los no declarados: falla cerrado). */
+export const isRestrictedAttribute = (attribute: string): boolean => classify(attribute) === 'restricted';
 
 /** Columnas por dataset (catálogo de gobernanza). */
 export const DATASET_COLUMNS: Readonly<Record<string, readonly string[]>> = deepFreeze({
@@ -176,10 +177,10 @@ export function applyBronzeRetention(state: LakeState, keepVersions: number, act
   const redactedVersions = new Set<string>();
   // R2-06 / D3-a: por clave `evento|registro`, los payloads restringidos que SIGUEN vigentes en Bronze (dentro de `keepVersions`): solo se conservan las copias
   // de las peticiones cuyos atributos restringidos coinciden con alguno de ellos (una reentrega con otro email no está respaldada por la fila vigente).
-  const restrictedKey = (payload: Readonly<Record<string, unknown>>): string => canonicalJson(Object.fromEntries(RESTRICTED_ATTRIBUTES.filter((a) => hasOwn(payload, a)).map((a) => [a, payload[a]])));
+  const restrictedKey = (payload: Readonly<Record<string, unknown>>): string => canonicalJson(Object.fromEntries(Object.keys(payload).filter(isRestrictedAttribute).sort().map((a) => [a, payload[a]])));
   const keptKeys = new Map<string, Set<string>>();
   const bronze = state.bronze.map((row, i): BronzeRow => {
-    const attrs = RESTRICTED_ATTRIBUTES.filter((a) => hasOwn(row.payload, a));
+    const attrs = Object.keys(row.payload).filter(isRestrictedAttribute).sort();
     if (attrs.length === 0 || row.redaction) return row;
     if (versionOfIndex(i) > cutoff) {
       const key = `${row.eventId}|${row.recordId}`;
@@ -196,8 +197,9 @@ export function applyBronzeRetention(state: LakeState, keepVersions: number, act
   // technical-reject, parse-error, record-id-conflict) conservan copias de los registros entregados con email y documento. La eliminación controlada depura los
   // atributos restringidos de todas esas copias, salvo las de filas cuyo payload sigue vigente en Bronze por `keepVersions` (la copia no sobrevive a la política
   // del dato original). La huella de la ejecución se calculó antes y no cambia. El número de copias depuradas queda como evidencia de la acción.
-  const restricted = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && RESTRICTED_ATTRIBUTES.some((a) => hasOwn(v, a));
+  const restricted = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).some(isRestrictedAttribute);
   let requestCopiesRedacted = 0;
+  const redactedAttrs = new Set<string>(evidence.flatMap((e) => e.attributes));
   const runs = state.runs.map((run): PipelineRun => {
     const ds: unknown = run.request?.deliveries;
     if (!Array.isArray(ds)) return run;
@@ -210,7 +212,8 @@ export function applyBronzeRetention(state: LakeState, keepVersions: number, act
         const payload = (r as { payload?: unknown } | null)?.payload;
         if (!restricted(payload) || keptKeys.get(`${String(del.eventId)}|${String((r as { recordId?: unknown }).recordId)}`)?.has(restrictedKey(payload))) return r;
         dTouched = true; requestCopiesRedacted++;
-        return { ...(r as object), payload: Object.fromEntries(Object.entries(payload).filter(([k]) => !RESTRICTED_ATTRIBUTES.includes(k))) };
+        for (const k of Object.keys(payload)) if (isRestrictedAttribute(k)) redactedAttrs.add(k);
+        return { ...(r as object), payload: Object.fromEntries(Object.entries(payload).filter(([k]) => !isRestrictedAttribute(k))) };
       });
       if (dTouched) touched = true;
       return dTouched ? { ...del, records } : d;
@@ -223,7 +226,7 @@ export function applyBronzeRetention(state: LakeState, keepVersions: number, act
   const at = actor.at ?? state.clock;
   const action: LakeAction = deepFreeze({
     actionId, kind: 'retention-delete-attributes', at, by: actor.by, reason: actor.reason, layer: 'bronze',
-    details: { keepVersions, rows: evidence.length, attributes: RESTRICTED_ATTRIBUTES.join(','), requestCopiesRedacted }, evidence,
+    details: { keepVersions, rows: evidence.length, attributes: [...redactedAttrs].sort().join(','), requestCopiesRedacted }, evidence,
   });
   return { state: { ...state, bronze, catalogs, runs, actions: [...(state.actions ?? []), action] }, action };
 }

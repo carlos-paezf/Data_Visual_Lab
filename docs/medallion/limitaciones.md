@@ -47,10 +47,12 @@ El simulador es una herramienta didáctica con datos sintéticos. Este documento
 ## Gobernanza y seguridad
 
 - La **seudonimización es simulada** (hash no criptográfico con una sal fija del escenario) y **no es anonimización**: se puede reidentificar. Silver conserva `customerId` junto al token; la pseudonimización protege lo que expone Gold.
-- `cliente` se clasifica `internal` (decisión del escenario); en otro caso el identificador del cliente podría ser dato personal. Solo `email` y `documento` son atributos restringidos.
+- `cliente` se clasifica `internal` (decisión del escenario); en otro caso el identificador del cliente podría ser dato personal. Los atributos restringidos declarados son `email` y `documento`; además se depura todo atributo no declarado (`classify` falla cerrado, F7-G05), y `RESTRICTED_ATTRIBUTES` es derivado e informativo.
 - Los roles y la autoridad son una tabla didáctica; no sustituyen un sistema de control de acceso, de gestión de claves ni de auditoría. No es una evaluación legal del tratamiento de datos personales.
 - La eliminación controlada deja evidencia por hash y depura las copias en las peticiones guardadas; no modela el borrado físico de archivos ni de copias de respaldo.
 - `COR-001` está autorizada por `steward-ventas`, un responsable del escenario que no es un rol de `ROLES`; las concesiones de excepción sí validan el rol.
+- La depuración de atributos restringidos actúa sobre las claves de primer nivel del payload: el contrato de tipos es `Record<string,string>`. Un valor anidado bajo un atributo `internal` queda fuera del contrato y no se analiza.
+- `payloadHash` es un hash sin sal: sirve como evidencia de existencia del registro, no como anonimización (un valor de entropía baja puede recuperarse por fuerza bruta).
 
 ## Linaje y observabilidad
 
@@ -63,13 +65,13 @@ El simulador es una herramienta didáctica con datos sintéticos. Este documento
 
 - Experimento activo: ofrece solo los incidentes I02, I10, I11 e I12; los resultados son visibles aunque la evaluación esté bloqueada (las predicciones no se evalúan con el candado).
 - El escenario base usa los ocho registros fijos del caso; los demás experimentos usan datos generados con la semilla elegida (`shared/random`).
-- El motor admite hasta 10.000 registros, 1–3 fuentes y 1–6 lotes; la **capacidad oficial** del laboratorio la fija [benchmarks.md](benchmarks.md), que propone 5.000 registros como oficial y 10.000 como experimental (medido en el motor, no en el pintado de la interfaz).
+- El motor admite hasta 10.000 registros, 1–3 fuentes y 1–6 lotes; la **capacidad oficial** del laboratorio la fija [benchmarks.md](benchmarks.md), que fija 5.000 registros como oficial y 10.000 como experimental, medidos en el motor (Node) y, desde la Fase 7 (F7-G01), también en la interfaz (Chromium, compilación de producción).
 - Se compara el motor con un oráculo independiente (`labReference.ts`); la equivalencia es una verificación del simulador, no una validación de un sistema real.
 
 ## Evaluación y docencia
 
 - El **candado de Evaluación** es un control **pedagógico, no de seguridad**: la marca vive en `sessionStorage` (`dvl:medallion:eval`) y un estudiante que conozca la interfaz puede saltárselo. No sustituye la supervisión.
-- No hay una prueba que mantenga al día la guía docente y el banco de preguntas de la documentación con el código (a diferencia de Integración vs. Federación, con `ivf-docs.test.ts`); se regeneraron a partir de los módulos de contenido.
-- No hay `window.__dvl_medallion`: el simulador no expone un gancho de pruebas global.
+- La guía docente por capítulo, el banco de preguntas, los capítulos y el inventario de escenarios se generan desde el código y los mantiene al día `tests/medallion-docs.test.ts` (DOC-10, corregido en F7-G02). Lo que no está en el código vive en [guia-general.md](guia-general.md), que se edita a mano y no repite cifras.
+- Ganchos de prueba: `window.__dvl_med` (`{ store, playback, modes }`) y `window.__dvl_lab` (`{ store }`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausentes del build normal. `__dvl_medallion` no existe.
 - Los **cinco módulos de la cátedra** no constan en la documentación del repositorio; la matriz de [cobertura-academica.md](cobertura-academica.md) se apoya en los cinco simuladores y está rotulada como inferida.
 - Plataforma: ver [../limitaciones-y-evolucion.md](../limitaciones-y-evolucion.md) para las limitaciones comunes y la evolución prevista.

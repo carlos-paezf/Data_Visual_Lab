@@ -8,6 +8,7 @@ Protocolo: [metodologia-agentes.md](../metodologia-agentes.md). Especificación 
 - **Último commit estable:** ver `git log` (E integrado tras `f92d120`). `origin/main` sigue en `a07b949`: nada publicado.
 - **Incremento actual:** F cerrado. Veredicto: GO CONDICIONAL (ver [informe-final.md](informe-final.md)).
 - **Siguiente paso exacto:** el director autoriza (o no) la publicación con push a origin/main. Las condiciones están en la sección 9 del informe.
+- **Estado posterior (2026-12-08):** la Fase 6 se publicó en GitHub; `origin/main` y el HEAD de partida de la Fase 7 son `e0caf08`. Las líneas anteriores son el estado al cierre de la Fase 6 y se conservan como registro.
 
 ## Plan vigente
 

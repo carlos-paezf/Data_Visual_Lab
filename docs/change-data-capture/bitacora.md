@@ -1,0 +1,75 @@
+# Bitácora · Fase 7 (Full Load, Incremental Load & CDC)
+
+Estado recuperable de la fase. Metodología: [metodologia-agentes.md](../metodologia-agentes.md). Los modelos se
+registran como **solicitados** (la herramienta Agent no confirma el modelo efectivo).
+
+## 2026-12-08 · Baseline
+
+- Rama `main`, HEAD `e0caf08` = `origin/main` (comprobado con `git fetch`: sin diferencias). La Fase 6 está publicada.
+- Árbol de trabajo limpio; ignorados: `dist/`, `dist-bench/`, `node_modules/`, `test-results/`, `.impeccable/`.
+- Cinco simuladores en `src/simulations` (batch-vs-streaming, etl-vs-elt, data-quality, integration-vs-federation,
+  medallion). El catálogo reserva `cdc` como `planned`.
+- La regresión E2E completa de la Fase 6 se ejecutó sobre `079e93a`; `e0caf08` añadió DOC-01, DOC-07 y documentación.
+  No se atribuye esa regresión a `e0caf08`.
+
+## Gate F7-G01…G06 (lanzado)
+
+| Id | Tarea | Delegado (modelo solicitado) | Archivos propietarios |
+|---|---|---|---|
+| F7-G01 | Benchmark de interfaz de Medallion en producción | Sonnet | `scripts/bench-med-ui.mjs`, `bench-results/med-ui-*`, `docs/medallion/benchmarks.md`, optimizaciones acotadas en `medallion/components|state` |
+| F7-G02 | Sincronización documental (DOC-10) | Sonnet | `tests/medallion-docs.test.ts`, `medallion/content/**`, `docs/medallion/{guia-docente,preguntas,capitulos}.md` |
+| F7-G03 | VF-10 (panel docente tapa «Observado») | Sonnet | `integration-vs-federation/**`, E2E de IvF |
+| F7-G04/G06 | Inventario de referencias desactualizadas | Haiku (solo lectura) | — |
+| F7-G05 | Clasificación y eliminación controlada | Sonnet | `medallion/domain/governance.ts`, pruebas de gobernanza |
+
+Hallazgos de Opus previos a la delegación:
+
+- **F7-G04:** existen `window.__dvl_med` (`medallion/state/store.ts`) y `window.__dvl_lab` (`medallion/state/lab.ts`),
+  condicionados a `import.meta.env.DEV || VITE_DVL_BENCH === '1'`. `docs/medallion/arquitectura.md`,
+  `docs/medallion/limitaciones.md`, `docs/medallion/pruebas.md`, `docs/arquitectura.md` y
+  `docs/limitaciones-y-evolucion.md` afirman que Medallion no registra gancho (citan `__dvl_medallion`, nombre que no
+  existe). `docs/medallion/regresion.md` sí lo describe correctamente. Corrección: documental.
+- **F7-G05:** `classify` trata lo desconocido como `restricted`, pero `applyBronzeRetention` depura solo
+  `RESTRICTED_ATTRIBUTES` (`email`, `documento`). La ingesta admite atributos no declarados si están todos los
+  obligatorios. Hipótesis: un atributo no declarado (clasificado `restricted`) sobrevive a la eliminación controlada.
+  Diseño: la depuración se deriva de `classify` (fuente única); `RESTRICTED_ATTRIBUTES` pasa a ser derivado.
+
+## Especificación CDC
+
+- `docs/change-data-capture/especificacion.md` redactada por Opus (dominio, contratos, invariantes I1–I19,
+  incidentes, métricas, laboratorio).
+- Revisión de viabilidad: Sonnet (solo lectura), lanzada.
+- Revisión de viabilidad (Sonnet, solo lectura): 16 observaciones (2 bloqueantes, 6 altas). Todas aceptadas; decisiones
+  en el Apéndice A de la especificación (versión `[commitLsn, seqInTx]`, dos checkpoints, `change_seq`, corte por
+  `endAt`, eventos inmutables + `ConsumerLog`, matriz `validateConfig`, incidentes 19 y 20, invariantes reformuladas,
+  deltas con keyframes).
+- Inventario F7-G04/G06 (Haiku): ~60 referencias; correcciones documentales aplazadas hasta que G01/G02 liberen
+  `docs/medallion/*`.
+
+## Incremento B (lanzado en paralelo con el gate; archivos disjuntos)
+
+| Tarea | Delegado (modelo solicitado) | Archivos |
+|---|---|---|
+| B1 Motor de dominio CDC | Sonnet | `src/simulations/change-data-capture/domain/**` salvo `reference.ts`; `tests/cdc-*.test.ts` salvo `cdc-reference*`; `bench/cdc.bench.ts` |
+| B2 Oráculo independiente | Sonnet (otro agente, sin acceso al código del motor) | `domain/reference.ts`, `tests/cdc-reference.test.ts` |
+
+## Cierre del gate F7 (2026-12-08)
+
+| Id | Resultado | Evidencia |
+|---|---|---|
+| F7-G01 | **Resuelto.** Capacidad de Medallion: motor (Node) 5.000 oficial / 10.000 experimental; interfaz (Chromium, build de producción) 5.000 oficial / 10.000 experimental. Causa raíz de la falta de respuesta: `setTimeout(0)` vencía antes de pintar «Ejecutando…»; `afterPaint` (rAF + guarda de 100 ms) y estado «Comparando…». Primer fotograma tras el clic (5.000, append): 272 → 1,2 ms. Bundle de Medallion 628.443 B (178.334 B gzip): solo medido; sin optimización (deuda diferida). | `scripts/bench-med-ui.mjs`, `bench-results/med-ui-{antes,produccion}.json`, `docs/medallion/benchmarks.md` |
+| F7-G02 | **Resuelto (DOC-10).** `guia-docente.md`, `preguntas.md`, `escenarios.md` y `capitulos.md` se generan desde el código; prueba de sincronía, ≥2 preguntas por capítulo, cifras de rótulos de escenarios contra el motor; regeneración prohibida con `CI`. Material no derivable en `guia-general.md` (no generado, sin cifras). | `tests/medallion-docs.test.ts` |
+| F7-G03 | **Resuelto (VF-10).** Reproducido en Chromium y WebKit a 1920×1080; causa: `.drawer-over .drawer` absoluto (≈340 px × escala) sobre `.metrics`; regla acotada en `ivf.css`. | `e2e/ivf-layout.spec.ts` (5 resoluciones, caps. 8 y 15, fontScale 0,85/1/1,4, 2299 px) |
+| F7-G04 | **Resuelto (documental).** Ganchos reales `__dvl_med` y `__dvl_lab` solo en DEV o `VITE_DVL_BENCH=1`. Build normal verificado por Opus: sin `__dvl*` ni `__fixture`, CSP presente; build de benchmark sí los contiene. | build en scratchpad + grep |
+| F7-G05 | **Defecto real corregido.** Un atributo no declarado (`classify` → `restricted`) sobrevivía a la eliminación controlada en Bronze y en copias de `run.request` (incluidas entregas rechazadas y ejecuciones fallidas); `details.attributes` era fijo. Fuente única: `isRestrictedAttribute = classify(k) === 'restricted'`; `RESTRICTED_ATTRIBUTES` derivado e informativo. Bronze sigue aceptando atributos no declarados (limitación del escenario). Valores anidados y hash sin sal: limitaciones declaradas. | `tests/medallion-classification.test.ts` |
+| F7-G06 | **Resuelto.** Referencias vigentes corregidas; lo histórico se conserva con «Estado posterior» fechado. VF-08 cerrado, DOC-09 actualizado, omisiones E2E listadas. | docs/** |
+
+Revisión independiente (Sonnet, sin participación previa): G01, G02, G03 y G05 **CERRADOS**; residuos bajos
+(`try/finally` en el laboratorio, guarda de CI, cobertura de fontScale en VF-10) corregidos por Sonnet; valores
+anidados y hash sin sal declarados como limitación. Ataque de G05: centinelas con claves hostiles (`__proto__`,
+`constructor`, `Email`) en todas las rutas: 180 apariciones antes de la retención, 0 después.
+
+Pruebas tras las correcciones (en solitario): `vitest run medallion ivf-docs` 15 archivos / 699 pruebas OK;
+`tsc --noEmit` OK; Playwright `e2e/ivf-layout.spec.ts` 64 casos OK (Chromium y WebKit); `e2e/ivf` 405 OK + 1
+omitida (antes de los casos añadidos); `e2e/medallion` en Chromium 250 OK y 5 fallos por espera de carga bajo
+contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorno, no defecto del producto).

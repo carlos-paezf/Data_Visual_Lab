@@ -57,7 +57,7 @@ npm run preview
 
 La primera vez que se ejecute Playwright en otro equipo: `npx playwright install chromium webkit`.
 
-Las cifras anteriores son las del cierre de la Fase 5. Las de la Fase 6 (Medallion) y su inventario de suites están en [docs/medallion/regresion.md](docs/medallion/regresion.md) y [docs/medallion/pruebas.md](docs/medallion/pruebas.md).
+Las cifras de la tabla son las del cierre de la Fase 5. Regresión completa de la Fase 6 (Medallion), ejecutada sobre el commit `079e93a`: Vitest 1357/1357 (40 archivos); E2E 2049 pasadas, 3 omitidas y 0 fallos, en Chromium y WebKit (Firefox no arranca en el equipo de desarrollo). Las 3 omisiones son pruebas de capturas que solo escriben desde Chromium (`e2e/dq.spec.ts` y `e2e/ivf.spec.ts`; ver [docs/pruebas.md](docs/pruebas.md)). La Fase 6 está publicada en GitHub (`e0caf08`, posterior a `079e93a`). Detalle: [docs/medallion/regresion.md](docs/medallion/regresion.md) y [docs/medallion/pruebas.md](docs/medallion/pruebas.md).
 
 ## Atajos de teclado
 

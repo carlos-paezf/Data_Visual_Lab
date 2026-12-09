@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 4 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación) y las demás planificadas (sin código ni enlace) |
+| `catalog.ts` | Lista de simulaciones: 5 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion) y 6 planificadas, sin código ni enlace (`cdc`, `warehouse-lake-lakehouse`, `data-lineage`, `data-governance`, `mdm`, `dataops`) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 
@@ -179,7 +179,7 @@ src/simulations/medallion/
                gobernanza, esquemas, incidentes, laboratorio, oráculos independientes (`reference.ts`, `labReference.ts`) y código ilustrativo
   state/       Almacén, registro de escenarios, ejecución memorizada por escenario, vista derivada y estado del laboratorio
   content/     16 capítulos (`chapters/chNN.ts`), 63 preguntas, narrativa, formato y listados de código
-  components/  Armazón de la interfaz y 22 vistas del escenario (`components/views/`)
+  components/  Armazón de la interfaz y 22 vistas del escenario registradas en `STAGE_VIEWS` (pestañas), definidas en 13 archivos de `components/views/`
   styles/      `med.css` y `styles/views/*.css` bajo la raíz `.med`
 ```
 
@@ -187,7 +187,7 @@ src/simulations/medallion/
 - El dominio solo importa de `shared` el generador con semilla (`shared/random`, en `lab.ts`); no importa React, Zustand ni otros simuladores.
 - La reproducción es por posición lógica (`stateAt(run, position)`): no usa `Kernel` ni reloj de eventos discretos.
 - Los tiempos son instantes simulados; las cifras salen del motor y un oráculo independiente las contrasta.
-- No registra `window.__dvl_medallion`: las pruebas usan la interfaz y los atributos `data-*`.
+- Ganchos de prueba: registra dos, `window.__dvl_med` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_lab` (`{ store }`, `state/lab.ts`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`. No existe `window.__dvl_medallion`. Los E2E usan `__dvl_med`.
 
 ## Seguridad
 
@@ -239,7 +239,7 @@ están en `shared` desde la Fase 2.2; el panel del docente sigue en el módulo.
 - Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
 - Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
 - Gancho de inspección para pruebas: `window.__dvl` es el almacén de Batch vs. Stream; los demás usan
-  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf` (Medallion no registra ninguno). Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
+  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf`; Medallion registra dos, `window.__dvl_med` y `window.__dvl_lab`. Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
   solo en desarrollo o con `VITE_DVL_BENCH=1`; la compilación normal no contiene ninguno.
 
 ## Deuda conocida
