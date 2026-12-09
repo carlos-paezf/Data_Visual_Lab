@@ -3,9 +3,9 @@
  * para el comparador, extrae las consultas de una ejecución (los operadores y contadores son los de la TRAZA, I22) y calcula las
  * métricas D.13 de una posición. No recalcula ninguna regla del dominio: todo sale de `Run`, `Step` y `RunState`.
  */
-import type { Json, JsonObject, ProfileId, Run, RunState, ScenarioId, Step } from '../domain';
+import type { FileDecision, Json, JsonObject, ProfileId, Run, RunState, ScenarioId, Step } from '../domain';
 import { DEFAULT_COMPUTE, METRIC_CATALOG, PROFILES, simulatedLatencyMs, stateAt } from '../domain';
-import { buildScenarioRun, type ScenarioOptions } from '../integration/scenarios-run';
+import { buildAnyScenario, type ScenarioOptions } from '../integration';
 
 /* ───────────── Ejecuciones ───────────── */
 
@@ -16,7 +16,7 @@ export function runFor(scenario: ScenarioId, options: ScenarioOptions): Run {
   const key = `${scenario}|${JSON.stringify(options)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const result = buildScenarioRun(scenario, options);
+  const result = buildAnyScenario(scenario, options);
   if (result.status !== 'ok') throw new Error(`Ejecución rechazada por el dominio: ${result.reason}`);
   if (cache.size > 64) cache.clear();
   cache.set(key, result.run);
@@ -117,6 +117,22 @@ export function queriesOf(run: Run): readonly QueryRecord[] {
   });
   queriesCache.set(run, out);
   return out;
+}
+
+/** Decisión por archivo de la consulta (de la TRAZA ejecutada); vacía mientras la consulta no entregó el resultado. */
+export function filesOf(q: QueryRecord): readonly FileDecision[] {
+  const raw = q.resultStep?.output['files'];
+  if (!Array.isArray(raw)) return [];
+  return raw.map((r): FileDecision => {
+    const o = asObject(r as Json);
+    const part = o['partition'];
+    const partition = part !== null && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part as JsonObject).map(([k, v]) => [k, asText(v)])) : null;
+    const mech = asText(o['mechanism']);
+    return {
+      path: asText(o['path']), partition, opened: o['opened'] === true, decision: asText(o['decision']) === 'read' ? 'read' : 'discarded',
+      mechanism: mech === 'partition' || mech === 'stats' ? mech : 'none', groupsRead: asNum(o['groupsRead']) ?? 0, groupsSkipped: asNum(o['groupsSkipped']) ?? 0, statsIgnored: o['statsIgnored'] === true,
+    };
+  });
 }
 
 /** Filas del resultado de una consulta (celdas JSON) y sus columnas, o `null` si aún no hay resultado o la consulta no produjo filas. */

@@ -1,0 +1,20 @@
+/* Capítulos 6 y 8: explorador de formatos, inspector de Parquet y explorador de metadatos (todo bajo .wll). Tipografía ≥ 12 px. */
+.wll {
+  .wll-formats, .wll-parquet, .wll-meta { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .wll-formats h4, .wll-parquet h4, .wll-meta h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-formats small, .wll-parquet small, .wll-meta small { font-size: max(0.85em, 12px); }
+  .wll-sim-label { margin: 0; padding: 4px 8px; border: 1.5px dashed var(--border-strong); border-radius: 6px; font-size: max(0.9em, 13px); }
+  .wll-empty { margin: 0; padding: 8px 10px; border: 1.5px dashed var(--border-strong); border-radius: 6px; }
+  .wll-selectors { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .wll-selectors label { display: inline-flex; gap: 6px; align-items: center; font-size: max(0.9em, 13px); }
+  .wll-selectors select { max-width: 100%; min-height: 32px; font-size: max(0.9em, 13px); }
+  .wll-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 12px; margin: 0 0 6px; }
+  .wll-kv > div { min-width: 0; }
+  .wll-kv dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .wll-kv dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+  .wll-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .wll-chips li { border: 1px solid var(--border-strong); border-radius: 999px; padding: 1px 10px; font-size: max(0.9em, 13px); overflow-wrap: anywhere; }
+  .wll-chips li[data-selected] { border-width: 2px; font-weight: 700; }
+  .wll-cap { text-align: left; font-weight: 600; font-size: max(0.9em, 13px); padding: 2px 6px; }
+  .wll-formats .wll-table-wrap, .wll-parquet .wll-table-wrap, .wll-meta .wll-table-wrap { max-height: 260px; }
+}

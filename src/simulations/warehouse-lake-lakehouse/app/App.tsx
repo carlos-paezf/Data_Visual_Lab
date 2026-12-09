@@ -18,6 +18,9 @@ import { concealedKeys, questionsOf, QUESTIONS } from '../content/questions';
 import { modes, MODULE_ID, playback, useWll } from '../state/store';
 import { describe, useMode, useView } from '../state/view';
 import '../styles/wll.css';
+import '../styles/wll-d.css';
+import '../styles/wll-d-a.css';
+import '../styles/wll-d-b.css';
 
 const isCompact = () => window.matchMedia(COMPACT_QUERY).matches;
 

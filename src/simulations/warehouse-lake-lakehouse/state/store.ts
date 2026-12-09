@@ -5,9 +5,11 @@ import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { PROFILES, type ProfileId } from '../domain';
 import { chapterById, CHAPTERS, isAvailableChapter, variantOf, variantsOf, type StageId } from '../content/chapters';
 import { QUESTIONS } from '../content/questions';
-import { S2_DEFAULT, S2_FORMATS, S2_OPTIMIZATION_IDS, s2Run, type S2Config, type S2Format } from './facts';
-import { runsOf, translatePosition, runFor } from './runs';
-import type { S2Optimization } from '../integration/scenarios-run';
+import { isStageId } from '../content/stages';
+import { S2_DEFAULT, S2_FORMATS, S2_OPTIMIZATION_IDS, type S2Config } from './facts';
+import { experienceOf, s2ConfigFor, type ExperienceCtx, type S2Selection } from './experiences';
+
+export type { S2Selection };
 
 export const MODULE_ID = 'warehouse-lake-lakehouse';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -18,10 +20,6 @@ export type CodeChoice = 'step' | 'sql' | 'plan';
 const SIDE_TABS: readonly SideTab[] = ['explain', 'code', 'inspector', 'history'];
 const TEACHER_TABS: readonly TeacherTab[] = ['questions', 'notes'];
 const CODE_CHOICES: readonly CodeChoice[] = ['step', 'sql', 'plan'];
-const STAGES: readonly StageId[] = ['comparator', 'plan', 'pruning'];
-
-/** Selección del usuario sobre el escenario de consulta (capítulo 9): la variante fija la variante de estadísticas y la política. */
-export interface S2Selection { readonly profile: ProfileId; readonly format: S2Format; readonly optimization: S2Optimization }
 
 export interface WllState {
   chapterId: number;
@@ -53,17 +51,23 @@ export const playback = createStepPlayback({
 });
 export const modes = createModeSession(MODULE_ID);
 
-/** Configuración S2 efectiva: la selección más la variante de estadísticas y la política de la variante. */
+/** Configuración S2 efectiva: la selección más la variante de estadísticas y la política de la variante (capítulo de consulta). */
 export function s2ConfigOf(variantId: string, sel: S2Selection): S2Config {
-  const v = variantOf(chapterById(9), variantId);
-  return { ...sel, stats: v.stats ?? 'complete', policy: v.policy ?? 'safe' };
+  const chapter = CHAPTERS.find((c) => c.experience === 'query') ?? chapterById(9);
+  return s2ConfigFor(variantOf(chapter, variantId), sel);
+}
+
+/** Contexto con el que una experiencia construye las ejecuciones de un capítulo. */
+export function ctxOf(chapterId: number, variantId: string, focus: ProfileId, s2: S2Selection): ExperienceCtx {
+  const chapter = chapterById(chapterId);
+  return { chapter, variant: variantOf(chapter, variantId), focus, s2 };
 }
 
 /** Número de pasos de la ejecución que conduce la reproducción con la selección dada. */
 export function stepsFor(chapterId: number, variantId: string, focus: ProfileId, sel: S2Selection): number {
-  const chapter = chapterById(chapterId);
-  if (chapter.kind === 'query') return s2Run(s2ConfigOf(variantId, sel)).steps.length;
-  return runFor(variantOf(chapter, variantId).scenario, { profile: focus }).steps.length;
+  const ctx = ctxOf(chapterId, variantId, focus, sel);
+  const built = experienceOf(ctx.chapter).build(ctx);
+  return built.runs[built.driver].steps.length;
 }
 
 const first = CHAPTERS[0];
@@ -96,7 +100,7 @@ export const useWll = create<WllState>((set, get) => ({
     if (own('teacherTab') && TEACHER_TABS.includes(patch.teacherTab as TeacherTab)) clean.teacherTab = patch.teacherTab;
     if (own('fontScale') && typeof patch.fontScale === 'number' && Number.isFinite(patch.fontScale)) clean.fontScale = Math.min(1.4, Math.max(0.85, patch.fontScale));
     if (own('motion')) clean.motion = sanitizeMotion(patch.motion);
-    if (own('stage') && STAGES.includes(patch.stage as StageId) && chapterById(get().chapterId).stages.includes(patch.stage as StageId)) clean.stage = patch.stage;
+    if (own('stage') && isStageId(patch.stage) && chapterById(get().chapterId).stages.includes(patch.stage)) clean.stage = patch.stage;
     if (own('notice')) clean.notice = typeof patch.notice === 'string' ? patch.notice : null;
     if (own('question')) {
       const q = patch.question;
@@ -108,16 +112,15 @@ export const useWll = create<WllState>((set, get) => ({
 
   setChapter: (id) => {
     if (!isAvailableChapter(id)) {
-      set({ notice: `El capítulo ${String(id)} todavía no está disponible. Disponibles: ${CHAPTERS.map((c) => c.id).join(' y ')}.` });
+      set({ notice: `El capítulo ${String(id)} todavía no está disponible. Disponibles: ${CHAPTERS.map((c) => c.id).join(', ')}.` });
       return false;
     }
     const chapter = chapterById(id);
     const variant = variantsOf(chapter)[0];
     const s = get();
-    const focus = chapter.kind === 'comparator' ? variant.focus : s.focus;
-    const sel: S2Selection = chapter.kind === 'query' ? { ...s.s2, profile: variant.stats === 'stale' && s.s2.profile === 'lake' ? 'lakehouse' : s.s2.profile } : s.s2;
-    set({ chapterId: id, variantId: variant.id, focus, s2: sel, stage: stageOf(id), question: null, notice: null });
-    resync(id, variant.id, focus, sel, 'start');
+    const next = experienceOf(chapter).adapt({ chapter, variant, focus: s.focus, s2: s.s2 });
+    set({ chapterId: id, variantId: variant.id, focus: next.focus, s2: next.s2, stage: stageOf(id), question: null, notice: null });
+    resync(id, variant.id, next.focus, next.s2, 'start');
     return true;
   },
 
@@ -125,21 +128,19 @@ export const useWll = create<WllState>((set, get) => ({
     const s = get();
     const chapter = chapterById(s.chapterId);
     if (typeof id !== 'string' || !variantsOf(chapter).some((v) => v.id === id)) return false;
-    const variant = variantOf(chapter, id);
-    const focus = chapter.kind === 'comparator' ? variant.focus : s.focus;
-    // La estadística desactualizada solo existe en metadatos de tabla: en el Lake no aplica, así que se pasa al Lakehouse.
-    const sel: S2Selection = chapter.kind === 'query' && variant.stats === 'stale' && s.s2.profile === 'lake' ? { ...s.s2, profile: 'lakehouse' } : s.s2;
-    set({ variantId: id, focus, s2: sel, question: null, notice: null });
-    resync(s.chapterId, id, focus, sel, chapter.kind === 'query' ? 'end-or-same' : 'start');
+    const exp = experienceOf(chapter);
+    const next = exp.adapt({ chapter, variant: variantOf(chapter, id), focus: s.focus, s2: s.s2 });
+    set({ variantId: id, focus: next.focus, s2: next.s2, question: null, notice: null });
+    resync(s.chapterId, id, next.focus, next.s2, exp.onVariant);
     return true;
   },
 
   setFocus: (profile) => {
     const s = get();
-    if (!PROFILES.includes(profile) || chapterById(s.chapterId).kind !== 'comparator' || profile === s.focus) return false;
-    const variant = variantOf(chapterById(s.chapterId), s.variantId);
-    const runs = runsOf(variant.scenario, {});
-    const position = translatePosition(runs, s.focus, profile, playback.getSnapshot().position);
+    const chapter = chapterById(s.chapterId);
+    const exp = experienceOf(chapter);
+    if (!PROFILES.includes(profile) || !exp.focusable || profile === s.focus) return false;
+    const position = exp.refocus ? exp.refocus(ctxOf(s.chapterId, s.variantId, s.focus, s.s2), s.focus, profile, playback.getSnapshot().position) : playback.getSnapshot().position;
     set({ focus: profile });
     resync(s.chapterId, s.variantId, profile, s.s2, { position });
     return true;
@@ -147,7 +148,7 @@ export const useWll = create<WllState>((set, get) => ({
 
   setS2: (patch) => {
     const s = get();
-    if (patch === null || typeof patch !== 'object' || chapterById(s.chapterId).kind !== 'query') return false;
+    if (patch === null || typeof patch !== 'object' || !experienceOf(chapterById(s.chapterId)).selectable) return false;
     const next: S2Selection = {
       profile: patch.profile !== undefined && PROFILES.includes(patch.profile) ? patch.profile : s.s2.profile,
       format: patch.format !== undefined && S2_FORMATS.includes(patch.format) ? patch.format : s.s2.format,

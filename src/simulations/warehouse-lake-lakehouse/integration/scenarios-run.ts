@@ -62,24 +62,26 @@ export interface ScenarioOptions {
   readonly statsPolicy?: 'safe' | 'trust-stale';
   /** S2 en Lake: formato de archivo (los perfiles con tabla fijan el suyo). */
   readonly format?: 'csv' | 'json' | 'avro' | 'parquet';
+  /** Escenarios de extensión (`integration/scenarios-d.ts`, Incremento E…): variante del escenario, definida por el propio escenario. */
+  readonly variantId?: string;
 }
 
-const DEFAULT_SEED = 20261209;
-const FACT = 'fact_ventas';
-const DIMS = { dim_cliente: S0_MASTER } as const;
-const io: FileIO = createFileIO();
+export const DEFAULT_SEED = 20261209;
+export const FACT = 'fact_ventas';
+export const DIMS = { dim_cliente: S0_MASTER } as const;
+export const io: FileIO = createFileIO();
 
 /* ───────────── Observación del motor (secciones del estado) ───────────── */
 
-interface Obs {
+export interface Obs {
   readonly logical: SectionData;
   readonly physical: SectionData;
   readonly metadata: SectionData;
 }
 
-const keyOfRow = (r: Row): string => String(r['txn']);
+export const keyOfRow = (r: Row): string => String(r['txn']);
 
-function logicalOf(rows: readonly Row[]): SectionData {
+export function logicalOf(rows: readonly Row[]): SectionData {
   const out: Record<string, Json> = {};
   for (const r of rows) {
     let k = keyOfRow(r);
@@ -91,7 +93,7 @@ function logicalOf(rows: readonly Row[]): SectionData {
 
 const objectRows = (o: unknown): number => (typeof o === 'object' && o !== null && 'rowCount' in o ? Number((o as { rowCount: number }).rowCount) : 0);
 
-function tableObs(state: TableState): Obs {
+export function tableObs(state: TableState): Obs {
   const read = readTable(state, 'current', io);
   const physical: Record<string, Json> = {};
   for (const f of classifyFiles(state)) {
@@ -104,7 +106,7 @@ function tableObs(state: TableState): Obs {
   return { logical: read.status === 'ok' ? logicalOf(read.rows) : {}, physical, metadata };
 }
 
-function lakeObs(files: readonly DataFile[], rows: readonly Row[], clock: number): Obs {
+export function lakeObs(files: readonly DataFile[], rows: readonly Row[], clock: number): Obs {
   const physical: Record<string, Json> = {};
   for (const f of files) physical[f.path] = { status: 'listed', role: 'data', rows: f.rowCount, bytes: f.sizeBytes, writtenAt: f.writtenAt, fileVersion: f.fileVersion };
   return { logical: logicalOf(rows), physical, metadata: { current: null, versions: [], tableFormat: 'none', filesListed: files.length, clock } };
@@ -112,19 +114,19 @@ function lakeObs(files: readonly DataFile[], rows: readonly Row[], clock: number
 
 /* ───────────── Motores por perfil ───────────── */
 
-interface Sink {
+export interface Sink {
   /** Emite un paso; con `withObs` adjunta lo observado en el motor tras el paso. */
   step(spec: StepSpec, withObs: boolean): void;
   /** Se invoca tras cada paso NO final de un trabajo del Lake (estado intermedio observable, A7). */
   midJob(info: { done: number; total: number }): void;
 }
-interface WriteOpts {
+export interface WriteOpts {
   readonly kind: WriteKind;
   readonly mode: 'cow' | 'mor';
   readonly deleteKind?: 'position' | 'equality';
   readonly label: string;
 }
-interface Engine {
+export interface Engine {
   readonly profile: ProfileId;
   readonly format: FileFormat;
   ctx(): ExecContext;
@@ -132,13 +134,16 @@ interface Engine {
   write(changes: readonly RowChange[], o: WriteOpts, sink: Sink): { ok: true } | { ok: false; reason: string };
   /** Solo perfiles con formato de tabla: reescribe el estado (variantes de S2: archivo reescrito fuera del protocolo). */
   patch?(fn: (state: TableState) => TableState): void;
+  /** Estado vigente del motor (perfiles con formato de tabla / Lake): lo usan los escenarios de extensión para observaciones más ricas. */
+  tableState?(): TableState;
+  lakeState?(): LakeFolder;
 }
 
 function requestJson(req: TableWriteRequest): string {
   return JSON.stringify({ ...req, changes: req.changes.map((c) => ({ ...c })) }, null, 2);
 }
 
-function tableEngine(profile: 'lakehouse' | 'warehouse', init: { tableId: string; schema: typeof FACT_SCHEMA; partitionSpec?: readonly string[]; rowsPerFile: number; rowsPerGroup: number }): Engine | string {
+export function tableEngine(profile: 'lakehouse' | 'warehouse', init: { tableId: string; schema: typeof FACT_SCHEMA; partitionSpec?: readonly string[]; rowsPerFile: number; rowsPerGroup: number }): Engine | string {
   const opts = { tableId: init.tableId, schema: init.schema, partitionSpec: init.partitionSpec, rowsPerFile: init.rowsPerFile, rowsPerGroup: init.rowsPerGroup };
   const created = profile === 'warehouse' ? createManagedTable(opts) : createTable({ ...opts, profile: 'lakehouse', fileFormat: 'parquet' });
   if (created.status !== 'ok') return created.reason;
@@ -152,6 +157,7 @@ function tableEngine(profile: 'lakehouse' | 'warehouse', init: { tableId: string
     patch(fn) {
       state = fn(state);
     },
+    tableState: () => state,
     write(changes, o, sink) {
       const req: TableWriteRequest = {
         tableId: init.tableId, writerId: 'etl', baseVersion: state.meta.current ?? 0, kind: o.kind, mode: o.mode, changes, policy: 'abort',
@@ -180,7 +186,7 @@ function tableEngine(profile: 'lakehouse' | 'warehouse', init: { tableId: string
   };
 }
 
-function lakeEngine(init: { folder: string; schema: typeof FACT_SCHEMA; rowsPerFile: number; rowsPerGroup: number }): Engine | string {
+export function lakeEngine(init: { folder: string; schema: typeof FACT_SCHEMA; rowsPerFile: number; rowsPerGroup: number }): Engine | string {
   const c = createLakeFolder({ folder: init.folder, schema: init.schema, rowsPerFile: init.rowsPerFile, rowsPerGroup: init.rowsPerGroup, format: 'parquet' });
   if (c.status !== 'ok') return c.reason;
   let lake: LakeFolder = c.lake;
@@ -189,6 +195,7 @@ function lakeEngine(init: { folder: string; schema: typeof FACT_SCHEMA; rowsPerF
     format: 'parquet',
     ctx: () => ({ profile: 'lake', store: lake.store, lake: { kind: 'listing', location: `${init.folder}/`, schema: init.schema, partitionSpec: [] }, dimensions: DIMS }),
     observe: () => lakeObs(listLake(lake), listLake(lake).flatMap((f) => io.read(f, init.schema)), lake.clock),
+    lakeState: () => lake,
     write(changes, o, sink) {
       const plan = planLakeJob(lake, io, changes);
       if (plan.status !== 'ok') return { ok: false, reason: plan.reason };
@@ -216,7 +223,7 @@ function lakeEngine(init: { folder: string; schema: typeof FACT_SCHEMA; rowsPerF
 
 /* ───────────── Sesión (arma el Run y ejecuta consultas con veredicto) ───────────── */
 
-class Session {
+export class Session {
   readonly b: RunBuilder;
   private qn = 0;
   private readonly counters: Record<string, number> = { commits: 0, aborts: 0, filesWritten: 0, bytesWritten: 0, queries: 0, filesOpened: 0, bytesSimulated: 0, divergent: 0 };
@@ -277,11 +284,11 @@ class Session {
   }
 }
 
-const isExternal = (v: Json): boolean => typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { status?: Json }).status === 'external';
+export const isExternal = (v: Json): boolean => typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { status?: Json }).status === 'external';
 
 /* ───────────── Validación común ───────────── */
 
-function checkCommon(o: ScenarioOptions): string | null {
+export function checkCommon(o: ScenarioOptions): string | null {
   if (o === null || typeof o !== 'object') return 'opciones ausentes';
   if (!PROFILES.includes(o.profile)) return `perfil desconocido «${String(o.profile)}»`;
   if (o.seed !== undefined && !Number.isSafeInteger(o.seed)) return 'la semilla debe ser un entero seguro';
@@ -291,20 +298,20 @@ function checkCommon(o: ScenarioOptions): string | null {
   return null;
 }
 
-const rawFileOf = (records: readonly RawRecord[]): DataFile =>
+export const rawFileOf = (records: readonly RawRecord[]): DataFile =>
   io.build({
     path: 'raw/ventas_2026-12.csv', format: 'csv', rowsPerGroup: records.length, fileVersion: 1, writtenAt: 0, partitionSpec: [],
     schema: { id: 0, keyIds: [0], fields: [{ id: 0, name: 'id', type: 'string', required: true }, { id: 1, name: 'txn', type: 'string', required: true }, { id: 2, name: 'cliente', type: 'string', required: true }, { id: 3, name: 'importe', type: 'long', required: true }, { id: 4, name: 'fecha', type: 'string', required: true }] },
     rows: records.map((r) => ({ id: r.id, txn: r.txn, cliente: r.cliente, importe: r.importe, fecha: r.fecha })),
   });
 
-function newEngine(profile: ProfileId): Engine | string {
+export function newEngine(profile: ProfileId): Engine | string {
   const shape = { rowsPerFile: 2, rowsPerGroup: 2 };
   if (profile === 'lake') return lakeEngine({ folder: `lake/${FACT}`, schema: FACT_SCHEMA, ...shape });
   return tableEngine(profile, { tableId: FACT, schema: FACT_SCHEMA, ...shape });
 }
 
-function guard(fn: () => RunResult): RunResult {
+export function guard(fn: () => RunResult): RunResult {
   try {
     return fn();
   } catch (e) {

@@ -8,6 +8,9 @@ import {
 import { METRIC_CATALOG, computeMetrics, renderMetricsMarkdown } from '../src/simulations/warehouse-lake-lakehouse/domain/metrics';
 
 const now = () => performance.now();
+/** Tiempo de CPU del proceso en ms: con otros procesos compitiendo por la CPU el tiempo de pared se infla y el
+ *  contraste estimador/medición fallaba de forma intermitente (causa investigada en F8, Incremento D). */
+const cpuNow = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 const ok = (input: unknown) => {
   const r = labExecute(input);
   if (r.status !== 'ok') throw new Error(`no ok: ${r.status} ${JSON.stringify((r as { reasons?: unknown }).reasons ?? (r as { reason?: unknown }).reason)}`);
@@ -196,7 +199,7 @@ describe('estimador previo, rechazo y capacidad', () => {
     for (const c of cases) {
       const est = estimateLabCost(c as never).ms;
       const times: number[] = [];
-      for (let i = 0; i < 3; i++) { const t0 = now(); ok(c); times.push(now() - t0); }
+      for (let i = 0; i < 3; i++) { const t0 = cpuNow(); ok(c); times.push(cpuNow() - t0); }
       const real = Math.min(...times);
       if (real >= 60 && (est < real * 0.4 || est > real * 6)) bad.push(`${JSON.stringify(c)} est=${est} real=${real.toFixed(0)}`);
       if (real < 60) expect(est, JSON.stringify(c)).toBeLessThan(800); // lo barato no se estima como caro

@@ -1,0 +1,5 @@
+/* Estilos del Incremento D: elementos comunes de las vistas de los capítulos 2 a 8 (todo bajo .wll). */
+.wll {
+  .wll-table-wrap { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+  .wll-table-wrap .wll-table thead th { position: sticky; top: 0; background: var(--panel-2); z-index: 1; }
+}

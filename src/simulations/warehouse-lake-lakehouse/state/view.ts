@@ -1,12 +1,13 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
-import { PROFILES, type ProfileId, type Run, type RunState, type Step } from '../domain';
-import { chapterById, variantOf, type Chapter, type ChapterFacts, type Variant } from '../content/chapters';
+import type { ProfileId, Run, RunState, Step } from '../domain';
+import type { Chapter, ChapterFacts, Variant } from '../content/chapters';
 import { stepLine } from '../content/present';
-import { s2Facts, scenarioFacts, type S2Facts } from './facts';
-import { alignPositions, metricsAt, queryAt, queriesOf, runsOf, stateOf, type MetricValue } from './runs';
-import { modes, playback, s2ConfigOf, useWll, type S2Selection } from './store';
+import { experienceOf } from './experiences';
+import type { S2Facts } from './facts';
+import { metricsAt, queryAt, queriesOf, stateOf, type MetricValue } from './runs';
+import { ctxOf, modes, playback, useWll, type S2Selection } from './store';
 
 /** Rótulo neutro de una variante bajo el candado (coincide con el de la cabecera compartida). */
 export function variantTag(chapter: Chapter, variantId: string): string {
@@ -38,13 +39,13 @@ export interface WllView {
   /** Posición de la reproducción (pasos aplicados de la ejecución que la conduce). */
   readonly position: number;
   readonly total: number;
-  /** Ejecución que conduce la reproducción (perfil conductor en el capítulo 1; perfil elegido en el 9). */
+  /** Ejecución que conduce la reproducción (perfil conductor en el capítulo 1; perfil elegido en el 9; la única en los demás). */
   readonly focus: ColumnView;
-  /** Capítulo 1: los tres perfiles alineados con el conductor. Capítulo 9: solo el perfil elegido. */
+  /** Capítulo 1: los tres perfiles alineados con el conductor. Resto: solo la ejecución del capítulo. */
   readonly columns: readonly ColumnView[];
   readonly s2: S2Facts | null;
   readonly selection: S2Selection;
-  /** Capítulo 9: posición del primer paso de la consulta (las cargas previas son del escenario). */
+  /** Primer paso de la primera consulta (las cargas previas son del escenario), o `null` si la ejecución no consulta. */
   readonly queryStart: number | null;
   readonly facts: ChapterFacts;
 }
@@ -54,22 +55,17 @@ function column(run: Run, position: number): ColumnView {
   return { profile: run.profile, run, position: p, total: run.steps.length, state: stateOf(run, p), step: p > 0 ? run.steps[p - 1] : null, query: queryAt(run, p), metrics: metricsAt(run, p) };
 }
 
-/** Modelo de vista: función pura de la selección y la posición (sin React), reutilizada por las pruebas. */
+/** Modelo de vista: función pura de la selección y la posición (sin React), reutilizada por las pruebas. La construye la experiencia del capítulo. */
 export function buildView(chapterId: number, variantId: string, focus: ProfileId, selection: S2Selection, position: number): WllView {
-  const chapter = chapterById(chapterId);
-  const variant = variantOf(chapter, variantId);
-  if (chapter.kind === 'query') {
-    const s2 = s2Facts(s2ConfigOf(variant.id, selection));
-    const col = column(s2.run, position);
-    const facts: ChapterFacts = { variant, scenario: null, s2 };
-    return { chapter, variant, position: col.position, total: col.total, focus: col, columns: [col], s2, selection, queryStart: queriesOf(s2.run)[0]?.first ?? null, facts };
-  }
-  const runs = runsOf(variant.scenario, {});
-  const at = alignPositions(runs, focus, position);
-  const columns = PROFILES.map((p) => column(runs[p], at[p]));
-  const main = columns.find((c) => c.profile === focus) ?? columns[0];
-  const facts: ChapterFacts = { variant, scenario: scenarioFacts(variant.scenario as 'S0-load' | 'S1-evolution'), s2: null };
-  return { chapter, variant, position: main.position, total: main.total, focus: main, columns, s2: null, selection, queryStart: null, facts };
+  const ctx = ctxOf(chapterId, variantId, focus, selection);
+  const exp = experienceOf(ctx.chapter);
+  const built = exp.build(ctx);
+  const at = exp.align(built, position);
+  const columns = built.runs.map((r, i) => column(r, i === built.driver ? position : at[i] ?? 0));
+  const main = columns[built.driver];
+  const facts: ChapterFacts = { variant: ctx.variant, ...exp.facts(ctx, built) };
+  const queryStart = queriesOf(main.run)[0]?.first ?? null;
+  return { chapter: ctx.chapter, variant: ctx.variant, position: main.position, total: main.total, focus: main, columns, s2: facts.s2, selection, queryStart: ctx.chapter.experience === 'comparator' ? null : queryStart, facts };
 }
 
 export function useView(): WllView {

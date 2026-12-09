@@ -1,7 +1,7 @@
 import type { ExecTrace, OperatorKind, ParamValue, Plan, PlanOperator, Query, Run } from '../domain';
 import { OPTIMIZATIONS_ALL, Q_BY_CITY, Q_TOTAL, renderPlanJson, renderSql, resolveOptimizations, S2_QUERY } from '../domain';
 import { S2_OPTIMIZATIONS } from '../integration/scenarios-run';
-import { asText, totalsOf, type QueryRecord } from './runs';
+import { asText, filesOf, totalsOf, type QueryRecord } from './runs';
 
 /** Consulta tipada que ejecutó el registro (el escenario las fija: Q-S2, ventas totales o ventas por ciudad). */
 export function queryObjectOf(run: Run, q: QueryRecord): Query {
@@ -26,7 +26,7 @@ export function planJsonOf(run: Run, q: QueryRecord, complete: boolean): string 
   const operators: PlanOperator[] = q.operators.map((o) => ({ id: o.id, kind: o.kind as OperatorKind, description: o.description, params: o.params as Record<string, ParamValue> }));
   const plan: Plan = { profile: run.profile, source: run.profile === 'lake' ? 'lake-listing' : 'table', query: queryObjectOf(run, q), requested, effective, ignored, operators };
   const trace: ExecTrace | undefined = complete
-    ? { operators: q.operators.map((o) => ({ id: o.traceId, kind: o.kind as OperatorKind, counters: o.counters })), totals: totalsOf(q.operators) }
+    ? { operators: q.operators.map((o) => ({ id: o.traceId, kind: o.kind as OperatorKind, counters: o.counters })), totals: totalsOf(q.operators), files: filesOf(q) }
     : undefined;
   return renderPlanJson(plan, trace);
 }

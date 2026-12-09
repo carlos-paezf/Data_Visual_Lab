@@ -168,7 +168,9 @@ export function estimateLabCost(p: Pick<LabParams, 'profile' | 'records' | 'vers
   }
   const staged = p.versions * p.concurrentWriters;
   const strategy = p.writeStrategy === 'cow' ? 1 : p.writeStrategy === 'mor' ? 0.55 : 0.4;
-  const crowd = p.profile === 'warehouse' && p.concurrentWriters > 1 ? 1.8 : 1;
+  // F8-D: el factor 1,8 del Warehouse con varios escritores se había calibrado con tiempo de pared bajo carga; medido en
+  // tiempo de CPU (10000 registros, MoR, 2 escritores: ~110 ms frente a 678 estimados) sobreestimaba ×6. Se retira.
+  const crowd = 1;
   const ms = 8 + 0.018 * n + staged * strategy * crowd * (0.0048 * n + 1.5);
   return { ms: Math.round(ms), writes: 1 + staged };
 }

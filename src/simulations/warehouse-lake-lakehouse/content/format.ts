@@ -41,6 +41,7 @@ export const STEP_KIND_LABEL: Readonly<Record<string, string>> = {
   'build-version': 'Construir la versión candidata', 'cas-publish': 'Publicar (compare-and-swap sobre current)', 'cas-failed': 'Publicación rechazada (CAS fallido)',
   'lake-put': 'Poner un objeto en el almacén', 'lake-remove': 'Quitar un objeto del almacén', maintenance: 'Mantenimiento', 'query-operator': 'Operador de la consulta',
   'query-unavailable': 'Consulta no disponible', 'query-error': 'Consulta con error', verdict: 'Comparación con el oráculo',
+  inspect: 'Inspeccionar un objeto', catalog: 'Operación del catálogo', 'schema-reject': 'Intentar escribir un lote en la tabla', 'schema-change': 'Cambio de esquema',
 };
 
 export const VERDICT_LABEL: Readonly<Record<string, string>> = { equivalent: 'equivalente al oráculo', divergent: 'DIVERGENTE del oráculo', 'not-evaluable': 'no evaluable' };

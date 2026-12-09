@@ -12,9 +12,12 @@ const SEL = { profile: S2_DEFAULT.profile, format: S2_DEFAULT.format, optimizati
 
 describe('Incremento C · contenido de los capítulos 1 y 9', () => {
   it('solo hay dos capítulos visibles (1 y 9) y los pendientes no se ofrecen', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 9]);
+    // Genérico: los capítulos disponibles crecen con cada incremento; deben estar ordenados y conservar el 1 y el 9.
+    const ids = CHAPTERS.map((c) => c.id);
+    expect(ids).toEqual([...ids].sort((a, b) => a - b));
+    expect(ids).toEqual(expect.arrayContaining([1, 9]));
     expect(PENDING_CHAPTERS.some((c) => isAvailableChapter(c.id))).toBe(false);
-    expect(PENDING_CHAPTERS.map((c) => c.id)).toEqual([2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16]);
+    expect(PENDING_CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1).filter((id) => !ids.includes(id)));
     for (const c of CHAPTERS) {
       expect(c.variants.length, `capítulo ${c.id}`).toBeGreaterThan(0);
       expect(c.stages.length).toBeGreaterThan(0);
@@ -100,6 +103,6 @@ describe('Incremento C · contenido de los capítulos 1 y 9', () => {
     expect(chapterById(9).conclusion(c9)).toMatch(/Bogotá 120\.000, Cali 200\.000, Medellín 150\.000/);
     const unsafe = buildView(9, 'stale-unsafe', 'lake', { ...SEL, profile: 'lakehouse' }, 0).facts;
     expect(chapterById(9).conclusion(unsafe)).toContain('DIVERGENTE');
-    expect(CHAPTER_MODULES.length).toBe(2);
+    expect(CHAPTER_MODULES.length).toBeGreaterThanOrEqual(2);
   });
 });

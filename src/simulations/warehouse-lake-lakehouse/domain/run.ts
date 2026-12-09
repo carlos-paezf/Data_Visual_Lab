@@ -99,7 +99,12 @@ export type StepKind =
   | 'query-operator'
   | 'query-unavailable'
   | 'query-error'
-  | 'verdict';
+  | 'verdict'
+  /* Pasos de los capítulos 2 a 8 (Incremento D). */
+  | 'inspect'
+  | 'catalog'
+  | 'schema-reject'
+  | 'schema-change';
 
 export interface CodeRef {
   readonly language: 'sql' | 'json' | 'text';
@@ -141,7 +146,14 @@ export interface Keyframe {
   readonly state: RunState;
 }
 
-export type ScenarioId = 'S0-load' | 'S1-evolution' | 'S2-read';
+/** Escenarios del núcleo (Incrementos B y C). */
+export type CoreScenarioId = 'S0-load' | 'S1-evolution' | 'S2-read';
+/**
+ * Escenarios de extensión de los capítulos (`D2-storage`, `E11-concurrency`…): se construyen en `integration/` con el motor real.
+ * Añadir un escenario no exige tocar este tipo: basta que su identificador tenga la forma `D<capítulo>-<nombre>` o `E<capítulo>-<nombre>`.
+ */
+export type ExtensionScenarioId = `${'D' | 'E'}${number}-${string}`;
+export type ScenarioId = CoreScenarioId | ExtensionScenarioId;
 
 export interface Run {
   readonly scenarioId: ScenarioId;

@@ -110,3 +110,21 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
   métricas (se calculan en la capa de interfaz).
 - Decisión de Sonnet mantenida: elegir «S2-stale» desde el Lake cambia a Lakehouse (las estadísticas viven en los
   metadatos de tabla); en q9-1 solo «408» es fuga declarada (816 son los bytes almacenados, visibles por diseño).
+
+## Incremento D — capítulos 2–8 y generalización
+
+- Sonnet (más dos subagentes propios): registro de experiencias (`state/experiences.ts`: comparator/query/run),
+  registro de vistas (`content/stages.ts` → `StageId` derivado; `STAGE_COMPONENTS` exhaustivo), constructores de
+  escenarios en `integration/` (`buildAnyScenario`, `EXTENSION_BUILDERS`, ids `D<n>-…`/`E<n>-…`), todo con el motor real.
+- Dominio: `ExecTrace.files[]` aditivo (decisión por archivo y mecanismo); sumas por archivo = contadores (101 pruebas).
+- Vistas: Storage Explorer, File Format Explorer, Parquet Inspector, Metadata Explorer.
+- Verificación del agente: tsc limpio, Vitest 2534/2534, Playwright `wll*` + `library` 288/288 (Chromium + WebKit),
+  build sin `__dvl_wll`.
+- Opus — prueba intermitente `wll-b3b-lab` «estimador vs. medición»: causa investigada = medición por tiempo de pared
+  con la CPU compartida (subestimación aparente) y factor 1,8 del Warehouse con varios escritores calibrado con ese
+  tiempo inflado (sobreestimación ×6,2 en CPU). Corrección: la prueba mide tiempo de CPU del proceso y se retira el
+  factor (estimador `domain/lab.ts`). Sin relajar los márgenes ×2,5/×6. Dos ejecuciones bajo carga: 241/241.
+- Opus — revisión visual de capturas 1280×720 de los caps. 3, 4 y 5 (el agente revisó 2, 6, 7 y 8). Hallazgos para E:
+  (a) cap. 3 Warehouse: el texto dice que los segmentos no se exponen como archivos, pero las métricas los rotulan
+  «Archivos físicos/activos»; (b) Metadata Explorer: la columna «Identificador de campo» es muy ancha y los ids quedan
+  alineados a la derecha bajo «Nombre».

@@ -28,7 +28,7 @@ const cfg = (over: Partial<S2Config>): S2Config => ({ profile: 'lake', format: '
 const num = async (page: Page, sel: string) => Number(await page.locator(sel).first().getAttribute('data-value'));
 
 test.describe('WLL: carga y capítulos', () => {
-  test('se abre desde la biblioteca, ofrece solo los capítulos 1 y 9 y no produce errores', async ({ page }) => {
+  test('se abre desde la biblioteca, ofrece los capítulos disponibles y no produce errores', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));

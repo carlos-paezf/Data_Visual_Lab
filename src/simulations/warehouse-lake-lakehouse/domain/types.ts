@@ -174,10 +174,35 @@ export interface QueryCounters {
   readonly bytesSimulated: number;
 }
 
+/** Mecanismo que decidió el destino de un archivo: la ruta (partición), las estadísticas (metadatos de tabla o pie) o ninguno. */
+export type FileDecisionMechanism = 'partition' | 'stats' | 'none';
+
+/**
+ * Decisión por archivo candidato (aditivo; no altera los contadores agregados ni I22). Las sumas por archivo son los contadores
+ * agregados: Σ archivos = `filesCandidates`; abiertos = `filesOpened`; Σ `groupsRead` = `groupsRead`; Σ `groupsSkipped` =
+ * `groupsSkipped`; descartados por `partition` = `filesSkippedByPartition`; descartados por `stats` sin abrir = `filesSkippedByStats`;
+ * `statsIgnored` = `statsIgnoredStale`.
+ */
+export interface FileDecision {
+  readonly path: string;
+  readonly partition: Readonly<Record<string, string>> | null;
+  /** El archivo se abrió (se leyó su pie o cabecera). Un archivo puede abrirse y aun así descartarse (todos sus grupos). */
+  readonly opened: boolean;
+  /** `read` = al menos un grupo se leyó; `discarded` = ninguno. */
+  readonly decision: 'read' | 'discarded';
+  readonly mechanism: FileDecisionMechanism;
+  readonly groupsRead: number;
+  readonly groupsSkipped: number;
+  /** Sus estadísticas de metadatos describían otra versión del archivo y se ignoraron (política segura). */
+  readonly statsIgnored: boolean;
+}
+
 export interface ExecTrace {
   /** Mismos ids y mismo orden que `plan.operators` (I22). */
   readonly operators: readonly OperatorTrace[];
   readonly totals: QueryCounters;
+  /** Decisión por archivo candidato, en el orden de candidatos. */
+  readonly files: readonly FileDecision[];
 }
 
 /* ───────────── Resultado ───────────── */

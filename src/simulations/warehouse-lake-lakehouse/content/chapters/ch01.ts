@@ -29,7 +29,7 @@ const MID = lakeMid.at(-1);
 
 export const ch01: ChapterModule = {
   chapter: {
-    id: 1, title: 'Fundamentos', kind: 'comparator',
+    id: 1, title: 'Fundamentos', experience: 'comparator',
     objective: 'Comparar, con los mismos ocho registros brutos y la misma consulta, qué cambia entre un Warehouse, un Lake y un Lakehouse (bruto, físico, lógico y analítico) y qué no cambia (el resultado válido).',
     guide: '¿Qué distingue de verdad a los tres perfiles si, con los mismos datos, la misma consulta devuelve la misma cifra?',
     intro: 'Un perfil arquitectónico no se define por un icono ni por una definición de diccionario, sino por mecanismos: dónde se guardan los datos, quién declara el esquema, qué archivos forman una tabla, cómo se publica un cambio y qué motor lee. El comparador ejecuta el mismo escenario en los tres perfiles y los muestra en cuatro estratos que no se confunden: bruto (lo que llegó), físico (archivos o segmentos), lógico (las filas que expone la tabla) y analítico (el resultado de una consulta, con el veredicto de un oráculo independiente).',

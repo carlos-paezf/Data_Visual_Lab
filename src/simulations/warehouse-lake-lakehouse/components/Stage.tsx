@@ -1,18 +1,35 @@
 import { Tabs } from '../../../shared/ui/Tabs';
 import type { StageId } from '../content/chapters';
+import { STAGE_IDS, STAGE_REGISTRY } from '../content/stages';
 import { useWll } from '../state/store';
 import { ComparatorView } from './views/ComparatorView';
 import { PruningView } from './views/PruningView';
 import { QueryPlanView } from './views/QueryPlanView';
+import { StorageExplorer } from './views/StorageExplorer';
+import { FileFormatExplorer } from './views/FileFormatExplorer';
+import { ParquetInspector } from './views/ParquetInspector';
+import { MetadataExplorer } from './views/MetadataExplorer';
 import type { StageViewProps } from './views/types';
 
-interface StageDef { id: StageId; label: string; hint: string; Component: (p: StageViewProps) => React.ReactNode }
+type StageComponent = (p: StageViewProps) => React.ReactNode;
 
-export const STAGE_VIEWS: readonly StageDef[] = [
-  { id: 'comparator', label: 'Comparador de arquitecturas', hint: 'Los tres perfiles con los mismos datos, en cuatro estratos', Component: ComparatorView },
-  { id: 'plan', label: 'Visor del plan', hint: 'Operadores de la ejecución con sus contadores', Component: QueryPlanView },
-  { id: 'pruning', label: 'Inspector de poda', hint: 'Qué evita cada mecanismo y cuánto', Component: PruningView },
-];
+/**
+ * Componente de cada vista. `Record<StageId, …>` obliga al compilador a exigir un componente por cada entrada de `STAGE_REGISTRY`
+ * (`content/stages.ts`): una vista nueva = una entrada en el registro + una línea aquí. Las vistas reciben el modelo ya calculado (K2).
+ */
+const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
+  comparator: ComparatorView,
+  plan: QueryPlanView,
+  pruning: PruningView,
+  storage: StorageExplorer,
+  formats: FileFormatExplorer,
+  parquet: ParquetInspector,
+  metadata: MetadataExplorer,
+};
+
+interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }
+
+export const STAGE_VIEWS: readonly StageDef[] = STAGE_IDS.map((id) => ({ id, ...STAGE_REGISTRY[id], Component: STAGE_COMPONENTS[id] }));
 
 export const stageViewById = (id: string): StageDef | undefined => STAGE_VIEWS.find((v) => v.id === id);
 

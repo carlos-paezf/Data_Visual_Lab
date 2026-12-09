@@ -20,6 +20,7 @@ import { partitionFromPath } from '../storage/partitioning';
 import type {
   ClientRow,
   ExecTrace,
+  FileDecision,
   OperatorKind,
   OperatorTrace,
   Optimizations,
@@ -106,8 +107,27 @@ const COUNTER_KEYS: Readonly<Record<OperatorKind, readonly string[]>> = {
   Result: ['rowsReturned'],
 };
 
+/** Decisión mutable por archivo mientras se ejecuta; se congela al construir la traza. */
+interface MutableDecision {
+  path: string;
+  partition: Readonly<Record<string, string>> | null;
+  opened: boolean;
+  mechanism: FileDecision['mechanism'];
+  groupsRead: number;
+  groupsSkipped: number;
+  statsIgnored: boolean;
+}
+
 class Tracer {
   private readonly data = new Map<string, Record<string, number>>();
+  private readonly decisions = new Map<string, MutableDecision>();
+  /** Registra los candidatos (ListOrSelectFiles) en su orden. */
+  candidates(files: readonly FileRef[]): void {
+    for (const f of files) this.decisions.set(f.path, { path: f.path, partition: f.partition, opened: false, mechanism: 'none', groupsRead: 0, groupsSkipped: 0, statsIgnored: false });
+  }
+  decide(path: string): MutableDecision | undefined {
+    return this.decisions.get(path);
+  }
   constructor(private readonly plan: Plan) {
     for (const op of plan.operators) {
       const c: Record<string, number> = {};
@@ -146,7 +166,11 @@ class Tracer {
       deleteFilesRead: sum('deleteFilesRead'),
       bytesSimulated: sum('bytesSimulated'),
     };
-    return { operators, totals };
+    const files: FileDecision[] = [...this.decisions.values()].map((d) => ({
+      path: d.path, partition: d.partition, opened: d.opened, decision: d.groupsRead > 0 ? 'read' : 'discarded', mechanism: d.mechanism,
+      groupsRead: d.groupsRead, groupsSkipped: d.groupsSkipped, statsIgnored: d.statsIgnored,
+    }));
+    return { operators, totals, files };
   }
 }
 
@@ -309,6 +333,7 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
   /* ── ListOrSelectFiles ── */
   let files: readonly FileRef[] = resolved.files;
   tr.add('ListOrSelectFiles', 'filesCandidates', files.length);
+  tr.candidates(files);
 
   const partitionPreds = q.filters.filter((f) => partitionSpec.includes(f.column));
   const statPreds = q.filters.filter((f) => !partitionSpec.includes(f.column));
@@ -328,8 +353,11 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
           break;
         }
       }
-      if (skip) tr.add('PartitionPrune', 'filesSkippedByPartition', 1);
-      else kept.push(f);
+      if (skip) {
+        tr.add('PartitionPrune', 'filesSkippedByPartition', 1);
+        const d = tr.decide(f.path);
+        if (d) d.mechanism = 'partition';
+      } else kept.push(f);
     }
     files = kept;
   }
@@ -343,6 +371,8 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
       if (usable && !trust && f.statsFileVersion !== f.fileVersion) {
         usable = false;
         tr.add('FileSkip', 'statsIgnoredStale', 1);
+        const d = tr.decide(f.path);
+        if (d) d.statsIgnored = true;
       }
       let skip = false;
       if (usable && f.stats) {
@@ -354,8 +384,11 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
           }
         }
       }
-      if (skip) tr.add('FileSkip', 'filesSkippedByStats', 1);
-      else kept.push(f);
+      if (skip) {
+        tr.add('FileSkip', 'filesSkippedByStats', 1);
+        const d = tr.decide(f.path);
+        if (d) d.mechanism = 'stats';
+      } else kept.push(f);
     }
     files = kept;
   }
@@ -402,6 +435,8 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
     }
     const t = traitsOf(obj.format);
     tr.add('OpenFile', 'filesOpened', 1);
+    const opening = tr.decide(ref.path);
+    if (opening) opening.opened = true;
     if (t.fixedBytes > 0) {
       tr.add('OpenFile', 'footersRead', 1);
       tr.add('OpenFile', 'bytesSimulated', t.fixedBytes);
@@ -426,8 +461,11 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
           }
         }
       }
-      if (skip) tr.add('RowGroupSkip', 'groupsSkipped', 1);
-      else kept.push({ index, offset });
+      if (skip) {
+        tr.add('RowGroupSkip', 'groupsSkipped', 1);
+        const d = tr.decide(ref.path);
+        if (d) { d.groupsSkipped += 1; d.mechanism = 'stats'; }
+      } else kept.push({ index, offset });
       offset += g.rowCount;
     });
     entries.push({ ref, file, keptGroups: kept });
@@ -466,6 +504,8 @@ function exec(plan: Plan, ctx: ExecContext): QueryResult {
     for (const kg of e.keptGroups) {
       const g = e.file.groups[kg.index];
       tr.add('Scan', 'groupsRead', 1);
+      const reading = tr.decide(e.file.path);
+      if (reading) reading.groupsRead += 1;
       tr.add('Scan', 'bytesSimulated', g.rowCount * perRow);
       tr.add('Scan', 'rowsExamined', g.rowCount);
       for (let i = 0; i < g.rowCount; i++) {

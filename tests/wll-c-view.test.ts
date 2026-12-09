@@ -5,6 +5,7 @@ import { ComparatorView } from '../src/simulations/warehouse-lake-lakehouse/comp
 import { PruningView } from '../src/simulations/warehouse-lake-lakehouse/components/views/PruningView';
 import { QueryPlanView } from '../src/simulations/warehouse-lake-lakehouse/components/views/QueryPlanView';
 import { MetricsPanel } from '../src/simulations/warehouse-lake-lakehouse/components/MetricsPanel';
+import { PENDING_CHAPTERS } from '../src/simulations/warehouse-lake-lakehouse/content/chapters';
 import { NOT_AVAILABLE } from '../src/simulations/warehouse-lake-lakehouse/content/format';
 import { presentStep } from '../src/simulations/warehouse-lake-lakehouse/content/present';
 import { S2_OPTIMIZATION_IDS, s2Facts, type S2Config } from '../src/simulations/warehouse-lake-lakehouse/state/facts';
@@ -163,7 +164,7 @@ describe('Incremento C · estado', () => {
     expect(useWll.getState().setVariant('inexistente')).toBe(false);
     expect(useWll.getState().setVariant('stale-unsafe')).toBe(true);
     expect(useWll.getState().s2.profile).toBe('lakehouse');
-    expect(useWll.getState().setChapter(2)).toBe(false);
+    expect(useWll.getState().setChapter(PENDING_CHAPTERS[0].id)).toBe(false);
     expect(useWll.getState().notice).toMatch(/no está disponible/);
     expect(useWll.getState().chapterId).toBe(9);
     expect(useWll.getState().setChapter(1)).toBe(true);

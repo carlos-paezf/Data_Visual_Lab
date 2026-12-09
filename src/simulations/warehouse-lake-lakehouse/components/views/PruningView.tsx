@@ -2,7 +2,7 @@ import { COUNTER_LABEL, fmtInt, PROFILE_LABEL } from '../../content/format';
 import { OPTIMIZATION_LABEL } from '../../content/chapters/ch09';
 import { PROFILES } from '../../domain';
 import { s2Facts, S2_OPTIMIZATION_IDS, type S2Facts } from '../../state/facts';
-import { totalsOf } from '../../state/runs';
+import { filesOf, totalsOf } from '../../state/runs';
 import { s2ConfigOf } from '../../state/store';
 import type { WllView } from '../../state/view';
 import { Masked } from '../bits';
@@ -37,6 +37,35 @@ function funnel(view: WllView): Stage[] {
     { id: 'pushdown', label: COUNTER_LABEL['rowsAfterPushdown'], value: v('Scan', t.rowsAfterPushdown), base: base.rowsAfterPushdown, needs: 'Scan' },
     { id: 'bytes', label: COUNTER_LABEL['bytesSimulated'], value: v('OpenFile', t.bytesSimulated), base: base.bytesSimulated, needs: 'OpenFile' },
   ];
+}
+
+const MECHANISM_LABEL = { partition: 'poda de particiones', stats: 'estadísticas', none: 'ninguno' } as const;
+const partitionText = (p: Readonly<Record<string, string>> | null): string => (p ? Object.entries(p).map(([k, v]) => `${k}=${v}`).join(', ') : '—');
+
+/** Decisión por archivo de la ejecución (`ExecTrace.files`): qué se abrió, qué se descartó y qué mecanismo lo decidió. */
+function FileDecisions({ view, hidden }: { view: WllView; hidden: ReadonlySet<string> }) {
+  const q = view.focus.query;
+  if (hidden.has('pruning:files')) return <section aria-label="Decisión por archivo"><h4>Decisión por archivo</h4><Masked /></section>;
+  const files = q?.complete ? filesOf(q.query) : [];
+  return (
+    <section className="wll-files-decision" aria-label="Decisión por archivo" data-testid="file-decisions">
+      <h4>Decisión por archivo <small className="muted">de la traza ejecutada; las sumas por archivo son los contadores de arriba</small></h4>
+      {files.length === 0 ? <p className="muted">Se muestra cuando la consulta termina de ejecutarse.</p> : (
+        <div className="wll-table-wrap" tabIndex={0} role="region" aria-label="Tabla de decisiones por archivo">
+          <table className="wll-table">
+            <thead><tr><th scope="col">Archivo</th><th scope="col">Partición</th><th scope="col">Abierto</th><th scope="col">Decisión</th><th scope="col">Mecanismo</th><th scope="col">Grupos leídos</th><th scope="col">Grupos descartados</th></tr></thead>
+            <tbody>{files.map((f) => (
+              <tr key={f.path} data-testid={`filedec-${f.path.split('/').slice(-1)[0].replace(/\.[a-z]+$/, '')}`} data-decision={f.decision} data-mechanism={f.mechanism} data-opened={f.opened}>
+                <th scope="row">{f.path.split('/').slice(-1)[0]}</th><td>{partitionText(f.partition)}</td><td>{f.opened ? 'sí' : 'no'}</td>
+                <td>{f.decision === 'read' ? '▶ leído' : '✕ descartado'}{f.opened && f.decision === 'discarded' ? ' (tras abrirlo)' : ''}{f.statsIgnored ? ' · estadística ignorada' : ''}</td>
+                <td>{MECHANISM_LABEL[f.mechanism]}</td><td className="num">{f.groupsRead}</td><td className="num">{f.groupsSkipped}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 const REQUIRES: Readonly<Record<string, number>> = { partitionPruning: 1, projectionPruning: 2, dataSkipping: 3, predicatePushdown: 4 };
@@ -102,6 +131,7 @@ export function PruningView({ view, hidden }: StageViewProps) {
             effect={scanned ? `${n(t.rowsExamined)} filas examinadas, ${n(t.rowsAfterPushdown)} entregadas al operador superior` : 'aún no ejecutado'} />
         </section>
       )}
+      <FileDecisions view={view} hidden={hidden} />
       <section className="wll-cross" aria-label="Los tres perfiles con la misma selección" data-testid="cross-profile">
         <h4>Los tres perfiles con la misma selección <small className="muted">({OPTIMIZATION_LABEL[s2.cfg.optimization]}; ejecuciones completas del dominio)</small></h4>
         {hidden.has('plan:totals') ? <Masked /> : (

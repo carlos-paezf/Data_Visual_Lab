@@ -1,0 +1,19 @@
+/* Capítulos 2 a 5: Explorador de almacenamiento (todo bajo .wll). Tipografía mínima de 12 px; el estado nunca depende solo del color. */
+.wll {
+  .wll-storage { display: grid; gap: 8px; min-width: 0; }
+  .wll-storage h4 { margin: 0 0 4px; font-size: max(1em, 14px); }
+  .wll-storage h4 small { font-weight: 400; font-size: max(0.85em, 12px); }
+  .wll-storage-intro { margin: 0; font-size: max(0.85em, 12px); }
+  .wll-notice { margin: 0 0 6px; padding: 4px 8px; border-left: 3px solid var(--wll-hl, var(--border-strong)); font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+  .wll-tree, .wll-tree ul { list-style: none; margin: 0; padding: 0; }
+  .wll-tree > li { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; }
+  .wll-tree ul { margin-top: 2px; padding-left: 14px; }
+  .wll-tree li { overflow-wrap: anywhere; font-size: max(0.9em, 12px); }
+  .wll-tree .g-head { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .wll-tree .g-status { margin: 0; font-size: max(0.85em, 12px); }
+  .wll-tree li[data-active] { background: color-mix(in srgb, var(--wll-hl) 16%, transparent); }
+  .wll-active-mark { font-weight: 700; white-space: nowrap; }
+  .wll-storage .mono { font-family: var(--mono, ui-monospace, monospace); font-size: max(0.9em, 12px); }
+  .wll-storage .wll-table-wrap { max-height: clamp(120px, 24vh, 240px); }
+  .wll-storage .wll-table th, .wll-storage .wll-table td { font-size: max(0.9em, 12px); overflow-wrap: anywhere; }
+}

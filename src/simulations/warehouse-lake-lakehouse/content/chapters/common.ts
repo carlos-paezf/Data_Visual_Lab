@@ -1,9 +1,12 @@
 import type { QuestionContent } from '../../../../shared/evaluation/contracts';
 import type { ProfileId, S2StatsVariant, ScenarioId } from '../../domain';
+import type { ScenarioOptions } from '../../integration';
+import type { ExperienceId } from '../../state/experiences';
 import type { ProfileFacts, S2Facts, StatsPolicy } from '../../state/facts';
+import type { StageId } from '../stages';
 
-/** Vista del escenario: cada capítulo ofrece una o varias (pestañas). */
-export type StageId = 'comparator' | 'plan' | 'pruning';
+/** Vista del escenario: cada capítulo ofrece una o varias (pestañas). El tipo se deriva del registro `content/stages.ts`. */
+export type { StageId };
 
 /** Variante de un capítulo: un escenario del dominio, el perfil que conduce la reproducción y, en S2, la variante de estadísticas y la política. */
 export interface Variant {
@@ -15,6 +18,11 @@ export interface Variant {
   readonly focus: ProfileId;
   readonly stats?: S2StatsVariant;
   readonly policy?: StatsPolicy;
+  /**
+   * Opciones del escenario para la experiencia `run` (capítulos 2 en adelante): `variantId` elige la variante del escenario del dominio
+   * (la construye el motor real en `integration/`, nunca cifras escritas a mano). El perfil de la ejecución es `focus`.
+   */
+  readonly options?: Omit<ScenarioOptions, 'profile'>;
 }
 
 /** Cifras derivadas del dominio para la variante activa (ejecuciones reales; nunca escritas a mano en la prosa). */
@@ -22,12 +30,15 @@ export interface ChapterFacts {
   readonly variant: Variant;
   readonly scenario: Readonly<Record<ProfileId, ProfileFacts>> | null;
   readonly s2: S2Facts | null;
+  /** Experiencia `run`: cifras de la ejecución única del capítulo (consultas con resultado y veredicto, validación). */
+  readonly run: ProfileFacts | null;
 }
 
 export interface Chapter {
   readonly id: number;
   readonly title: string;
-  readonly kind: 'comparator' | 'query';
+  /** Tipo de experiencia (registro `state/experiences.ts`): cómo se construyen las ejecuciones del capítulo a partir de variante y selección. */
+  readonly experience: ExperienceId;
   readonly objective: string;
   readonly guide: string;
   readonly intro: string;

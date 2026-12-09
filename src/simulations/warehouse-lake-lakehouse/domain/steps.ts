@@ -78,6 +78,8 @@ export function querySteps(o: QueryStepOptions): StepSpec[] {
     if (op.kind === 'Result') {
       output.rows = toJson(result.rows);
       output.snapshotVersion = result.snapshotVersion;
+      // Decisión por archivo de la TRAZA (las sumas por archivo son los contadores agregados).
+      output.files = toJson(result.trace.files);
     }
     return {
       kind: 'query-operator',

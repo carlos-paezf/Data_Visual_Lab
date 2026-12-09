@@ -58,7 +58,7 @@ describe('Incremento C · candado de evaluación', () => {
   for (const chapter of CHAPTERS) {
     const hidden = concealedKeys(chapter.id, true);
     const leaks = questionsOf(chapter.id).flatMap((q) => q.leaks.map((l) => ({ q: q.id, l })));
-    const sels = chapter.kind === 'query' ? SELECTIONS : [SELECTIONS[0]];
+    const sels = chapter.experience === 'query' ? SELECTIONS : [SELECTIONS[0]];
     for (const variant of chapter.variants) {
       for (const sel of sels) {
         it(`capítulo ${chapter.id} · ${variant.id} · ${sel.profile}/${sel.format}/${sel.optimization}: ninguna superficie delata la respuesta`, () => {
