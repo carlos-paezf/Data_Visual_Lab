@@ -466,3 +466,82 @@ T008 = 60000); el capítulo 1 lo advierte si cita ese módulo.
 
 **A13. Posiciones del guion base.** Sin A201: C101 = 1–3, C102 = 4–6, C103 = 7–9, C104 = 10–13. Con A201: A201 = 7–9
 (BEGIN, UPDATE, ROLLBACK), C103 = 10–12, C104 = 13–16. Las pruebas fijan ambas tablas.
+
+## Apéndice B · Guion por capítulo, vistas e interfaz (normativo para los Incrementos C y D)
+
+### B.1 Estructura del módulo (patrón Medallion)
+
+`src/simulations/change-data-capture/`: `index.ts` (SimulationModule, `id = 'change-data-capture'`), `app/App.tsx`
+(SimulationShell + ShellHeader + ShellControls), `state/store.ts` (zustand; `createStepPlayback` con unidad
+«operación»; gancho `window.__dvl_cdc = { store, playback, modes }` solo con DEV o `VITE_DVL_BENCH=1`),
+`state/scenario.ts` (ejecuta `runScenario` memoizado por variante; nunca en render), `content/chapters/chNN.ts`
+(`ChapterModule = { chapter, questions, elementKeys, scenarios? }` con `objective`, `prerequisite?`, `variants`,
+`stage`/`stages`, `notes`, `conclusion`, `limitations`), `content/questions.ts` (`evidence`/`reveals`,
+`concealedKeys`), `content/teacherGuide.ts`, `content/glossary` (términos en el glosario central),
+`components/` (Diagram principal, NarrativeCard, MetricsPanel, SidePanel con pestañas Explicación · Código ·
+Evento · Historial, TeacherDrawer, `views/*`), `styles/cdc.css` (todo bajo `.cdc`, `@keyframes cdc-…`).
+Clase raíz `cdc` registrada en `tests/extensibility.test.ts` (ARQ-F3-06). Docs generados por
+`tests/cdc-docs.test.ts` (`UPDATE_CDC_DOCS=1`; prohibido con `CI`).
+
+### B.2 Diagrama principal
+
+Origen (tabla operacional + transacción activa) → Log de transacciones → Conector / Extractor → Cola (offsets) →
+Consumidor → Destino (tabla réplica) + Checkpoint, con un indicador de divergencia (reconciliación contra el
+oráculo en la posición actual). En Full Load e Incremental el tramo Log/Cola se rotula «no interviene» (la
+estrategia lee la tabla). Animaciones derivadas de la operación activa (`Run.operations[k]`): la ficha viaja del
+actor origen al destino; en UPDATE se resaltan las celdas cambiadas (antes → después); en DELETE la fila se retira
+del estado vigente con una marca y el evento permanece en el log. Movimiento reducido: sin desplazamiento, con
+resaltado y texto. Por encima de 150 elementos, representación agregada.
+
+### B.3 Capítulos
+
+| # | Título | Objetivo observable | Prerrequisito | Variantes (con justificación) | Vista inicial / pestañas |
+|---:|---|---|---|---|---|
+| 1 | Fundamentos | Comparar el destino de Full Load, Incremental y CDC al mismo corte y explicar la diferencia de 75000 COP | Batch vs. Streaming; ETL vs. ELT (otros importes) | Base (las tres estrategias) | Comparador de estrategias |
+| 2 | Cambios operacionales | Identificar en el origen el efecto confirmado de INSERT, UPDATE, DELETE y de una transacción con dos sentencias | — | Base · Con A201 (abortada) | Diagrama (origen) · Transacciones |
+| 3 | Full Load | Predecir el destino con reemplazo atómico, append de snapshot y fallo a mitad de carga | — | atomic-replace · append · truncate-insert + fallo (inc. 20) | Full Load |
+| 4 | Incremental Load | Explicar qué filas lee una consulta con watermark y por qué se pierden o repiten | — | estricto · inclusivo · resolución gruesa (inc. 3) · `updated_at` no actualizado (inc. 4) · transacción larga · cursor compuesto | Incremental |
+| 5 | Mecanismos de CDC | Comparar polling, triggers con tabla de cambios y lectura del log ante un DELETE y un ROLLBACK | 4 | polling · triggers · log | Mecanismos |
+| 6 | Transaction Log | Relacionar posiciones, operaciones y transacciones; distinguir operación de transacción confirmada | 2 | Base · Con A201 · as-read (inc. 8) | Log Explorer · Diagrama |
+| 7 | Snapshot inicial | Determinar si una transición snapshot→log deja huecos o duplicados efectivos | 6 | consistent-cut · fuzzy-from-start · fuzzy-from-end · interrupción restart · resume-without-cut (inc. 1, 2) | Snapshot Inspector |
+| 8 | Eventos de cambio | Leer before/after, operación, identidades y versión de un evento | 6 | before completo · solo clave | Change Event Inspector |
+| 9 | Eliminaciones | Comparar DELETE físico, borrado lógico y tombstone en polling y CDC | 4, 8 | none (inc. 5) · soft-delete · tombstone-table · CDC | Comparador (eliminaciones) |
+| 10 | Ordenamiento | Predecir el destino con reentrega, desorden y versiones en conflicto | 8 | en orden · duplicado (inc. 6) · desorden con blind-upsert y con versioned-upsert (inc. 7) · borrado y reinserción + evento tardío (inc. 17) | Ordenamiento · Recovery Timeline |
+| 11 | Checkpoints e idempotencia | Explicar por qué un offset confirmado no garantiza un efecto único | 10; Medallion (idempotencia por lote) | after-commit + fallo tras persistir (inc. 10) con append y con versioned-upsert · before-commit (inc. 11) · fallo antes de persistir (inc. 9) · reinicio del conector con dedup event-id y position (inc. 19) | Checkpoint Explorer · Recovery Timeline |
+| 12 | Atomicidad | Detectar un estado intermedio inconsistente del destino | 6 | atomic · per-event · fallo entre sentencias de C104 (inc. 12) · same-transaction | Transaction Boundary Viewer |
+| 13 | Evolución de esquemas | Predecir el efecto de cada cambio de esquema en consumidores tolerante, estricto e ingenuos | 8 | opcional (inc. 13) · obligatoria con default · tipo · renombramiento (inc. 14) · eliminación | Esquemas |
+| 14 | Retención y recuperación | Distinguir retraso recuperable de pérdida de la ventana; ejecutar la recuperación | 11 | desconexión corta (inc. 15) · desconexión larga + retención (inc. 16) · recuperación con nuevo snapshot | Recovery Timeline · Checkpoint Explorer |
+| 15 | Reconciliación y gobernanza | Clasificar divergencias por clave y asignar responsabilidad y acción | 1–14; Medallion (gobernanza) | incremental sin borrados · divergencia manual (inc. 18) · append duplicado · bloqueo por esquema (no evaluable) | Reconciliation Matrix |
+| 16 | Laboratorio experimental | Formular una hipótesis, configurar y contrastarla con métricas y reconciliación | 1–15 | parámetros D.14 | Laboratorio |
+
+Cada capítulo: `objective`, `prerequisite`, `variants` con nota de justificación (una variante que no cambie la
+enseñanza se elimina), `notes` (guion docente), código asociado por operación (`codeRef`), métricas visibles
+pertinentes, ≥ 2 preguntas (predecir u observar), `conclusion` derivada de métricas cuando cite cifras, y
+`limitations` no vacía.
+
+### B.4 Vistas especializadas (componentes de `components/views/`)
+
+Comparador de estrategias, Full Load, Incremental (consulta con watermark antes/después, filas leídas, ventana),
+Mecanismos, Log Explorer (posiciones, BEGIN/COMMIT/ROLLBACK, agrupación por transacción, retenido/eliminado),
+Snapshot Inspector (filas leídas con instante, corte, transacciones concurrentes), Change Event Inspector (JSON
+ilustrativo del evento, identidades, versión, campos ausentes según capacidades), Checkpoint Explorer (leído,
+aplicado, confirmado, `restartLsn`, `confirmedCommitLsn`, offset), Transaction Boundary Viewer, Reconciliation Matrix
+(match, missing, extra, different, duplicate, pending, not-evaluable, diferencia COP), Recovery Timeline (fallo,
+reintento, reentrega, recuperación, confirmación), Esquemas y Laboratorio. Ninguna vista calcula dominio: leen el
+`Run`, `stateAt`, `metricsAt` y `reconcileAt` (con el oráculo como esperado).
+
+### B.5 Código sincronizado
+
+`domain/code.ts`: listados por tipo (SQL PostgreSQL declarado, pseudocódigo del lector de log, JSON ilustrativo de
+evento, pseudocódigo del consumidor y checkpoint, SQL de reconciliación). Cada línea con identificador; la línea
+activa es `CODE_REFS[op.codeRef]`. Cabecera obligatoria: «Ilustrativo; no es una configuración ejecutable de
+PostgreSQL ni de Debezium». Prueba: todo `codeRef` emitido por el motor existe en algún listado.
+
+### B.6 Evaluación
+
+Contrato `evidence`/`reveals` por pregunta; claves de elementos registradas (`elementKeys`). Se ocultan bajo
+candado: veredictos de reconciliación del escenario evaluado, rótulos de variante que nombran la respuesta
+(«incorrecta», «antipatrón»: se sustituyen por rótulos neutros), conclusiones, notas e historial que contengan el
+resultado. Se mantienen visibles: tablas de origen y destino, log, eventos, checkpoints y métricas que la pregunta
+declare como evidencia. Prueba de módulo que recorre capítulos × variantes × vistas con candado y busca fugas
+textuales de las respuestas.

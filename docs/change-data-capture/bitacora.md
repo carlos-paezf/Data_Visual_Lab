@@ -73,3 +73,28 @@ Pruebas tras las correcciones (en solitario): `vitest run medallion ivf-docs` 15
 `tsc --noEmit` OK; Playwright `e2e/ivf-layout.spec.ts` 64 casos OK (Chromium y WebKit); `e2e/ivf` 405 OK + 1
 omitida (antes de los casos añadidos); `e2e/medallion` en Chromium 250 OK y 5 fallos por espera de carga bajo
 contienda de agentes, repetidos en solitario: 27/27 OK (inestabilidad del entorno, no defecto del producto).
+
+## Incremento B cerrado (2026-12-08)
+
+- B1 motor (Sonnet): `domain/` (20 archivos, ~3.900 líneas). Resultados canónicos derivados del motor: Full Load
+  5/290000; incremental base 6/365000, T003 extra, +75000; CDC 5/290000; C104 = 2 eventos de una transacción; LSN de
+  A13 con y sin A201; A201 sin efecto con `commit-only`; `as-read` aplica 99000 en T007. Incidentes 1–20 con efecto
+  y recuperación; I1–I19 con prueba nombrada; 320 secuencias aleatorias; mutaciones (`MutationHooks`) detectadas.
+  Correcciones durante las pruebas: búfer atómico que contaba una reentrega como evento distinto; estado del conector
+  tras resnapshot; extracción final ausente en el laboratorio.
+- Decisión de Opus: la regla `T<n> → n × 1000` para `updated_at` inicial se sustituye por `InitialRow.updatedAt`
+  explícito (por defecto `initialAt`).
+- B2 oráculo (Sonnet, otro agente): `reference.ts` sin acceso al motor (recorre el guion por `endAt`; sin log, LSN,
+  conector ni consumidor). Diferencial (`tests/cdc-differential.test.ts`, 23 pruebas): I16, I17, 320 guiones con
+  duplicados, desorden, fallos y reinicios → convergencia exacta; incremental: solo `extra` de claves borradas o casos
+  A3 clasificados; atomicidad; políticas incorrectas nunca «convergidas» en silencio; `reconcileAt` coincide con
+  `compareWithExpected` categoría a categoría. Sin divergencias del motor.
+- Observación para el Incremento C: el `Run` no expone un registro de commits del destino; el oráculo lo deriva de
+  `consumer.apply` + `target.commit`. Un descarte por obsoleto dentro de una unidad atómica cuenta como parte de la
+  transacción (I10 prevalece).
+- Opus (excepción registrada): añadió `'change-data-capture': 'cdc'` a la guarda ARQ-F3-06 de
+  `tests/extensibility.test.ts` (una línea) para que el commit compile y pase.
+- Verificación de Opus: `tsc --noEmit` OK; `vitest run cdc extensibility` 8 archivos / 208 pruebas OK; el módulo solo
+  importa de sí mismo y de `src/shared`.
+- Tiempos del motor en Node (medianas, n = 3, indicativos): log-CDC `labExecute` 8 / 21 / 69 / 185 / 798 ms para
+  100 / 500 / 2.000 / 5.000 / 10.000 operaciones de origen (≈81.000 operaciones en el Run a 10.000); `stateAt` ≤ 3 ms.

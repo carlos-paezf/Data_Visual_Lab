@@ -100,7 +100,7 @@ describe('límites entre capas', () => {
   });
 
   it('cada simulador mantiene todas sus reglas bajo su clase raíz (ARQ-F3-06)', () => {
-    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq', 'integration-vs-federation': 'ivf', medallion: 'med' };
+    const ROOT: Record<string, string> = { 'batch-vs-streaming': 'bvs', 'etl-vs-elt': 'etl', 'data-quality': 'dq', 'integration-vs-federation': 'ivf', medallion: 'med', 'change-data-capture': 'cdc' };
     const modules = readdirSync('src/simulations', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
     // Un simulador nuevo debe declarar aquí su clase raíz: la guarda no se salta en silencio.
     expect(modules.sort()).toEqual(Object.keys(ROOT).sort());

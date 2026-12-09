@@ -1,0 +1,15 @@
+log-cdc (por defecto) | 100 operaciones de origen | ok | operaciones del Run 1031 | labExecute 8 ms | runScenario 8 ms | stateAt(90 %) 0.1 ms
+log-cdc (por defecto) | 500 operaciones de origen | ok | operaciones del Run 4231 | labExecute 21 ms | runScenario 14 ms | stateAt(90 %) 0.1 ms
+log-cdc (por defecto) | 2000 operaciones de origen | ok | operaciones del Run 16626 | labExecute 69 ms | runScenario 58 ms | stateAt(90 %) 0.2 ms
+log-cdc (por defecto) | 5000 operaciones de origen | ok | operaciones del Run 40985 | labExecute 185 ms | runScenario 185 ms | stateAt(90 %) 0.4 ms
+log-cdc (por defecto) | 10000 operaciones de origen | ok | operaciones del Run 81626 | labExecute 798 ms | runScenario 589 ms | stateAt(90 %) 2.3 ms
+log-cdc (duplicados 10 %, desorden 10 %) | 100 operaciones de origen | ok | operaciones del Run 1072 | labExecute 8 ms | runScenario 9 ms | stateAt(90 %) 0.2 ms
+log-cdc (duplicados 10 %, desorden 10 %) | 500 operaciones de origen | ok | operaciones del Run 4402 | labExecute 26 ms | runScenario 24 ms | stateAt(90 %) 0.1 ms
+log-cdc (duplicados 10 %, desorden 10 %) | 2000 operaciones de origen | ok | operaciones del Run 17337 | labExecute 63 ms | runScenario 57 ms | stateAt(90 %) 0.3 ms
+log-cdc (duplicados 10 %, desorden 10 %) | 5000 operaciones de origen | ok | operaciones del Run 42823 | labExecute 184 ms | runScenario 183 ms | stateAt(90 %) 0.4 ms
+log-cdc (duplicados 10 %, desorden 10 %) | 10000 operaciones de origen | ok | operaciones del Run 85375 | labExecute 632 ms | runScenario 544 ms | stateAt(90 %) 0.8 ms
+incremental | 100 operaciones de origen | ok | operaciones del Run 231 | labExecute 2 ms | runScenario 1 ms | stateAt(90 %) 0.1 ms
+incremental | 500 operaciones de origen | ok | operaciones del Run 1113 | labExecute 4 ms | runScenario 4 ms | stateAt(90 %) 0.1 ms
+incremental | 2000 operaciones de origen | ok | operaciones del Run 4475 | labExecute 13 ms | runScenario 13 ms | stateAt(90 %) 0.1 ms
+incremental | 5000 operaciones de origen | ok | operaciones del Run 11059 | labExecute 45 ms | runScenario 37 ms | stateAt(90 %) 0.2 ms
+incremental | 10000 operaciones de origen | ok | operaciones del Run 22128 | labExecute 125 ms | runScenario 108 ms | stateAt(90 %) 0.5 ms
