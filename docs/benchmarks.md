@@ -263,6 +263,15 @@ Las mediciones de la Fase 6 están en [medallion/benchmarks.md](medallion/benchm
 
 Medido (2026-12-09): motor (Node, fases de `runLab`) y interfaz (compilación de producción con `VITE_DVL_BENCH=1`, `scripts/bench-cdc-ui.mjs`, Chromium). Capacidad: motor 5.000 oficial / 10.000 experimental; interfaz 5.000 oficial (total ≤ 0,29 s, long task máx 268 ms, «Ejecutando…» en el primer fotograma) / 10.000 experimental (0,8–1,0 s con long task de hasta 1,0 s). Cambio de capítulo y variante ≤ 26 ms, sin long tasks. Cifras y método en [change-data-capture/benchmarks.md](change-data-capture/benchmarks.md); resultados en `bench-results/cdc-ui-produccion.json` y `bench-results/cdc-motor.json`.
 
+## Fase 8: Data Warehouse vs. Data Lake vs. Lakehouse
+
+Medido (2026-12-10) solo en la interfaz: compilación de producción con `VITE_DVL_BENCH=1`, `scripts/bench-wll-ui.mjs`, Chromium y WebKit, 1 calentamiento y 3 repeticiones por caso (mediana y máximo; con n = 3 el p95 es indicativo). No hay benchmark del motor en Node. Cifras, método y entorno en [warehouse-lake-lakehouse/benchmarks.md](warehouse-lake-lakehouse/benchmarks.md); resultados en `bench-results/wll-ui-produccion.json`.
+
+- **Capacidad del laboratorio (capítulo 16):** oficial 5.000 registros, experimental 10.000. Con el perfil por defecto, a 5.000 registros ≤ 86 ms en Chromium y ≤ 172 ms en WebKit; a 10.000, ≤ 140 ms y ≤ 233 ms. En el peor perfil aceptado a 5.000 registros, ≤ 541 ms y ≤ 1,38 s, con aviso previo. El estimador rechaza lo que supera 3 s estimados (el perfil más pesado a partir de ≈ 7.100 registros).
+- **Navegación:** cambiar de capítulo o de variante, saltar al final y avanzar paso a paso quedan, en mediana (p95 en el paso a paso), en 4–35 ms en Chromium y 31–61 ms en WebKit (con pintado; suelo ≈ 33 ms), sin tareas largas en Chromium.
+- **Corrección de método:** la primera pasada medía aciertos de caché, porque `state/lab.ts` cachea las ejecuciones por parámetros y con la misma semilla las repeticiones 2 y 3 reutilizaban el resultado de la 1 (≈ 40 ms con cualquier volumen). El script pasó a usar una semilla por iteración (`69468a2`) y se repitió la medición; las cifras vigentes son las de la segunda pasada. Las cifras de la primera pasada no deben usarse.
+- **Límites de la medición:** WebKit no ofrece `performance.memory` ni `longtask` (campos `null`; «lt max 0» significa «no medido»); Firefox no arranca en el entorno; el cálculo es síncrono, así que los tiempos dependen del equipo.
+
 ## Fase 3: ETL vs. ELT (6 de diciembre de 2026)
 
 El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se

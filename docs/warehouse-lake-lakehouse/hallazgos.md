@@ -50,4 +50,23 @@ Las correcciones van en el commit «fix(wll): correcciones de las revisiones R1�
 - `tsc` sin errores.
 - Vitest: 2984 de 2984.
 - Playwright (`wll`, `wll-d`, `wll-e`, `wll-r3`, `library`) en Chromium + WebKit: 686 de 686.
-- La verificación independiente de los críticos y altos (R2-01, R2-02, R3-01, R3-02) se hace sobre el commit de las correcciones y su resultado se recoge en `informe-final.md`.
+- La verificación independiente de los críticos y altos (R2-01, R2-02, R3-01, R3-02) se hizo sobre `348e31a`. Su resultado está abajo.
+
+## Verificación independiente y defectos nuevos (R5)
+
+El verificador (Opus) no participó en las correcciones y trabajó sobre `348e31a`. Las correcciones R5 están en `fbabd9c`.
+
+| Id | Severidad | Hallazgo | Corrección | Estado |
+|---|---|---|---|---|
+| R2-01 | crítica | Re-verificación | `cliente` y `txn` ya no salen por las vías originales (22 intentos hostiles). Quedan N1 y N2 | cerrado, con N1 y N2 |
+| R2-02 | alta | Re-verificación | Fuzz de 1.500 semillas sin divergencias; el fuzz detecta el defecto original con el gancho de mutación | cerrado |
+| R3-01 | alta | Re-verificación | 5.520 mediciones de solape (Chromium y WebKit), 0 fallos | cerrado |
+| R3-02 | alta | Re-verificación | 2.286 pasos sin texto interno en narrativa, métricas, inspector e historial | cerrado |
+| N3 | alta | Un borrado MoR por igualdad guardaba `partitions: []` y no chocaba con un overwrite de la misma partición: podía borrar una fila recién escrita | La huella incluye las particiones de las filas que coinciden; el overwrite registra `insertKeys`; con retry, la regla de partición se reevalúa con la huella rebasada y aborta | corregido (`tests/wll-r5-overwrite-delete.test.ts`) |
+| N1 | media | Tabla particionada por un identificador: la traza mostraba sus valores a un rol restringido | Para roles restringidos, la traza redacta los valores (`cliente=***`) | corregido (`tests/wll-r5-governance-trace.test.ts`) |
+| N2 | media | Con k=2 se reconstruyen filas (min/max/count, diferencias); la traza revelaba el conteo de celdas suprimidas | Sin conteos en la traza cuando hay supresión; `decideAccess` sin `grouped` es fail-closed | traza corregida; reconstrucción **declarada** |
+| N4 | media | Texto interno en la vista principal (caps. 8, 15 y 16) | Textos para estudiantes; prueba sobre `.wll-scroll` | corregido (`e2e/wll-r5.spec.ts`, `tests/wll-r5-text.test.ts`) |
+| N5 | baja–media | A ≤ 800 px de alto se ocultaban las métricas «no disponible»; `wll-r3` medía con el lateral cerrado | Línea compacta con motivo en `title`; la prueba abre el lateral y exige presencia | corregido (`e2e/wll-r3.spec.ts`) |
+| N6 | baja | El tooltip «Operaciones del plan» citaba «I22» | Texto sin id | corregido |
+
+Verificación de `b53c1f9` sin carga: `tsc` limpio, Vitest 3.069/3.069 y specs WLL 684/684. Detalle en [regresion.md](regresion.md).

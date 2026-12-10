@@ -101,7 +101,7 @@ Fase 2.2: ver [nucleo-compartido.md](nucleo-compartido.md) y
 
 Limitaciones propias de cada simulador: [ETL vs. ELT](etl-vs-elt/limitaciones.md),
 [Data Quality & Integrity](data-quality/limitaciones.md) e
-[Integración vs. Federación](integration-vs-federation/limitaciones.md) y [Arquitectura Medallion](medallion/limitaciones.md) y [Carga completa, incremental y CDC](change-data-capture/limitaciones.md).
+[Integración vs. Federación](integration-vs-federation/limitaciones.md), [Arquitectura Medallion](medallion/limitaciones.md), [Carga completa, incremental y CDC](change-data-capture/limitaciones.md) y [Data Warehouse vs. Data Lake vs. Lakehouse](warehouse-lake-lakehouse/limitaciones.md).
 
 Límites del núcleo compartido tras la Fase 3:
 
@@ -143,6 +143,14 @@ Estado de la Fase 7 (Change Data Capture; 2026-12-09):
 - Limitaciones destacadas del modelo: una sola tabla y una sola partición, posiciones sintéticas consecutivas, sin protocolo de ningún producto, retención como ventana fija frente a los slots de PostgreSQL, listados SQL ilustrativos, capacidad del laboratorio (5.000 ofrecidos, 10.000 experimentales y síncronos: a 10.000 operaciones la interfaz de producción se bloquea 0,8–1,0 s con el perfil por defecto; los 17–21 s observados por la revisión R4 corresponden solo al perfil extremo en Node, 10.000 filas iniciales, 100 % de duplicados y desorden, capacidad de cola 1; en revisión F8-G04) y Firefox sin ejecutar.
 - Cobertura académica **inferida**: no existe un programa de la asignatura en el repositorio ([change-data-capture/cobertura-academica.md](change-data-capture/cobertura-academica.md)).
 - Regresión final de los seis simuladores y mediciones de rendimiento de CDC: **hechas** ([regresion.md](change-data-capture/regresion.md), [benchmarks.md](change-data-capture/benchmarks.md)). Vitest 59 archivos / 1.787 pruebas; Playwright 3.288 aprobadas, 3 omitidas y 5 fallidas en la ejecución original durante ediciones concurrentes, aprobadas al repetirlas aisladas; E2E de CDC 1.180.
+
+Estado de la Fase 8 (Data Warehouse vs. Data Lake vs. Lakehouse; vigente, 2026-12-10):
+
+- Séptimo consumidor real del núcleo: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion, CDC y WLL, más el fixture. Detalle y límites propios en [warehouse-lake-lakehouse/limitaciones.md](warehouse-lake-lakehouse/limitaciones.md). Data Lineage no se ha iniciado y sigue planificada.
+- WLL registra un gancho de prueba, `window.__dvl_wll` (`{ store, playback, modes }`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausente del build normal. El candado de evaluación es pedagógico (`sessionStorage`), no un control de seguridad.
+- Regresión de los siete simuladores y benchmarks: **hechos** ([regresion.md](warehouse-lake-lakehouse/regresion.md), [benchmarks.md](warehouse-lake-lakehouse/benchmarks.md)). Sobre `348e31a`: Vitest 121 archivos / 2.984 pruebas; Playwright 4.063 aprobadas, 3 omitidas y 2 fallidas por timeout en WebKit (entorno), aprobadas al repetirlas aisladas. Sobre el código final (`b53c1f9`, sin carga): Vitest 124 archivos / 3.069 con timeouts por defecto; Playwright de los cinco specs de WLL, 684/684.
+- Limitaciones clave: laboratorio síncrono, sin Web Workers (aviso a 1 s estimado, rechazo a 3 s; capacidad oficial 5.000 y experimental 10.000 registros); el umbral de celda k=2 no es k-anonimato (se puede reconstruir filas con `min`/`max`/`count` o restando totales); el seudónimo es un hash sin clave, reversible por diccionario; sin motor SQL ni productos reales, costos ilustrativos; Firefox sin verificar.
+- Los límites del núcleo descritos arriba (panel del docente y persistencia no compartidos, un armazón por página) siguen vigentes; los conteos de consumidores de fases anteriores son históricos.
 
 ## Recomendaciones de evolución
 

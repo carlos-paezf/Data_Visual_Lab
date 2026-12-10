@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 6 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC) y 5 planificadas, sin código ni enlace (`warehouse-lake-lakehouse`, en curso en la Fase 8, `data-lineage`, `data-governance`, `mdm`, `dataops`) |
+| `catalog.ts` | Lista de simulaciones: 7 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC, y Data Warehouse vs. Data Lake vs. Lakehouse, Fase 8) y 4 planificadas, sin código ni enlace (`data-lineage`, `data-governance`, `mdm`, `dataops`) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 
@@ -210,6 +210,35 @@ src/simulations/change-data-capture/
 - Ganchos de prueba: registra dos, `window.__dvl_cdc` (`{ store, playback, modes }`, `state/store.ts`) y `window.__dvl_cdc_lab` (`{ store }`, `state/lab.ts`), **solo** con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; no existen en el build de producción normal. Los E2E los usan.
 - La clase raíz `cdc` está registrada en la guarda ARQ-F3-06 de `tests/extensibility.test.ts`.
 
+## Módulo `warehouse-lake-lakehouse` (Fase 8)
+
+Séptimo simulador. Documentación propia en [warehouse-lake-lakehouse/](warehouse-lake-lakehouse/informe-final.md) (no tiene README; el informe final es el punto de entrada).
+
+```
+src/simulations/warehouse-lake-lakehouse/
+  domain/      Escenario, reglas, contrato, clasificación, cómputo, costos y reproducción por pasos (`run.ts`, `steps.ts`, `replay.ts`);
+               oráculo independiente (`reference.ts`)
+    query/     Consultas acotadas: validación, planificador, perfiles de carga, métricas y vista de plan
+    storage/   Almacenamiento de objetos, formatos de archivo y particionado
+    table/     Formato de tabla: metadatos, snapshots, escrituras, compactación, retención, evolución de esquema y planificación
+  integration/ Escenarios por capítulo (`scenarios-*.ts`) que ensamblan el dominio para cada vista
+  state/       Almacén (reproducción por pasos), modelos derivados por vista (`models-*.ts`), ejecución memorizada (`runs.ts`),
+               vista (`view.ts`) y estado del laboratorio (`lab.ts`)
+  content/     16 capítulos (`chapters/chNN.ts`), preguntas, narrativa, formato y guía docente
+  components/  Armazón (cabecera, controles, escenario, panel lateral, métricas, panel del docente)
+    views/     12 vistas: StorageExplorer, FileFormatExplorer, ParquetInspector, MetadataExplorer, TransactionViewer, SnapshotExplorer,
+               CompactionViewer, WorkloadCostComparator, GovernanceInspector, QueryPlanView, PruningView y ComparatorView
+    lab/       Laboratorio del capítulo 16 (`LabWorkspace`)
+  app/         Composición sobre `SimulationShell`
+  styles/      `wll.css` y hojas `wll-d*.css`, `wll-e-*.css` bajo la raíz `.wll`
+```
+
+- Sin motor SQL, Spark ni nube: las consultas son un lenguaje acotado que el ejecutor valida; Parquet, el formato de tabla (inspirado en Delta Lake e Iceberg), el catálogo y el almacenamiento de objetos son modelos en memoria. Los listados SQL son ilustrativos y lo dicen. Los costos son «milli-uc ilustrativas», no precios de un proveedor.
+- La reproducción es por pasos (`createStepPlayback` del núcleo); no usa `Kernel` ni reloj de eventos discretos.
+- Las cifras salen del dominio y un oráculo independiente (`domain/reference.ts`) las contrasta. 16 capítulos, 12 vistas especializadas y al menos 18 incidentes.
+- Laboratorio (capítulo 16) síncrono, sin Web Workers: un estimador avisa por encima de 1 s y rechaza por encima de 3 s. Capacidad oficial de 5.000 registros y experimental de 10.000 ([warehouse-lake-lakehouse/benchmarks.md](warehouse-lake-lakehouse/benchmarks.md)).
+- Gancho de prueba: `window.__dvl_wll` (`{ store, playback, modes }`, `state/store.ts`), **solo** con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; no existe en el build de producción normal. El candado de evaluación es pedagógico.
+
 ## Seguridad
 
 - CSP por `<meta>` inyectada en la compilación de producción (`vite.config.ts`). Sin scripts ni estilos en línea en
@@ -260,7 +289,7 @@ están en `shared` desde la Fase 2.2; el panel del docente sigue en el módulo.
 - Almacenamiento: toda clave lleva el identificador del módulo (`dvl:<id>:settings:v1`, `dvl:<id>:eval`).
 - Prioridades del núcleo de eventos: cada módulo define las suyas (`engine/prio.ts`); `Kernel.at` recibe un número.
 - Gancho de inspección para pruebas: `window.__dvl` es el almacén de Batch vs. Stream; los demás usan
-  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf`; Medallion registra dos, `window.__dvl_med` y `window.__dvl_lab`. Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
+  `window.__dvl_etl`, `window.__dvl_dq` y `window.__dvl_ivf`; Medallion registra dos, `window.__dvl_med` y `window.__dvl_lab`; CDC, `window.__dvl_cdc` y `window.__dvl_cdc_lab`; WLL, `window.__dvl_wll`. Un módulo nuevo registra el suyo (`window.__dvl_<id>`)
   solo en desarrollo o con `VITE_DVL_BENCH=1`; la compilación normal no contiene ninguno.
 
 ## Deuda conocida

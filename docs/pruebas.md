@@ -80,6 +80,21 @@ La Fase 7 añade el simulador Carga completa, carga incremental y captura de cam
 Qué añade la fase a la estrategia de pruebas: **oráculo independiente** escrito por otro agente que no vio el motor (`reference.ts`) y pruebas diferenciales motor-oráculo; **propiedades con 320 secuencias aleatorias con semilla**; **pruebas de mutación** (`MutationHooks`) que rompen a propósito `versioned-upsert`, `commit-only` y la detección de huecos;
 **pruebas de fugas** del candado (capítulo × variante × posición); **regresiones por hallazgo** de las revisiones R1–R4 (`cdc-review-fixes.test.ts`) y **pruebas geométricas** de maquetación (`e2e/cdc-r3-layout.spec.ts`). Los ganchos `window.__dvl_cdc` y `window.__dvl_cdc_lab` solo existen con `DEV` o `VITE_DVL_BENCH=1`.
 
+## Fase 8 (WLL): séptimo simulador
+
+La Fase 8 añade el simulador Data Warehouse vs. Data Lake vs. Lakehouse (`warehouse-lake-lakehouse`). Las cifras de las secciones de la Fase 7 y anteriores son históricas; las vigentes son estas. Detalle, clasificación de fallos y entorno: [warehouse-lake-lakehouse/regresion.md](warehouse-lake-lakehouse/regresion.md).
+
+| Ejecución | Resultado |
+|---|---|
+| Regresión de los 7 simuladores, commit `348e31a` | `tsc` sin errores; Vitest 121 archivos / 2.984 (con `--testTimeout=120000`); Playwright Chromium + WebKit: 4.063 aprobadas, 3 omitidas, 2 fallidas |
+| Las 2 fallidas | Timeouts de 45 s en WebKit (`wll-d.spec.ts:135`, axe; `wll-e.spec.ts:89`, capítulo 11). Clasificadas como **entorno** (otro agente ejecutaba Playwright en paralelo). Aisladas, mismo commit: 2 de 2 aprobadas, sin cambiar timeouts ni aserciones |
+| Código final, commit `b53c1f9` (correcciones R5), sin carga | `tsc` sin errores; Vitest 124 archivos / 3.069 con timeouts por defecto; Playwright de los 5 specs de WLL (`wll`, `wll-d`, `wll-e`, `wll-r3`, `wll-r5`) en Chromium + WebKit: 684 de 684 en una pasada |
+| Firefox | No ejecutado: no arranca en este equipo (igual que en fases anteriores) |
+
+Las 3 omitidas no son de WLL: al menos dos son capturas que solo se toman en Chromium (`dq.spec.ts:917`, `ivf.spec.ts:1142`). Un timeout de 5 s de `wll-c-leaks` observado con carga concurrente pasó aislado (1,4 s) y se clasifica como entorno.
+
+**Hallazgo metodológico:** Playwright interpreta los argumentos de archivo como expresiones regulares, no como globs. `e2e/wll*.spec.ts` solo selecciona `wll.spec.ts` (el `*` repite la `l`), de modo que una ejecución así parece verde sin haber corrido `wll-d`, `wll-e`, `wll-r3` ni `wll-r5`. Hay que nombrar los specs uno a uno. El gancho `window.__dvl_wll` solo existe con `DEV` o `VITE_DVL_BENCH=1`.
+
 ## Cierre de la Fase 3 (ETL vs. ELT)
 
 Última ejecución: 6 de diciembre de 2026, Windows 11, sobre el commit `ba77099` (los commits posteriores solo cambian

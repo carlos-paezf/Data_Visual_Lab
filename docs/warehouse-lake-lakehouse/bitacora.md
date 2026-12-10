@@ -166,3 +166,37 @@ operación admitida pueda superar `Number.MAX_SAFE_INTEGER` (2^53−1).
 - Hallazgo de proceso: el patrón `e2e/wll*.spec.ts` lo interpreta Playwright como expresión regular y solo
   seleccionaba `wll.spec.ts`; los conteos E2E previos de D y E con ese patrón no cubrían todos los specs. Desde ahora
   los specs se nombran uno a uno.
+
+## Verificación independiente de los críticos y altos (R5)
+
+- Verificador independiente (Opus, solicitado), sin participación en las correcciones, sobre `348e31a` en
+  `dvl-rev-f8` (puerto 5184). Resultado:
+  - **R2-02 cerrado:** fuzz propio de 1.500 semillas; el gancho de mutación que reproduce el defecto original lo detecta.
+  - **R3-01 cerrado:** 5.520 mediciones de solape en Chromium y WebKit, 0 fallos.
+  - **R3-02 cerrado** en las cuatro regiones auditadas.
+  - **R2-01 parcial.**
+  - Defectos nuevos: N1, N2, N3 (alta), textos internos en la vista principal y métricas «no disponible» ocultas a
+    ≤ 800 px de alto. Además, `e2e/wll-r3.spec.ts` medía Presentación con el lateral cerrado.
+- Correcciones (Sonnet, solicitado), commit `fbabd9c`, con pruebas `tests/wll-r5-*` y `e2e/wll-r5.spec.ts`:
+  - **N3:** el borrado por igualdad registra sus particiones; overwrite contra borrado en la misma partición es conflicto en ambos órdenes y con las tres políticas.
+  - **N1:** redacción de los valores de partición restringidos en la traza.
+  - **N2:** sin conteos en la traza cuando hay supresión; `decideAccess` es fail-closed. La reconstrucción por agregados queda como limitación declarada.
+  - Textos internos y métricas «no disponible».
+- Opus revisó el diff e incluyó en el commit las 25 capturas regeneradas por los specs: corresponden al código nuevo,
+  así que no se descartaron.
+
+## Regresión, verificación final y benchmarks
+
+- Regresión de los 7 simuladores sobre `348e31a` (worktree `dvl-reg-f8`), ejecutada en paralelo con la verificación
+  independiente y con las correcciones R5:
+  - `tsc` limpio y Vitest 2.984/2.984.
+  - Playwright 4.063 aprobadas, 3 omitidas y 2 fallidas: timeouts de WebKit en `wll-d` (axe) y `wll-e` (cap. 11), por
+    carga concurrente (entorno). Repetidas aisladas: 2/2.
+  - Ver [regresion.md](regresion.md).
+- Verificación de `b53c1f9` sin carga (worktree `dvl-ver-r5`): `tsc` limpio, Vitest 3.069/3.069 con timeouts por
+  defecto, specs WLL 684/684.
+- Benchmark de interfaz (script `scripts/bench-wll-ui.mjs`, Sonnet). **Excepción de Opus:** la primera pasada medía
+  aciertos de la caché del laboratorio (`state/lab.ts`, misma semilla en cada repetición). Opus cambió el script para
+  usar una semilla por iteración (commit `69468a2`, 5 líneas) y repitió la medición. Ver [benchmarks.md](benchmarks.md).
+- Documentación general (README, `arquitectura`, `benchmarks`, `limitaciones-y-evolucion`, `pruebas`): Sonnet
+  (solicitado). Informe final: Opus.
