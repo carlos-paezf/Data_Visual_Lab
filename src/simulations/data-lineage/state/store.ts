@@ -10,9 +10,21 @@ import { isStageId } from '../content/stages';
 import { experienceOf } from './experiences';
 import { cellChoices, columnChoices, DEPTHS, isGraphNode, recordChoices, runChoices, type CellSelection, type ColumnSelection, type Direction, type GraphSelection, type RecordSelection } from './model';
 import { traceRunFor } from './runs';
+import { HYPOTHESIS_PRESETS, choiceProblem, evaluateDiagnosis, labTruth, type Diagnosis } from './lab';
+import { INCIDENT_IDS, LAB_PREDICTIONS, type LabPrediction } from '../domain';
 
 export const MODULE_ID = 'data-lineage';
 export const SPEEDS = [0.5, 1, 2] as const;
+
+/** Laboratorio (cap. 16): selección del estudiante y, tras el envío, la corrección. Nada de esto contiene la respuesta antes de enviar. */
+export interface LabState {
+  readonly draft: readonly number[];
+  readonly submitted: Diagnosis | null;
+  readonly preset: string;
+  readonly predict: LabPrediction;
+  readonly checked: boolean;
+}
+const LAB_INITIAL: LabState = { draft: [], submitted: null, preset: HYPOTHESIS_PRESETS[0].id, predict: 'changes', checked: false };
 
 export type SideTab = 'explain' | 'history';
 export type TeacherTab = 'questions' | 'guide' | 'notes';
@@ -40,6 +52,7 @@ export interface DlState {
   motion: MotionPref;
   question: { id: string; revealed: boolean } | null;
   notice: string | null;
+  lab: LabState;
 
   set: (patch: Partial<Pick<DlState, 'showSide' | 'sideTab' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question' | 'notice' | 'stage'>>) => void;
   setChapter: (id: number) => boolean;
@@ -54,6 +67,10 @@ export interface DlState {
   setCell: (sel: CellSelection) => boolean;
   setColumn: (sel: ColumnSelection) => boolean;
   setRun: (runId: string) => boolean;
+  labToggle: (id: number) => boolean;
+  labSubmit: () => boolean;
+  labReset: () => void;
+  labExperiment: (patch: { preset?: string; predict?: LabPrediction; checked?: boolean }) => boolean;
 }
 
 export const playback = createStepPlayback({
@@ -85,7 +102,7 @@ const first = CHAPTERS[0];
 
 export const useDl = create<DlState>((set, get) => ({
   chapterId: first.id, variantId: variantsOf(first)[0].id, role: 'analista', ...selectionsOf(first.id, variantsOf(first)[0].id), edge: null,
-  stage: first.stages[0], showSide: true, sideTab: 'explain', teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null,
+  stage: first.stages[0], showSide: true, sideTab: 'explain', teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null, lab: LAB_INITIAL,
 
   set: (patch) => {
     if (patch === null || typeof patch !== 'object') return;
@@ -114,7 +131,7 @@ export const useDl = create<DlState>((set, get) => ({
     }
     const chapter = chapterById(id);
     const variant = variantsOf(chapter)[0];
-    set({ chapterId: id, variantId: variant.id, ...selectionsOf(id, variant.id), edge: null, stage: chapter.stages[0], question: null, notice: null });
+    set({ chapterId: id, variantId: variant.id, ...selectionsOf(id, variant.id), edge: null, stage: chapter.stages[0], question: null, notice: null, lab: LAB_INITIAL });
     resync(id, variant.id);
     return true;
   },
@@ -123,7 +140,7 @@ export const useDl = create<DlState>((set, get) => ({
     const s = get();
     const chapter = chapterById(s.chapterId);
     if (typeof id !== 'string' || !variantsOf(chapter).some((v) => v.id === id)) return false;
-    set({ variantId: id, ...selectionsOf(s.chapterId, id), edge: null, question: null, notice: null });
+    set({ variantId: id, ...selectionsOf(s.chapterId, id), edge: null, question: null, notice: null, lab: LAB_INITIAL });
     resync(s.chapterId, id);
     return true;
   },
@@ -200,6 +217,35 @@ export const useDl = create<DlState>((set, get) => ({
     const t = traceRunFor(variantOf(chapterById(s.chapterId), s.variantId).scenario);
     if (typeof runId !== 'string' || !runChoices(t).includes(runId)) return false;
     set({ run: runId });
+    return true;
+  },
+  labToggle: (id) => {
+    const s = get();
+    if (!Number.isInteger(id) || s.lab.submitted !== null) return false;
+    const cur = s.lab.draft;
+    if (cur.includes(id)) { set({ lab: { ...s.lab, draft: cur.filter((x) => x !== id) } }); return true; }
+    if (choiceProblem(cur, id) !== null || !INCIDENT_IDS.includes(id)) return false;
+    set({ lab: { ...s.lab, draft: [...cur, id].sort((a, b) => a - b) } });
+    return true;
+  },
+
+  labSubmit: () => {
+    const s = get();
+    if (s.lab.submitted !== null || s.lab.draft.length === 0) return false;
+    const v = variantOf(chapterById(s.chapterId), s.variantId);
+    set({ lab: { ...s.lab, submitted: evaluateDiagnosis(labTruth(v.scenario), s.lab.draft) } });
+    return true;
+  },
+
+  labReset: () => set({ lab: LAB_INITIAL }),
+
+  labExperiment: (patch) => {
+    const s = get();
+    const preset = patch.preset ?? s.lab.preset;
+    const predict = patch.predict ?? s.lab.predict;
+    if (!HYPOTHESIS_PRESETS.some((p) => p.id === preset) || !LAB_PREDICTIONS.includes(predict)) return false;
+    const changedInput = preset !== s.lab.preset || predict !== s.lab.predict;
+    set({ lab: { ...s.lab, preset, predict, checked: patch.checked ?? (changedInput ? false : s.lab.checked) } });
     return true;
   },
 }));

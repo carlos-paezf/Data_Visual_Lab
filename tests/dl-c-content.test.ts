@@ -14,9 +14,9 @@ if (S0Result.status !== 'ok') throw new Error('S0 no se ejecutó');
 const S0 = S0Result.run;
 const tbl = (d: string) => formatTableId(d as DatasetId) as NodeId;
 
-describe('dl-c: contenido de los capítulos 1 a 13', () => {
-  it('hay trece capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+describe('dl-c: contenido de los capítulos 1 a 16', () => {
+  it('hay dieciséis capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
     for (const c of CHAPTERS) {
       expect(c.terms.core.length, `capítulo ${c.id}`).toBeLessThanOrEqual(2);
       expect(c.terms.core.length).toBeGreaterThan(0);
@@ -160,13 +160,13 @@ describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
         expect(v.note.length).toBeGreaterThan(40);
       }
     }
-    const NEW = ['value-dependency', 'informative-evidence', 'control-dependency', 'filter-dependency', 'integration-dependency', 'contribution', 'process-execution', 'dataset-version', 'content-versioning', 'impact-analysis', 'potential-effective-impact', 'root-cause-analysis', 'incomplete-lineage', 'catalog-discrepancy'];
-    for (const [n, expected] of [[4, 1], [5, 1], [6, 2], [7, 1], [8, 1], [9, 1], [10, 1], [11, 2], [12, 1], [13, 2]] as const) {
+    const NEW = ['value-dependency', 'informative-evidence', 'control-dependency', 'filter-dependency', 'integration-dependency', 'contribution', 'process-execution', 'dataset-version', 'content-versioning', 'impact-analysis', 'potential-effective-impact', 'root-cause-analysis', 'incomplete-lineage', 'catalog-discrepancy', 'role-based-redaction', 'restricted-propagation', 'lineage-event', 'column-lineage-facet', 'incident-diagnosis'];
+    for (const [n, expected] of [[4, 1], [5, 1], [6, 2], [7, 1], [8, 1], [9, 1], [10, 1], [11, 2], [12, 1], [13, 2], [14, 2], [15, 2], [16, 1]] as const) {
       const c = CHAPTERS.find((x) => x.id === n)!;
       const nuevos = c.terms.core.filter((id) => NEW.includes(id));
       expect(nuevos.length, `capítulo ${n}`).toBe(expected);
     }
-    expect(CHAPTERS.length).toBe(13);
+    expect(CHAPTERS.length).toBe(16);
   });
 
   it('capítulo 4: las transformaciones de columna del texto son las aristas de columna del motor', () => {
@@ -424,5 +424,135 @@ describe('dl-c: capítulos 10 a 13 (Incremento D, tramo 2)', () => {
     expect(i11.runsWithIncompleteReads.length).toBeGreaterThan(0);
     expect(f('inc12').byLevel.column.inferred).toBe(2);
     expect(answer('q13-1')).toContain('14 aristas quedan declaradas');
+  });
+});
+
+describe('dl-c: capítulos 14 a 16 (Incremento D, tramo 3)', () => {
+  const answer = (id: string) => QUESTIONS.find((x) => x.id === id)!.answer;
+  const variants = (n: number) => CHAPTERS.find((c) => c.id === n)!.variants;
+
+  it('la frase del panel de paso empieza cada oración con mayúscula (sin «. visibles»)', async () => {
+    const { presentStep } = await import('../src/simulations/data-lineage/content/present');
+    const sel = { role: 'analista' as const, graph: variants(1)[0].graph, record: variants(1)[0].record, cell: variants(1)[0].cell, edge: null };
+    let seen = 0;
+    for (const id of ['s0', 'e6']) {
+      const v = variants(1)[0];
+      const total = buildView(1, v.id, sel, 0).total;
+      for (let p = 1; p <= total; p++) {
+        const text = presentStep(buildView(1, v.id, sel, p), new Set()).changed ?? '';
+        expect(text, `${id}/${p}`).toMatch(/Visibles hasta aquí: \d[\d.]* de \d[\d.]*\.$/);
+        expect(text).not.toMatch(/\. [a-záéíóúñ]/);
+        seen += 1;
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
+    expect(variants(1).length).toBeGreaterThan(0);
+  });
+
+  it('capítulo 14: la restricción de «documento» y su propagación a Gold son las del motor', async () => {
+    const { governanceFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const s0 = governanceFacts(variants(14).find((v) => v.id === 's0')!);
+    const i10 = governanceFacts(variants(14).find((v) => v.id === 'inc10')!);
+    expect(s0.columns.filter((c) => c.classification === 'restricted').map((c) => c.name)).toEqual(['documento']);
+    expect(s0.restrictedInGold).toBe(0);
+    expect(i10.restrictedInGold).toBeGreaterThanOrEqual(1);
+    expect(i10.propagation.some((p) => p.node.startsWith('gold.') && p.classification === 'restricted')).toBe(true);
+    const doc = s0.columns.find((c) => c.name === 'documento')!;
+    expect(doc.byRole).toEqual({ analista: 'hidden', auditor: 'masked', custodio: 'visible' });
+    expect(s0.echo).toBe('[restringido]');
+    expect(answer('q14-1')).toContain('Oculta para analista');
+    expect(answer('q14-2')).toContain('gold.');
+    expect(answer('q14-3')).toContain('[restringido]');
+  });
+
+  it('capítulo 14: el valor restringido no aparece en el modelo de ningún rol sin permiso', async () => {
+    const { governanceFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const DOC = /(?<![\d.])9\d{8}(?!\d)/;
+    for (const v of variants(14)) {
+      for (const role of ['analista', 'auditor'] as const) expect(DOC.test(JSON.stringify(governanceFacts(v, role))), `${v.id}/${role}`).toBe(false);
+      expect(DOC.test(JSON.stringify(governanceFacts(v, 'custodio'))), `${v.id}/custodio (con permiso)`).toBe(true);
+    }
+  });
+
+  it('capítulo 15: el JSON sale del motor, dice «inspirado en» y las facetas de columna son las aristas de columna', async () => {
+    const { exportFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const { EXPORT_NOTICE } = await import('../src/simulations/data-lineage/state/lineageExport');
+    expect(EXPORT_NOTICE).toContain('inspirado en OpenLineage');
+    expect(EXPORT_NOTICE).toContain('no una implementación ni una validación');
+    const ch = CHAPTERS.find((c) => c.id === 15)!;
+    expect(ch.intro).toContain('inspirado en OpenLineage');
+    expect(ch.limitations.join(' ')).toContain('inspirado en OpenLineage');
+    const s0 = exportFacts(variants(15).find((v) => v.id === 's0')!, 'R5');
+    const e6 = exportFacts(variants(15).find((v) => v.id === 'e6')!, 'R5');
+    const doc = JSON.parse(s0.json) as { _aviso: string; events: { eventType: string; run: { runId: string }; job: { name: string }; inputs: unknown[]; outputs: { name: string; facets: { columnLineage?: { fields: Record<string, { inputFields: unknown[] }> } } }[] }[] };
+    expect(doc._aviso).toBe(EXPORT_NOTICE);
+    expect(doc.events.map((e) => e.eventType)).toEqual(['START', 'COMPLETE']);
+    expect(doc.events[1].run.runId).toBe('R5');
+    expect(doc.events[0].outputs).toEqual([]);
+    const edges = getGraphIndex(S0).structural.edges.filter((e) => e.level === 'column' && doc.events[1].outputs.some((o) => e.to.endsWith(`:${o.name}.${e.to.slice(e.to.lastIndexOf('.') + 1)}`)));
+    const fields = doc.events[1].outputs.flatMap((o) => Object.values(o.facets.columnLineage?.fields ?? {}));
+    expect(fields.reduce((n, f) => n + f.inputFields.length, 0)).toBe(edges.length);
+    expect(s0.counts.columnFields).toBe(edges.length);
+    expect(s0.counts.declaredFields).toBe(0);
+    expect(e6.events[1].run.facets.evidence.present).toBe(false);
+    expect(e6.counts.declaredFields).toBeGreaterThan(0);
+    expect(answer('q15-3')).toContain('Recibe «oculto»');
+  });
+
+  it('capítulo 15: el JSON pasa por la redacción de cada rol y la exportación no cambia con el rol salvo en lo protegido', async () => {
+    const { exportFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const DOC = /(?<![\d.])9\d{8}(?!\d)/;
+    for (const v of variants(15)) for (const run of ['R1', 'R3', 'R5', 'R8']) {
+      const a = exportFacts(v, run, 'analista');
+      const au = exportFacts(v, run, 'auditor');
+      const c = exportFacts(v, run, 'custodio');
+      if (a.status !== 'ok') continue;
+      expect(DOC.test(a.json), `${v.id}/${run}/analista`).toBe(false);
+      expect(DOC.test(au.json), `${v.id}/${run}/auditor`).toBe(false);
+      expect(a.counts).toEqual(c.counts);
+      expect(a.events.map((e) => e.eventType)).toEqual(c.events.map((e) => e.eventType));
+    }
+    expect(exportFacts(variants(15)[0], 'R99').status).toBe('invalid');
+  });
+
+  it('capítulo 16: doce incidentes, casos neutros y ninguna combinación de los ocho pares incompatibles', async () => {
+    const { LAB_CASES, labTruth, choiceProblem, evaluateDiagnosis } = await import('../src/simulations/data-lineage/state/lab');
+    const { INCIDENTS, INCOMPATIBLE_PAIRS, comboProblem } = await import('../src/simulations/data-lineage/domain');
+    expect(INCIDENTS.length).toBe(12);
+    expect(INCOMPATIBLE_PAIRS.map((p) => p.ids.join('+')).sort()).toEqual(['11+12', '2+11', '4+12', '5+6', '6+11', '7+11', '7+12', '9+12']);
+    const v16 = variants(16);
+    expect(v16.length).toBe(LAB_CASES.length);
+    expect(new Set(v16.map((v) => v.scenario)).size).toBe(v16.length);
+    for (const c of LAB_CASES) expect(comboProblem([...labTruth(c.key)]), c.key).toBeNull();
+    expect(new Set(LAB_CASES.flatMap((c) => [...labTruth(c.key)])).size).toBe(12);
+    for (const v of v16) {
+      const text = JSON.stringify({ id: v.id, label: v.label, note: v.note });
+      expect(text, v.id).not.toMatch(/ncidente|INC\d/);
+    }
+    for (const p of INCOMPATIBLE_PAIRS) {
+      expect(choiceProblem([p.ids[0]], p.ids[1]), p.ids.join('+')).not.toBeNull();
+      expect(choiceProblem([p.ids[1]], p.ids[0]), p.ids.join('+')).not.toBeNull();
+    }
+    expect(choiceProblem([1], 4)).toBeNull();
+    expect(choiceProblem([5], 9)).toBeNull();
+    expect(evaluateDiagnosis([1, 4], [4, 1])).toEqual({ correct: true, hits: [1, 4], missing: [], extra: [] });
+    expect(evaluateDiagnosis([1, 4], [4, 2])).toEqual({ correct: false, hits: [4], missing: [1], extra: [2] });
+    expect(evaluateDiagnosis([9], [])).toEqual({ correct: false, hits: [], missing: [9], extra: [] });
+    expect(answer('q16-2')).toContain('No:');
+  });
+
+  it('capítulo 16: el experimento de predicción es determinista y el oráculo coincide con el motor', async () => {
+    const { runHypothesis, HYPOTHESIS_PRESETS } = await import('../src/simulations/data-lineage/state/lab');
+    for (const p of HYPOTHESIS_PRESETS) {
+      const a = runHypothesis(p.id, 'changes');
+      const b = runHypothesis(p.id, 'changes');
+      expect(a).toEqual(b);
+      expect(a.status).toBe('ok');
+      expect(a.agree, p.id).toBe(true);
+      expect(a.effective!).toBeLessThanOrEqual(a.potential!);
+    }
+    expect(runHypothesis('borrar', 'changes').prediction).toBe('correct');
+    expect(runHypothesis('ciudad-total', 'changes').prediction).toBe('incorrect');
+    expect(runHypothesis('nada', 'changes').status).toBe('rejected');
   });
 });

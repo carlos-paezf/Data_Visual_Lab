@@ -6,8 +6,9 @@ import type { Chapter, ChapterFacts, Variant } from '../content/chapters';
 import { chapterById, variantOf } from '../content/chapters';
 import { DEFAULT_COLUMN, DEFAULT_RUN } from '../content/chapters/common';
 import { stepLine } from '../content/present';
-import { catalogModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
+import { catalogModel, governanceModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type GovernanceModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
 import { experienceOf } from './experiences';
+import { exportModel, type ExportModel } from './lineageExport';
 import {
   columnsModel, contributionsModel, graphModel, nodeMetadata, recordModel, runsModel, wholeTableEdges,
   type CellSelection, type ColumnSelection, type ColumnsModel, type ContributionsModel, type GraphModel, type GraphSelection, type NodeMetadata, type RecordModel, type RecordSelection, type RunsModel, type ViewEdge,
@@ -68,6 +69,9 @@ export interface DlView {
   readonly impact: ImpactModel | null;
   readonly rootCause: RootCauseModel | null;
   readonly catalog: CatalogModel | null;
+  /** Capítulos 14 y 15: gobierno por rol y exportación de eventos. */
+  readonly governance: GovernanceModel | null;
+  readonly exportDoc: ExportModel | null;
   /** Metadatos del nodo seleccionado (solo si el capítulo ofrece el grafo). */
   readonly metadata: NodeMetadata | null;
   /** Arista elegida (si sigue visible en la posición actual). */
@@ -102,6 +106,8 @@ export function buildView(chapterId: number, variantId: string, sel: ViewSelecti
     impact: chapter.stages.includes('impact') ? impactModel(trace, variant, sel.role) : null,
     rootCause: chapter.stages.includes('rootcause') ? rootCauseModel(trace, variant, sel.role) : null,
     catalog: chapter.stages.includes('catalog') ? catalogModel(trace, variant, sel.role) : null,
+    governance: chapter.stages.includes('governance') ? governanceModel(trace, variant, sel.role) : null,
+    exportDoc: chapter.stages.includes('export') ? exportModel(trace, sel.run ?? variant.run ?? DEFAULT_RUN, sel.role) : null,
     metadata: graph ? nodeMetadata(trace, sel.graph.node, at) : null,
     edge: sel.edge === null ? null : (graph?.edges.find((e) => e.id === sel.edge) ?? null),
     facts: exp.facts(ctx),

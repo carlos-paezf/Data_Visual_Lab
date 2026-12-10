@@ -3,7 +3,7 @@
  * capítulo a partir de la variante, qué cifras del motor alimentan sus textos y dónde abre la reproducción. Ni el almacén (`store.ts`) ni el
  * modelo de vista (`view.ts`) conocen capítulos concretos: preguntan a la experiencia.
  *
- *  - `trace` (capítulos 1 a 13: los de análisis 10 a 13 leen sus datos de Variant.analysis): UNA ejecución del motor por variante; la reproducción recorre sus eventos (A10).
+ *  - `trace` (capítulos 1 a 16: los de análisis 10 a 13 leen sus datos de Variant.analysis): UNA ejecución del motor por variante; la reproducción recorre sus eventos (A10).
  *
  * El laboratorio (16) y los capítulos que lo necesiten añadirán su entrada aquí.
  * Añadir un tipo = añadir una entrada a `EXPERIENCES`; `ExperienceId` se deriva de sus claves.

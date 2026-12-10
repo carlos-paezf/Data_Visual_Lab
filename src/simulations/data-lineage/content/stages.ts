@@ -18,6 +18,9 @@ export const STAGE_REGISTRY = {
   impact: { label: 'Análisis de impacto', hint: 'Un cambio hipotético: lo que el linaje alcanza (potencial) frente a lo que cambia al reejecutar el pipeline (efectivo)' },
   rootcause: { label: 'Causa raíz', hint: 'Una celda anómala: recorrido ascendente hasta las filas de origen y reglas candidatas, y propagación a los consumidores' },
   catalog: { label: 'Catálogo frente a observado', hint: 'Aristas declaradas por el catálogo frente a las observadas por las ejecuciones, con las desconocidas, las inferidas y las discrepancias' },
+  governance: { label: 'Gobierno y redacción', hint: 'Una fila y sus columnas clasificadas: qué recibe cada rol (valor, máscara u oculto) y hasta dónde se propaga una columna restringida' },
+  export: { label: 'Exportación de eventos', hint: 'Los eventos de una ejecución (run, job, entradas, salidas y facetas de columna) como JSON legible, en un formato inspirado en OpenLineage' },
+  lab: { label: 'Laboratorio', hint: 'Un caso con uno o dos incidentes sin identificar: investigue con las demás vistas y envíe su diagnóstico' },
   contributions: { label: 'Contribuciones', hint: 'Una celda de Gold o de un indicador y las filas de origen que la forman' },
 } as const satisfies Record<string, StageMeta>;
 

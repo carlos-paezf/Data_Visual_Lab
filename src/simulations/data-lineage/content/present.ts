@@ -57,7 +57,7 @@ function changedText(view: DlView): string {
   if (p.emitted.length > 0) {
     parts.push(`${plural(p.emitted.length, 'arista nueva', 'aristas nuevas')}: ${p.emitted.map((e) => `${e.from} → ${e.to} (${EDGE_KIND_LABEL[e.kind].toLowerCase()}, ${EDGE_ROLE_LABEL[e.role]}, ${STATUS_LABEL[e.status].toLowerCase()})`).join('; ')}`);
   } else parts.push('Este paso no añade aristas de tabla');
-  parts.push(`visibles hasta aquí: ${fmtInt(p.visible)} de ${fmtInt(p.total)}`);
+  parts.push(`Visibles hasta aquí: ${fmtInt(p.visible)} de ${fmtInt(p.total)}`);
   return `${parts.join('. ')}.`;
 }
 

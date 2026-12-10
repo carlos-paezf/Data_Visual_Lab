@@ -153,3 +153,22 @@ export const CATALOG_KEYS: Readonly<Record<string, string>> = {
   'catalog:record': 'Conclusión · ejecuciones sin evidencia, lecturas no declaradas y falsos negativos',
   'catalog:summary': 'Conclusión · aristas declaradas por el catálogo, confirmadas y discrepancias',
 };
+
+/** Elementos de las vistas de los capítulos 14 a 16. */
+export const GOV_KEYS: Readonly<Record<string, string>> = {
+  'governance:record': 'Evidencia · la fila y lo que recibe el rol vigente de cada columna (valor, máscara u oculto)',
+  'governance:roles': 'Evidencia · lo que recibe cada rol de cada columna de la fila',
+  'governance:propagation': 'Evidencia · columnas a las que llega el valor de la columna restringida',
+  'governance:echo': 'Conclusión · eco que recibe el rol vigente de una consulta que repite el valor restringido',
+  'governance:summary': 'Conclusión · columnas restringidas de la fila y propagación hasta Gold',
+};
+export const EXPORT_KEYS: Readonly<Record<string, string>> = {
+  'export:json': 'Evidencia · JSON de los eventos de la ejecución elegida',
+  'export:summary': 'Conclusión · recuento de eventos, datasets y aristas de columna de la exportación',
+};
+export const LAB_KEYS: Readonly<Record<string, string>> = {
+  'lab:case': 'Evidencia · caso del laboratorio y vistas para investigarlo',
+  'lab:choices': 'Evidencia · incidentes del catálogo y los que no se pueden combinar',
+  'lab:experiment': 'Evidencia · resultado del experimento de predicción contrastado con el oráculo',
+  'lab:result': 'Conclusión · corrección del diagnóstico enviado',
+};

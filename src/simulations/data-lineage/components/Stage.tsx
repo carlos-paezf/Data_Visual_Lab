@@ -9,7 +9,10 @@ import { ContributionsView } from './views/ContributionsView';
 import { GraphView } from './views/GraphView';
 import { RecordInspector } from './views/RecordInspector';
 import { CatalogDiscrepancyView } from './views/CatalogDiscrepancyView';
+import { ExportView } from './views/ExportView';
+import { GovernanceView } from './views/GovernanceView';
 import { ImpactView } from './views/ImpactView';
+import { LabWorkspace } from './views/LabWorkspace';
 import { RootCauseView } from './views/RootCauseView';
 import { RunsView } from './views/RunsView';
 import { VersionComparator } from './views/VersionComparator';
@@ -31,6 +34,9 @@ const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
   impact: ImpactView,
   rootcause: RootCauseView,
   catalog: CatalogDiscrepancyView,
+  governance: GovernanceView,
+  export: ExportView,
+  lab: LabWorkspace,
 };
 
 interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }

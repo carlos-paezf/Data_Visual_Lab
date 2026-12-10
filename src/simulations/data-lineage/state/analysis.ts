@@ -10,7 +10,7 @@
  */
 import {
   DATASET_KIND_OF, formatRecordId, getGraphIndex, lookupOf, readCell, resolveValue, rowKeys,
-  type CellState, type Change, type DatasetId, type DatasetVersion, type ImpactItem, type LineageNode, type NodeId, type Role, type RunRecord, type ValueView, type VersionRef,
+  ROLES, type Classification, type CellState, type Change, type DatasetId, type DatasetVersion, type ImpactItem, type LineageNode, type NodeId, type Role, type RunRecord, type ValueView, type VersionRef,
 } from '../domain';
 import type { Variant } from '../content/chapters/common';
 import { fmtInt, qual } from '../content/format';
@@ -369,5 +369,62 @@ export function catalogModel(t: TraceRun, variant: Variant, role: Role): Catalog
     runsWithoutEvidence: t.run.runs.filter((r) => !r.evidencePresent).map((r) => r.runId),
     runsWithIncompleteReads: t.run.runs.filter((r) => !r.readsComplete).map((r) => r.runId),
     unknownRecord, falseNegatives: imp.status === 'ok' ? (imp.data.falseNegatives ?? []).length : null,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Cap. 14 · gobierno y redacción                                                                                     */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export type RoleVisibility = 'visible' | 'masked' | 'hidden';
+export interface GovColumn {
+  readonly name: string;
+  readonly classification: Classification;
+  /** Valor ya redactado por el dominio para el rol vigente (`resolveValue`). */
+  readonly own: ValueView | null;
+  /** Qué clase de vista recibe cada rol (visible, enmascarada u oculta): nunca el valor. */
+  readonly byRole: Readonly<Record<Role, RoleVisibility>>;
+}
+export interface GovernanceModel {
+  readonly status: 'ok' | 'invalid';
+  readonly reason: string | null;
+  readonly role: Role;
+  readonly record: string;
+  readonly columns: readonly GovColumn[];
+  readonly restrictedColumns: number;
+  /** Columnas hacia las que se propaga la clasificación desde `silver.ventas.documento` (recorrido de valor, redactado por el dominio). */
+  readonly propagation: readonly { readonly node: string; readonly classification: Classification | null }[];
+  readonly restrictedInGold: number;
+  /** Eco del valor restringido de una consulta de impacto tras `redactResult`. */
+  readonly echo: string;
+}
+
+export function governanceModel(t: TraceRun, variant: Variant, role: Role): GovernanceModel {
+  const lk = lookupOf(t.run);
+  const v = lk.latest.get(variant.record.dataset);
+  const blank = (reason: string): GovernanceModel => ({ status: 'invalid', reason, role, record: '', columns: [], restrictedColumns: 0, propagation: [], restrictedInGold: 0, echo: '' });
+  if (!v || variant.record.ordinal < 1 || variant.record.ordinal > v.rowCount) return blank('la fila elegida no existe');
+  const visibility = (name: string, r: Role): RoleVisibility => (resolveValue(t.run, { dataset: v.dataset, version: v.version, ordinal: variant.record.ordinal, column: name }, r)?.visibility ?? 'hidden');
+  const columns: GovColumn[] = v.schema.map((name) => ({
+    name, classification: v.classification[name] ?? 'internal',
+    own: resolveValue(t.run, { dataset: v.dataset, version: v.version, ordinal: variant.record.ordinal, column: name }, role),
+    byRole: Object.fromEntries(ROLES.map((r) => [r, visibility(name, r)])) as Record<Role, RoleVisibility>,
+  }));
+  const down = lineage(t, { kind: 'downstream', from: 'col:silver.ventas.documento' as NodeId, levels: ['column'], kinds: ['value'], maxDepth: 4 }, role);
+  const propagation = down.status === 'ok' ? down.data.reached.map((x) => ({ node: qual(x.node.id), classification: x.node.classification ?? null })) : [];
+  // Consulta que repite el literal restringido de C01: el dominio lo sustituye en el eco (redactResult).
+  const crm = lk.latest.get('crm.clientes');
+  // El literal sale de `resolveValue` con el rol que tiene permiso: la interfaz nunca lee la tabla en bruto.
+  const own = crm && crm.schema.includes('documento') ? resolveValue(t.run, { dataset: crm.dataset, version: crm.version, ordinal: 1, column: 'documento' }, 'custodio') : null;
+  const literal = own && own.visibility === 'visible' ? own.value : null;
+  let echo = 'sin consulta';
+  if (literal !== null && literal !== undefined) {
+    const q = lineage(t, { kind: 'impact', change: { kind: 'set-cell', source: 'clientes', row: { key: 'C01' }, column: 'documento', value: literal }, mode: 'potential' }, role);
+    const shown = q.status === 'ok' && q.query.kind === 'impact' && q.query.change.kind === 'set-cell' ? q.query.change.value : null;
+    echo = q.status === 'ok' ? (shown === null ? 'sin valor' : viewText({ visibility: 'visible', value: shown })) : q.reason;
+  }
+  return {
+    status: 'ok', reason: null, role, record: `${v.dataset} · fila ${variant.record.ordinal}`, columns, restrictedColumns: columns.filter((c) => c.classification === 'restricted').length,
+    propagation, restrictedInGold: propagation.filter((p) => p.classification === 'restricted' && p.node.startsWith('gold.')).length, echo,
   };
 }

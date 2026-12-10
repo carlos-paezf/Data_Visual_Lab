@@ -310,3 +310,78 @@ describe('dl-c: capítulos 10 a 13 (modelos de análisis)', () => {
     expect(total).toBe(m.total);
   });
 });
+
+describe('dl-c: capítulos 14 a 16 (modelos de gobierno, exportación y laboratorio)', () => {
+  const ch = (n: number) => CHAPTERS.find((c) => c.id === n)!;
+  const view = (cid: number, vid: string, role: ViewSelection['role'] = 'analista', pos = Number.MAX_SAFE_INTEGER, run?: string) => {
+    const v = ch(cid).variants.find((x) => x.id === vid)!;
+    return buildView(cid, v.id, { ...selOf(v, role), run: run ?? v.run }, pos);
+  };
+
+  it('cada variante construye el modelo de su vista y solo ese', () => {
+    for (const [cid, key] of [[14, 'governance'], [15, 'exportDoc']] as const) for (const v of ch(cid).variants) {
+      const w = buildView(cid, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+      const models = { governance: w.governance, exportDoc: w.exportDoc, versions: w.versions, impact: w.impact, rootCause: w.rootCause, catalog: w.catalog };
+      for (const [k, m] of Object.entries(models)) expect(m === null, `${cid}/${v.id}: ${k}`).toBe(k !== key);
+      expect(models[key]!.status, `${cid}/${v.id}`).toBe('ok');
+    }
+    for (const v of ch(16).variants) {
+      const w = buildView(16, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+      expect(w.governance).toBeNull();
+      expect(w.exportDoc).toBeNull();
+      for (const m of [w.graph, w.columns, w.records, w.impact, w.rootCause]) expect(m, `16/${v.id}`).not.toBeNull();
+    }
+  });
+
+  it('I15: la visibilidad que muestra la vista por rol es la de resolveValue del dominio', async () => {
+    const { resolveValue } = await import('../src/simulations/data-lineage/domain');
+    for (const v of ch(14).variants) {
+      const w = view(14, v.id).governance!;
+      const t = traceRunFor(v.scenario);
+      const ver = t.run.versions.filter((x) => x.dataset === v.record.dataset).sort((a, b) => b.version - a.version)[0];
+      for (const c of w.columns) for (const role of ['analista', 'auditor', 'custodio'] as const) {
+        const r = resolveValue(t.run, { dataset: ver.dataset, version: ver.version, ordinal: v.record.ordinal, column: c.name }, role);
+        expect(c.byRole[role], `${v.id}/${c.name}/${role}`).toBe(r!.visibility);
+      }
+    }
+  });
+
+  it('el modelo de gobierno cambia con el rol solo en lo protegido: mismas columnas, misma propagación, distinta visibilidad', () => {
+    const a = view(14, 'inc10', 'analista').governance!;
+    const c = view(14, 'inc10', 'custodio').governance!;
+    expect(a.columns.map((x) => x.name)).toEqual(c.columns.map((x) => x.name));
+    expect(a.propagation).toEqual(c.propagation);
+    expect(a.restrictedColumns).toBe(c.restrictedColumns);
+    const own = (m: typeof a) => m.columns.map((x) => x.own?.visibility);
+    expect(own(a)).not.toEqual(own(c));
+    expect(a.echo).not.toBe(c.echo);
+  });
+
+  it('la exportación tiene el mismo número de eventos y de aristas en todos los roles y sigue el paso de reproducción solo por la ejecución elegida (I9)', () => {
+    for (const v of ch(15).variants) {
+      const a = view(15, v.id, 'analista', 0).exportDoc!;
+      const b = view(15, v.id, 'custodio', Number.MAX_SAFE_INTEGER).exportDoc!;
+      expect(a.counts).toEqual(b.counts);
+      expect(a.runId).toBe(b.runId);
+    }
+    expect(view(15, 's0', 'analista', Number.MAX_SAFE_INTEGER, 'R1').exportDoc!.runId).toBe('R1');
+  });
+
+  it('cada celda de las facetas de columna de la exportación es una arista de columna del grafo estructural', async () => {
+    const { getGraphIndex } = await import('../src/simulations/data-lineage/domain');
+    const t = traceRunFor('S0');
+    const col = new Set(getGraphIndex(t.run).structural.edges.filter((e) => e.level === 'column').map((e) => `${e.from.slice(e.from.indexOf(':') + 1)}>${e.to.slice(e.to.indexOf(':') + 1)}`));
+    for (const run of t.run.runs.map((r) => r.runId)) {
+      const doc = JSON.parse(view(15, 's0', 'analista', Number.MAX_SAFE_INTEGER, run).exportDoc!.json) as { events: { outputs: { name: string; facets: { columnLineage?: { fields: Record<string, { inputFields: { name: string; field: string }[] }> } } }[] }[] };
+      for (const o of doc.events[1].outputs) for (const [f, x] of Object.entries(o.facets.columnLineage?.fields ?? {})) for (const i of x.inputFields) expect(col.has(`${i.name}.${i.field}>${o.name}.${f}`), `${run}: ${i.name}.${i.field} → ${o.name}.${f}`).toBe(true);
+    }
+  });
+
+  it('capítulo 16: cada caso construye un grafo, columnas, registro, impacto y causa raíz sin lanzar', () => {
+    for (const v of ch(16).variants) {
+      const w = buildView(16, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+      expect(w.impact!.status, v.id).toBeDefined();
+      expect(w.rootCause!.status, v.id).toBeDefined();
+    }
+  });
+});

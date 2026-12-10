@@ -86,7 +86,17 @@
   .dl-an .dl-table thead th { white-space: normal; }
   .dl-an .dl-evidence { margin-left: 16px; }
   .dl-warn { margin: 4px 0 0; border-left: 3px solid var(--dl-warn); padding-left: 8px; font-weight: 600; }
-  .dl-linkbtn { font: inherit; color: var(--text); background: transparent; border: 0; border-bottom: 1px dotted var(--text-2); padding: 0 2px; min-height: 22px; cursor: pointer; }
+  .dl-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9em; }
+  .dl-field select { max-width: 100%; min-width: 0; }
+  .dl-json { margin: 0; max-height: min(46vh, 340px); overflow: auto; font-size: 0.8em; line-height: 1.35; padding: 8px; background: var(--panel-2); border-radius: 6px; white-space: pre; tab-size: 2; }
+  .dl-lab-open, .dl-lab-actions, .dl-lab-predict { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .dl-lab-choices { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .dl-lab-choices legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
+  .dl-lab-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 2px 12px; }
+  .dl-lab-list label.is-off { color: var(--text-2); }
+  .dl-lab-why { font-size: 0.85em; overflow-wrap: anywhere; }
+  .dl-lab-result { border-left: 3px solid var(--source); padding-left: 8px; margin-top: 6px; }
+  .dl-lab-result[data-correct='false'] { border-left-color: var(--dl-warn); }  .dl-linkbtn { font: inherit; color: var(--text); background: transparent; border: 0; border-bottom: 1px dotted var(--text-2); padding: 0 2px; min-height: 22px; cursor: pointer; }
   .dl-linkbtn:hover { background: var(--panel-2); }
   .dl-linkbtn[aria-pressed='true'] { font-weight: 700; border-bottom: 2px solid var(--source); }
   .dl-table tr.on > * { background: color-mix(in srgb, var(--dl-hl) 8%, transparent); }

@@ -3,8 +3,10 @@
  * última posición de la ejecución, de modo que los textos y las respuestas dicen lo mismo que las vistas.
  */
 import type { Variant } from '../content/chapters/common';
-import { catalogModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
+import { catalogModel, governanceModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type GovernanceModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
 import { columnsModel, contributionsModel, runsModel, type CellSelection, type ColumnEdgeRow, type ColumnHop, type ColumnSelection, type ContributionItem, type RelatedRow, type RunRow, type TableDep } from './model';
+import type { Role } from '../domain';
+import { exportModel, type ExportModel } from './lineageExport';
 import { traceRunFor, type TraceKey } from './runs';
 
 export interface ColumnFact { readonly column: string; readonly incoming: readonly ColumnEdgeRow[] }
@@ -75,3 +77,7 @@ export const versionsFacts = (v: Variant): VersionsModel => versionsModel(traceR
 export const impactFacts = (v: Variant): ImpactModel => impactModel(traceRunFor(v.scenario), v, 'analista');
 export const rootCauseFacts = (v: Variant): RootCauseModel => rootCauseModel(traceRunFor(v.scenario), v, 'analista');
 export const catalogFacts = (v: Variant): CatalogModel => catalogModel(traceRunFor(v.scenario), v, 'analista');
+
+/** Capítulos 14 y 15: gobierno por rol y exportación de eventos (el rol por omisión es el analista: el que menos ve). */
+export const governanceFacts = (v: Variant, role: Role = 'analista'): GovernanceModel => governanceModel(traceRunFor(v.scenario), v, role);
+export const exportFacts = (v: Variant, runId: string, role: Role = 'analista'): ExportModel => exportModel(traceRunFor(v.scenario), runId, role);

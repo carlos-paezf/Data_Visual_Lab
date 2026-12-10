@@ -503,3 +503,168 @@ for (const [width, height] of SIZES) {
     });
   }
 }
+
+test.describe('DL: capítulos 14 a 16', () => {
+  const variant = (id: string) => `s.setVariant('${id}')`;
+  const text = (page: Page, id: string) => page.getByTestId(id).innerText();
+  const html = (page: Page) => page.locator('#root').innerHTML();
+
+  test('texto del panel de paso: cada oración empieza con mayúscula', async ({ page }) => {
+    await open(page, 's.setChapter(1); p.seek(1)');
+    const t = await page.getByTestId('narrative').innerText();
+    expect(t).toMatch(/Visibles hasta aquí: \d+ de \d+\./);
+    expect(t).not.toMatch(/\. [a-záéíóúñ]/);
+  });
+
+  test('capítulo 14: la misma fila cambia con el rol y el analista no recibe «documento»', async ({ page, browserName }) => {
+    await open(page, chapterSetup(14, END));
+    await expect(page.getByTestId('governance-view')).toBeVisible();
+    const doc = page.getByTestId('gov-record').locator('tr[data-column="documento"]');
+    await expect(doc).toHaveAttribute('data-classification', 'restricted');
+    await expect(doc.locator('[data-visibility="hidden"]')).toHaveCount(1);
+    expect(await html(page)).not.toMatch(DOC);
+    expect(await text(page, 'gov-echo')).toContain('[restringido]');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap14-analista.png`);
+    await page.getByTestId('role-auditor').click();
+    await expect(doc.locator('[data-visibility="masked"]')).toHaveCount(1);
+    expect(await html(page)).not.toMatch(DOC);
+    await page.getByTestId('role-custodio').click();
+    await expect(doc.locator('[data-visibility="visible"]')).toHaveCount(1);
+    await expect(doc).toContainText('900100001');
+    const attrs = await page.locator('#root [data-testid="governance-view"] *').evaluateAll((els) => els.flatMap((e) => [...e.attributes].map((a) => a.value)).join('\n'));
+    expect(attrs).not.toMatch(DOC);
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap14-custodio.png`);
+    await page.getByTestId('role-analista').click();
+    await open(page, `${chapterSetup(14, END)}; ${variant('inc10')}`);
+    await expect(page.getByTestId('gov-gold')).toHaveText('1');
+    expect(await text(page, 'gov-propagation')).toContain('gold.');
+    expect(await html(page)).not.toMatch(DOC);
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap14-incidente10.png`);
+  });
+
+  test('capítulo 15: el JSON de eventos sale del motor, dice «inspirado en» y respeta el rol', async ({ page, browserName }) => {
+    await open(page, chapterSetup(15, END));
+    await expect(page.getByTestId('export-view')).toBeVisible();
+    expect(await text(page, 'export-notice')).toContain('inspirado en OpenLineage');
+    const json = await text(page, 'export-json');
+    const doc = JSON.parse(json) as { events: { eventType: string; run: { runId: string } }[] };
+    expect(doc.events.map((e) => e.eventType)).toEqual(['START', 'COMPLETE']);
+    expect(doc.events[0].run.runId).toBe('R5');
+    expect(json).toContain('columnLineage');
+    expect(json).not.toMatch(DOC);
+    await expect(page.getByTestId('export-cols')).toHaveText('9');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap15-s0.png`);
+    await page.getByTestId('role-custodio').click();
+    expect(await text(page, 'export-json')).toMatch(DOC);
+    await page.getByTestId('role-auditor').click();
+    expect(await text(page, 'export-json')).not.toMatch(DOC);
+    await page.getByTestId('role-analista').click();
+    await page.getByTestId('export-run').selectOption('R1');
+    expect(JSON.parse(await text(page, 'export-json')).events[0].run.runId).toBe('R1');
+    await open(page, `${chapterSetup(15, END)}; ${variant('e6')}`);
+    expect(await text(page, 'export-json')).toContain('"present": false');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap15-e6.png`);
+  });
+
+  test('capítulo 16: el caso no revela su respuesta, el formulario respeta los pares incompatibles y la corrección es determinista', async ({ page, browserName }) => {
+    await open(page, chapterSetup(16, END));
+    await expect(page.getByTestId('lab-view')).toBeVisible();
+    await expect(page.getByTestId('lab-case')).toContainText('Caso A');
+    await expect(page.getByTestId('lab-result')).toHaveCount(0);
+    const before = await html(page);
+    expect(before).not.toMatch(/data-correct|INC\d/);
+    expect(await page.locator('[data-testid^="lab-choice-"]').count()).toBe(12);
+    await expect(page.getByTestId('lab-submit')).toBeDisabled();
+    await page.getByTestId('lab-choice-11').check();
+    await expect(page.getByTestId('lab-choice-12')).toBeDisabled();
+    await expect(page.getByTestId('lab-choice-2')).toBeDisabled();
+    await expect(page.getByTestId('lab-why-12')).toContainText('no se combina con el incidente 11');
+    await page.getByTestId('lab-choice-11').uncheck();
+    await page.getByTestId('lab-choice-4').check();
+    await page.getByTestId('lab-submit').click();
+    await expect(page.getByTestId('lab-result')).toHaveAttribute('data-correct', 'false');
+    expect(await text(page, 'lab-result')).toContain('Sobra');
+    expect(await text(page, 'lab-result')).toContain('Falta');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap16-incorrecto.png`);
+    await page.getByTestId('lab-reset').click();
+    await page.getByTestId('lab-choice-9').check();
+    await page.getByTestId('lab-submit').click();
+    await expect(page.getByTestId('lab-result')).toHaveAttribute('data-correct', 'true');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap16-correcto.png`);
+    // Dos incidentes: el caso D (1 + 4) se corrige solo con ambos.
+    await open(page, `${chapterSetup(16, END)}; ${variant('caso-d')}`);
+    await page.getByTestId('lab-choice-1').check();
+    await page.getByTestId('lab-choice-4').check();
+    await page.getByTestId('lab-submit').click();
+    await expect(page.getByTestId('lab-result')).toHaveAttribute('data-correct', 'true');
+  });
+
+  test('capítulo 16: se investiga con las demás vistas y el experimento de predicción contrasta con el oráculo', async ({ page }) => {
+    await open(page, chapterSetup(16, END));
+    for (const id of ['graph', 'columns', 'records', 'impact', 'rootcause']) {
+      await page.getByTestId(`lab-open-${id}`).click();
+      await expect(page.locator('#dl-view')).toHaveAttribute('data-view', id);
+      await page.getByTestId('view-lab').click();
+    }
+    await page.getByTestId('lab-check').click();
+    await expect(page.getByTestId('lab-outcome')).toHaveAttribute('data-prediction', 'correct');
+    expect(await text(page, 'lab-outcome')).toContain('coinciden');
+    await page.getByTestId('lab-predict-unchanged').check();
+    await expect(page.getByTestId('lab-outcome')).toHaveCount(0);
+    await page.getByTestId('lab-check').click();
+    await expect(page.getByTestId('lab-outcome')).toHaveAttribute('data-prediction', 'incorrect');
+  });
+
+  test('evaluación: en los capítulos 14 a 16 la respuesta se oculta y la evidencia de la pregunta sigue visible', async ({ page }) => {
+    for (const [n, evidence, answer] of [[14, 'gov-roles', 'gov-summary'], [15, 'export-json', 'export-summary'], [16, 'lab-diagnosis', 'lab-experiment']] as const) {
+      await open(page, chapterSetup(n, END));
+      await page.evaluate(`window.__dvl_dl.modes.setMode('evaluation', 'clave-7')`);
+      await page.waitForTimeout(200);
+      await expect(page.getByTestId('chapter-conclusion'), `capítulo ${n}`).toHaveCount(0);
+      await expect(page.getByTestId(evidence), `capítulo ${n}`).toBeVisible();
+      if (n !== 16) await expect(page.getByTestId(answer).locator('[data-masked="true"]'), `capítulo ${n}`).toHaveCount(1);
+    }
+  });
+
+  test('el analista no recibe `documento` en los capítulos 14 a 16', async ({ page }) => {
+    for (const n of [14, 15, 16]) {
+      await open(page, chapterSetup(n, END));
+      expect(await html(page), `capítulo ${n}`).not.toMatch(DOC);
+    }
+  });
+});
+
+const VIEWS_D3: { id: string; setup: string; shot: string }[] = [
+  { id: 'cap 14 gobierno', setup: chapterSetup(14, END), shot: 'cap14-gobierno' },
+  { id: 'cap 14 gobierno con Gold', setup: chapterSetup(14, `${END}; s.setVariant('inc10'); s.setRole('custodio')`), shot: 'cap14-gobierno-gold' },
+  { id: 'cap 15 exportación', setup: chapterSetup(15, END), shot: 'cap15-exportacion' },
+  { id: 'cap 16 laboratorio', setup: chapterSetup(16, END), shot: 'cap16-laboratorio' },
+  { id: 'cap 16 laboratorio corregido', setup: chapterSetup(16, `${END}; s.labToggle(9); s.labSubmit()`), shot: 'cap16-corregido' },
+];
+for (const [width, height] of SIZES) {
+  for (const side of [true, false]) {
+    test.describe(`DL ${height}p, panel ${side ? 'abierto' : 'cerrado'}: capítulos 14 a 16 sin desbordes y con axe limpio`, () => {
+      test.use({ viewport: { width, height } });
+      for (const v of VIEWS_D3) {
+        test(`${v.id}`, async ({ page, browserName }) => {
+          await open(page, `${v.setup}; s.set({ showSide: ${side} })`);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          expect(overflow).toBeLessThanOrEqual(1);
+          const body = await page.locator('.dl-view-body').evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(body).toBeLessThanOrEqual(1);
+          const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+          expect(results.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([]);
+          if (side) await toTop(page);
+          await saveDocShot(page, browserName, `${SHOTS}/dl-d-${v.shot}-${height}p.png`);
+        });
+      }
+    });
+  }
+}
