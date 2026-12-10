@@ -1,0 +1,15 @@
+/* «Copiar enlace» (CopyLink.tsx). Tokens de styles/tokens.css. */
+.copy-link { position: relative; flex: none; }
+.copy-link-btn { white-space: nowrap; }
+.copy-link-panel {
+  position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(26em, 86vw);
+  display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+  background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.copy-link-panel .btn { justify-content: flex-start; text-align: left; }
+.copy-link-status { margin: 2px 0 0; min-height: 1.2em; font-size: 0.82em; color: var(--text-2); }
+.copy-link-status:empty { display: none; }
+.copy-link-url { display: block; font-family: var(--mono); font-size: 0.76em; color: var(--text-2); overflow-wrap: anywhere; }
+.copy-link-manual { display: grid; gap: 4px; font-size: 0.82em; color: var(--text-2); }
+.copy-link-manual input { font-family: var(--mono); font-size: 0.95em; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel-2); color: var(--text); }
+

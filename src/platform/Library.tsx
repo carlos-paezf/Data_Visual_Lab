@@ -28,7 +28,7 @@ function Card({ entry }: { entry: CatalogEntry }) {
 }
 
 /** Pantalla principal: catálogo de simulaciones. Las planificadas se muestran sin enlace. */
-export function Library({ missing, catalog = CATALOG }: { missing: string | null; catalog?: readonly CatalogEntry[] }) {
+export function Library({ missing, invalid = null, catalog = CATALOG }: { missing: string | null; invalid?: string | null; catalog?: readonly CatalogEntry[] }) {
   const available = catalog.filter((e) => e.status === 'available');
   const planned = catalog.filter((e) => e.status === 'planned');
   return (
@@ -45,6 +45,11 @@ export function Library({ missing, catalog = CATALOG }: { missing: string | null
         <GlossaryButton className="btn lib-glossary" />
       </header>
       <main className="lib-main">
+        {invalid !== null && (
+          <p className="lib-notice" role="alert" data-testid="route-invalid">
+            La dirección «{invalid.length > 80 ? `${invalid.slice(0, 80)}…` : invalid}» no corresponde a ninguna página de Data Visual Lab. Elija una simulación de la biblioteca.
+          </p>
+        )}
         {missing && (
           <p className="lib-notice" role="alert">
             La simulación «{missing}» no está disponible. Estas son las que puede abrir.
@@ -62,7 +67,7 @@ export function Library({ missing, catalog = CATALOG }: { missing: string | null
           <ul className="lib-grid">{planned.map((e) => <Card key={metaOf(e).id} entry={e} />)}</ul>
         </section>
       </main>
-      <footer className="lib-footer">Funciona sin conexión · sin servicios externos · sin recolección de datos</footer>
+      <footer className="lib-footer">Sin servicios externos · sin cuentas · sin recolección de datos. Requiere conexión para cargar cada simulación la primera vez.</footer>
     </div>
   );
 }

@@ -10,4 +10,5 @@ export const integrationVsFederation: SimulationModule = {
     topics: ['Consolidación', 'Virtualización', 'Consistencia'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

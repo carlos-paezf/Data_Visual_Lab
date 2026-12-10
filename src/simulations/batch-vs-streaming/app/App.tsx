@@ -16,6 +16,8 @@ import { QuestionCard } from '../components/teacher/QuestionCard';
 import { TeacherDrawer } from '../components/teacher/TeacherDrawer';
 import { chapterById } from '../chapters';
 import type { SimulationProps } from '../../../platform/contracts';
+import { useDeepLink } from '../../../shared/links/deepLink';
+import { linkBinding } from '../stores/linkBinding';
 import { usePlayer } from '../stores/player';
 import { COMPACT_QUERY } from '../../../shared/ui/hooks';
 import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcuts';
@@ -61,6 +63,7 @@ const setPanels = (patch: { side?: boolean; metrics?: boolean; drawer?: boolean 
 });
 
 export function App({ libraryHref }: SimulationProps) {
+  useDeepLink(linkBinding);
   const chapterId = usePlayer((s) => s.chapterId);
   const showCode = usePlayer((s) => s.showCode);
   const showMetrics = usePlayer((s) => s.showMetrics);

@@ -10,4 +10,5 @@ export const batchVsStreaming: SimulationModule = {
     topics: ['Batch', 'Microbatch', 'Streaming', 'Backpressure', 'Ventanas', 'Semánticas de entrega'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

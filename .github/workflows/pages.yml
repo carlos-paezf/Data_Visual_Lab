@@ -1,0 +1,90 @@
+# Publicación de Data Visual Lab en GitHub Pages (docs/github-pages.md).
+#
+# Único mecanismo de publicación: en Settings → Pages la fuente debe ser «GitHub Actions». El modo «Deploy from a
+# branch» publicaría el index.html fuente (que apunta a /src/platform/main.tsx) y no el build.
+#
+# - Se publica solo desde `main` (push o ejecución manual sobre `main`). Desde otra rama el workflow compila y
+#   verifica, pero el job de despliegue no corre.
+# - Se publica exclusivamente `dist/`: el build de producción, catalog.json y nada más (sin fixtures, benchmarks
+#   ni ganchos de prueba: `npm run pages:check` lo verifica antes de subir el artefacto).
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Permisos mínimos por defecto; el despliegue amplía solo lo que necesita.
+permissions:
+  contents: read
+
+# Un solo despliegue a la vez; no se cancela uno en curso para no dejar el sitio a medias.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Build de producción y catalog.json
+        # VITE_DVL_BENCH vacío: los ganchos de benchmark nunca entran en el build publicado.
+        env:
+          VITE_DVL_BENCH: ''
+        run: npm run build
+
+      - name: Verificación del build publicado
+        run: npm run pages:check
+
+      - name: Navegador para la prueba de publicación
+        run: npx playwright install --with-deps chromium
+
+      - name: Prueba del build servido bajo /Data_Visual_Lab/
+        run: npm run e2e:pages -- --project=chromium
+
+      - name: Configurar Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v5
+
+      - name: Subir artefacto
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Desplegar
+        id: deployment
+        uses: actions/deploy-pages@v4

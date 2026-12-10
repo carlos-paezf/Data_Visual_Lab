@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PlaybackSnapshot, PlaybackStatus } from '../playback/contracts';
+import { CopyLinkButton } from '../links/CopyLink';
 import { GlossaryButton } from '../ui/GlossaryDialog';
 import { Icon } from '../ui/Icons';
 
@@ -7,7 +8,7 @@ export interface ShellOption { id: string; label: string }
 
 const STATUS_LABEL: Record<PlaybackStatus, string> = { idle: 'EN PAUSA', playing: 'REPRODUCIENDO', paused: 'EN PAUSA', ended: 'FIN' };
 
-/** Región A del armazón: identidad, capítulo y variante, objetivo, glosario y estado de la reproducción. */
+/** Región A del armazón: identidad, capítulo y variante, objetivo, enlace directo, glosario y estado de la reproducción. */
 export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onChapter, variants, variantId, onVariant, objective, locked = false, glossaryModuleId, playback, clock, statusLabels, children }: {
   libraryHref: string;
   /** Término técnico del módulo, junto al enlace a la biblioteca. */
@@ -71,6 +72,8 @@ export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onCh
           ? <p className="objective" data-testid="objective-hidden"><b>Modo evaluación:</b> objetivo oculto hasta que el docente autorice.</p>
           : objective && <p className="objective" title={objective}><b>Objetivo:</b> {objective}</p>}
       </div>
+
+      <CopyLinkButton className="btn small copy-link-btn" />
 
       {glossaryModuleId && <GlossaryButton moduleId={glossaryModuleId} className="btn small glossary-btn" definitionsOnly={locked} />}
 

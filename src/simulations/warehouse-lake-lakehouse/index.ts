@@ -10,4 +10,5 @@ export const warehouseLakeLakehouse: SimulationModule = {
     topics: ['Perfiles de arquitectura', 'Formato de archivo y de tabla', 'Plan de consulta', 'Poda y estadísticas'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

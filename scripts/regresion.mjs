@@ -32,7 +32,7 @@ const GROUPS = [
   {
     id: 'plataforma', aliases: ['platform'], dir: null,
     e2e: { names: ['library', 'shell', 'motion', 'smoke', 'g03-bundle'] },
-    unit: { names: ['platform', 'extensibility', 'shell-contracts', 'motion'], prefixes: ['shared'] },
+    unit: { names: ['platform', 'extensibility', 'shell-contracts', 'motion', 'public-catalog'], prefixes: ['shared', 'links'] },
   },
   { id: 'etl-vs-elt', aliases: ['etl'], dir: 'etl-vs-elt', e2e: { prefixes: ['etl'] }, unit: { prefixes: ['etl'] } },
   { id: 'data-quality', aliases: ['dq'], dir: 'data-quality', e2e: { prefixes: ['dq'] }, unit: { prefixes: ['dq'] } },
