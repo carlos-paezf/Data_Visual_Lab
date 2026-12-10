@@ -101,6 +101,10 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     test.setTimeout(240_000);
     const problems = watch(page);
     for (const s of available()) {
+      // Un documento nuevo por simulador: WebKit limita a 100 cada 10 s las navegaciones de fragmento y las llamadas
+      // a `replaceState` de un documento y, al superarlo, descarta en silencio el `location.hash` de la prueba. El
+      // recorrido de los 109 capítulos en segundos lo agotaría; un uso humano no se acerca a ese ritmo.
+      await page.goto('about:blank');
       await page.goto(`./${s.href.slice(2)}`);
       await ready(page, s.id);
       for (const c of s.chapters) {

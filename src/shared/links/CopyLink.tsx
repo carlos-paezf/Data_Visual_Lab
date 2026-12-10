@@ -53,7 +53,7 @@ export function CopyLinkButton({ className = 'btn small' }: { className?: string
 
   return (
     <div className="copy-link" ref={root}>
-      <button ref={trigger} type="button" className={className} aria-expanded={open} aria-controls={panelId}
+      <button ref={trigger} type="button" className={className} aria-expanded={open} aria-controls={open ? panelId : undefined}
         onClick={() => { setOpen((o) => !o); setResult(null); }} data-testid="copy-link" title="Copiar un enlace directo a esta simulación">
         Copiar enlace
       </button>

@@ -126,11 +126,29 @@ export function absoluteHref(fragment: string, location: Pick<Location, 'origin'
  * capítulo, la variante o el modo que el usuario eligió dentro del simulador. Así recargar conserva el lugar y no
  * hay bucle: el router solo reacciona a navegación real (enlaces, atrás, adelante, escritura en la barra).
  */
+/** Fragmento cuya sustitución quedó aplazada porque el navegador la rechazó (ver `replaceHash`). */
+let deferred: string | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+const RETRY_MS = 1000;
+
 export function replaceHash(fragment: string): void {
+  deferred = null;
   if (window.location.hash === fragment) return;
   // Hay una navegación cuyo evento aún no se ha procesado (la URL ya no es la que la aplicación conoce): no se
   // sobrescribe; al procesarse, el módulo aplicará ese destino y volverá a reflejar su estado.
   if (known !== null && window.location.hash !== known) return;
-  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${fragment}`);
+  try {
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${fragment}`);
+  } catch {
+    // Los navegadores limitan la frecuencia de `replaceState` (WebKit: 100 llamadas cada 10 s) y lanzan
+    // `SecurityError` al superarla. Reflejar el estado en la URL es secundario: la URL actual sigue siendo válida,
+    // así que se aplaza el intento (solo el último fragmento) en lugar de romper el simulador.
+    deferred = fragment;
+    retryTimer ??= setTimeout(() => {
+      retryTimer = null;
+      if (deferred !== null) replaceHash(deferred);
+    }, RETRY_MS);
+    return;
+  }
   known = window.location.hash; // normalizado por el navegador
 }
