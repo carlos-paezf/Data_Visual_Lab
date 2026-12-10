@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "test:smoke": "playwright test e2e/smoke.spec.ts",
+    "regresion": "node scripts/regresion.mjs",
     "bench": "vitest run --config vitest.bench.config.ts",
     "e2e:chromium": "playwright test --project=chromium",
     "e2e:firefox": "playwright test --project=firefox",

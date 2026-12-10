@@ -190,6 +190,14 @@ export function publish(state: TableState, handle: StageHandle): PublishResult {
     if (rebasedKeys.length > 0) {
       return aborted(s1, 'conflict', `conflicto con ${intervening.map((v) => `V${v.id}`).join(', ')} tras el rebase: ${rebasedKeys.join('; ')}`, rebasedKeys, orphans, [casFail]);
     }
+    // G01-D1 (defensa en profundidad): tras el rebase, el plan no puede afectar claves que el escritor no pidió/vio en su base. La huella
+    // original ya incluye las claves pedidas ausentes; si el plan rebasado toca otra clave existente, se aborta con esa evidencia.
+    const seenKeys = new Set([...handle.footprint.writeKeys, ...handle.footprint.insertKeys]);
+    const unseen = plan.footprint.writeKeys.filter((k) => !seenKeys.has(k));
+    if (unseen.length > 0) {
+      const ck = unseen.map((k) => `clave ${k}`);
+      return aborted(s1, 'conflict', `conflicto con ${intervening.map((v) => `V${v.id}`).join(', ')} tras el rebase: el plan afectaría filas que el escritor no vio en su base (${ck.join('; ')})`, ck, orphans, [casFail]);
+    }
     const m = materialize(s1, plan, null);
     return cas({ ...m.state }, candidateOf(plan), 1, [casFail, traceEvent('writer', 'storage', 'rebase-and-rewrite', [`manifest@V${cur.id}`], { filesWritten: m.paths.length, bytesWritten: plan.summary['bytesWritten'] ?? 0 })], s1.hooks.keepStaleFootprintOnRebase === true ? handle.footprint : plan.footprint, m.paths);
   } catch (e) {

@@ -22,6 +22,44 @@ npm run bench
 (`node scripts/bench-ui.mjs <etiqueta>`) y las capturas (`node scripts/capturas.mjs`,
 `node scripts/captura-biblioteca.mjs`) requieren el servidor de desarrollo activo.
 
+## Regresión por niveles (Fase 9)
+
+La estrategia (propósito, disparador y congelación de cada nivel) es normativa y está en
+[`metodologia-agentes.md`](metodologia-agentes.md#regresión-por-niveles-desde-la-fase-9). Aquí solo se describe cómo
+ejecutarla con `scripts/regresion.mjs` (atajo: `npm run regresion -- <nivel> …`).
+
+```powershell
+node scripts/regresion.mjs n1 --workers 2
+node scripts/regresion.mjs n2
+node scripts/regresion.mjs n3 --modules data-lineage      # exige --modules (id o alias: bvs, etl, dq, ivf, med, cdc, wll, plataforma)
+node scripts/regresion.mjs n4 --base <commit-de-la-ultima-N5>
+node scripts/regresion.mjs n5 --browsers chromium,webkit --workers 2
+node scripts/regresion.mjs --validate                      # solo comprueba la asignación y muestra el reparto
+```
+
+| Nivel | Qué ejecuta el script |
+|---|---|
+| `n1` | Vitest completo + `e2e/smoke.spec.ts` y `e2e/library.spec.ts` |
+| `n2` | Vitest completo + `shell`, `motion`, `library` y `legibility` |
+| `n3` | Vitest completo + todos los specs de los módulos de `--modules` |
+| `n4` | Vitest completo + todos los specs de los grupos afectados según `git diff --name-only <base>..HEAD` (`--base` obligatorio). Un cambio en `src/shared`, `src/platform`, `src/styles`, en un ayudante común o en la configuración global cuenta como «plataforma + todos» |
+| `n5` | `tsc --noEmit`, Vitest completo y los 33 specs actuales |
+
+Opciones: `--browsers` (por omisión `chromium,webkit`), `--workers` (por omisión 2), sin reintentos (`retries 0`).
+No se ejecutan dos niveles a la vez ni con otras pruebas en paralelo (N3–N5).
+
+- **Smoke (`e2e/smoke.spec.ts`)**: un test por simulador disponible. Lee los ids de `src/platform/catalog.ts` (entradas
+  `available`), por lo que cubre un simulador nuevo en cuanto entra al catálogo. `npm run test:smoke` lo ejecuta solo.
+- **Asignación de specs**: cada `e2e/*.spec.ts` y `tests/*.test.ts` debe pertenecer a exactamente un grupo definido en
+  `GROUPS` (`scripts/regresion.mjs`). Un archivo sin grupo hace fallar el script al arrancar, de modo que ningún spec
+  queda fuera de N5 por olvido. Al añadir un simulador se añade su grupo (carpeta y prefijo) en esa lista.
+- **Specs nombrados**: se pasan a Playwright uno a uno, nunca con comodines. El script comprueba además que los archivos
+  del reporte JSON coinciden con los pedidos.
+- **Evidencia**: `regresion-out/<nivel>-<commit corto>-<fecha>/` (ignorado por Git) con `resumen.json` y `resumen.md`:
+  nivel, commit y si el árbol tenía cambios, specs, navegadores, workers, duración de `tsc`, Vitest y Playwright, y
+  aprobadas, omitidas (una a una, con motivo), fallidas y flaky por separado. Incluye también los JSON crudos
+  (`vitest.json`, `playwright.json`). Las repeticiones manuales se registran aparte.
+
 ## Baseline de la Fase 5 (cuatro simuladores; histórico)
 
 Ejecución del 7 de diciembre de 2026 sobre `5cff12d`. Estado posterior (2026-12-08): este baseline fue superado por la regresión de la Fase 6 (cinco simuladores, sección siguiente); se conserva sin cambios como registro de la Fase 5.

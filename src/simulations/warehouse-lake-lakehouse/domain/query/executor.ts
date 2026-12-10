@@ -229,6 +229,20 @@ function redactPath(path: string, cols: readonly string[]): string {
   for (const c of cols) p = p.replace(new RegExp(`(^|/)${escapeRe(c)}=[^/]*`, 'g'), `$1${c}=${REDACTED_VALUE}`);
   return p;
 }
+/**
+ * G01-D2: redacta `col=valor` EN CUALQUIER POSICIÓN de un texto (no solo al inicio o tras `/`): mensajes de error, `path` de los errores
+ * y entradas de auditoría que ve un rol restringido. El valor llega hasta `/`, espacio o un delimitador de texto.
+ */
+function redactText(text: string, cols: readonly string[]): string {
+  let t = text;
+  for (const c of cols) t = t.replace(new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(c)}=[^/\\s;,)»"']*`, 'g'), `$1${c}=${REDACTED_VALUE}`);
+  return t;
+}
+/** Columnas de partición cuyo valor no puede ver el rol (fail-closed: si el predicado falla, se restringe). */
+function restrictedPartitionColumns(terms: AccessTerms, spec: readonly string[]): readonly string[] {
+  const f = terms.isRestrictedColumn;
+  return f ? spec.filter((c) => { try { return f(c); } catch { return true; } }) : [];
+}
 function redactPartition(part: Readonly<Record<string, string>> | null, cols: readonly string[]): Readonly<Record<string, string>> | null {
   if (part === null || cols.length === 0) return part;
   return Object.fromEntries(Object.entries(part).map(([k, v]) => [k, cols.includes(k) ? REDACTED_VALUE : v]));
@@ -384,6 +398,8 @@ export function executePlan(plan: Plan, ctx: ExecContext): QueryResult {
   let req: AccessRequest | null = null;
   let terms = NO_TERMS;
   let result: QueryResult;
+  /** G01-D2: columnas de partición restringidas (se fijan al resolver la fuente); redactan todo texto de error y auditoría. */
+  const red: RedactState = { cols: [] };
   try {
     if (authorize) {
       const q = plan.query;
@@ -407,13 +423,13 @@ export function executePlan(plan: Plan, ctx: ExecContext): QueryResult {
         ...(typeof d.isRestrictedColumn === 'function' ? { isRestrictedColumn: d.isRestrictedColumn } : {}),
       };
     }
-    result = exec(plan, ctx, terms);
+    result = exec(plan, ctx, terms, red);
   } catch (e) {
-    result = e instanceof Stop ? e.result : errorResult(plan, 'invalid-query', `fallo interno controlado: ${errMessage(e)}`, null);
+    result = e instanceof Stop ? e.result : errorResult(plan, 'invalid-query', redactText(`fallo interno controlado: ${errMessage(e)}`, red.cols), null);
   }
   if (req && authorize && result.status !== 'ok') {
     try {
-      authorize.onError?.(req, result.status === 'error' ? `${result.kind}: ${result.detail}` : `no disponible (${result.reason}): ${result.detail}`);
+      authorize.onError?.(req, redactText(result.status === 'error' ? `${result.kind}: ${result.detail}` : `no disponible (${result.reason}): ${result.detail}`, red.cols));
     } catch {
       /* la auditoría nunca rompe la consulta */
     }
@@ -442,11 +458,14 @@ type RowObj = Record<string, Scalar>;
 type Stopper = (kind: QueryErrorKind, detail: string, at: OperatorKind | null, path?: string, problems?: readonly string[]) => never;
 type EqDelete = Extract<DeleteFileRef, { kind: 'equality' }>;
 
-function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms): QueryResult {
+interface RedactState { cols: readonly string[] }
+
+function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms, red: RedactState): QueryResult {
   const q = plan.query;
   const tr = new Tracer(plan);
   const stop: Stopper = (kind, detail, at, path, problems) => {
-    throw new Stop(errorResult(plan, kind, detail, at ? tr.idOf(at) : null, problems, path));
+    const rt = (s: string): string => redactText(s, red.cols);
+    throw new Stop(errorResult(plan, kind, rt(detail), at ? tr.idOf(at) : null, problems ? problems.map(rt) : problems, path !== undefined ? rt(path) : path));
   };
 
   if (plan.profile !== ctx.profile) stop('invalid-query', `el plan es del perfil ${plan.profile} y el contexto del perfil ${ctx.profile}`, null);
@@ -454,6 +473,7 @@ function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms): QueryResult {
 
   /* ── ResolveTable ── */
   const resolved = resolve(plan, ctx, stop);
+  red.cols = restrictedPartitionColumns(terms, resolved.partitionSpec);
   tr.add('ResolveTable', 'tablesResolved', 1);
 
   /* ── ResolveMetadata ── */
@@ -786,7 +806,7 @@ function exec(plan: Plan, ctx: ExecContext, terms: AccessTerms): QueryResult {
     nullReasons,
     plan,
     trace: tr.build({
-      partitionColumns: terms.isRestrictedColumn ? resolved.partitionSpec.filter((c) => { try { return terms.isRestrictedColumn!(c); } catch { return true; } }) : [],
+      partitionColumns: red.cols,
       counts: terms.minGroupSize !== null && suppressedGroups > 0,
     }),
     snapshotVersion: resolved.snapshotVersion,

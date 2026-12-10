@@ -1,5 +1,8 @@
 /* Application Shell: biblioteca de simulaciones. Usa los tokens de styles/tokens.css y los componentes de shared/ui/ui.css. */
-.shell-loading { margin: 0; height: 100%; display: grid; place-items: center; color: var(--text-2); }
+.shell-load-error { height: 100%; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 24px; text-align: center; color: var(--text-2); }
+  .shell-load-error h1 { color: var(--text); font-size: 1.3rem; }
+  .shell-load-error a.btn { text-decoration: none; }
+  .shell-loading { margin: 0; height: 100%; display: grid; place-items: center; color: var(--text-2); }
 
 .library { height: 100%; overflow-y: auto; display: flex; flex-direction: column; font-size: clamp(14px, 0.55vw + 8px, 22px); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .lib-header { display: flex; align-items: center; gap: 14px; padding: 22px clamp(20px, 4vw, 72px) 18px; border-bottom: 1px solid var(--border); background: var(--panel-2); }

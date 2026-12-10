@@ -18,34 +18,78 @@ function createTableWith(o: { rowsPerFile: number; hooks: MutationHooks }): Tabl
 const base = (hooks?: MutationHooks): TableState => ok(hooks ? createTableWith({ rowsPerFile: 2, hooks }) : mk({ rowsPerFile: 2 }), { kind: 'append', changes: S0_ROWS.map(ins) });
 const key = (txn: string): string => JSON.stringify([txn]);
 
+/*
+ * G01-D1 (decisión de Opus): cambio de expectativa de R2-02. El escenario original hacía que Y (merge) actualizara T008, una clave que
+ * NO existía en la base de Y y que X añadió con un append concurrente; la expectativa era «Y confirma V3 actualizando T008». Eso es
+ * precisamente el defecto D1 (un retry que modifica una fila que el escritor no vio) y el comportamiento contrario al de los formatos
+ * reales (en Delta Lake un MERGE/UPDATE/DELETE que leería archivos añadidos concurrentemente falla por conflicto de append concurrente).
+ * Ahora esa combinación ABORTA por conflicto con la clave T008. El rebase legítimo de R2-02 (huella rebasada) sigue cubierto con
+ * (1) un merge que toca claves que SÍ existían en la base de Y y (2) una compactación cuyo plan rebasado retira el archivo de X.
+ */
 describe('R2-02 · tres escritores: la versión confirmada tras un rebase guarda la huella del plan rebasado', () => {
+  /** Merge de Y sobre claves de su base (T002) más un insert nuevo; X añade T008 antes; Z actualiza T002 sobre V2. */
   function scenario(hooks?: MutationHooks) {
     const v1 = base(hooks);
     const x = stage(v1, reqOf({ kind: 'append', baseVersion: 1, writerId: 'X', policy: 'retry', changes: [ins(T008)] }), testIO);
-    const y = stage(x.state, reqOf({ kind: 'merge', baseVersion: 1, writerId: 'Y', policy: 'retry', changes: [upd('T008', 777), ins({ ...T008, txn: 'T010', importe: 10 })] }), testIO);
+    const y = stage(x.state, reqOf({ kind: 'merge', baseVersion: 1, writerId: 'Y', policy: 'retry', changes: [upd('T002', 777), ins({ ...T008, txn: 'T010', importe: 10 })] }), testIO);
     const px = publish(y.state, x.handle); // V2
-    const z = stage(px.state, reqOf({ kind: 'update', baseVersion: 2, writerId: 'Z', policy: 'retry', changes: [upd('T008', 999)] }), testIO);
+    const z = stage(px.state, reqOf({ kind: 'update', baseVersion: 2, writerId: 'Z', policy: 'retry', changes: [upd('T002', 999)] }), testIO);
     const py = publish(z.state, y.handle); // V3 (rebase de Y sobre V2)
     const pz = publish(py.state, z.handle); // Z debe abortar por conflicto con V3
     return { x, y, z, px, py, pz };
   }
-  it('Y confirma V3 con la huella REAL (actualiza T008 y reescribe el archivo de X) y Z aborta por conflicto A5', () => {
+  /** Y compacta sobre V1; X añade T008 (archivo nuevo); Z actualiza T008 sobre V2. El plan rebasado de Y también retira el archivo de X. */
+  function compactScenario(hooks?: MutationHooks) {
+    const v1 = base(hooks);
+    const x = stage(v1, reqOf({ kind: 'append', baseVersion: 1, writerId: 'X', policy: 'retry', changes: [ins(T008)] }), testIO);
+    const y = stage(x.state, reqOf({ kind: 'compact', baseVersion: 1, writerId: 'Y', policy: 'retry', changes: [] }), testIO);
+    const px = publish(y.state, x.handle); // V2
+    const z = stage(px.state, reqOf({ kind: 'update', baseVersion: 2, writerId: 'Z', policy: 'retry', changes: [upd('T008', 999)] }), testIO);
+    const py = publish(z.state, y.handle); // V3 (compactación rebasada sobre V2)
+    const pz = publish(py.state, z.handle);
+    const xFile = px.state.meta.versions.find((v) => v.id === 2)!.manifest.find((f) => f.addedInVersion === 2)!.path;
+    return { y, py, pz, xFile };
+  }
+  it('Y (merge sobre T002 y un insert) confirma V3 con la huella REAL y Z aborta por conflicto A5', () => {
     const { py, pz } = scenario();
     expect(py.outcome).toMatchObject({ status: 'committed', versionId: 3, retries: 1 });
     const v3 = py.state.meta.versions.find((v) => v.id === 3)!;
-    expect(v3.footprint.writeKeys).toContain(key('T008'));
+    expect(v3.footprint.writeKeys).toContain(key('T002'));
     expect(v3.footprint.insertKeys).toContain(key('T010'));
     expect(v3.footprint.removedFiles.length).toBeGreaterThan(0);
     expect(pz.outcome).toMatchObject({ status: 'aborted', reason: 'conflict' });
     expect(pz.state.meta.current).toBe(3);
-    expect(byTxn(rowsAt(pz.state, 'current'))['T008']).toBe(777);
+    expect(byTxn(rowsAt(pz.state, 'current'))['T002']).toBe(777);
+  });
+  it('G01-D1: un merge que actualiza T008 (clave que Y no vio y X añadió) ABORTA por conflicto con la clave, no confirma', () => {
+    const v1 = base();
+    const x = stage(v1, reqOf({ kind: 'append', baseVersion: 1, writerId: 'X', policy: 'retry', changes: [ins(T008)] }), testIO);
+    const y = stage(x.state, reqOf({ kind: 'merge', baseVersion: 1, writerId: 'Y', policy: 'retry', changes: [upd('T008', 777), ins({ ...T008, txn: 'T010', importe: 10 })] }), testIO);
+    const px = publish(y.state, x.handle);
+    const py = publish(px.state, y.handle);
+    expect(py.outcome.status).toBe('aborted');
+    if (py.outcome.status !== 'aborted') return;
+    expect(py.outcome.reason).toBe('conflict');
+    expect(py.outcome.conflictKeys).toContain(`clave ${key('T008')}`);
+    expect(py.state.meta.current).toBe(2);
+    expect(byTxn(rowsAt(py.state, 'current'))['T008']).toBe(20000);
+    expect(byTxn(rowsAt(py.state, 'current'))['T010']).toBeUndefined();
+  });
+  it('la compactación rebasada confirma V3 con la huella REAL (retira también el archivo de X) y Z aborta por archivo', () => {
+    const { py, pz, xFile } = compactScenario();
+    expect(py.outcome).toMatchObject({ status: 'committed', versionId: 3, retries: 1 });
+    const v3 = py.state.meta.versions.find((v) => v.id === 3)!;
+    expect(v3.footprint.removedFiles).toContain(xFile);
+    expect(pz.outcome).toMatchObject({ status: 'aborted', reason: 'conflict' });
+    if (pz.outcome.status === 'aborted') expect(pz.outcome.conflictKeys).toContain(`archivo ${xFile}`);
+    expect(pz.state.meta.current).toBe(3);
+    expect(byTxn(rowsAt(pz.state, 'current'))['T008']).toBe(20000);
   });
   it('con la huella obsoleta (mutación) Z se confirma y pisa a Y: la regresión detecta el defecto', () => {
-    const { pz } = scenario({ keepStaleFootprintOnRebase: true });
+    const { pz } = compactScenario({ keepStaleFootprintOnRebase: true });
     expect(pz.outcome.status).toBe('committed');
   });
 });
-
 /* ───────────── fuzz de intercalados ───────────── */
 
 function rng(seed: number): () => number {
@@ -84,12 +128,13 @@ export function fuzzCase(seed: number, hooks?: MutationHooks): string[] {
       const cur = rowsAt(s, 'current');
       const have = new Set(cur.map((r) => r['txn'] as string));
       const free = UNIVERSE.filter((k) => !have.has(k));
-      const kind = pick(['append', 'update', 'delete', 'merge'] as const);
+      const kind = pick(['append', 'update', 'delete', 'merge', 'compact'] as const);
       const bv = s.meta.current ?? 1;
       let changes: TableWriteRequest['changes'] = [];
       if (kind === 'append' && free.length > 0) changes = [ins(row(pick(free), 1 + Math.floor(rnd() * 99)))];
       else if (kind === 'update' && cur.length > 0) changes = [upd(pick(cur)['txn'] as string, 1 + Math.floor(rnd() * 99))];
       else if (kind === 'delete' && cur.length > 1) changes = [del(pick(cur)['txn'] as string)];
+      else if (kind === 'compact') changes = [];
       else if (kind === 'merge') changes = [upd(pick(UNIVERSE), 1 + Math.floor(rnd() * 99)), ...(free.length > 0 ? [ins(row(pick(free), 5))] : [])];
       const st = stage(s, reqOf({ kind: kind === 'append' && changes.length === 0 ? 'update' : kind, baseVersion: bv, writerId: w.id, policy: w.policy, changes }), testIO);
       s = st.state;

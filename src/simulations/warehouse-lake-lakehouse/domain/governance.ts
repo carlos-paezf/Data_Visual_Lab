@@ -158,7 +158,8 @@ function decide(a: AccessAttempt): AccessDecision {
   }
   // N2 (fail-closed): si la solicitud no declara `grouped`, se trata como consulta de filas sin agrupar, salvo que ya incluya una
   // columna agregada (`fn(col)`), que solo puede salir de una consulta agregada. Una lista de columnas simples sin `grouped` se rechaza.
-  const grouped = a.grouped ?? columns.some((c) => baseAttribute(c) !== c);
+  // G01: un valor no booleano de `grouped` se trata como ausente (fail-closed), no como verdadero.
+  const grouped = (typeof a.grouped === 'boolean' ? a.grouped : undefined) ?? columns.some((c) => baseAttribute(c) !== c);
   if (p.aggregatesOnly && !grouped) {
     problems.push(`minimización: el rol ${p.label} solo recibe agregados y dimensiones; una consulta de filas sin agrupar no se entrega`);
   }

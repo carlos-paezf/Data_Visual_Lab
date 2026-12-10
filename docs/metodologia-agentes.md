@@ -67,3 +67,27 @@ desarrollo recargando en caliente; cinco fallos de WebKit no pudieron atribuirse
 Un worktree o copia que enlace `node_modules` (junction o symlink) al del proyecto se limpia retirando primero el
 enlace (`cmd /c rmdir <copia>\node_modules`) y solo después la carpeta. Un borrado recursivo que siga el enlace
 destruye las dependencias del proyecto principal (incidente F8-G).
+
+## Regresión por niveles (desde la Fase 9)
+
+Origen: la regresión integral de 7 simuladores tardó ≈ 2 h en la Fase 8 (Playwright, Chromium + WebKit, 2 workers).
+La estrategia escala por niveles sin eliminar pruebas ni sustituir una regresión necesaria por un muestreo.
+Cada nivel tiene un propósito, un disparador y una lista de specs **nombrados uno a uno**, porque un glob como
+`e2e/wll*.spec.ts` se interpreta como expresión regular. El ejecutor `scripts/regresion.mjs` resuelve los niveles.
+
+| Nivel | Contenido | Cuándo | Congelación |
+|---|---|---|---|
+| N0 dirigido | Los archivos de Vitest y los specs que cubren el cambio | durante el desarrollo, tras cada cambio | no exige commit; no cuenta como evidencia de cierre |
+| N1 smoke | `e2e/smoke.spec.ts`: cada simulador disponible abre, avanza pasos, cambia de modo y no deja errores de consola; más `library.spec.ts`. Chromium + WebKit | antes de cada commit de incremento y tras tocar plataforma, `shared` o el catálogo | commit identificado |
+| N2 contratos y compartido | Vitest de plataforma y núcleo (`platform`, `extensibility`, `shell-contracts`, `shared-*`, `motion`, `engine`) y E2E `shell`, `motion`, `library`, `legibility` | cuando cambia `src/platform`, `src/shared`, `src/styles` o el glosario | commit identificado |
+| N3 módulo nuevo | Vitest completo del módulo y todos sus specs (axe, layout, fugas, capturas) | cierre de cada incremento del módulo nuevo y tras las correcciones de las revisiones | commit identificado, worktree aislado |
+| N4 módulos afectados | Specs completos de cada simulador cuyos archivos, o los compartidos que consume, cambiaron desde la última N5 (`git diff --name-only <base>..HEAD`) | cuando un cambio sale del módulo nuevo | commit identificado, worktree aislado |
+| N5 integral | `tsc`, Vitest completo y todos los specs en Chromium + WebKit | cierre de fase y antes de publicar | commit identificado, worktree aislado, sin carga concurrente |
+
+Reglas:
+
+1. **Vitest completo en cada nivel desde N1.** Es barato (≈ 2–5 min) y no se muestrea.
+2. **Desde N2, el commit de cierre debe tener evidencia del nivel más alto que exigen sus cambios.** N5 es obligatorio al cerrar una fase y antes de publicar.
+3. **Sin carga concurrente en N3–N5.** No se ejecutan dos niveles a la vez ni pruebas de otros agentes en paralelo. Los timeouts observados bajo carga se clasifican como entorno, no como «pasa».
+4. **Registro.** Por ejecución se anotan nivel, commit, specs, navegadores, workers, duración y resultado, con aprobadas, omitidas, fallidas y repetidas **por separado**. Las omisiones se identifican una a una con el reporter JSON del ejecutor.
+5. **N4 no sustituye a N5.** Reduce el costo entre hitos, pero no se cita como regresión integral.

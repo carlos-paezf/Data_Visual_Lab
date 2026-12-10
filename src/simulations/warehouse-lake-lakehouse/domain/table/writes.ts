@@ -160,6 +160,9 @@ function planDml(a: Alloc): PlanResult {
   const logical = new Map<string, Entry>();
   for (const t of read.rows) logical.set(rowKeyString(t.row, names), { row: t.row, origin: t });
   const baseKeys = new Set(logical.keys());
+  // G01-D1: claves PEDIDAS por update/delete que no existen en la base del escritor. Entran en la huella (writeKeys) para que choquen
+  // con las claves insertadas por una escritura concurrente: un retry no debe borrar/modificar filas que el borrador no vio.
+  const requestedAbsent = new Set<string>();
   const removedOrigins = new Set<TaggedRow>();
   const drop = (e: Entry): void => { if (e.origin !== null) removedOrigins.add(e.origin); };
 
@@ -179,7 +182,7 @@ function planDml(a: Alloc): PlanResult {
       if (c.set === null || typeof c.set !== 'object' || Object.keys(c.set).length === 0) return reject('actualización sin columnas');
       const k = keyTupleString(c.key as readonly Scalar[]);
       const ex = logical.get(k);
-      if (ex === undefined) continue;
+      if (ex === undefined) { requestedAbsent.add(k); continue; }
       for (const [col, v] of Object.entries(c.set)) {
         if (names.includes(col) && v !== ex.row[col]) return reject(`no se puede cambiar la clave («${col}»)`);
       }
@@ -192,7 +195,7 @@ function planDml(a: Alloc): PlanResult {
       if (!Array.isArray(c.key) || c.key.length !== names.length) return reject('clave de borrado inválida');
       const k = keyTupleString(c.key as readonly Scalar[]);
       const ex = logical.get(k);
-      if (ex === undefined) continue;
+      if (ex === undefined) { requestedAbsent.add(k); continue; }
       drop(ex);
       logical.delete(k);
     } else {
@@ -210,7 +213,8 @@ function planDml(a: Alloc): PlanResult {
   const deletedKeys = [...baseKeys].filter((k) => !logical.has(k));
   if (removedOrigins.size === 0 && newRows.length === 0) return reject('ningún cambio efectivo (las claves no existen)');
 
-  const writeKeys = [...updatedKeys, ...deletedKeys];
+  // Una clave pedida ausente que otro cambio del mismo lote inserta (merge) ya figura en insertKeys: no se duplica.
+  const writeKeys = [...new Set([...updatedKeys, ...deletedKeys, ...[...requestedAbsent].filter((k) => !baseKeys.has(k) && !insertedKeys.includes(k))])];
   const counts = { inserted: insertedKeys.length, updated: updatedKeys.length, deleted: deletedKeys.length };
   const bySource = new Map<string, TaggedRow[]>();
   for (const t of removedOrigins) bySource.set(t.path, [...(bySource.get(t.path) ?? []), t]);

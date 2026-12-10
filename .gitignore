@@ -28,3 +28,6 @@ bench-results/*.tmp
 .idea
 .DS_Store
 Thumbs.db
+
+# Evidencia de la regresión por niveles (scripts/regresion.mjs)
+regresion-out/

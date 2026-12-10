@@ -277,3 +277,67 @@ Medido (2026-12-10) solo en la interfaz: compilación de producción con `VITE_D
 El segundo simulador tiene motor, benchmark y capacidad oficial propios (2.000 registros por ejecución; no se
 reutiliza el tope de 3 000 eventos de Batch vs. Stream): ver [etl-vs-elt/benchmarks.md](etl-vs-elt/benchmarks.md).
 La fase no modificó `engine/` ni el benchmark de Batch vs. Stream, que no se repitió.
+
+## Fase 9 · G03: división del bundle
+
+Medido sobre el commit `2e4410e` (antes) y el árbol de trabajo (después), con `vite build` de producción en un
+directorio temporal, `vite preview` y Playwright Chromium con caché vacía. Se cuentan las peticiones al servidor de
+la aplicación; el gzip es el de cada archivo. «Después (crítico)» excluye la precarga en reposo del glosario
+(2 archivos, 89 676 B, 29 145 B gzip); «después (total)» la incluye, una vez pasados 2,5 s de reposo.
+
+### Causa
+
+El chunk de entrada `index-*.js` incluía todo el glosario (`glossary.ts`, ~87 kB minificado, ~28 kB gzip) porque
+`Library.tsx` y `ShellHeader.tsx` importan `GlossaryButton`, y el botón importaba el diálogo y `searchGlossary`.
+
+### Resultado
+
+| Ruta | Antes: pet. / bytes / gzip | Después (crítico) | Después (total, con precarga) |
+|---|---|---|---|
+| Biblioteca | 3 / 329 031 / 103 405 | 3 / 243 345 / 76 082 | 5 / 333 021 / 105 227 |
+| Batch vs. Streaming | 9 / 595 517 / 189 155 | 9 / 509 821 / 161 828 | 11 / 599 497 / 190 973 |
+| ETL vs. ELT | 9 / 623 336 / 191 685 | 9 / 537 645 / 164 359 | 11 / 627 321 / 193 504 |
+| Data Quality | 9 / 696 668 / 213 621 | 9 / 610 977 / 186 294 | 11 / 700 653 / 215 439 |
+| Integración vs. Federación | 8 / 755 442 / 221 936 | 8 / 669 746 / 194 609 | 10 / 759 422 / 223 754 |
+| Change Data Capture | 10 / 959 142 / 278 688 | 10 / 873 482 / 251 381 | 12 / 963 158 / 280 526 |
+| Medallion | 9 / 1 059 736 / 306 260 | 9 / 974 081 / 278 952 | 11 / 1 063 757 / 308 097 |
+| Warehouse / Lake / Lakehouse | 9 / 1 197 135 / 347 089 | 9 / 1 112 270 / 320 058 | 11 / 1 201 946 / 349 203 |
+
+- Entrada `index-*.js`: 320,07 kB (101,87 kB gzip) pasa a 234,13 kB (74,14 kB gzip).
+- Chunks nuevos: `glossary-*.js` (87,41 kB, 28,46 kB gzip; datos y búsqueda) y `GlossaryPanel-*.js` (2,26 kB, 1,03 kB gzip; diálogo).
+- **Corrección de Opus (verificada en el build):** los chunks de Change Data Capture, Medallion y WLL importan
+  `glossary-*.js` de forma **estática**: sus `SidePanel` usan `termById` y `firstMention`. En esas tres rutas el
+  glosario sigue en la ruta crítica, así que su columna «después (crítico)» subestima la descarga real. El valor
+  correcto se acerca a la columna «total», menos el chunk del diálogo (≈ 2,3 kB, 1 kB gzip): queda prácticamente
+  **igual que antes, con una petición más**.
+- **Mejora real de la ruta crítica:** ≈ 85 kB (27 kB gzip, −26 % en la biblioteca) en la biblioteca, Batch vs.
+  Streaming, ETL vs. ELT, Data Quality e Integración vs. Federación. En CDC, Medallion y WLL ≈ 0.
+- **Precarga:** cuesta 2 peticiones y ≈ 4 kB más en total, y ocurre en reposo, sin bloquear el primer render.
+- El aviso de Vite de chunks > 500 kB persiste: el chunk de WLL (~790 kB) es el propio simulador.
+
+### Decisión
+
+- **A (adoptada)**: `GlossaryButton` queda ligero y estático; el diálogo y los datos se cargan con `import()` al abrirlo
+  y se precargan una vez en reposo (`requestIdleCallback`, con `setTimeout` de reserva). Si la carga falla, el diálogo
+  muestra «No se pudo cargar el glosario. Comprueba la conexión y vuelve a intentarlo.» con botón «Reintentar».
+- **Frontera de error de carga** (`src/platform/LoadBoundary.tsx`): si `load()` de un simulador falla se muestra un
+  `h1`, el motivo, «Reintentar» y un enlace a la biblioteca, en lugar de una página sin contenido. Los errores de
+  render que no son de carga se propagan como antes.
+- **Rechazadas** (Opus):
+  - **B, vistas de WLL diferidas:** −27 kB gzip (−7,8 %) solo en WLL, a cambio de hasta 13 peticiones más y de que una vista no visitada no cargue sin conexión.
+  - **C, vendor de React separado:** 0 bytes menos en la descarga inicial; solo ayuda a la caché entre despliegues.
+  - **D, glosario por simulador:** < 7 % en CDC, Medallion y WLL, con un refactor de datos.
+  - **E, capítulos y escenarios de WLL diferidos:** invasivo, porque la API es síncrona.
+  - El chunk de WLL es el propio simulador, no código compartido.
+
+### Comportamiento sin conexión (Chromium y WebKit, `e2e/g03-bundle.spec.ts`)
+
+| Caso | Resultado |
+|---|---|
+| (a) Biblioteca cargada y precarga hecha, glosario sin conexión | Abre y busca |
+| (b) Glosario sin conexión antes de la precarga | Aviso accesible con «Reintentar»; la página sigue viva; al volver la red, «Reintentar» lo abre |
+| (c) Simulador no visitado sin conexión | `h1` «No se pudo cargar la simulación», «Reintentar» y enlace |
+| (d) Volver a la biblioteca sin conexión | Funciona |
+
+CSP del `index.html` en producción: 0 errores de consola en la biblioteca y los 7 simuladores, y el spec pasa también
+contra el build de producción. En el caso (c) React registra en consola el error capturado por la frontera; es esperado.
