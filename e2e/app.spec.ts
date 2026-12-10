@@ -21,7 +21,8 @@ test.afterEach(async ({ page }) => {
 
 test('carga el capítulo 1 con ambas arquitecturas y sin peticiones externas', async ({ page }) => {
   const external: string[] = [];
-  page.on('request', (r) => { if (!r.url().startsWith('http://localhost:5173') && !r.url().startsWith('data:')) external.push(r.url()); });
+  const origin = new URL(String(test.info().project.use.baseURL)).origin; // 5173 o DVL_E2E_PORT
+  page.on('request', (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) external.push(r.url()); });
   await page.reload();
   await expect(page).toHaveTitle(/Data Visual Lab/);
   await expect(page.getByText('Batch Processing', { exact: true }).first()).toBeVisible();
