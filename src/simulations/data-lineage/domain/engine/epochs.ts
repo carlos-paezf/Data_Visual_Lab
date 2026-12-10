@@ -6,8 +6,8 @@
 import type { Change, DatasetId, RuleSpec, Scalar, SourceId, SourceSet } from '../contract';
 import { SOURCE_IDS } from '../contract';
 import { isValidColumnName, resolveRowSel } from '../ids';
-import { MAX_SOURCE_ROWS_EXPERIMENTAL } from '../limits';
-import { MAX_COLUMNS, SOURCE_DATASET, SOURCE_KEY_COLUMN } from './specs';
+import { MAX_COLUMNS, MAX_SOURCE_ROWS_EXPERIMENTAL } from '../limits';
+import { SOURCE_DATASET, SOURCE_KEY_COLUMN } from './specs';
 
 export interface SourceState {
   readonly id: SourceId;

@@ -382,11 +382,12 @@ describe('B2 · mutación focalizada de los QueryHooks', () => {
 });
 
 describe('B2 · fugas: consultas × rol sin los literales de `documento` (I13)', () => {
-  const froms = ['col:crm.clientes.documento', 'col:silver.ventas.documento', 'tbl:silver.ventas', 'tbl:crm.clientes', 'rec:silver.ventas@1#1', 'ver:silver.ventas@1'];
+  const froms = ['col:crm.clientes.documento', 'col:silver.ventas.documento', 'tbl:silver.ventas', 'tbl:crm.clientes', 'rec:silver.ventas@1#1', 'ver:silver.ventas@1', 'col:gold.ventas_ciudad.documento', 'tbl:gold.ventas_ciudad', 'rec:gold.ventas_ciudad@1#1'];
   const queries: LineageQuery[] = [
     ...froms.flatMap((from) => [{ kind: 'upstream', from }, { kind: 'downstream', from, includeInformative: true }] as unknown as LineageQuery[]),
     { kind: 'explainPath', from: 'col:crm.clientes.documento', to: 'col:silver.ventas.documento' } as unknown as LineageQuery,
     ...['*', 'Bogotá', '900100001'].map((k) => ({ kind: 'contributions', cell: { dataset: k === '*' ? 'ind.total_ventas' : 'gold.ventas_ciudad', rowKey: k, column: 'total_cop' } }) as unknown as LineageQuery),
+    ...['Bogotá', '*'].map((k) => ({ kind: 'contributions', cell: { dataset: 'gold.ventas_ciudad', rowKey: k, column: 'documento' } }) as unknown as LineageQuery),
     { kind: 'rootCause', cell: total, expected: 1 } as unknown as LineageQuery,
     ...([E1_CHANGE, E2_CHANGE, E4_CHANGE,
       { kind: 'set-cell', source: 'clientes', row: { key: 'C01' }, column: 'documento', value: '900100001' },
@@ -395,7 +396,7 @@ describe('B2 · fugas: consultas × rol sin los literales de `documento` (I13)',
   ];
   it.each(['analista', 'auditor', 'custodio'] as const)('rol %s', (role) => {
     let checked = 0;
-    for (const id of ['S0', 'E2', 'E6', 'INC4'] as const) {
+    for (const id of ['S0', 'E2', 'E6', 'INC4', 'RG'] as const) {
       const run = engineRun(id);
       for (const q of queries) {
         const s = JSON.stringify(queryLineage(run, q, ctxFor(role)));
@@ -404,6 +405,28 @@ describe('B2 · fugas: consultas × rol sin los literales de `documento` (I13)',
         for (const lit of RESTRICTED_LITERALS) expect(s, `${id} ${JSON.stringify(q).slice(0, 80)}`).not.toContain(lit);
       }
     }
-    expect(checked).toBe(4 * queries.length);
+    expect(checked).toBe(5 * queries.length);
+  });
+});
+
+describe('B2 · restrictedToGold (incidente 10): la clasificación restringida llega a Gold sin fugas', () => {
+  const rg = (): PipelineRun => engineRun('RG');
+  it('Gold proyecta documento y la clasificación efectiva lo marca restringido por aristas value', () => {
+    expect(rg().tables['gold.ventas_ciudad@1'].length).toBeGreaterThan(0);
+    expect(effectiveClassification(rg()).get('gold.ventas_ciudad.documento')).toBe('restricted');
+    expect(effectiveClassification(engineRun('S0')).get('gold.ventas_ciudad.documento')).toBeUndefined();
+  });
+  it('analista oculta, auditor enmascara y custodio ve el documento de Gold', () => {
+    const ref = { dataset: 'gold.ventas_ciudad', version: 1, ordinal: 1, column: 'documento' } as never;
+    expect(resolveValue(rg(), ref, 'analista')).toEqual({ visibility: 'hidden' });
+    expect(resolveValue(rg(), ref, 'auditor')?.visibility).toBe('masked');
+    expect(resolveValue(rg(), ref, 'custodio')?.visibility).toBe('visible');
+  });
+  it('el mutante leakRestricted sí filtra con la opción activa (la prueba de fuga lo detecta)', () => {
+    const q = { kind: 'contributions', cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'documento' } } as unknown as LineageQuery;
+    const s = (hooks?: { leakRestricted: boolean }): string => JSON.stringify(queryLineage(rg(), q, ctxFor('analista', hooks ? { hooks } : {})));
+    for (const lit of RESTRICTED_LITERALS) expect(s()).not.toContain(lit);
+    const q2 = { kind: 'impact', change: { kind: 'set-cell', source: 'clientes', row: { key: 'C01' }, column: 'documento', value: '900100001' }, mode: 'potential' } as LineageQuery;
+    expect(JSON.stringify(queryLineage(rg(), q2, ctxFor('analista', { hooks: { leakRestricted: true } })))).toContain('900100001');
   });
 });

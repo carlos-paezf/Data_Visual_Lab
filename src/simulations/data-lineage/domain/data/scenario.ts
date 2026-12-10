@@ -47,6 +47,7 @@ export const DEFAULT_OPTIONS: PipelineOptions = {
   catalog: { extra: [], remove: [] },
   evidenceLoss: [],
   emissionGaps: [],
+  restrictedToGold: false,
   inference: false,
 };
 

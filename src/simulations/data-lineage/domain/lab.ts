@@ -14,7 +14,7 @@ import { createRng, deriveSeed } from '../../../shared/random/rng';
 import { CHANGE_KINDS, DEDUPE_POLICIES, ROLES, SOURCE_IDS } from './contract';
 import type { CatalogEdgeSpec, Change, CustomerRow, DedupePolicy, EmissionGap, PipelineConfig, Role, RowSel, RuleSpec, SalesRow, Scalar, SourceId } from './contract';
 import { isValidColumnName, normalizeRowSel } from './ids';
-import { LAB_REJECT_MS, LAB_WARN_MS, MAX_EFFECTIVE_RERUNS, MAX_SOURCE_ROWS_EXPERIMENTAL } from './limits';
+import { LAB_REJECT_MS, LAB_WARN_MS, MAX_ABS, MAX_EFFECTIVE_RERUNS, MAX_LAB_STRING, MAX_SOURCE_ROWS_EXPERIMENTAL } from './limits';
 import { computeMetrics, readCell } from './metrics';
 import type { MetricValue } from './metrics';
 import { cellKey, compareWithOracle, oracleApplyChecked, oracleCell, oracleCells, oracleEffectiveImpact, oracleStateAt, oracleSummary } from './reference';
@@ -330,13 +330,13 @@ const fail = <T>(reason: string): Parsed<T> => ({ ok: false, reason });
 function parseRow(v: unknown): Parsed<RowSel> {
   if (!isObj(v) || typeof v['key'] !== 'string') return fail('selector de fila sin clave');
   const n = normalizeRowSel({ key: v['key'].slice(0, 80), ...(typeof v['occurrence'] === 'number' ? { occurrence: v['occurrence'] } : {}) });
-  if (n === null || v['key'].length > 64) return fail('selector de fila no válido');
+  if (n === null || v['key'].length > MAX_LAB_STRING) return fail('selector de fila no válido');
   return { ok: true, value: { key: n.key, occurrence: n.occurrence } };
 }
 function parseScalar(v: unknown): Parsed<Scalar> {
   if (v === null) return { ok: true, value: null };
-  if (typeof v === 'number') return Number.isSafeInteger(v) && !Object.is(v, -0) ? { ok: true, value: v } : fail('valor numérico no es un entero seguro');
-  if (typeof v === 'string') return v.length <= 64 ? { ok: true, value: v } : fail('valor de texto demasiado largo');
+  if (typeof v === 'number') return Number.isSafeInteger(v) && !Object.is(v, -0) && Math.abs(v) <= MAX_ABS ? { ok: true, value: v } : fail('valor numérico no es un entero seguro dentro del límite');
+  if (typeof v === 'string') return v.length <= MAX_LAB_STRING ? { ok: true, value: v } : fail('valor de texto demasiado largo');
   return fail('valor no admitido');
 }
 const parseSource = (v: unknown): Parsed<SourceId> => (typeof v === 'string' && (SOURCE_IDS as readonly string[]).includes(v) ? { ok: true, value: v as SourceId } : fail('fuente desconocida'));
@@ -351,7 +351,7 @@ function parseChange(v: unknown): Parsed<Change> {
     const version = r['version'];
     const min = r['min'];
     if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1 || version > 1000) return fail('versión de regla no válida');
-    if (typeof min !== 'number' || !Number.isSafeInteger(min) || Object.is(min, -0)) return fail('umbral de regla no válido');
+    if (typeof min !== 'number' || !Number.isSafeInteger(min) || Object.is(min, -0) || Math.abs(min) > MAX_ABS) return fail('umbral de regla no válido');
     const col = parseColumn(r['column']);
     if (!col.ok) return col;
     const rule: RuleSpec = { id: 'importe-positivo', version, column: col.value, min, inclusive: r['inclusive'] };
@@ -397,7 +397,7 @@ function parseHypothesis(v: unknown): Parsed<LabHypothesis> {
   if (!change.ok) return fail(`cambio: ${change.reason}`);
   const c = v['cell'];
   if (!isObj(c) || typeof c['dataset'] !== 'string' || !(LAB_DATASETS as readonly string[]).includes(c['dataset'])) return fail('celda: dataset no admitido');
-  if (typeof c['rowKey'] !== 'string' || c['rowKey'].length < 1 || c['rowKey'].length > 64 || c['rowKey'].includes('|')) return fail('celda: clave de fila no válida');
+  if (typeof c['rowKey'] !== 'string' || c['rowKey'].length < 1 || c['rowKey'].length > MAX_LAB_STRING || c['rowKey'].includes('|')) return fail('celda: clave de fila no válida');
   if (!isValidColumnName(c['column'])) return fail('celda: columna no válida');
   if (typeof v['predict'] !== 'string' || !(LAB_PREDICTIONS as readonly string[]).includes(v['predict'])) return fail('predicción no admitida');
   return { ok: true, value: { change: change.value, cell: { dataset: c['dataset'] as LabCell['dataset'], rowKey: c['rowKey'], column: c['column'] }, predict: v['predict'] as LabPrediction } };
@@ -484,7 +484,7 @@ export function generateLabConfig(p: LabParams): LabGenerated {
     },
     rule: { id: 'importe-positivo', version: 1, column: 'importe_cop', min: 0, inclusive: false },
     epochs,
-    options: { dedupePolicy: p.dedupePolicy, dimensionDedupe: false, catalog: { extra: [], remove: [] }, evidenceLoss: [], emissionGaps: [], inference: p.inference },
+    options: { dedupePolicy: p.dedupePolicy, dimensionDedupe: false, catalog: { extra: [], remove: [] }, evidenceLoss: [], emissionGaps: [], restrictedToGold: false, inference: p.inference },
   };
   return { config, seeded: { rows: sales.length, rejected: rCount, duplicates: dCount, conflicting: cCount, orphans: oCount, dimensionDuplicates: ddCount } };
 }

@@ -19,7 +19,7 @@ import {
   parseNodeId,
 } from '../ids';
 import type { CatalogEdge, DeclaredCatalog, EvidenceRef, LineageEdge, LineageNode, NodeId, OpId, RunId, VersionRef } from '../types';
-import { GOLD_SCHEMA, IND_CITY_SCHEMA, IND_TOTAL_SCHEMA, SILVER_SCHEMA, processSpecs } from './specs';
+import { goldSchemaOf, IND_CITY_SCHEMA, IND_TOTAL_SCHEMA, SILVER_SCHEMA, processSpecs } from './specs';
 import type { OpSpec, ProcessSpec } from './specs';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -94,7 +94,13 @@ export function opEdges(proc: ProcessSpec, op: OpSpec, schemaOf: SchemaOf, rule:
       out.push(tbl(a, o, 'aggregate', 'N:1'));
       if (has(a, 'importe_cop')) out.push(col(a, 'importe_cop', o, 'total_cop', 'value', 'aggregate', 'N:1'));
       if (has(a, 'txn')) out.push(col(a, 'txn', o, 'n_ventas', 'value', 'aggregate', 'N:1'));
-      if (has(a, 'ciudad')) out.push(col(a, 'ciudad', o, 'ciudad', 'integration', 'group-key', 'N:1'));
+      // La clave de grupo decide en qué celda cae el valor (A4): alcanza a la propia clave y a cada medida del grupo.
+      if (has(a, 'ciudad')) {
+        out.push(col(a, 'ciudad', o, 'ciudad', 'integration', 'group-key', 'N:1'));
+        for (const m of ['total_cop', 'n_ventas', 'documento']) if (has(o, m)) out.push(col(a, 'ciudad', o, m, 'integration', 'group-key', 'N:1'));
+      }
+      // `restrictedToGold` (incidente 10): el atributo restringido llega a Gold por una arista alue (mínimo del grupo).
+      if (has(a, 'documento') && has(o, 'documento')) out.push(col(a, 'documento', o, 'documento', 'value', 'aggregate', 'N:1'));
       break;
     }
     case 'compute': {
@@ -120,7 +126,7 @@ export function opEdges(proc: ProcessSpec, op: OpSpec, schemaOf: SchemaOf, rule:
 }
 
 /** Esquemas del pipeline nominal: derivados solo de los esquemas de las dos fuentes. */
-export function nominalSchemaOf(ventasSchema: readonly string[], clientesSchema: readonly string[]): SchemaOf {
+export function nominalSchemaOf(ventasSchema: readonly string[], clientesSchema: readonly string[], restrictedToGold = false): SchemaOf {
   const m: Partial<Record<DatasetId, readonly string[]>> = {
     'crm.clientes': clientesSchema,
     'ventas.transacciones': ventasSchema,
@@ -130,7 +136,7 @@ export function nominalSchemaOf(ventasSchema: readonly string[], clientesSchema:
     'dedup.transacciones': ventasSchema,
     'dedup.clientes': clientesSchema,
     'silver.ventas': SILVER_SCHEMA,
-    'gold.ventas_ciudad': GOLD_SCHEMA,
+    'gold.ventas_ciudad': goldSchemaOf(restrictedToGold),
     'ind.total_ventas': IND_TOTAL_SCHEMA,
     'ind.ventas_por_ciudad': IND_CITY_SCHEMA,
   };
@@ -150,8 +156,8 @@ function uniqueById(edges: readonly StructEdge[]): StructEdge[] {
 }
 
 /** Todas las aristas estructurales del pipeline nominal (época 0, sin pérdidas): base del catálogo declarado. */
-export function nominalEdges(ventasSchema: readonly string[], clientesSchema: readonly string[], dimensionDedupe: boolean, rule: RuleSpec): StructEdge[] {
-  const schemaOf = nominalSchemaOf(ventasSchema, clientesSchema);
+export function nominalEdges(ventasSchema: readonly string[], clientesSchema: readonly string[], dimensionDedupe: boolean, rule: RuleSpec, restrictedToGold = false): StructEdge[] {
+  const schemaOf = nominalSchemaOf(ventasSchema, clientesSchema, restrictedToGold);
   const all: StructEdge[] = [];
   for (const proc of processSpecs(dimensionDedupe)) for (const op of proc.ops) all.push(...opEdges(proc, op, schemaOf, rule));
   return uniqueById(all);

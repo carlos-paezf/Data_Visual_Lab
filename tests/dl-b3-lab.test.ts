@@ -4,9 +4,9 @@ import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { createLabCache, estimateLabCost, generateLabConfig, LAB_DEFAULTS, labExecute, labExecuteCached, labSelectionKey, resolveLabParams } from '../src/simulations/data-lineage/domain/lab';
 import type { LabDeps, LabParams } from '../src/simulations/data-lineage/domain/lab';
 import { canonicalStringify } from '../src/simulations/data-lineage/domain/util/canonical';
-import { fakeQueryLineage } from './dl-b3-doubles';
+import { realQueryLineage as queryLineage } from './dl-bint-deps';
 
-const DEPS: LabDeps = { runPipeline, queryLineage: fakeQueryLineage };
+const DEPS: LabDeps = { runPipeline, queryLineage };
 
 describe('resolución solicitado → aceptado → efectivo', () => {
   it('sin entrada usa los valores por defecto', () => {
@@ -110,9 +110,9 @@ describe('generación y ejecución', () => {
   });
 
   it('dobles que fallan producen resultado controlado', () => {
-    const throwing: LabDeps = { runPipeline: () => { throw new Error('boom'); }, queryLineage: fakeQueryLineage };
+    const throwing: LabDeps = { runPipeline: () => { throw new Error('boom'); }, queryLineage };
     expect(labExecute({}, throwing).status).toBe('error');
-    const rejecting: LabDeps = { runPipeline: () => ({ status: 'rejected', reasons: ['x'] }), queryLineage: fakeQueryLineage };
+    const rejecting: LabDeps = { runPipeline: () => ({ status: 'rejected', reasons: ['x'] }), queryLineage };
     expect(labExecute({}, rejecting).status).toBe('rejected');
   });
 
@@ -133,7 +133,7 @@ describe('caché por selección normalizada', () => {
     expect(labSelectionKey('hostil')).toBeNull();
     const cache = createLabCache(4);
     let calls = 0;
-    const deps: LabDeps = { runPipeline: (c, h) => (calls++, runPipeline(c, h)), queryLineage: fakeQueryLineage };
+    const deps: LabDeps = { runPipeline: (c, h) => (calls++, runPipeline(c, h)), queryLineage };
     const a = labExecuteCached(cache, { sourceRows: 40 }, deps);
     const n = calls;
     const b = labExecuteCached(cache, { sourceRows: 40.2 }, deps);

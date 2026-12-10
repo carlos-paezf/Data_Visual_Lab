@@ -1,19 +1,21 @@
 /**
  * Arnés de invariantes I1–I23: `check(run, deps)` devuelve un resultado por invariante. Sin dependencias inyectadas se
  * evalúa lo que depende solo de la ejecución (I2, I3 parcial, I4, I10 parcial, I12, I14, I16, I17, I22) y el resto es
- * `not-evaluable` con motivo. I15 (vista de interfaz) queda `pending`. Lo usan los tests de B3 y la integración B-int.
+ * `not-evaluable` con motivo. I15 (vista de interfaz) queda `pending` y I9 solo se cubre a nivel de dominio. Lo usan los
+ * tests de B3 y la integración B-int (con el `queryLineage` y el `runPipeline` REALES; los dobles solo prueban el contrato del arnés).
  *
- * Un invariante nunca se da por cumplido por no poder evaluarse: `not-evaluable` y `pending` no son `pass`.
+ * Un invariante nunca se da por cumplido por no poder evaluarse: `not-evaluable` (siempre con motivo) no es `pass`.
  */
 import { parseEdgeId, parseNodeId, formatTableId } from '../src/simulations/data-lineage/domain/ids';
 import { compareWithOracle } from '../src/simulations/data-lineage/domain/reference';
 import { canonicalStringify } from '../src/simulations/data-lineage/domain/util/canonical';
-import { traceProblems } from '../src/simulations/data-lineage/domain/replay';
+import { replayAll, stateAt, statesEqual, stepCount, traceProblems } from '../src/simulations/data-lineage/domain/replay';
+import { buildSteps } from '../src/simulations/data-lineage/domain/steps';
 import type { Change, PipelineConfig } from '../src/simulations/data-lineage/domain/contract';
 import type { NodeId, PipelineResult, PipelineRun, QueryLineageFn } from '../src/simulations/data-lineage/domain/types';
 
 export const INVARIANT_IDS = Array.from({ length: 23 }, (_, i) => `I${i + 1}`);
-export type InvariantStatus = 'pass' | 'fail' | 'not-evaluable' | 'pending';
+export type InvariantStatus = 'pass' | 'fail' | 'not-evaluable';
 export interface InvariantResult {
   readonly id: string;
   readonly status: InvariantStatus;
@@ -57,11 +59,19 @@ function i1(run: PipelineRun, q: Q | null): InvariantResult {
   const res = q({ kind: 'contributions', cell: { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop', version } });
   if (!res || res.status !== 'ok' || !isObj(res.data)) return NA('I1', 'la consulta no devolvió contribuciones');
   const rec = res.data['reconstruction'];
-  const complete = run.runs.every((r) => r.evidencePresent);
   const kind = isObj(rec) ? rec['kind'] : null;
-  if (complete) return kind === 'exact' ? pass('I1', 'Σ aportes = valor') : R('I1', 'fail', `con evidencia completa la reconstrucción es «${String(kind)}»`);
-  return kind === 'exact' ? R('I1', 'fail', 'con evidencia incompleta la reconstrucción no puede forzarse como exacta') : pass('I1', 'reconstrucción no forzada');
+  const lost = new Set(run.runs.filter((r) => !r.evidencePresent).flatMap((r) => r.ops.map((o) => o.op)));
+  if (lost.size === 0) return kind === 'exact' ? pass('I1', 'Σ aportes = valor') : R('I1', 'fail', `con evidencia completa la reconstrucción es «${String(kind)}»`);
+  // A1: con evidencia incompleta solo vale una reconstrucción `exact` en un nivel cuya cadena completa no pasa por una operación sin evidencia.
+  if (kind !== 'exact') return pass('I1', `reconstrucción no forzada («${String(kind)}») con evidencia perdida en ${[...lost].sort().join(', ')}`);
+  const level = isObj(rec) ? rec['level'] : null;
+  const needs = level === 'raw' ? CHAIN_OPS_RAW : CHAIN_OPS_SILVER;
+  const broken = needs.filter((o) => lost.has(o as never));
+  return broken.length === 0 ? pass('I1', `exacta en el nivel «${String(level)}», cuya cadena no pasa por operaciones sin evidencia`) : R('I1', 'fail', `exacta en el nivel «${String(level)}» aunque su cadena pasa por ${broken.join(', ')} sin evidencia`);
 }
+/** Operaciones que atraviesa la cadena de reconstrucción hasta Silver y hasta Raw (contributions.ts). */
+const CHAIN_OPS_SILVER: readonly string[] = ['aggregate', 'compute'];
+const CHAIN_OPS_RAW: readonly string[] = ['aggregate', 'compute', 'join', 'project', 'dedupe', 'validate'];
 
 function i2(run: PipelineRun): InvariantResult {
   const bad: string[] = [];
@@ -101,7 +111,7 @@ function i5(run: PipelineRun, q: Q | null): InvariantResult {
   const bad: string[] = [];
   let n = 0;
   for (const v of run.versions.filter((x) => x.dataset === 'ind.total_ventas')) {
-    const res = q({ kind: 'contributions', cell: { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop', version: v.version }, asOf: { kind: 'version', version: v.version } });
+    const res = q({ kind: 'contributions', cell: { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop', version: v.version }, asOf: { kind: 'version', dataset: 'ind.total_ventas', version: v.version } });
     if (!res || res.status !== 'ok' || !isObj(res.data)) continue;
     n++;
     const rec = res.data['reconstruction'];
@@ -118,16 +128,30 @@ function i6(_run: PipelineRun, q: Q | null): InvariantResult {
   return verdict('I6', bad.map((b) => `arista no value en un recorrido de valor: ${b}`), 'el recorrido de valor solo sigue aristas value');
 }
 
-function i7(_run: PipelineRun, q: Q | null, deps: InvariantDeps): InvariantResult {
+function i7(run: PipelineRun, q: Q | null, deps: InvariantDeps): InvariantResult {
   if (!q || !deps.runPipeline) return NA('I7', 'sin queryLineage o sin runPipeline para el impacto efectivo');
-  const change: Change = { kind: 'set-cell', source: 'clientes', row: { key: 'C02' }, column: 'ciudad', value: 'Bogotá' };
+  // Hipótesis genérica: mover un cliente a la ciudad de otro (E2 en S0: C02 → Bogotá). Sirve también para los datos del laboratorio.
+  const v = lastVersion(run, 'crm.clientes');
+  const ver = v === null ? undefined : run.versions.find((x) => x.dataset === 'crm.clientes' && x.version === v);
+  const rows = v === null ? undefined : run.tables[`crm.clientes@${v}`];
+  const kc = ver?.schema.indexOf('cliente') ?? -1;
+  const cc = ver?.schema.indexOf('ciudad') ?? -1;
+  if (!ver || !rows || kc < 0 || cc < 0 || rows.length === 0) return NA('I7', 'CRM no tiene filas con cliente y ciudad que mover');
+  const target = rows.length > 1 ? rows[1] : rows[0];
+  const other = rows.find((r) => r[cc] !== target[cc]);
+  const change: Change = { kind: 'set-cell', source: 'clientes', row: { key: String(target[kc]), occurrence: 1 }, column: 'ciudad', value: other ? other[cc] : 'Ciudad nueva' };
   const res = q({ kind: 'impact', change, mode: 'effective' });
-  if (!res || res.status !== 'ok' || !isObj(res.data)) return NA('I7', 'impacto efectivo no disponible');
+  if (!res || res.status !== 'ok' || !isObj(res.data)) return NA('I7', 'el impacto efectivo no estuvo disponible (la reejecución con la hipótesis se rechazó: p. ej. fuente retirada)');
   const d = res.data;
-  const pot = new Set(((d['potential'] as { node: { id: string } }[]) ?? []).map((x) => x.node.id));
-  const eff = (d['effective'] as { node: { id: string } }[]) ?? [];
-  const fn = new Set(((d['falseNegatives'] as { node: { id: string } }[]) ?? []).map((x) => x.node.id));
-  const bad = eff.filter((x) => !pot.has(x.node.id) && !fn.has(x.node.id)).map((x) => `${x.node.id} es efectivo, no es potencial y no figura como falso negativo`);
+  type Item = { node: { id: string; dataset?: string }; change?: { delta: string } };
+  const potential = (d['potential'] as Item[]) ?? [];
+  const pot = new Set(potential.map((x) => x.node.id));
+  const potDatasets = new Set(potential.map((x) => x.node.dataset));
+  const eff = (d['effective'] as Item[]) ?? [];
+  const fn = new Set(((d['falseNegatives'] as Item[]) ?? []).map((x) => x.node.id));
+  // Una fila NUEVA del efectivo (otro ordinal o versión) se cuenta contra el potencial a nivel de dataset (query/impact.ts).
+  const covered = (x: Item): boolean => pot.has(x.node.id) || fn.has(x.node.id) || (x.change?.delta === 'added' && potDatasets.has(x.node.dataset));
+  const bad = eff.filter((x) => !covered(x)).map((x) => `${x.node.id} es efectivo, no es potencial y no figura como falso negativo`);
   return verdict('I7', bad, 'el efectivo está en el potencial, salvo los falsos negativos declarados');
 }
 
@@ -138,6 +162,25 @@ function i8(run: PipelineRun, q: Q | null): InvariantResult {
   void run;
   const bad = (res.data['reached'] as { depth: number }[]).filter((r) => r.depth > 2).length;
   return bad === 0 ? pass('I8', 'termina y respeta maxDepth') : R('I8', 'fail', `${bad} nodo(s) por debajo de maxDepth`);
+}
+
+/**
+ * I9 a nivel de DOMINIO: saltar al paso k (`stateAt`, filtro por prefijo) equivale a reproducir hasta k (`replayAll`, pliegue de
+ * `applyEvent`) para todo k; retroceder, reiniciar y repetir son la misma función pura; hay un paso por evento. El reproductor
+ * de la interfaz (velocidad, pausa) es del Incremento C y NO está cubierto aquí.
+ */
+function i9(run: PipelineRun): InvariantResult {
+  const n = stepCount(run);
+  const fold = replayAll(run);
+  const bad: string[] = [];
+  if (fold.length !== n + 1) bad.push(`el pliegue tiene ${fold.length} estados y debería tener ${n + 1}`);
+  for (let k = 0; k <= n && bad.length < 5; k++) if (!statesEqual(stateAt(run, k), fold[k])) bad.push(`el estado en el paso ${k} difiere entre saltar y reproducir`);
+  const order = [n, 0, Math.floor(n / 2), Math.min(3, n), n, 1, Math.floor(n / 2)];
+  const first = order.map((k) => JSON.stringify(stateAt(run, k)));
+  const second = order.map((k) => JSON.stringify(stateAt(run, k)));
+  if (first.some((s, i) => s !== second[i])) bad.push('retroceder o reiniciar cambia el resultado');
+  if (buildSteps(run).length !== n) bad.push('no hay un paso por evento');
+  return verdict('I9', bad, `${n} pasos: saltar ≡ reproducir (solo dominio; el reproductor de la interfaz es del Incremento C)`);
 }
 
 function i10(run: PipelineRun): InvariantResult {
@@ -190,9 +233,14 @@ function i13(run: PipelineRun, q: Q | null): InvariantResult {
   if (lits.length === 0) return NA('I13', 'no hay valores restringidos que buscar');
   const surfaces: [string, unknown][] = [['runs', run.runs], ['events', run.events], ['grafo emitido', run.emitted], ['procedencia', run.provenance]];
   if (q) {
-    for (const role of ['analista', 'custodio']) {
-      const r = q({ kind: 'upstream', from: formatTableId('gold.ventas_ciudad'), maxDepth: 12 }, role);
-      if (r) surfaces.push([`consulta (${role})`, r]);
+    // Roles sin autorización para el literal completo: el analista no ve nada y el auditor solo la máscara.
+    for (const role of ['analista', 'auditor']) {
+      for (const from of [formatTableId('gold.ventas_ciudad'), formatTableId('silver.ventas'), formatTableId('ind.total_ventas')]) {
+        const r = q({ kind: 'upstream', from, maxDepth: 12 }, role);
+        if (r) surfaces.push([`consulta ascendente desde ${from} (${role})`, r]);
+      }
+      const d = q({ kind: 'downstream', from: formatTableId('crm.clientes'), maxDepth: 12, includeInformative: true }, role);
+      if (d) surfaces.push([`consulta descendente desde crm.clientes (${role})`, d]);
     }
   }
   const bad: string[] = [];
@@ -274,6 +322,65 @@ function i22(run: PipelineRun): InvariantResult {
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- */
+/* I21 · neutralidad (definición operativa de B-int)                                                                   */
+/* ----------------------------------------------------------------------------------------------------------------- */
+
+export interface NeutralityReport {
+  /** `null` si no se pudo montar la prueba (sin filas, fuente retirada, motor que rechaza…). */
+  readonly nullChangeEffective: number | null;
+  readonly nullChangeFalseNegatives: number | null;
+  /** Control: `duplicate-row` de la misma fila NO es nulo, así que su efectivo no puede ser vacío. */
+  readonly duplicateEffective: number | null;
+  readonly sameFingerprint: boolean | null;
+  readonly reason: string | null;
+}
+
+/**
+ * I21 (operativa): un `Change` nulo (`set-cell` con el valor que la celda ya tiene) da un impacto EFECTIVO vacío, y reejecutar
+ * la misma configuración da la misma huella. `duplicate-row` no cuenta como nulo (se comprueba como control). El cambio se
+ * dirige a la primera fila de Ventas de la ÚLTIMA versión (el estado acumulado tras todas las épocas).
+ */
+export function neutralityCheck(run: PipelineRun, ask: (query: unknown) => { status: string; data?: unknown } | null, runPipeline: (config: PipelineConfig) => PipelineResult): NeutralityReport {
+  const none = (reason: string): NeutralityReport => ({ nullChangeEffective: null, nullChangeFalseNegatives: null, duplicateEffective: null, sameFingerprint: null, reason });
+  const v = lastVersion(run, 'ventas.transacciones');
+  const ver = v === null ? undefined : run.versions.find((x) => x.dataset === 'ventas.transacciones' && x.version === v);
+  const rows = v === null ? undefined : run.tables[`ventas.transacciones@${v}`];
+  if (!ver || !rows || rows.length === 0) return none('Ventas no tiene filas que tocar');
+  const keyCol = ver.schema.indexOf('txn');
+  const col = ver.schema.findIndex((c) => c !== 'txn');
+  if (keyCol < 0 || col < 0) return none('Ventas no tiene la columna clave esperada');
+  const row = { key: String(rows[0][keyCol]), occurrence: 1 };
+  const same = rows[0][col];
+  const effective = (change: Change): { n: number; fn: number } | null => {
+    const res = ask({ kind: 'impact', change, mode: 'effective' });
+    if (!res || res.status !== 'ok' || !isObj(res.data) || !Array.isArray(res.data['effective'])) return null;
+    return { n: (res.data['effective'] as unknown[]).length, fn: Array.isArray(res.data['falseNegatives']) ? (res.data['falseNegatives'] as unknown[]).length : 0 };
+  };
+  const nul = effective({ kind: 'set-cell', source: 'ventas', row, column: ver.schema[col], value: same });
+  const dup = effective({ kind: 'duplicate-row', source: 'ventas', row });
+  const again = runPipeline(run.config);
+  return {
+    nullChangeEffective: nul === null ? null : nul.n,
+    nullChangeFalseNegatives: nul === null ? null : nul.fn,
+    duplicateEffective: dup === null ? null : dup.n,
+    sameFingerprint: again.status === 'ok' ? again.run.fingerprint === run.fingerprint : null,
+    reason: nul === null ? 'el impacto efectivo no estuvo disponible (la reejecución con el cambio nulo se rechazó)' : null,
+  };
+}
+
+function i21(run: PipelineRun, q: Q | null, deps: InvariantDeps): InvariantResult {
+  if (!q || !deps.runPipeline) return NA('I21', 'sin queryLineage o sin runPipeline para el impacto efectivo');
+  const rep = neutralityCheck(run, q, deps.runPipeline);
+  if (rep.nullChangeEffective === null || rep.sameFingerprint === null) return NA('I21', rep.reason ?? 'la reejecución no se pudo completar');
+  const bad: string[] = [];
+  if (rep.nullChangeEffective !== 0) bad.push(`un cambio nulo produjo ${rep.nullChangeEffective} elemento(s) de impacto efectivo`);
+  if (rep.nullChangeFalseNegatives !== 0) bad.push('un cambio nulo produjo falsos negativos');
+  if (rep.duplicateEffective === 0) bad.push('duplicate-row se trató como nulo (efectivo vacío)');
+  if (!rep.sameFingerprint) bad.push('reejecutar la misma configuración cambió la huella');
+  return verdict('I21', bad, 'un cambio nulo no tiene efecto, duplicate-row sí, y la misma configuración da la misma huella');
+}
+
+/* ----------------------------------------------------------------------------------------------------------------- */
 /* I23 · sensibilidad                                                                                                  */
 /* ----------------------------------------------------------------------------------------------------------------- */
 
@@ -299,28 +406,31 @@ function columnSignatures(run: PipelineRun): Map<string, string> {
   return out;
 }
 
-const parseDataset = (id: string): string => {
-  const p = parseNodeId(id);
-  return p && 'dataset' in p ? p.dataset : '';
-};
-
 function reach(run: PipelineRun, from: NodeId): Set<string> {
-  const columnsOf = new Map<string, string[]>();
-  for (const v of run.versions) columnsOf.set(v.dataset, v.schema.map((c) => `col:${v.dataset}.${c}`));
   const edges = run.emitted.edges.filter((e) => e.level === 'column' && e.status === 'confirmed' && e.kind !== 'execution' && e.kind !== 'informative');
   const seen = new Set<string>([from]);
   const queue: string[] = [from];
   while (queue.length > 0) {
     const n = queue.shift() as string;
-    for (const e of edges) {
-      if (e.from !== n) continue;
-      // Una dependencia de integración, filtro o control decide QUÉ FILAS existen en el destino: alcanza a todas sus columnas.
-      const targets = e.kind === 'value' ? [e.to] : (columnsOf.get(parseDataset(e.to)) ?? [e.to]);
-      for (const t of targets) if (!seen.has(t)) (seen.add(t), queue.push(t));
-    }
+    // Alcance EXACTO de las aristas de columna emitidas: la clave de grupo ya llega a cada medida de Gold por su propia
+    // arista `integration/group-key` (decisión de B-int 1), así que el arnés no ensancha a «todas las columnas del destino».
+    for (const e of edges) if (e.from === n && !seen.has(e.to)) (seen.add(e.to), queue.push(e.to));
   }
   seen.delete(from);
   return seen;
+}
+
+/** Otra ciudad distinta de la ACTUAL del cliente (última versión de CRM), para que la perturbación cambie el estado acumulado. */
+function otherCityOf(run: PipelineRun, key: string, fallback: readonly unknown[]): string | undefined {
+  const v = lastVersion(run, 'crm.clientes');
+  const ver = v === null ? undefined : run.versions.find((x) => x.dataset === 'crm.clientes' && x.version === v);
+  const rows = v === null ? undefined : run.tables[`crm.clientes@${v}`];
+  const kc = ver?.schema.indexOf('cliente') ?? -1;
+  const cc = ver?.schema.indexOf('ciudad') ?? -1;
+  const latest = rows && kc >= 0 && cc >= 0 ? rows : [];
+  const current = latest.find((r) => String(r[kc]) === key)?.[cc];
+  const pool = [...latest.map((r) => r[cc]), ...fallback];
+  return pool.find((x) => typeof x === 'string' && x !== current) as string | undefined;
 }
 
 /** Perturba un valor de cada columna de origen, reejecuta con el motor inyectado y compara con el grafo (I23, I3 completo). */
@@ -338,7 +448,9 @@ export function sensitivityCheck(run: PipelineRun, runPipeline: (config: Pipelin
   for (const t of targets) {
     const row = (t.source === 'ventas' ? v : c) as Record<string, unknown>;
     const old = row[t.column];
-    const value = typeof old === 'number' ? old + 1000 : `${String(old)}x`;
+    // La ciudad pasa a la de otro cliente (mueve ventas entre grupos y cambia los totales de Gold: ejerce la clave de grupo).
+    const otherCity = t.column === 'ciudad' ? otherCityOf(run, t.key, base.sources.clientes.rows.map((r) => r['ciudad'])) : undefined;
+    const value = typeof old === 'number' ? old + 1000 : otherCity !== undefined ? otherCity : `${String(old)}x`;
     const last = base.epochs.length === 0 ? 0 : base.epochs[base.epochs.length - 1].at;
     const change: Change = { kind: 'set-cell', source: t.source, row: { key: t.key }, column: t.column, value };
     const re = runPipeline({ ...base, epochs: [...base.epochs, { label: 'sensibilidad', at: last + 1000, changes: [change], reprocess: true }] });
@@ -362,6 +474,7 @@ export function sensitivityCheck(run: PipelineRun, runPipeline: (config: Pipelin
 function i23(run: PipelineRun, deps: InvariantDeps): InvariantResult {
   if (!deps.runPipeline) return NA('I23', 'sin runPipeline para reejecutar con perturbaciones');
   if (run.runs.some((r) => !r.evidencePresent)) return NA('I23', 'hay evidencia perdida: el linaje confirmado es incompleto por diseño');
+  if (run.runs.some((r) => !r.readsComplete)) return NA('I23', 'hay brechas de emisión (dependencia oculta): el linaje confirmado es incompleto por diseño');
   const rep = sensitivityCheck(run, deps.runPipeline);
   if (rep.perturbations === 0) return NA('I23', 'ninguna perturbación se pudo reejecutar');
   return verdict('I23', [...rep.unsound, ...rep.spurious], `${rep.perturbations} perturbación(es): cambios dentro del alcance y sin aristas espurias`);
@@ -388,19 +501,19 @@ export function check(run: PipelineRun, deps: InvariantDeps = {}): InvariantResu
     safe('I6', () => i6(run, q)),
     safe('I7', () => i7(run, q, deps)),
     safe('I8', () => i8(run, q)),
-    R('I9', 'pending', 'la repetición se comprueba en dl-b3-replay (stateAt ≡ pliegue de applyEvent); falta el reproductor de la interfaz'),
+    safe('I9', () => i9(run)),
     safe('I10', () => i10(run)),
     safe('I11', () => i11(run, deps)),
     safe('I12', () => i12(run)),
     safe('I13', () => i13(run, q)),
     safe('I14', () => i14(run)),
-    R('I15', 'pending', 'requiere el modelo de vista de la interfaz (B-int)'),
+    NA('I15', 'pendiente de la vista: «plan = evidencia» se prueba sobre el modelo de vista del Incremento C, que aún no existe'),
     safe('I16', () => i16(run)),
     safe('I17', () => i17(run)),
     safe('I18', () => i18(run, q)),
     safe('I19', () => i19(run, q)),
     safe('I20', () => i20(run, q)),
-    R('I21', 'pending', 'neutralidad: depende del contrato de B2 sobre el orden y el rol; sin definición operativa en B0'),
+    safe('I21', () => i21(run, q, deps)),
     safe('I22', () => i22(run)),
     safe('I23', () => i23(run, deps)),
   ];

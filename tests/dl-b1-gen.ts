@@ -107,6 +107,7 @@ export function genConfig(seed: number, over: Partial<GenParams> = {}): Pipeline
       catalog: { extra: [], remove: [] },
       evidenceLoss: p.withLoss ? [{ processId: 'integrate', epoch: 0 }] : [],
       emissionGaps: [],
+      restrictedToGold: false,
       inference: false,
     },
   };

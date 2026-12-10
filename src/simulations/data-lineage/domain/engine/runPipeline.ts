@@ -132,9 +132,9 @@ function simulate(cfg: PipelineConfig, hooks: EngineHooks | undefined): Omit<Pip
   let runCounter = 0;
 
   // Catálogo declarado: el pipeline nominal de la época 0 (y su clasificación), antes de ejecutar nada.
-  const nominal = nominalEdges(cfg.sources.ventas.schema, cfg.sources.clientes.schema, cfg.options.dimensionDedupe, cfg.rule);
+  const nominal = nominalEdges(cfg.sources.ventas.schema, cfg.sources.clientes.schema, cfg.options.dimensionDedupe, cfg.rule, cfg.options.restrictedToGold);
   propagateClasses(classes, nominal);
-  const nominalSchema = nominalSchemaOf(cfg.sources.ventas.schema, cfg.sources.clientes.schema);
+  const nominalSchema = nominalSchemaOf(cfg.sources.ventas.schema, cfg.sources.clientes.schema, cfg.options.restrictedToGold);
   const nominalDatasets = DATASET_IDS.flatMap((dataset) => {
     const schema = nominalSchema(dataset);
     return schema ? [{ dataset, schema }] : [];
@@ -189,7 +189,7 @@ function simulate(cfg: PipelineConfig, hooks: EngineHooks | undefined): Omit<Pip
 
     if (status === 'succeeded') {
       const scratch: { pairs?: JoinPairs } = {};
-      const env = { table: (d: DatasetId): Table | undefined => store.table(d), rule, policy: cfg.options.dedupePolicy, hooks };
+      const env = { table: (d: DatasetId): Table | undefined => store.table(d), rule, policy: cfg.options.dedupePolicy, hooks, restrictedToGold: cfg.options.restrictedToGold };
       for (const op of proc.ops) {
         const o = runOp(proc, op, env, scratch);
         outcomes.push(o);

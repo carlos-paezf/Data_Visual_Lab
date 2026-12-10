@@ -186,3 +186,46 @@ Notas de reparto:
 - La redacción (`REDACTION_MATRIX`) es pedagógica: los datos sintéticos viajan en el paquete de la aplicación.
 - Los límites son provisionales y no hay capacidad oficial hasta el benchmark.
 - `tests/dl-helpers.ts` es un fixture manual del escenario S0; no cubre E1–E8 ni los incidentes.
+
+## 10. Integración B-int (motor B1 + consultas B2 + dominio B3)
+
+### Acuerdos entre B1 y B2
+
+- **Procedencia por fila solo en la integración (`join`).** `RowProvenance` con `roleMasks` se emite únicamente para `join`; `validate`, `dedupe`, `project` y `aggregate` se reconstruyen por las aristas de columna y las disposiciones. La cadena de aportes busca primero a nivel Silver (exacta solo si cruza `aggregate` y `compute`) y después a nivel raw (cruza además `join`, `project`, `dedupe` y `validate`); `rootCause` exige una cadena hasta la fuente.
+- **Aristas `filter` hacia nodos `dec:`.** El filtro de una validación o deduplicación apunta al nodo de decisión de la fila (`dec:`), no a la tabla; el impacto potencial las recorre en la fase 1 sin ensanchar (la pertenencia de la propia fila la cubre el cierre por registros).
+- **Ejecuciones fallidas.** Una ejecución `failed` conserva sus eventos y versiones previas pero no emite aristas ni procedencia de las operaciones que no corrieron; `evidenceLoss` hace que la ejecución no emita nada y `readsComplete` pasa a `false` con `emissionGaps`.
+- **Reconciliación.** Una arista `declared` de una ejecución con `readsComplete = false` se concilia como discrepancia `unverifiable` (no `contradicted-by-run`); la métrica `incompleteReadRuns` es la alerta de linaje incompleto.
+
+### Cambios a B0 (contract.ts)
+
+Uno solo: `PipelineOptions.restrictedToGold: boolean` (por defecto `false`, `parsePipelineConfig` rechaza lo que no sea booleano). Con `true`, Gold proyecta `documento` (el mínimo del grupo) y la clasificación `restricted` llega a Gold por aristas `value`. Es la activación del incidente 10 (antes no tenía forma de emitirse en la configuración). Además, los límites que estaban en `engine/specs.ts` (`MAX_ABS`, `MAX_COLUMNS`, `MAX_EPOCHS`, `MAX_CHANGES_PER_EPOCH`, `MAX_STRING`, `MAX_SELECTORS`, `MAX_REASONS`, `MAX_TIME`) y la cota de texto del laboratorio (`MAX_LAB_STRING`) viven ahora en `limits.ts`; el motor y `lab.ts` sanean con ellas.
+
+### Clave de grupo
+
+La agregación emite `integration/group-key` desde `silver.ventas.ciudad` a `gold.ciudad` y también a cada medida de Gold (`total_cop`, `n_ventas` y, con `restrictedToGold`, `documento`): la clave decide en qué celda cae el valor. El catálogo declarado se construye con las mismas plantillas (`nominalEdges`), así que las contiene. El arnés de sensibilidad (I23) ya no ensancha las dependencias a todas las columnas del destino.
+
+### Incidentes 10 y 11 y parejas no combinables
+
+- **10:** `restrictedToGold = true`; el detector comprueba que no haya fuga a analista ni auditor (recorrido y eco de una hipótesis con un literal).
+- **11:** la activación retira la lectura de la emisión (`emissionGaps`) **y** la arista del catálogo declarado; el impacto potencial no la ve y el efectivo cambia (`falseNegatives ≠ ∅`, alerta `incompleteReadRuns`).
+- **Parejas no combinables** (`INCOMPATIBLE_PAIRS` en `incidents.ts`, con el motivo de cada una): 2+11, 4+12, 5+6, 6+11, 7+11, 7+12, 9+12 y 11+12. Son 8, no las 7 de la coplanificación: con las consultas reales 2+6 y 3+6 sí se combinan, y aparecen 2+11, 5+6 y 6+11. `dl-b3-incidents` comprueba que cada pareja listada se enmascara de verdad y que las otras 58 conservan su firma.
+
+### Neutralidad (I21, definición operativa)
+
+Un `set-cell` con el mismo valor que ya tiene la celda es un cambio nulo: su impacto efectivo es vacío. `duplicate-row` **no** es nulo. Reejecutar la misma configuración da la misma huella. Se prueba en `dl-bint-decisions` contra el motor real; es `not-evaluable` si la reejecución se rechaza (fuente retirada).
+
+### Matriz escenarios × invariantes (`dl-bint-matrix`)
+
+112 ejecuciones (S0, E1–E8, 3 variantes del incidente 4, 12 incidentes, 58 parejas combinables, 30 configuraciones del laboratorio) × I1–I23 = 2 576 celdas, con el motor y las consultas reales. Ninguna `fail`. I1–I14, I16–I20 e I22 pasan en las 112 filas. Las celdas `not-evaluable` y su motivo:
+
+| Invariante | Celdas | Motivo |
+|---|---|---|
+| I15 | 112 | «plan = evidencia» se prueba sobre el modelo de vista del Incremento C, que aún no existe |
+| I21 | 10 | la reejecución con el cambio nulo se rechaza porque la fuente está retirada (incidente 7) |
+| I23 | 29 | el linaje confirmado es incompleto por diseño: evidencia perdida (E6, incidente 6) o brechas de emisión (incidente 11) |
+
+I9 se cubre solo a nivel de dominio (`stateAt` ≡ pliegue de `applyEvent`, un paso por evento); el reproductor de la interfaz es del Incremento C.
+
+### Barril
+
+`domain/index.ts` exporta los contratos y los sub-barriles (`engine`, `data/scenario`, `graph`, `query`, `reference`, `incidents`, `lab`, `metrics`, `steps`, `replay`). La interfaz importa solo de él. `testing/` (ganchos de mutación) no se exporta.

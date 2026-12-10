@@ -207,6 +207,37 @@ function restrictedLiterals(run: PipelineRun): string[] {
 /* Definiciones                                                                                                       */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
+/**
+ * PAREJAS NO COMBINABLES. Dos incidentes «se enmascaran» cuando activar ambos hace que la firma de alguno ya no sea
+ * observable con la evidencia que el pipeline conserva. La lista es la que mide la integración REAL (motor B1 + consultas B2);
+ * la propuesta de la coplanificación (con consultas simuladas) contaba 2+6 y 3+6, que con las consultas reales sí se combinan,
+ * y no preveía 2+11, 5+6 ni 6+11. Cada par lleva su motivo; todas las demás parejas (58 de 66) se combinan y
+ * `dl-b3-matrix` las comprueba una a una.
+ */
+export interface IncompatiblePair {
+  readonly ids: readonly [number, number];
+  readonly reason: string;
+}
+export const INCOMPATIBLE_PAIRS: readonly IncompatiblePair[] = deepFreeze([
+  {
+    ids: [2, 11],
+    reason: 'una ejecución con lecturas no declaradas (11) impide afirmar que una arista declarada esté contradicha: pasa a `unverifiable` y la firma de 2 (`contradicted-by-run`) no se observa',
+  },
+  { ids: [4, 12], reason: 'la deriva de esquema (12) detiene la validación y deja omitida la integración: no hay join, ni multiplicidad que observar' },
+  { ids: [5, 6], reason: 'la causa raíz (5) reconstruye la cadena hasta el origen y atraviesa la integración, cuya evidencia se perdió (6): la consulta es `not-evaluable`' },
+  {
+    ids: [6, 11],
+    reason: 'sin procedencia por fila de la integración (6) el impacto potencial se ensancha a toda la columna y absorbe los falsos negativos que 11 necesita observar',
+  },
+  { ids: [7, 11], reason: 'con Ventas retirada (7) la última época falla en la ingesta: no hay una ejecución completa cuyo impacto efectivo contrastar con el potencial' },
+  { ids: [7, 12], reason: 'tras retirar Ventas (7) el renombre (12) no tiene fuente que alterar y el motor rechaza la configuración' },
+  { ids: [9, 12], reason: 'el renombre (12) hace fallar la validación antes de la deduplicación: no hay duplicados contradictorios que observar' },
+  { ids: [11, 12], reason: 'la deriva (12) detiene la validación y deja omitidas la integración y la agregación: no hay lectura que ocultar ni impacto efectivo que comparar' },
+] satisfies IncompatiblePair[]);
+
+/** Ids con los que `id` no se puede combinar (relación simétrica derivada de `INCOMPATIBLE_PAIRS`). */
+const conflictsOf = (id: number): readonly number[] => INCOMPATIBLE_PAIRS.flatMap((p) => (p.ids[0] === id ? [p.ids[1]] : p.ids[1] === id ? [p.ids[0]] : []));
+
 const claim = (key: string, expectation: string, holds: EvidenceClaim['holds'], standalone = false): EvidenceClaim => ({ key, expectation, standalone, holds });
 const isTrue = (v: EvidenceValue | undefined): boolean => v === true;
 const isFalse = (v: EvidenceValue | undefined): boolean => v === false;
@@ -218,7 +249,9 @@ const ABSENT = claim('present', 'la firma del incidente ya no es observable', is
 const S1: CatalogEdgeSpec = { from: 'tbl:silver.ventas', to: 'tbl:gold.ventas_ciudad', level: 'table', kind: 'value', role: 'aggregate' };
 const S2: CatalogEdgeSpec = { from: 'tbl:ventas.transacciones', to: 'tbl:gold.ventas_ciudad', level: 'table', kind: 'value', role: 'copy' };
 const S8: CatalogEdgeSpec = { from: 'tbl:gold.ventas_ciudad', to: 'tbl:silver.ventas', level: 'table', kind: 'value', role: 'copy' };
-const S10: CatalogEdgeSpec = { from: 'col:silver.ventas.documento', to: 'col:gold.ventas_ciudad.n_ventas', level: 'column', kind: 'value', role: 'copy' };
+/** Aristas de integración del catálogo declarado de la ejecución dada (incidente 11: se retiran del catálogo). */
+const integrationSpecs = (probe: PipelineRun | null): CatalogEdgeSpec[] =>
+  (probe?.catalog.edges ?? []).filter((e) => e.kind === 'integration').map((e) => ({ from: e.from, to: e.to, level: e.level, kind: e.kind, role: e.role }));
 
 const L_STALE_EPOCH = 'reproceso con T002 = 65 000';
 const L_ERROR_EPOCH = 'error de captura en T007';
@@ -242,7 +275,7 @@ const incident1: IncidentDefinition = {
   cause: 'Un proceso lee una tabla que el catálogo no declara.',
   impact: 'El catálogo subestima las dependencias: un análisis de impacto basado solo en él omitiría ese camino.',
   limits: 'Se simula retirando una arista del catálogo; no se analiza SQL (A13).',
-  conflictsWith: [],
+  conflictsWith: conflictsOf(1),
   activation: { summary: 'Se retira del catálogo la arista silver → gold, que la ejecución sí confirma.', apply: (c) => addCatalog(c, 'remove', S1) },
   evidence: [PRESENT, claim('notInCatalog', 'al menos una arista confirmada por la ejecución y ausente del catálogo, con aviso de discrepancia', atLeast(1))],
   detect: (input) => {
@@ -262,7 +295,7 @@ const incident2: IncidentDefinition = {
   cause: 'Nadie retiró del catálogo una dependencia vieja.',
   impact: 'Un análisis de impacto sobreestima el alcance: avisa de efectos que no existen.',
   limits: 'La contradicción se mide con la última ejecución exitosa con evidencia completa.',
-  conflictsWith: [6],
+  conflictsWith: conflictsOf(2),
   activation: { summary: 'El catálogo declara que Gold lee directamente de Ventas, algo que ninguna ejecución hace.', apply: (c) => addCatalog(c, 'extra', S2) },
   evidence: [PRESENT, claim('contradicted', 'una arista declarada sin respaldo de ninguna ejecución reciente', atLeast(1)), claim('provingRun', 'se muestra la ejecución que lo demuestra', (v) => typeof v === 'string' && v.length > 0)],
   detect: (input) => {
@@ -283,7 +316,7 @@ const incident3: IncidentDefinition = {
   cause: 'La consulta histórica resuelve «la última versión» de cada tabla en lugar de las versiones que registró la ejecución.',
   impact: 'Las contribuciones no reconstruyen el valor histórico (I5 lo detecta).',
   limits: 'El modo `naive-latest` existe solo para reproducir este incidente.',
-  conflictsWith: [6],
+  conflictsWith: conflictsOf(3),
   activation: {
     summary: 'Se reprocesa con T002 = 65 000 y la consulta histórica resuelve con la última versión (naive-latest).',
     resolution: 'naive-latest',
@@ -316,7 +349,7 @@ const incident4: IncidentDefinition = {
   cause: 'C01 aparece dos veces en CRM: el join multiplica sus ventas (fan-out).',
   impact: 'Bogotá 275 000 y Total 380 000; T001 contribuye dos veces, por dos caminos.',
   limits: 'La multiplicidad es declarada (I2): el motor la informa, no la oculta.',
-  conflictsWith: [12],
+  conflictsWith: conflictsOf(4),
   activation: {
     summary: 'C01 se duplica en la dimensión de clientes.',
     apply: (c) => {
@@ -336,7 +369,11 @@ const incident4: IncidentDefinition = {
     const epoch = lastOkEpoch(input.run);
     const fan = opSum(input.run, epoch, 'join', 'fanOutExtra');
     const contrib = ask(input, { kind: 'contributions', cell: TOTAL }, (d) => (isObj(d) && Array.isArray(d['contributions']) ? (d as unknown as { contributions: { source: { key: string }; multiplicity: number }[]; distinctSources: number }) : null));
-    const maxMult = contrib === null ? null : contrib.contributions.reduce((a, c) => Math.max(a, c.multiplicity), 0);
+    // «Aportes por clave de negocio»: con la cadena hasta el raw una fuente aporta con multiplicidad 2; si solo se llega a Silver
+    // (p. ej. evidencia perdida en la integración) son dos filas de Silver con la misma clave. En ambos casos T001 aporta dos veces.
+    const perKey = new Map<string, number>();
+    for (const c of contrib?.contributions ?? []) perKey.set(c.source.key, (perKey.get(c.source.key) ?? 0) + c.multiplicity);
+    const maxMult = contrib === null ? null : [...perKey.values()].reduce((a, n) => Math.max(a, n), 0);
     const t001 = contrib === null ? null : contrib.contributions.filter((c) => c.source.key === 'T001').reduce((a, c) => a + c.multiplicity, 0);
     return { present: fan !== null && fan >= 1 && maxMult !== null && maxMult >= 2, fanOutExtra: fan, maxMultiplicity: maxMult, total: totalOf(input.run), t001Aportes: t001, distinctSources: contrib?.distinctSources ?? null };
   },
@@ -352,7 +389,7 @@ const incident5: IncidentDefinition = {
   cause: 'Error de captura: T007 = 550 000 en lugar de 55 000.',
   impact: 'Cali, el Total, el Tablero y el Reporte quedan mal: la causa está dos pasos más arriba.',
   limits: 'La causa raíz se busca contra el valor de la versión base; sin referencia el motor no adivina.',
-  conflictsWith: [],
+  conflictsWith: conflictsOf(5),
   activation: { summary: 'Una época posterior captura T007 con 550 000 y reprocesa.', apply: (c) => appendEpoch(c, L_ERROR_EPOCH, [T007_TO_550K]) },
   evidence: [
     PRESENT,
@@ -393,7 +430,7 @@ const incident6: IncidentDefinition = {
   cause: 'Se pierde el registro de las ejecuciones de integración.',
   impact: 'Las aristas que solo respaldaba esa evidencia pasan de confirmadas a declaradas o desconocidas, con su motivo.',
   limits: 'Los valores no cambian: cambia cuánto se puede afirmar (I20: no se pierde ninguna arista).',
-  conflictsWith: [],
+  conflictsWith: conflictsOf(6),
   activation: {
     summary: 'Se pierde la evidencia de todas las ejecuciones de integración.',
     apply: (c, probe) => {
@@ -432,7 +469,7 @@ const incident7: IncidentDefinition = {
   cause: 'Se retira la fuente Ventas.',
   impact: 'La ingesta falla y el impacto descendente lista todo lo que depende de Ventas, hasta los consumidores.',
   limits: 'No se propagan borrados: es una falla de ingesta, no una eliminación de datos.',
-  conflictsWith: [11, 12],
+  conflictsWith: conflictsOf(7),
   activation: { summary: 'Una época posterior retira la fuente Ventas y reprocesa.', apply: (c) => appendEpoch(c, L_DROP_EPOCH, [{ kind: 'drop-source', source: 'ventas' }]) },
   evidence: [
     PRESENT,
@@ -463,7 +500,7 @@ const incident8: IncidentDefinition = {
   cause: 'El catálogo declara que Silver depende de Gold, que depende de Silver.',
   impact: 'Los recorridos deben terminar y el ciclo se informa con su camino (I8).',
   limits: 'El motor ejecutado es un DAG; el ciclo vive en los metadatos declarados.',
-  conflictsWith: [],
+  conflictsWith: conflictsOf(8),
   activation: { summary: 'Se declara la arista gold → silver, que cierra un ciclo.', apply: (c) => addCatalog(c, 'extra', S8) },
   evidence: [
     PRESENT,
@@ -490,7 +527,7 @@ const incident9: IncidentDefinition = {
   cause: 'Llega un reenvío de T001 con un importe distinto.',
   impact: 'Solo una copia contribuye; la otra queda como evidencia `duplicate-of` con conflicto, y nada se descarta en silencio.',
   limits: 'La política (keep-first o keep-last) decide qué valor contribuye; el agregado cambia si el contenido difiere.',
-  conflictsWith: [12],
+  conflictsWith: conflictsOf(9),
   activation: {
     summary: 'Se añade un reenvío de T001 con 90 000.',
     apply: (c) => {
@@ -528,32 +565,36 @@ const incident10: IncidentDefinition = {
   key: 'restricted-propagation',
   title: 'Propagación de un atributo restringido',
   preconditions: '`documento` está clasificado como restringido y llega a Silver.',
-  cause: 'Se declara que `documento` se copia hasta Gold.',
-  impact: 'La clasificación se propaga por aristas `value`: Gold queda restringido; el rol analista ve «columna restringida» y nunca el valor.',
-  limits: 'La redacción es pedagógica, no una medida de seguridad (A6). Se declara con una arista de catálogo hacia una columna de Gold existente.',
-  conflictsWith: [],
-  activation: { summary: 'El catálogo declara una copia de `documento` hacia una columna de Gold.', apply: (c) => addCatalog(c, 'extra', S10) },
+  cause: 'El pipeline proyecta `documento` hasta Gold (`PipelineOptions.restrictedToGold`): el motor lo calcula y emite la arista `value` silver → gold.',
+  impact: 'La clasificación se propaga por aristas `value`: Gold queda restringido; el rol analista ve «columna restringida» y nunca el valor, y el auditor solo la máscara.',
+  limits: 'La redacción es pedagógica, no una medida de seguridad (A6). En Gold `documento` es el mínimo del grupo (un representante), no una agregación de negocio.',
+  conflictsWith: conflictsOf(10),
+  activation: { summary: 'El pipeline proyecta `documento` hasta Gold (restrictedToGold).', apply: (c) => withOptions(c, { restrictedToGold: true }) },
   evidence: [
     PRESENT,
     claim('restrictedInGold', 'hay nodos restringidos aguas abajo, en Gold', atLeast(1)),
     claim('leakToAnalista', 'el rol analista nunca ve un valor restringido', isFalse),
+    claim('leakToAuditor', 'el rol auditor nunca ve un valor restringido completo (solo la máscara)', isFalse),
   ],
   detect: (input) => {
     const q: Q = { kind: 'downstream', from: formatColumnId('silver.ventas', 'documento'), levels: ['column'], kinds: ['value'], maxDepth: 4 };
     const asCustodian = ask(input, q, (d) => (isObj(d) && Array.isArray(d['reached']) ? (d['reached'] as { node: { dataset?: string; classification?: string } }[]) : null));
     const restricted = asCustodian === null ? null : asCustodian.filter((x) => x.node.dataset?.startsWith('gold.') === true && x.node.classification === 'restricted').length;
-    let leak: boolean | null = null;
-    try {
-      const r = input.deps.queryLineage(input.run, q, { role: 'analista', resolution: input.resolution });
-      const text = JSON.stringify(r);
-      leak = restrictedLiterals(input.run).some((lit) => text.includes(lit));
-    } catch {
-      leak = null;
-    }
-    return { present: restricted !== null && restricted >= 1, restrictedInGold: restricted, leakToAnalista: leak };
+    const leakFor = (role: Role): boolean | null => {
+      try {
+        const lits = restrictedLiterals(input.run);
+        // Además del recorrido, una consulta que repite un literal restringido (el eco de una hipótesis): es donde una fuga se vería.
+        const echo: Q[] = lits.length === 0 ? [] : [{ kind: 'impact', change: { kind: 'set-cell', source: 'clientes', row: { key: 'C01' }, column: 'documento', value: lits[0] }, mode: 'potential' }];
+        const text = JSON.stringify([q, ...echo].map((x) => input.deps.queryLineage(input.run, x, { role, resolution: input.resolution })));
+        return lits.some((lit) => text.includes(lit));
+      } catch {
+        return null;
+      }
+    };
+    return { present: restricted !== null && restricted >= 1, restrictedInGold: restricted, leakToAnalista: leakFor('analista'), leakToAuditor: leakFor('auditor') };
   },
-  recovery: { summary: 'Se retira la columna declarada en Gold.', apply: (c) => dropCatalog(c, 'extra', S10) },
-  recoveryEvidence: [ABSENT, claim('restrictedInGold', 'ya no hay nodos restringidos en Gold', eq(0)), claim('leakToAnalista', 'sin fuga', isFalse)],
+  recovery: { summary: 'Gold deja de proyectar `documento` (restrictedToGold = false).', apply: (c) => withOptions(c, { restrictedToGold: false }) },
+  recoveryEvidence: [ABSENT, claim('restrictedInGold', 'ya no hay nodos restringidos en Gold', eq(0)), claim('leakToAnalista', 'sin fuga', isFalse), claim('leakToAuditor', 'sin fuga', isFalse)],
 };
 
 const incident11: IncidentDefinition = {
@@ -563,15 +604,18 @@ const incident11: IncidentDefinition = {
   preconditions: 'Las ejecuciones declaran exhaustivamente lo que leen.',
   cause: 'Un proceso lee sin emitir las aristas de integración (dependencia dinámica).',
   impact: 'El impacto efectivo supera al potencial: `falseNegatives ≠ ∅` indica linaje incompleto.',
-  limits: 'La brecha se simula con `emissionGaps`; el cálculo es el mismo, solo se deja de emitir.',
-  conflictsWith: [7, 12],
+  limits: 'La brecha se simula con `emissionGaps` y retirando esas aristas del catálogo declarado; el cálculo es el mismo, solo se deja de emitir y de declarar.',
+  conflictsWith: conflictsOf(11),
   activation: {
-    summary: 'La integración y la agregación calculan igual pero no emiten sus aristas de integración.',
+    summary: 'La integración y la agregación calculan igual pero no emiten sus aristas de integración, y el catálogo declarado tampoco las conoce.',
     apply: (c, probe) => {
       const sels = runsWithOp(probe, ['join', 'aggregate']);
       const have = new Set(c.options.emissionGaps.map((g) => `${selKey(g)}/${g.kind}`));
       const gaps: EmissionGap[] = sels.map((s) => ({ ...s, kind: 'integration' as const })).filter((g) => !have.has(`${selKey(g)}/${g.kind}`));
-      return withOptions(c, { emissionGaps: [...c.options.emissionGaps, ...gaps] });
+      // Dependencia realmente oculta: sin emisión Y sin declaración. Si el catálogo la siguiera declarando, el grafo conciliado
+      // la mostraría como `declared` y el impacto potencial la vería.
+      const remove = integrationSpecs(probe).filter((s) => !c.options.catalog.remove.some((r) => sameSpec(r, s)));
+      return withOptions({ ...c }, { emissionGaps: [...c.options.emissionGaps, ...gaps], catalog: { ...c.options.catalog, remove: [...c.options.catalog.remove, ...remove] } });
     },
   },
   evidence: [PRESENT, claim('falseNegatives', 'el impacto efectivo contiene celdas que el potencial no alcanzó', atLeast(1)), claim('incompleteReadRuns', 'hay ejecuciones con lecturas no declaradas', atLeast(1))],
@@ -581,10 +625,13 @@ const incident11: IncidentDefinition = {
     return { present: impact !== null && impact.length >= 1 && incomplete >= 1, falseNegatives: impact === null ? null : impact.length, incompleteReadRuns: incomplete };
   },
   recovery: {
-    summary: 'Se emite la lectura: se retiran las brechas de emisión.',
+    summary: 'Se emite la lectura y se declara de nuevo: se retiran las brechas de emisión y las aristas de integración quitadas del catálogo.',
     apply: (c, probe) => {
       const sels = new Set(runsWithOp(probe, ['join', 'aggregate']).map((s) => s.processId));
-      return withOptions(c, { emissionGaps: c.options.emissionGaps.filter((g) => !sels.has(g.processId)) });
+      return withOptions(c, {
+        emissionGaps: c.options.emissionGaps.filter((g) => !sels.has(g.processId)),
+        catalog: { ...c.options.catalog, remove: c.options.catalog.remove.filter((s) => s.kind !== 'integration') },
+      });
     },
   },
   recoveryEvidence: [ABSENT, claim('falseNegatives', 'ya no hay falsos negativos', eq(0))],
@@ -598,7 +645,7 @@ const incident12: IncidentDefinition = {
   cause: 'La fuente renombra `importe_cop` a `monto_cop` (E5).',
   impact: 'La validación falla con `column-not-found`; el resto queda omitido y Gold e indicadores quedan desactualizados. El motor no adivina el renombre.',
   limits: 'La inferencia `rename-position` solo sugiere; nunca se aplica al motor.',
-  conflictsWith: [4, 7, 9, 11],
+  conflictsWith: conflictsOf(12),
   activation: {
     summary: 'Una época posterior renombra la columna de importe y se activa la inferencia.',
     apply: (c) => withOptions(appendEpoch(c, L_DRIFT_EPOCH, [{ kind: 'rename-column', source: 'ventas', from: 'importe_cop', to: 'monto_cop' }]), { inference: true }),
@@ -684,7 +731,10 @@ export function comboProblem(ids: readonly number[]): string | null {
   }
   for (const id of ids) {
     const clash = (incidentById(id) as IncidentDefinition).conflictsWith.find((o) => seen.has(o));
-    if (clash !== undefined) return `los incidentes ${id} y ${clash} se enmascaran entre sí y no se combinan`;
+    if (clash !== undefined) {
+      const pair = INCOMPATIBLE_PAIRS.find((p) => p.ids.includes(id) && p.ids.includes(clash));
+      return `los incidentes ${id} y ${clash} se enmascaran entre sí y no se combinan${pair ? `: ${pair.reason}` : ''}`;
+    }
   }
   return null;
 }

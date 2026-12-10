@@ -94,19 +94,14 @@ function duplicatesOf(p: RowProvenance, slot: number): Map<number, number[]> {
   return out;
 }
 
-function isExcludedSomewhere(run: PipelineRun, prov: ReadonlyMap<string, readonly RowProvenance[]>, ds: DatasetId, version: number, ordinal: number): boolean {
+function isExcludedSomewhere(prov: ReadonlyMap<string, readonly RowProvenance[]>, ds: DatasetId, version: number, ordinal: number): boolean {
   for (const p of prov.get(`${ds}@${version}`) ?? []) {
-    p.inputs.forEach((inp, s) => {
-      void inp;
-      void s;
-    });
     for (let s = 0; s < p.inputs.length; s++) {
       if (p.inputs[s].dataset !== ds || p.inputs[s].version !== version) continue;
       const d = p.dispositions[s]?.[ordinal - 1];
       if (d && d.kind !== 'passed') return true;
     }
   }
-  void run;
   return false;
 }
 
@@ -145,7 +140,7 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
       if (ordinal === null) return invalid('la fila no existe en la fuente');
       row = { dataset: srcDs, version: srcVersion.version, ordinal };
     }
-    const widen = change.kind === 'rename-column' || change.kind === 'drop-source' || change.kind === 'duplicate-row' || (row !== null && isExcludedSomewhere(run, idx.prov.byInput, row.dataset, row.version, row.ordinal));
+    const widen = change.kind === 'rename-column' || change.kind === 'drop-source' || change.kind === 'duplicate-row' || (row !== null && isExcludedSomewhere(idx.prov.byInput, row.dataset, row.version, row.ordinal));
     seeds = { nodes, initialFlag: widen ? 1 : 0, row, wholeSource: change.kind === 'rename-column' || change.kind === 'drop-source' ? srcDs : null };
   } else {
     return invalid('el cambio no es válido');
@@ -198,10 +193,8 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
     const a = seen[n * 2] === 1;
     const b = seen[n * 2 + 1] === 1;
     if (!a && !b) continue;
-    if (seedIdx.has(n) && !(b && seeds.initialFlag === 0) && !(a && seeds.initialFlag === 1 && false)) {
-      // Las semillas no son «alcanzadas» salvo que otro camino vuelva a ellas con la otra bandera.
-      if (!(seen[n * 2 + (1 - seeds.initialFlag)] === 1)) continue;
-    }
+    // Las semillas no son «alcanzadas» salvo que otro camino vuelva a ellas con la otra bandera.
+    if (seedIdx.has(n) && !(b && seeds.initialFlag === 0) && seen[n * 2 + (1 - seeds.initialFlag)] !== 1) continue;
     reach.set(n, { nl: b, mask: (a ? mask[n * 2] : 0) | (b ? mask[n * 2 + 1] : 0) });
   }
   const datasetReach = new Map<DatasetId, Reach>();
@@ -216,14 +209,11 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
   }
   if (seeds.wholeSource) datasetReach.set(seeds.wholeSource, { nl: true, mask: datasetReach.get(seeds.wholeSource)?.mask ?? 0 });
   if (seeds.row) datasetReach.delete(seeds.row.dataset);
-  if (seeds.row && !seeds.wholeSource) {
-    // el dataset de la fila semilla se informa por la propia fila (más abajo)
-  }
 
   // Borrar una fila desplaza las ocurrencias posteriores de la misma clave: sus identidades (clave#ocurrencia) cambian.
   const shifted: number[] = [];
   if (seeds.row && change.kind === 'delete-row') {
-    const keys = rowKeys(run, lk.versionByKey.get(`@`) as NonNullable<typeof srcVersion>);
+    const keys = rowKeys(run, srcVersion as NonNullable<typeof srcVersion>);
     const k0 = keys[seeds.row.ordinal - 1];
     for (let o = seeds.row.ordinal + 1; o <= keys.length; o++) if (keys[o - 1] === k0) shifted.push(o);
   }
@@ -279,18 +269,12 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
   for (const [ds, v] of lk.latest) if (DATASET_KIND_OF[ds] !== 'source' && DATASET_KIND_OF[ds] !== 'consumer') rowsTotal += v.rowCount;
 
   const rowEntries: { ds: DatasetId; v: number; o: number; narrowing: 'record' | 'column-wide'; kinds: number }[] = [];
-  const pushRow = (ds: DatasetId, v: number, o: number, narrowing: 'record' | 'column-wide', kinds: number): void => {
-    const k = `${ds}@${v}#${o}`;
-    if (rowEntries.some(() => false)) return;
-    rowEntries.push({ ds, v, o, narrowing, kinds });
-    void k;
-  };
   const seenRow = new Set<string>();
   const addRow = (ds: DatasetId, v: number, o: number, narrowing: 'record' | 'column-wide', kinds: number): void => {
     const k = `${ds}@${v}#${o}`;
     if (seenRow.has(k)) return;
     seenRow.add(k);
-    pushRow(ds, v, o, narrowing, kinds);
+    rowEntries.push({ ds, v, o, narrowing, kinds });
   };
   if (seeds.row) addRow(seeds.row.dataset, seeds.row.version, seeds.row.ordinal, 'record', 0);
   if (seeds.row) for (const o of shifted) addRow(seeds.row.dataset, seeds.row.version, o, 'record', 0);

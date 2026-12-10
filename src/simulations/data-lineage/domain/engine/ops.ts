@@ -16,6 +16,8 @@ import { runValidate } from './validate';
 import type { OpSpec, ProcessSpec } from './specs';
 
 export interface OpEnv {
+  /** Incidente 10: Gold conserva documento. */
+  readonly restrictedToGold: boolean;
   readonly table: (dataset: ProcessSpec['inputs'][number]) => Table | undefined;
   readonly rule: RuleSpec;
   readonly policy: DedupePolicy;
@@ -78,7 +80,7 @@ export function runOp(proc: ProcessSpec, op: OpSpec, env: OpEnv, scratch: { pair
       return runProject(op, proc.outputs[0], scratch.pairs, t0, dim);
     }
     case 'aggregate':
-      return runAggregate(op, proc.inputs[0], proc.outputs[0], t0);
+      return runAggregate(op, proc.inputs[0], proc.outputs[0], t0, env.restrictedToGold);
     case 'compute':
       return runIndicator(op, proc.inputs[0], op.name === 'total' ? proc.outputs[0] : proc.outputs[1], t0);
     case 'consume':

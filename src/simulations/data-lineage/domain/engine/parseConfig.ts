@@ -26,9 +26,9 @@ import type {
   SourceVersion,
 } from '../contract';
 import { isValidColumnName, parseNodeId } from '../ids';
-import { MAX_CATALOG_EDGES, MAX_SOURCE_ROWS_EXPERIMENTAL } from '../limits';
+import { MAX_ABS, MAX_CATALOG_EDGES, MAX_CHANGES_PER_EPOCH, MAX_COLUMNS, MAX_EPOCHS, MAX_REASONS, MAX_SELECTORS, MAX_SOURCE_ROWS_EXPERIMENTAL, MAX_STRING, MAX_TIME } from '../limits';
 import type { ConfigParseResult } from '../types';
-import { MAX_ABS, MAX_CHANGES_PER_EPOCH, MAX_COLUMNS, MAX_EPOCHS, MAX_REASONS, MAX_SELECTORS, MAX_STRING, MAX_TIME, PROCESS_IDS } from './specs';
+import { PROCESS_IDS } from './specs';
 
 type Obj = Readonly<Record<string, unknown>>;
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
@@ -355,6 +355,7 @@ function options(c: Ctx, v: unknown, maxEpoch: number): Parsed<PipelineOptions> 
     catalog: { extra: [], remove: [] },
     evidenceLoss: [],
     emissionGaps: [],
+    restrictedToGold: false,
     inference: false,
   };
   if (v === undefined) {
@@ -399,6 +400,7 @@ function options(c: Ctx, v: unknown, maxEpoch: number): Parsed<PipelineOptions> 
     );
   const dimensionDedupe = bool('dimensionDedupe');
   const inference = bool('inference');
+  const restrictedToGold = bool('restrictedToGold');
   let extra: readonly CatalogEdgeSpec[] = [];
   let remove: readonly CatalogEdgeSpec[] = [];
   if (v.catalog === undefined) c.adjustments.push('options.catalog omitido: catálogo sin deriva');
@@ -435,7 +437,7 @@ function options(c: Ctx, v: unknown, maxEpoch: number): Parsed<PipelineOptions> 
       emissionGaps = out;
     }
   }
-  return ok ? { dedupePolicy, dimensionDedupe, catalog: { extra, remove }, evidenceLoss, emissionGaps, inference } : FAIL;
+  return ok ? { dedupePolicy, dimensionDedupe, catalog: { extra, remove }, evidenceLoss, emissionGaps, restrictedToGold, inference } : FAIL;
 }
 
 function epochs(c: Ctx, v: unknown, floor: number): Parsed<readonly Epoch[]> {

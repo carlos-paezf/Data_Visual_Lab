@@ -1,22 +1,11 @@
 /**
- * Especificación estática del pipeline (línea B1): procesos, operaciones, esquemas fijos y cotas de validación.
+ * Especificación estática del pipeline (línea B1): procesos, operaciones, esquemas fijos. Las cotas de validación viven en ../limits.
  *
  * El pipeline es el de la spec §4.2: dos ingestas, validación, deduplicación, integración (join + project), agregación,
  * indicadores y consumo. La variante `dimensionDedupe` añade el proceso `dedupe-clientes` y cambia la dimensión del join
  * de `raw.clientes` a `dedup.clientes` (recuperación del incidente 4).
  */
 import type { DatasetId, OperationKind } from '../contract';
-
-/* Cotas de validación (hostilidad): todo lo que excede una cota se RECHAZA con motivo, nunca se trunca en silencio. */
-/** Valor absoluto máximo de un entero de entrada: garantiza que SUM de 10 000 filas queda en el rango seguro (I14). */
-export const MAX_ABS = 1_000_000_000;
-export const MAX_COLUMNS = 32;
-export const MAX_EPOCHS = 8;
-export const MAX_CHANGES_PER_EPOCH = 64;
-export const MAX_STRING = 256;
-export const MAX_SELECTORS = 64;
-export const MAX_REASONS = 24;
-export const MAX_TIME = 1_000_000_000_000;
 
 export const PROCESS_IDS = [
   'ingest-crm',
@@ -46,6 +35,9 @@ export interface ProcessSpec {
 /** Esquemas fijos de las capas derivadas (spec A6: `project` de Silver ampliado; Gold con SUM y COUNT). */
 export const SILVER_SCHEMA = ['txn', 'cliente_id', 'importe_cop', 'fecha', 'mes', 'ciudad', 'documento'] as const;
 export const GOLD_SCHEMA = ['ciudad', 'total_cop', 'n_ventas'] as const;
+/** Gold con PipelineOptions.restrictedToGold (incidente 10): añade documento (el mínimo del grupo; atributo restringido). */
+export const GOLD_SCHEMA_RESTRICTED = ['ciudad', 'total_cop', 'n_ventas', 'documento'] as const;
+export const goldSchemaOf = (restrictedToGold: boolean): readonly string[] => (restrictedToGold ? GOLD_SCHEMA_RESTRICTED : GOLD_SCHEMA);
 export const IND_TOTAL_SCHEMA = ['total_cop'] as const;
 export const IND_CITY_SCHEMA = ['ciudad', 'total_cop'] as const;
 

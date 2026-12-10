@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { SCENARIO_IDS, SCENARIOS } from '../src/simulations/data-lineage/domain/data/scenario';
 import type { PipelineRun } from '../src/simulations/data-lineage/domain/types';
-import { fakeQueryLineage } from './dl-b3-doubles';
+import { realQueryLineage as queryLineage } from './dl-bint-deps';
 import { miniRun } from './dl-helpers';
 import { check, failures, INVARIANT_IDS } from './dl-b3-invariants';
 
-const DEPS = { queryLineage: fakeQueryLineage, runPipeline: (c: Parameters<typeof runPipeline>[0]) => runPipeline(c) };
+const DEPS = { queryLineage, runPipeline: (c: Parameters<typeof runPipeline>[0]) => runPipeline(c) };
 const real = (id: (typeof SCENARIO_IDS)[number]): PipelineRun => {
   const r = runPipeline(SCENARIOS[id]);
   if (r.status !== 'ok') throw new Error(id);
@@ -20,16 +20,16 @@ describe('arnés de invariantes', () => {
     expect(check(miniRun()).map((r) => r.id)).toEqual(INVARIANT_IDS);
   });
 
-  it('sin dependencias: lo puro pasa y el resto es not-evaluable o pending, nunca pass', () => {
+  it('sin dependencias: lo puro pasa y el resto es not-evaluable, nunca pass', () => {
     const rs = check(miniRun());
     expect(failures(rs)).toEqual([]);
-    for (const id of ['I2', 'I3', 'I4', 'I10', 'I12', 'I14', 'I16', 'I17', 'I22']) expect(byId(rs, id).status, `${id} ${byId(rs, id).detail}`).toBe('pass');
+    for (const id of ['I2', 'I3', 'I4', 'I10', 'I12', 'I9', 'I14', 'I16', 'I17', 'I22']) expect(byId(rs, id).status, `${id} ${byId(rs, id).detail}`).toBe('pass');
     for (const id of ['I1', 'I5', 'I6', 'I7', 'I8', 'I11', 'I18', 'I19', 'I20', 'I23']) expect(byId(rs, id).status, id).toBe('not-evaluable');
-    for (const id of ['I9', 'I15', 'I21']) expect(byId(rs, id).status).toBe('pending');
+    for (const id of ['I15', 'I21']) expect(byId(rs, id).status, id).toBe('not-evaluable');
   });
 
   for (const id of SCENARIO_IDS) {
-    it(`motor real, escenario ${id}: ningún invariante falla con el motor y el doble de consultas`, () => {
+    it(`motor real, escenario ${id}: ningún invariante falla con el motor y las consultas reales`, () => {
       const rs = check(real(id), DEPS);
       expect(failures(rs).map((f) => `${f.id}: ${f.detail}`)).toEqual([]);
     });

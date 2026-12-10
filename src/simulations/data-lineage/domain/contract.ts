@@ -275,6 +275,8 @@ export interface PipelineOptions {
   /** Ejecuciones cuya evidencia se pierde (E6, incidente 6): su `RunRecord.evidencePresent` pasa a `false`. */
   readonly evidenceLoss: readonly RunSelector[];
   readonly emissionGaps: readonly EmissionGap[];
+  /** Incidente 10: documento (restringido) se proyecta hasta Gold; la clasificación `restricted` se propaga por aristas `value`. */
+  readonly restrictedToGold: boolean;
   /** Activa la inferencia declarada de aristas (`infer:*`). Nunca modifica el cálculo del motor. */
   readonly inference: boolean;
 }

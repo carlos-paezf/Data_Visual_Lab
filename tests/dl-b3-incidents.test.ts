@@ -1,18 +1,20 @@
 /**
  * Incidentes (§4.4 y A8): 12 incidentes con activación, evidencia, detector y recuperación. El motor es el real (B1,
- * inyectado); las consultas son el doble de pruebas `fakeQueryLineage` (B2 aún no integrada). Las firmas se comprueban
+ * inyectado) y las consultas son el `queryLineage` REAL de B2 (integración B-int; solo los casos de robustez inyectan
+ * consultas que fallan a propósito). Las firmas se comprueban
  * en solitario y combinadas de dos en dos o más.
  */
 import { describe, expect, it } from 'vitest';
 import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { SCENARIOS } from '../src/simulations/data-lineage/domain/data/scenario';
-import { comboProblem, INCIDENT_IDS, INCIDENT_KEYS, INCIDENTS, incidentById, IncidentInapplicable, runIncident, runIncidentCombo } from '../src/simulations/data-lineage/domain/incidents';
-import type { IncidentDeps } from '../src/simulations/data-lineage/domain/incidents';
+import { comboProblem, INCIDENT_IDS, INCIDENT_KEYS, INCIDENTS, INCOMPATIBLE_PAIRS, incidentById, IncidentInapplicable, runIncident, runIncidentCombo } from '../src/simulations/data-lineage/domain/incidents';
+import type { IncidentDeps, Resolution } from '../src/simulations/data-lineage/domain/incidents';
 import { canonicalStringify } from '../src/simulations/data-lineage/domain/util/canonical';
 import type { PipelineConfig } from '../src/simulations/data-lineage/domain/contract';
-import { fakeQueryLineage } from './dl-b3-doubles';
+import type { PipelineRun } from '../src/simulations/data-lineage/domain/types';
+import { realQueryLineage as queryLineage, runReal } from './dl-bint-deps';
 
-const DEPS: IncidentDeps = { runPipeline, queryLineage: fakeQueryLineage };
+const DEPS: IncidentDeps = { runPipeline, queryLineage };
 const BASE = SCENARIOS.S0;
 
 const SPEC_KEYS = ['missing-dependency', 'stale-lineage', 'wrong-version', 'join-duplication', 'propagated-error', 'evidence-loss', 'source-removed', 'cyclic-dependency', 'conflicting-duplicate', 'restricted-propagation', 'hidden-dependency', 'schema-drift'];
@@ -86,11 +88,11 @@ describe('combinaciones', () => {
       }
     }
     expect(bad).toEqual([]);
-    expect(ok).toBe(59); // 66 parejas − 7 que se enmascaran (2+6, 3+6, 4+12, 7+11, 7+12, 9+12, 11+12)
+    expect(ok).toBe(58); // 66 parejas − 8 que se enmascaran con las consultas reales (INCOMPATIBLE_PAIRS)
   });
 
   it('tres y cuatro a la vez, y todos los compatibles', () => {
-    for (const ids of [[1, 4, 8], [2, 3, 9, 10], [4, 6, 11], [3, 5, 8, 9, 10, 11], [1, 4, 5, 6, 8, 9, 10]]) {
+    for (const ids of [[1, 4, 8], [2, 3, 9, 10], [4, 6, 8], [3, 5, 8, 9, 10, 11], [1, 2, 3, 4, 6, 8, 9, 10], [1, 3, 4, 5, 8, 9, 10, 11]]) {
       const r = runIncidentCombo(ids, DEPS, BASE);
       expect(r.status === 'ok' && r.consistent, `${ids.join('+')} ${r.status === 'ok' ? '' : r.reason}`).toBe(true);
     }
@@ -103,6 +105,7 @@ describe('combinaciones', () => {
     const r = runIncidentCombo([7, 12], DEPS, BASE);
     expect(r.status).toBe('invalid');
     expect(comboProblem([7, 12])).toMatch(/enmascaran/);
+    expect(comboProblem([12, 7])).toMatch(/Ventas/); // el motivo del par viaja en el mensaje
   });
 
   it('el orden de los ids no importa', () => {
@@ -116,9 +119,9 @@ describe('combinaciones', () => {
 describe('robustez con dobles que fallan', () => {
   it('nunca lanza: un motor que rechaza, que lanza o consultas que lanzan son resultados con motivo', () => {
     const d4 = incidentById(4)!;
-    const rejecting: IncidentDeps = { runPipeline: () => ({ status: 'rejected', reasons: ['x'] }), queryLineage: fakeQueryLineage };
+    const rejecting: IncidentDeps = { runPipeline: () => ({ status: 'rejected', reasons: ['x'] }), queryLineage };
     expect(runIncident(d4, rejecting, BASE).status).toBe('error');
-    const throwing: IncidentDeps = { runPipeline: () => { throw new Error('boom'); }, queryLineage: fakeQueryLineage };
+    const throwing: IncidentDeps = { runPipeline: () => { throw new Error('boom'); }, queryLineage };
     expect(runIncident(d4, throwing, BASE).status).toBe('error');
     expect(runIncidentCombo([4], throwing, BASE).status).toBe('error');
     const blindQueries: IncidentDeps = { runPipeline, queryLineage: (() => { throw new Error('boom'); }) as never };
@@ -145,5 +148,60 @@ describe('robustez con dobles que fallan', () => {
   it('los mensajes de evidencia no contienen valores restringidos (I13)', () => {
     const text = JSON.stringify(INCIDENTS.map((d) => runIncident(d, DEPS, BASE)));
     expect(text).not.toMatch(/9001000\d\d/);
+  });
+});
+
+describe('parejas no combinables (INCOMPATIBLE_PAIRS)', () => {
+  /** Combina SIN consultar `comboProblem`: activa en orden, recupera en orden inverso y mide la firma de cada incidente. */
+  function forced(ids: readonly number[]): { visible: boolean; error: string | null } {
+    try {
+      const defs = ids.map((i) => incidentById(i)!);
+      let config = BASE;
+      let probe = runReal(config);
+      for (const d of defs) {
+        config = d.activation.apply(config, probe);
+        probe = runReal(config);
+      }
+      const act = probe;
+      const holds = (d: NonNullable<ReturnType<typeof incidentById>>, claims: typeof d.evidence, run: PipelineRun, res: Resolution): boolean => {
+        const ev = d.detect({ run, deps: DEPS, role: 'custodio', resolution: res });
+        return claims.filter((c) => !c.standalone).every((c) => c.holds(ev[c.key], ev));
+      };
+      const seen = defs.every((d) => holds(d, d.evidence, act, d.activation.resolution ?? 'run-recorded'));
+      for (const d of [...defs].reverse()) {
+        config = d.recovery.apply(config, probe);
+        probe = runReal(config);
+      }
+      const gone = defs.every((d) => holds(d, d.recoveryEvidence, probe, d.recovery.resolution ?? 'run-recorded'));
+      return { visible: seen && gone, error: null };
+    } catch (e) {
+      return { visible: false, error: e instanceof Error ? e.message : 'fallo' };
+    }
+  }
+
+  it('son 8, cada una con motivo, y la relación de conflicto es simétrica', () => {
+    expect(INCOMPATIBLE_PAIRS).toHaveLength(8);
+    for (const p of INCOMPATIBLE_PAIRS) {
+      expect(p.ids[0]).toBeLessThan(p.ids[1]);
+      expect(p.reason.length, p.ids.join('+')).toBeGreaterThan(40);
+      expect(incidentById(p.ids[0])!.conflictsWith).toContain(p.ids[1]);
+      expect(incidentById(p.ids[1])!.conflictsWith).toContain(p.ids[0]);
+      expect(comboProblem([p.ids[0], p.ids[1]])).toContain(p.reason);
+    }
+    expect(new Set(INCOMPATIBLE_PAIRS.map((p) => p.ids.join('+'))).size).toBe(8);
+  });
+
+  it('cada pareja documentada se enmascara de verdad con el motor y las consultas reales (la lista no es una opinión)', () => {
+    for (const p of INCOMPATIBLE_PAIRS) {
+      const r = forced(p.ids);
+      expect(r.visible, `${p.ids.join('+')} ${r.error ?? ''}`).toBe(false);
+    }
+  });
+
+  it('ninguna otra pareja se enmascara: las 58 restantes conservan su firma (2+6 y 3+6 ya no son conflicto)', () => {
+    const documented = new Set(INCOMPATIBLE_PAIRS.map((p) => p.ids.join('+')));
+    const masked: string[] = [];
+    for (let a = 1; a <= 12; a++) for (let b = a + 1; b <= 12; b++) if (!documented.has(`${a}+${b}`) && !forced([a, b]).visible) masked.push(`${a}+${b}`);
+    expect(masked).toEqual([]);
   });
 });

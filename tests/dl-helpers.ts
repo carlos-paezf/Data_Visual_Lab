@@ -117,6 +117,7 @@ export function s0Config(): PipelineConfig {
       catalog: { extra: [], remove: [] },
       evidenceLoss: [],
       emissionGaps: [],
+      restrictedToGold: false,
       inference: false,
     },
   };

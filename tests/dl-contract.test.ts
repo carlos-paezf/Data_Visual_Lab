@@ -6,7 +6,7 @@ import { INCIDENTS } from '../src/simulations/data-lineage/domain/incidents';
 import { LAB_DEFAULTS, LAB_NUM_SPECS, resolveLabParams } from '../src/simulations/data-lineage/domain/lab';
 import { METRIC_CATALOG } from '../src/simulations/data-lineage/domain/metrics';
 import { ORACLE_BY_CITY, ORACLE_GOLD, ORACLE_TOTAL } from '../src/simulations/data-lineage/domain/reference';
-import { MAX_ABS, MAX_COLUMNS, MAX_EPOCHS } from '../src/simulations/data-lineage/domain/engine';
+import { MAX_ABS, MAX_COLUMNS, MAX_EPOCHS } from '../src/simulations/data-lineage/domain/limits';
 import { computeMetrics } from '../src/simulations/data-lineage/domain/metrics';
 import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { SCENARIOS } from '../src/simulations/data-lineage/domain/data/scenario';

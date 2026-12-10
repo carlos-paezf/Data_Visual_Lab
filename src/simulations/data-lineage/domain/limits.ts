@@ -32,6 +32,22 @@ export const MAX_EFFECTIVE_RERUNS = 3;
 export const LAB_WARN_MS = 1_000;
 export const LAB_REJECT_MS = 3_000;
 
+/**
+ * Cotas de validación de la configuración del motor (hostilidad): todo lo que excede una cota se RECHAZA con motivo, nunca
+ * se trunca en silencio. El motor y el laboratorio sanean con las mismas constantes.
+ */
+/** Valor absoluto máximo de un entero de entrada: garantiza que SUM de 10 000 filas queda en el rango seguro (I14). */
+export const MAX_ABS = 1_000_000_000;
+export const MAX_COLUMNS = 32;
+export const MAX_EPOCHS = 8;
+export const MAX_CHANGES_PER_EPOCH = 64;
+/** Longitud máxima de un texto de entrada (motor). */
+export const MAX_STRING = 256;
+/** Longitud máxima de un texto de celda en una hipótesis del laboratorio (más estricta que la del motor). */
+export const MAX_LAB_STRING = 64;
+export const MAX_SELECTORS = 64;
+export const MAX_REASONS = 24;
+export const MAX_TIME = 1_000_000_000_000;
 export const DEFAULT_QUERY_LIMITS: Readonly<QueryLimits> = Object.freeze({
   maxDepth: MAX_DEPTH,
   maxNodes: MAX_NODES_PER_QUERY_UI,
