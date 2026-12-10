@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`. El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 7 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC, y Data Warehouse vs. Data Lake vs. Lakehouse, Fase 8) y 4 planificadas, sin código ni enlace (`data-lineage`, `data-governance`, `mdm`, `dataops`) |
+| `catalog.ts` | Lista de simulaciones: 8 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC, Data Warehouse vs. Data Lake vs. Lakehouse, Fase 8, y Data Lineage, Fase 9) y 3 planificadas, sin código ni enlace (`data-governance`, `mdm`, `dataops`) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 

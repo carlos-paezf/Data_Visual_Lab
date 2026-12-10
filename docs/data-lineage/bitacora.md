@@ -62,3 +62,28 @@ Estado recuperable de la fase. Los modelos se registran tal como se **solicitaro
 Evidencia: `regresion-out/n1-22ff9fb9-*` y `regresion-out/n2-22ff9fb9-*`, sin versionar.
 
 **Veredicto del gate: CERRADO.** La regresión integral (N5) queda para el cierre de la fase.
+
+## Incrementos B–E (2026-12-10)
+
+| Incremento | Commit | Responsable (modelo solicitado) | Contenido |
+|---|---|---|---|
+| B0 | `2d97d48` | Sonnet | contratos y tipos congelados del dominio |
+| B1–B3 | `1ea6ce8` | Sonnet (tres agentes) | motor, grafo y consultas, oráculo y laboratorio |
+| B-int | `e51db9a` | Sonnet; integración de Opus | dominio integrado y matriz escenarios × invariantes |
+| C | `b3086fb` | Sonnet | porción vertical de la interfaz (capítulos 1–3) |
+| D, tramos 1–3 | `196c751`, `ecef294`, `67ec30d` | Sonnet (el agente de C, continuado); integración de Opus | capítulos 4–16 y laboratorio |
+| E, ronda 1 | `7d3a660` | revisores R1–R4 (heredado, Opus); correcciones F-dom y F-ui (Sonnet) | correcciones de las revisiones |
+| E, ronda 2 | `4039438` | re-verificación V1/V2 (heredado, Opus); correcciones F-dom y F-ui continuados (Sonnet) | cierres parciales de I7, `rootCause` y candado |
+| E, ronda 3 | `68fd498` | re-verificación V3 (heredado, Opus); correcciones F-dom y F-ui continuados (Sonnet) | copias idénticas, alineación por posición, q5-3 y q13-2 |
+
+Detalle de los hallazgos en [hallazgos.md](hallazgos.md).
+
+**Cierre técnico:**
+- Regresión N5 sobre `68fd498`: fallaron 2 specs de WebKit, ninguno de Data Lineage. Se clasificaron como de entorno y pasaron aislados ([regresion.md](regresion.md)).
+- Build, CSP y `npm audit` limpios.
+- Documentación generada por `tests/dl-docs.test.ts` (Sonnet), con benchmark de interfaz en producción ([benchmarks.md](benchmarks.md), Sonnet).
+- Informe final de Opus en [informe-final.md](informe-final.md).
+
+**Incidente de entorno:** el servidor de desarrollo del panel de vista previa murió dos veces (salida 4294967295) y dejó un bloqueo de Vite huérfano. Se reinició con `preview_start`, sin borrar archivos.
+
+No se hizo push en esta fase.

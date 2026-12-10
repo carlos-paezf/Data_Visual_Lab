@@ -146,11 +146,19 @@ Estado de la Fase 7 (Change Data Capture; 2026-12-09):
 
 Estado de la Fase 8 (Data Warehouse vs. Data Lake vs. Lakehouse; vigente, 2026-12-10):
 
-- Séptimo consumidor real del núcleo: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion, CDC y WLL, más el fixture. Detalle y límites propios en [warehouse-lake-lakehouse/limitaciones.md](warehouse-lake-lakehouse/limitaciones.md). Data Lineage no se ha iniciado y sigue planificada.
+- Séptimo consumidor real del núcleo: Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Medallion, CDC y WLL, más el fixture. Detalle y límites propios en [warehouse-lake-lakehouse/limitaciones.md](warehouse-lake-lakehouse/limitaciones.md). Data Lineage se construyó después, en la Fase 9.
 - WLL registra un gancho de prueba, `window.__dvl_wll` (`{ store, playback, modes }`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausente del build normal. El candado de evaluación es pedagógico (`sessionStorage`), no un control de seguridad.
 - Regresión de los siete simuladores y benchmarks: **hechos** ([regresion.md](warehouse-lake-lakehouse/regresion.md), [benchmarks.md](warehouse-lake-lakehouse/benchmarks.md)). Sobre `348e31a`: Vitest 121 archivos / 2.984 pruebas; Playwright 4.063 aprobadas, 3 omitidas y 2 fallidas por timeout en WebKit (entorno), aprobadas al repetirlas aisladas. Sobre el código final (`b53c1f9`, sin carga): Vitest 124 archivos / 3.069 con timeouts por defecto; Playwright de los cinco specs de WLL, 684/684.
 - Limitaciones clave: laboratorio síncrono, sin Web Workers (aviso a 1 s estimado, rechazo a 3 s; capacidad oficial 5.000 y experimental 10.000 registros); el umbral de celda k=2 no es k-anonimato (se puede reconstruir filas con `min`/`max`/`count` o restando totales); el seudónimo es un hash sin clave, reversible por diccionario; sin motor SQL ni productos reales, costos ilustrativos; Firefox sin verificar.
 - Los límites del núcleo descritos arriba (panel del docente y persistencia no compartidos, un armazón por página) siguen vigentes; los conteos de consumidores de fases anteriores son históricos.
+
+Estado de la Fase 9 (Data Lineage; vigente, 2026-12-10):
+
+- Octavo consumidor real del núcleo: los siete anteriores más Data Lineage. Detalle y límites propios en [data-lineage/limitaciones.md](data-lineage/limitaciones.md). El noveno simulador no se ha iniciado.
+- Data Lineage registra un gancho de prueba, `window.__dvl_dl` (`{ store, playback, modes }`), solo con `import.meta.env.DEV` o `VITE_DVL_BENCH=1`; ausente del build normal. El candado de evaluación es pedagógico, con rótulos neutros («Variante X», «Caso X»), y no es un control de seguridad.
+- `ShellHeader` admite la prop retrocompatible `labelsAreNeutral` (por defecto `false`), que usa el capítulo 16 de Data Lineage.
+- Regresión integral N5 de los ocho simuladores y benchmarks: **hechos** ([regresion.md](data-lineage/regresion.md), [benchmarks.md](data-lineage/benchmarks.md)). Sobre `68fd498`: Vitest 158 archivos / 3.834 pruebas; Playwright 4.299 aprobadas, 3 omitidas y 2 fallidas en WebKit (entorno, ninguna de Data Lineage), aprobadas al repetirlas aisladas.
+- Limitaciones clave: linaje observado por un motor propio, sin herramientas reales; OpenLineage solo como concepto; laboratorio síncrono: la interfaz usa el escenario por defecto (40 filas), y el estimador con rechazo a 3 s solo actúa en el dominio; impacto potencial deliberadamente más ancho que el efectivo con copias idénticas; `rootCause` lista como máximo 20 candidatas; Firefox sin verificar.
 
 ## Recomendaciones de evolución
 

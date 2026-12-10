@@ -118,6 +118,20 @@ La Fase 7 añade el simulador Carga completa, carga incremental y captura de cam
 Qué añade la fase a la estrategia de pruebas: **oráculo independiente** escrito por otro agente que no vio el motor (`reference.ts`) y pruebas diferenciales motor-oráculo; **propiedades con 320 secuencias aleatorias con semilla**; **pruebas de mutación** (`MutationHooks`) que rompen a propósito `versioned-upsert`, `commit-only` y la detección de huecos;
 **pruebas de fugas** del candado (capítulo × variante × posición); **regresiones por hallazgo** de las revisiones R1–R4 (`cdc-review-fixes.test.ts`) y **pruebas geométricas** de maquetación (`e2e/cdc-r3-layout.spec.ts`). Los ganchos `window.__dvl_cdc` y `window.__dvl_cdc_lab` solo existen con `DEV` o `VITE_DVL_BENCH=1`.
 
+## Fase 9 (Data Lineage): octavo simulador
+
+La Fase 9 añade el simulador Data Lineage (`data-lineage`) y la regresión por niveles (`scripts/regresion.mjs`, N1–N5). Las cifras de la Fase 8 y anteriores son históricas; las vigentes son estas. Detalle, clasificación de fallos y entorno: [data-lineage/regresion.md](data-lineage/regresion.md).
+
+| Ejecución | Resultado |
+|---|---|
+| N5 de los 8 simuladores, commit `68fd498` | `tsc` sin errores; Vitest 158 archivos / 3.834; Playwright Chromium + WebKit (35 specs): 4.299 aprobadas, 3 omitidas, 2 fallidas |
+| Las 2 fallidas | WebKit, no son de Data Lineage: `cdc-l5.spec.ts:120` (timeout) y `dq.spec.ts:903` (axe 3840×2160, contraste medido a mitad de una transición). Clasificadas como **entorno**. Aisladas, con `--repeat-each=2`: 380 de 380, sin cambiar timeouts ni aserciones |
+| Data Lineage, re-verificación V3 | `e2e/dl.spec.ts` Chromium + WebKit: 226 de 226; `tests/dl-*`: 716 de 716 |
+| Documentación generada | `tests/dl-docs.test.ts` (`UPDATE_DL_DOCS=1` para regenerar): guía docente, banco de preguntas, incidentes y métricas |
+| Firefox | No ejecutado: no arranca en este equipo |
+
+Qué añade la fase: **oráculo independiente** (`domain/reference.ts`, solo importa tipos), **matriz escenarios × invariantes** contra el motor y las consultas reales (`dl-bint-matrix`), **fuzz de impacto sin falsos negativos** en los niveles registro, columna y tabla (`dl-b2-round2`), **barrido de fugas** del candado sobre todas las vistas, sin distinguir mayúsculas ni tildes (`dl-c-closure`), y **cotas de rendimiento** de orden de magnitud (`dl-b1-perf`). Vitest corre con `maxWorkers: 4` y plazos de 60 s (`vite.config.ts`). El gancho `window.__dvl_dl` solo existe con `DEV` o `VITE_DVL_BENCH=1`.
+
 ## Fase 8 (WLL): séptimo simulador
 
 La Fase 8 añade el simulador Data Warehouse vs. Data Lake vs. Lakehouse (`warehouse-lake-lakehouse`). Las cifras de las secciones de la Fase 7 y anteriores son históricas; las vigentes son estas. Detalle, clasificación de fallos y entorno: [warehouse-lake-lakehouse/regresion.md](warehouse-lake-lakehouse/regresion.md).
