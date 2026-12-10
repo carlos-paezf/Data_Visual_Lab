@@ -76,8 +76,8 @@ if (!URL) {
 }
 
 // ---- laboratorio: una iteración dentro de la página ---------------------------------------------------------------
-async function labIteration(page, n, files, profile) {
-  return page.evaluate(async ({ n, files, profile }) => {
+async function labIteration(page, n, files, profile, seed) {
+  return page.evaluate(async ({ n, files, profile, seed }) => {
     const w = window.__dvl_wll; const st = () => w.store.getState();
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -102,7 +102,7 @@ async function labIteration(page, n, files, profile) {
     out.dom_inicial = nodes();
 
     // Borrador: volumen (records) y perfil. Escribir en el formulario NO ejecuta; la vista previa muestra la estimación.
-    st().setLabDraft({ params: { records: n, files, seed: 7, ...profile.params }, hypothesis: profile.hypothesis });
+    st().setLabDraft({ params: { records: n, files, seed, ...profile.params }, hypothesis: profile.hypothesis });
     await frame(); await sleep(30);
     const prev = $('lab-preview');
     const previewState = prev?.getAttribute('data-state') ?? null;
@@ -166,7 +166,7 @@ async function labIteration(page, n, files, profile) {
     st().resetLab(); await frame();
     po?.disconnect();
     return out;
-  }, { n, files, profile });
+  }, { n, files, profile, seed });
 }
 
 // ---- capítulos: una iteración por capítulo ----------------------------------------------------------------------
@@ -258,7 +258,8 @@ async function runBrowser(name) {
         const warm = []; const runs = []; let rechazado = null;
         try {
           for (let i = 0; i < WARMUP + REPS; i++) {
-            const r = await labIteration(page, n, files, def);
+            // Semilla distinta por iteración: state/lab.ts cachea por parámetros y repetir la misma semilla mediría aciertos de caché.
+            const r = await labIteration(page, n, files, def, 7 + i);
             if (r.rechazado) { rechazado = r; break; }
             (i < WARMUP ? warm : runs).push(r);
           }
