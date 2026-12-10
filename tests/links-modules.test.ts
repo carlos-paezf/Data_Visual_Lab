@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyLink, type DeepLinkBinding } from '../src/shared/links/deepLink';
+import { applyLink, canonicalHash, type DeepLinkBinding } from '../src/shared/links/deepLink';
+import { parseRoute } from '../src/platform/router';
 import { LINK_MODES, LINK_VALUE, toLinkMode, type LinkManifest } from '../src/shared/links/links';
 import { MODES, type Mode } from '../src/shared/modes/modes';
 import type { SimulationModule } from '../src/platform/contracts';
@@ -217,6 +218,27 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
         expect(s.chapter).toBe(ch.id);
         expect(s.variant).toBe(v.id);
       }
+    }
+  });
+
+  it('ida y vuelta: la URL canónica de cada estado se aplica sin rechazos y restaura ese estado (atrás, recarga)', async () => {
+    const m = await manifest();
+    const states: string[] = [];
+    for (const ch of m.chapters) {
+      for (const variant of [undefined, ...ch.variants.map((v) => v.id)]) {
+        for (const mode of ['presentation', 'laboratory', 'exploration'] as const) {
+          expect(applyLink(c.binding, { chapter: ch.id, variant, mode })).toEqual([]);
+          states.push(canonicalHash(c.module.meta.id, m, c.binding.read()));
+        }
+      }
+    }
+    // Se recorren en orden inverso, como «atrás»: cada URL describe un estado completo.
+    for (const hash of states.reverse()) {
+      const route = parseRoute(hash);
+      if (route.name !== 'simulation') throw new Error(`ruta canónica inválida: ${hash}`);
+      expect(route.rejected).toEqual([]);
+      expect(applyLink(c.binding, route.params), hash).toEqual([]);
+      expect(canonicalHash(c.module.meta.id, m, c.binding.read())).toBe(hash);
     }
   });
 

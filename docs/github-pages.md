@@ -19,18 +19,25 @@ educativos y el catálogo público `catalog.json`.
 | Entorno | `github-pages` (reglas de protección de despliegue de GitHub) |
 
 Pasos del workflow (job `build`): `npm ci` → `npm run typecheck` → `npm test` (Vitest completo) → `npm run build`
-(incluye `catalog.json`) → `npm run pages:check` → Playwright Chromium contra el build servido bajo
-`/Data_Visual_Lab/` → subida del artefacto `dist/`. Job `deploy`: `actions/deploy-pages`.
+(incluye `catalog.json`) → `npm run pages:check` → Playwright en Chromium y WebKit contra el build servido bajo
+`/Data_Visual_Lab/` (`e2e-pages/pages.spec.ts`) → subida del artefacto `dist/`. Job `deploy`: `actions/deploy-pages`.
+
+El job `deploy` tiene su propio grupo de concurrencia (`pages-deploy`), así que una verificación lanzada desde otra
+rama no cancela un despliegue de `main` pendiente.
 
 `npm run pages:check` (`scripts/pages-check.mjs`) falla si `dist/` contiene algo que no debe publicarse:
 
 - archivos fuera de `index.html`, `catalog.json` y `assets/` (mapas de fuente, fixtures, harness, benchmarks, configuración);
-- `index.html` sin la CSP de producción, con una CSP debilitada (`unsafe-*`, comodines, orígenes externos), con scripts en línea o con recursos no relativos;
-- ganchos de pruebas o benchmarks (`__dvl_`), referencias a `/src/`, patrones de credenciales conocidos o correos de proveedores reales;
-- un `catalog.json` inválido o distinto del que generan las fuentes canónicas.
+- `index.html` con una CSP distinta de la de producción (comparación exacta: cualquier cambio obliga a revisarla), con más de una CSP, con scripts en línea o con recursos no relativos;
+- ganchos de pruebas o benchmarks (`__dvl`, `__dvl_*`), referencias a `/src/`, mapas de fuente, patrones de credenciales conocidos o correos de proveedores reales;
+- un `catalog.json` inválido, distinto del que generan las fuentes canónicas, con una versión distinta de `package.json` o, en Actions, con un commit distinto de `GITHUB_SHA`.
 
 ## 2. Procedimiento de despliegue
 
+0. **Una sola vez:** en GitHub, *Settings → Pages → Build and deployment → Source* = **GitHub Actions**. Mientras siga
+   en «Deploy from a branch», el despliegue heredado `pages-build-deployment` vuelve a publicar el `index.html` fuente
+   en cada push a `main` y el sitio queda en blanco. Es un cambio de configuración del repositorio que hace su
+   propietario.
 1. Integrar en `main` solo cambios completos y verificados (ver «Aislamiento» más abajo).
 2. `git push origin main` (requiere autorización del director del proyecto) o, en GitHub, *Actions → Publicar en
    GitHub Pages → Run workflow* sobre `main`.
@@ -73,7 +80,8 @@ Todas las rutas van en el fragmento, relativas al documento publicado:
 - **Parámetros inválidos:** un parámetro desconocido, repetido o mal formado, un capítulo o una variante inexistentes o un modo no admitido se ignoran uno a uno. El simulador se abre y un aviso explica qué se ignoró, con un botón para volver a la biblioteca. Una ruta que no existe (`#/otra-cosa`, `#/sim/<id inexistente>`) muestra la biblioteca con un mensaje.
 - **Orden de aplicación:** capítulo, después variante (depende del capítulo) y después modo. Se usan las mismas acciones que la interfaz, con sus validaciones.
 - **Sincronización sin bucles:** la URL se aplica una vez por navegación real (enlace, barra de direcciones, atrás o adelante). Cuando el usuario cambia de capítulo, variante o modo dentro del simulador, la URL se sustituye con `history.replaceState`, que no añade historial ni dispara `hashchange`. Recargar conserva el lugar. «Atrás» vuelve al destino anterior, no a cada capítulo visitado.
-- La URL refleja la variante solo si no es la predeterminada del capítulo, y el modo solo si no es `exploration`.
+- **URL explícita:** la barra de direcciones siempre lleva el capítulo y el modo, y la variante cuando el capítulo ofrece selector de variantes y no hay candado (por ejemplo `#/sim/etl-vs-elt?chapter=8&variant=validated&mode=exploration`). Así cada entrada del historial describe un estado completo y «atrás» o «adelante» lo restauran: un parámetro ausente significa «conservar lo que haya en la pestaña», y una URL que omitiera el modo heredaría el de la pestaña.
+- **Navegación concurrente:** el destino se toma del propio evento (`HashChangeEvent.newURL`) y la aplicación nunca sustituye una URL que no conoce. Una navegación que llega mientras el simulador refleja su estado no se pierde; en WebKit `hashchange` se despacha en una tarea posterior.
 
 ### Candado de evaluación
 
@@ -83,7 +91,7 @@ Una URL **no puede** desactivar el candado, revelar respuestas ni saltarse restr
 - Si la pestaña tiene una evaluación en curso, el enlace no cambia el modo. Salir sigue exigiendo el código del docente en la interfaz, y recargar no la abandona.
 - `mode=evaluation` entra en evaluación sin código y con el candado puesto. El docente puede protegerla después desde la interfaz.
 - Con el candado puesto, ni la URL ni el enlace copiado incluyen la variante, porque su identificador puede nombrar la respuesta. El selector del armazón también la oculta. Los mensajes de error tampoco repiten el identificador de variante pedido.
-- El modo evaluación es un control pedagógico de aula, no una medida de seguridad: el código de la aplicación y `catalog.json` son públicos.
+- El modo evaluación es un control pedagógico de aula, no una medida de seguridad: el código de la aplicación y `catalog.json` son públicos. En particular, `catalog.json` publica las variantes de cada capítulo en el orden del selector, con su identificador y su título, igual que el modo exploración. Un estudiante que lo consulte puede saber qué hay detrás de «Variante B». Si una evaluación depende de no reconocer la variante, el docente no debe presentarla con un enlace que la seleccione ni con el catálogo a la vista.
 
 ### Copiar enlace
 
@@ -194,7 +202,7 @@ Reglas que garantiza el validador (en el build, en `pages:check` y en las prueba
 ## 7. Compatibilidad de navegadores
 
 Verificado con Playwright sobre el build servido bajo `/Data_Visual_Lab/` en **Chromium** y **WebKit** (motor de
-Safari). Las suites de regresión de cada simulador cubren además Firefox (`npm run e2e:firefox`). Requisitos:
+Safari), en local y en el workflow de publicación. La cabecera con «Copiar enlace» se comprueba también a 1280×720. Las suites de regresión de cada simulador cubren además Firefox (`npm run e2e:firefox`). Requisitos:
 navegador de escritorio actual con módulos ES, `history.replaceState` y CSS `color-mix`. El portapapeles necesita
 contexto seguro (HTTPS o localhost). Si no lo hay, «Copiar enlace» muestra la URL para copiarla a mano.
 
@@ -214,6 +222,8 @@ No se reescribe el historial de `main` para hacer un rollback.
 - La URL solo expresa simulación, capítulo, variante y modo. No transporta la posición de la reproducción, los parámetros de laboratorio, las preferencias ni el panel abierto.
 - Las preferencias locales (por ejemplo la velocidad en Batch vs. Stream) siguen en `localStorage` del navegador y no viajan en los enlaces.
 - La marca de evaluación vive en `sessionStorage` de la pestaña: un enlace abierto en otra pestaña no hereda una evaluación en curso.
-- Con el candado puesto, recargar conserva el capítulo y el modo, pero la variante vuelve a la predeterminada, porque no se escribe en la URL.
+- Con el candado puesto la variante no se escribe en la URL. Recargar conserva el capítulo y el modo, pero la variante vuelve a la predeterminada, y «atrás» entre dos entradas que solo difieren en la variante no la restaura.
+- Los capítulos con una única variante (el selector no se dibuja) no admiten `variant` en el enlace.
+- Settings → Pages no se puede verificar desde el workflow sin un permiso adicional. Si la fuente vuelve a «Deploy from a branch», el sitio queda en blanco hasta que se corrija (ver §2, paso 0).
 - GitHub Pages no permite cabeceras HTTP propias. La CSP va en `<meta>`, así que `frame-ancestors` no está disponible y la página puede incrustarse en un `iframe`.
 - `catalog.json` se sirve con la caché de GitHub Pages (`max-age` corto). Tras un despliegue puede tardar unos minutos en verse actualizado.

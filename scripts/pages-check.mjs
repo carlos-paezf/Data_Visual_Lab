@@ -2,7 +2,7 @@
 // Verificación del build publicado en GitHub Pages (docs/github-pages.md). Se ejecuta sobre `dist/` después de
 // `npm run build` y falla (código 1) si el directorio contiene algo que no debe publicarse:
 //
-//  1. index.html: CSP de producción en <meta>, sin scripts en línea, recursos con rutas relativas que existen.
+//  1. index.html: CSP de producción exacta en <meta>, sin scripts en línea, recursos con rutas relativas que existen.
 //  2. Solo index.html, catalog.json y assets/ (js, css, imágenes, fuentes): sin mapas de fuente, fixtures,
 //     harness de pruebas, resultados de benchmarks ni archivos de configuración.
 //  3. Ningún gancho de pruebas o benchmark (`__dvl_`) ni referencia a la carpeta /src/ en el JavaScript.
@@ -40,14 +40,12 @@ for (const f of files) if (!ALLOWED.test(f)) fail(`archivo no permitido en el bu
 // 1. index.html.
 const html = readFileSync(join(DIST, 'index.html'), 'utf8');
 const cspMatch = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html);
+// CSP exacta de producción (vite.config.ts). Cualquier cambio, incluso uno que parezca inocuo (`data:` o `blob:` en
+// script-src, nonces, 'strict-dynamic'), hace fallar la verificación hasta que se revise y se actualice aquí.
+const EXPECTED_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
 if (!cspMatch) fail('index.html no tiene la CSP de producción');
-else {
-  const csp = cspMatch[1].replace(/&#39;/g, "'");
-  for (const directive of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "base-uri 'none'", "form-action 'none'", "connect-src 'self'"]) {
-    if (!csp.includes(directive)) fail(`CSP sin la directiva «${directive}»`);
-  }
-  if (/unsafe-|\*|https?:/.test(csp)) fail(`CSP debilitada: ${csp}`);
-}
+else if (cspMatch[1].replace(/&#39;/g, "'") !== EXPECTED_CSP) fail(`CSP distinta de la de producción: ${cspMatch[1].replace(/&#39;/g, "'")}`);
+if ((html.match(/http-equiv="Content-Security-Policy"/g) ?? []).length !== 1) fail('index.html debe tener exactamente una CSP');
 if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) fail('index.html contiene un script en línea');
 for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   if (!ref.startsWith('./')) fail(`index.html referencia un recurso no relativo: ${ref}`);
@@ -66,7 +64,7 @@ const REAL_MAIL = /[\w.+-]+@(gmail|hotmail|outlook|yahoo|live|icloud|proton(mail
 for (const f of files.filter((x) => /\.(js|css|json|html)$/.test(x))) {
   const text = readFileSync(join(DIST, f), 'utf8');
   if (/\.(js)$/.test(f)) {
-    if (text.includes('__dvl_')) fail(`${f}: contiene un gancho de pruebas o benchmark (__dvl_)`);
+    if (text.includes('__dvl')) fail(`${f}: contiene un gancho de pruebas o benchmark (__dvl*)`);
     if (/["'`]\/src\//.test(text)) fail(`${f}: referencia la carpeta /src/ del repositorio`);
     if (/sourceMappingURL=/.test(text)) fail(`${f}: referencia un mapa de fuente`);
   }
@@ -87,6 +85,9 @@ else {
     const { buildPublicCatalog, validatePublicCatalog } = await server.ssrLoadModule('/src/platform/public-catalog.ts');
     const { CATALOG } = await server.ssrLoadModule('/src/platform/catalog.ts');
     const published = JSON.parse(readFileSync(join(DIST, 'catalog.json'), 'utf8'));
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    if (published.app?.version !== pkg.version) fail(`catalog.json: app.version ${published.app?.version} distinta de package.json ${pkg.version}`);
+    if (process.env.GITHUB_SHA && published.app?.commit !== process.env.GITHUB_SHA) fail(`catalog.json: app.commit no es el commit publicado (${process.env.GITHUB_SHA})`);
     for (const e of validatePublicCatalog(published)) fail(`catalog.json: ${e}`);
     // El catálogo publicado debe coincidir con el que generan las fuentes canónicas (salvo la identificación del build).
     const expected = await buildPublicCatalog(CATALOG, published.app);

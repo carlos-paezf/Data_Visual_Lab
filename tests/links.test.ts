@@ -119,12 +119,25 @@ describe('aplicación de un enlace al almacén', () => {
 });
 
 describe('URL canónica y enlaces copiados', () => {
-  it('la URL refleja capítulo, variante no predeterminada y modo distinto de exploración', () => {
+  it('la URL es explícita (capítulo, variante si el capítulo tiene y modo): atrás restaura el estado completo', () => {
     const m = fakeModule();
+    expect(canonicalHash('x', m.binding.manifest, m.binding.read())).toBe('#/sim/x?chapter=1&mode=exploration');
     applyLink(m.binding, { chapter: '2' });
-    expect(canonicalHash('x', m.binding.manifest, m.binding.read())).toBe('#/sim/x?chapter=2');
+    const first = canonicalHash('x', m.binding.manifest, m.binding.read());
+    expect(first).toBe('#/sim/x?chapter=2&variant=a&mode=exploration');
     applyLink(m.binding, { variant: 'b', mode: 'presentation' });
     expect(canonicalHash('x', m.binding.manifest, m.binding.read())).toBe('#/sim/x?chapter=2&variant=b&mode=presentation');
+    // «Atrás» a la primera entrada: vuelven la variante y el modo, no se conservan los de la pestaña.
+    const back = parseRoute(first);
+    if (back.name !== 'simulation') throw new Error('ruta');
+    expect(applyLink(m.binding, back.params)).toEqual([]);
+    expect(m.binding.read()).toEqual({ chapter: '2', variant: 'a', mode: 'exploration', locked: false });
+  });
+
+  it('una variante única que el selector no muestra no se escribe en la URL', () => {
+    const m = fakeModule();
+    m.binding.setVariant('base'); // el almacén tiene variante, pero el capítulo 1 no ofrece selector
+    expect(canonicalHash('x', m.binding.manifest, m.binding.read())).toBe('#/sim/x?chapter=1&mode=exploration');
   });
 
   it('con el candado puesto ni la URL ni el enlace copiado incluyen la variante', () => {

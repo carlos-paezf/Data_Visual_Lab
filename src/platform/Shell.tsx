@@ -30,6 +30,9 @@ export function Shell({ catalog = CATALOG }: { catalog?: readonly CatalogEntry[]
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const View = useMemo(() => (module ? lazy(tagLoadErrors(module.load)) : null), [module, attempt]);
   const [notice, setNotice] = useState<{ seq: number; reasons: string[] } | null>(null);
+  // Uno por módulo montado (no por navegación): «Copiar enlace» no se desmonta ni pierde el foco al navegar.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const published = useMemo(() => new PublishedLink(), [module]);
 
   // Petición de la URL para el módulo montado. Se recrea solo con una navegación real (`seq`) o al cambiar de
   // módulo: el `replaceState` con que el módulo refleja su estado no la altera, así que no hay bucle.
@@ -44,7 +47,7 @@ export function Shell({ catalog = CATALOG }: { catalog?: readonly CatalogEntry[]
       },
       replaceHash,
       absoluteHref: (fragment) => absoluteHref(fragment),
-      published: new PublishedLink(),
+      published,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module, seq]);

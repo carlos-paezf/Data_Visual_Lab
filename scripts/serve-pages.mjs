@@ -25,8 +25,9 @@ const TYPES = {
 };
 
 const server = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
   const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+  let path;
+  try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname); } catch { res.writeHead(400, headers); res.end('400'); return; }
   if (path === BASE.slice(0, -1)) { res.writeHead(301, { ...headers, Location: BASE }); res.end(); return; }
   if (!path.startsWith(BASE)) { res.writeHead(404, headers); res.end('404'); return; }
   let rel = path.slice(BASE.length) || 'index.html';

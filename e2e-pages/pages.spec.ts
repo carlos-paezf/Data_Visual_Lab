@@ -21,7 +21,11 @@ function watch(page: Page) {
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(`pageerror: ${String(e)}`));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`console.error: ${m.text()}`); });
-  page.on('requestfailed', (r) => problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
+  // Una petición abortada por una navegación o recarga (p. ej. la precarga en reposo del glosario) no es un fallo.
+  page.on('requestfailed', (r) => {
+    const why = r.failure()?.errorText ?? '';
+    if (!/ERR_ABORTED|cancelled|Load request cancelled/i.test(why)) problems.push(`requestfailed: ${r.url()} ${why}`);
+  });
   page.on('response', (r) => { if (r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`); });
   return problems;
 }
@@ -102,6 +106,7 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
       for (const c of s.chapters) {
         await goHash(page, c.href.slice(2));
         await expect.poll(() => chapterValue(page), { message: `${s.id} capítulo ${c.id}` }).toBe(c.id);
+        await expect(page.getByTestId('link-notice'), `${s.id} capítulo ${c.id}: aviso inesperado`).toHaveCount(0);
       }
       // Una variante no predeterminada por simulador (la segunda del primer capítulo que tenga dos o más).
       const withVariants = s.chapters.find((c) => c.variants.length > 1);
@@ -110,7 +115,8 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
         await goHash(page, v.href.slice(2));
         await expect.poll(() => chapterValue(page)).toBe(withVariants.id);
         await expect(page.locator('#variant-select')).toHaveValue(v.id);
-        // La URL refleja la variante elegida (no la predeterminada).
+        await expect(page.getByTestId('link-notice')).toHaveCount(0);
+        // La URL refleja la variante elegida.
         expect(decodeURIComponent(new URL(page.url()).hash)).toContain(`variant=${v.id}`);
       }
     }
@@ -133,11 +139,12 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     await page.getByTestId('mode-exploration').click();
     const other = s.chapters.find((x) => x.id !== c.id)!;
     await page.locator('#chapter-select').selectOption(other.id);
-    await expect.poll(() => new URL(page.url()).hash).toBe(`#/sim/${s.id}?chapter=${other.id}`);
+    await expect.poll(() => new URL(page.url()).hash).toMatch(new RegExp(`^#/sim/${s.id}\\?chapter=${other.id}(&variant=[^&]+)?&mode=exploration$`));
     await page.reload();
     await ready(page, s.id);
     expect(await chapterValue(page)).toBe(other.id);
     await expect(page.locator('.app')).toHaveAttribute('data-mode', 'exploration');
+    await expect(page.getByTestId('link-notice')).toHaveCount(0);
     expect(problems).toEqual([]);
   });
 
@@ -181,6 +188,46 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data Visual Lab' })).toBeVisible();
     expect(new URL(page.url()).hash).toBe('#/');
     expect(problems).toEqual([]);
+  });
+
+  test('5b. atrás y adelante restauran también el modo y la variante de cada entrada', async ({ page }) => {
+    const problems = watch(page);
+    const s = available().find((x) => x.chapters.some((c) => c.variants.length > 1))!;
+    const c = s.chapters.find((x) => x.variants.length > 1)!;
+    await page.goto(`./#/sim/${s.id}?chapter=${c.id}`);
+    await ready(page, s.id);
+    await goHash(page, `#/sim/${s.id}?chapter=${c.id}&variant=${encodeURIComponent(c.variants[1].id)}&mode=presentation`);
+    await expect(page.locator('.app')).toHaveAttribute('data-mode', 'presentation');
+    await expect(page.locator('#variant-select')).toHaveValue(c.variants[1].id);
+    await page.goBack();
+    await expect(page.locator('.app')).toHaveAttribute('data-mode', 'exploration');
+    await expect(page.locator('#variant-select')).toHaveValue(c.variants[0].id);
+    await page.goForward();
+    await expect(page.locator('.app')).toHaveAttribute('data-mode', 'presentation');
+    await expect(page.locator('#variant-select')).toHaveValue(c.variants[1].id);
+    await expect(page.getByTestId('link-notice')).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('5c. a 1280×720 la cabecera de cada simulador muestra «Copiar enlace» sin desbordar', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    for (const s of available()) {
+      await page.goto(`./${s.href.slice(2)}`);
+      await ready(page, s.id);
+      const button = page.getByTestId('copy-link');
+      await expect(button, s.id).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width, `${s.id}: botón dentro de la ventana`).toBeLessThanOrEqual(1280);
+      const overflow = await page.locator('.app-header').evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow, `${s.id}: la cabecera no desborda`).toBeLessThanOrEqual(1);
+      // El panel se abre, se maneja con teclado y Escape devuelve el foco al botón.
+      await button.click();
+      await expect(page.getByTestId('copy-link-chapter')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('copy-link-chapter')).toHaveCount(0);
+      await expect(button).toBeFocused();
+    }
   });
 
   test('7. copiar enlace (simulación, capítulo y completo) y reutilizarlo en otra pestaña', async ({ page, context, browserName }) => {
@@ -243,8 +290,10 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     const s = available().find((x) => x.chapters.some((c) => c.variants.length > 1))!;
     const c = s.chapters.find((x) => x.variants.length > 1)!;
     // Evaluación protegida en curso en esta pestaña (lo que deja el docente al activarla con código).
-    await page.addInitScript(([key, mark]) => { if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, mark); }, [`dvl:${s.id}:eval`, codeMark('docente-1234')!]);
-    await page.goto(`./#/sim/${s.id}?chapter=${c.id}&mode=exploration&unlock=1&answersUnlocked=true`);
+    // Se siembra UNA vez (no en cada carga): la recarga posterior prueba que la app conserva la protección.
+    await page.goto('./');
+    await page.evaluate(([key, mark]) => sessionStorage.setItem(key, mark), [`dvl:${s.id}:eval`, codeMark('docente-1234')!]);
+    await goHash(page, `#/sim/${s.id}?chapter=${c.id}&mode=exploration&unlock=1&answersUnlocked=true`);
     await ready(page, s.id);
     await expect(page.locator('.app')).toHaveAttribute('data-mode', 'evaluation');
     await expect(page.getByTestId('objective-hidden')).toBeVisible();
@@ -258,10 +307,16 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     const url = await page.getByTestId('copy-link-url').evaluate((el) => (el instanceof HTMLInputElement ? el.value : el.textContent ?? ''));
     expect(url).not.toContain('variant=');
     expect(url).toContain('mode=evaluation');
-    // Recargar no abandona la evaluación.
+    await page.keyboard.press('Escape');
+    // Recargar no abandona la evaluación ni su protección: salir desde la interfaz sigue exigiendo el código.
     await page.reload();
     await ready(page, s.id);
     await expect(page.locator('.app')).toHaveAttribute('data-mode', 'evaluation');
+    await expect(page.getByTestId('objective-hidden')).toBeVisible();
+    await page.getByTestId('mode-exploration').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.app')).toHaveAttribute('data-mode', 'evaluation');
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), `dvl:${s.id}:eval`)).toBe(codeMark('docente-1234'));
     expect(problems).toEqual([]);
   });
 

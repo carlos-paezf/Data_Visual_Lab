@@ -18,11 +18,6 @@ on:
 permissions:
   contents: read
 
-# Un solo despliegue a la vez; no se cancela uno en curso para no dejar el sitio a medias.
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -57,11 +52,11 @@ jobs:
       - name: Verificación del build publicado
         run: npm run pages:check
 
-      - name: Navegador para la prueba de publicación
-        run: npx playwright install --with-deps chromium
+      - name: Navegadores para la prueba de publicación
+        run: npx playwright install --with-deps chromium webkit
 
-      - name: Prueba del build servido bajo /Data_Visual_Lab/
-        run: npm run e2e:pages -- --project=chromium
+      - name: Prueba del build servido bajo /Data_Visual_Lab/ (Chromium y WebKit)
+        run: npm run e2e:pages
 
       - name: Configurar Pages
         if: github.ref == 'refs/heads/main'
@@ -76,6 +71,11 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build
+    # Un solo despliegue a la vez, solo en este job: una verificación lanzada desde otra rama no cancela un despliegue
+    # de main pendiente. No se cancela uno en curso para no dejar el sitio a medias.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -63,24 +63,50 @@ export function parseRoute(hash: string): Route {
 }
 
 /**
- * Contador de navegaciones. `replaceHash` cambia la URL sin avisar a React; si la instantánea fuese el fragmento,
- * volver a un fragmento igual al último que React vio (p. ej. pulsar un enlace al capítulo 1 después de que la URL
- * se sustituyera por el capítulo 3) no produciría un render nuevo. El contador cambia en cada navegación real.
+ * Navegación real (enlace, barra de direcciones, atrás, adelante): número de secuencia y fragmento de DESTINO.
+ *
+ * - `seq`: `replaceHash` cambia la URL sin avisar a React; si la instantánea fuese solo el fragmento, volver a uno
+ *   igual al último que React vio (p. ej. un enlace al capítulo 1 después de que la URL se sustituyera por el 3) no
+ *   produciría un render nuevo.
+ * - `hash` se toma del evento (`HashChangeEvent.newURL`), no de `location` al renderizar: en WebKit `hashchange` se
+ *   despacha en una tarea posterior y, entretanto, un `replaceHash` pendiente podía sobrescribir el destino.
  */
-let navigations = 0;
+interface NavSnapshot { seq: number; hash: string }
+let nav: NavSnapshot | null = null;
+/** Último fragmento que la aplicación conoce (navegado o sustituido por ella). */
+let known: string | null = null;
+const current = (): NavSnapshot => {
+  if (!nav) { nav = { seq: 0, hash: window.location.hash }; known = nav.hash; }
+  // Una URL distinta de la última conocida que no cambió la propia aplicación es una navegación cuyo evento no se
+  // ha visto (p. ej. llegó antes de que React se suscribiera): se trata como tal. Si el evento llega después, se
+  // aplica de nuevo el mismo destino, lo que es idempotente.
+  else if (window.location.hash !== known) navigated(window.location.hash);
+  return nav;
+};
+// Sin pasar por `current()`: su reconciliación volvería a llamar aquí antes de actualizar `known`.
+const navigated = (hash: string) => { nav = { seq: (nav?.seq ?? 0) + 1, hash }; known = hash; };
+
 const subscribe = (notify: () => void) => {
-  const onNavigate = () => { navigations++; notify(); };
-  window.addEventListener('hashchange', onNavigate);
-  window.addEventListener('popstate', onNavigate);
-  return () => { window.removeEventListener('hashchange', onNavigate); window.removeEventListener('popstate', onNavigate); };
+  const onHash = (e: HashChangeEvent) => {
+    let hash = window.location.hash;
+    try { hash = new URL(e.newURL).hash; } catch { /* newURL ausente: se usa location */ }
+    navigated(hash);
+    notify();
+  };
+  const onPop = () => { navigated(window.location.hash); notify(); };
+  window.addEventListener('hashchange', onHash);
+  window.addEventListener('popstate', onPop);
+  return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onPop); };
 };
 
-/** Navegación actual: la ruta y un número que cambia en cada navegación real (enlaces, atrás, adelante). */
+/** Navegación actual: la ruta de destino y un número que cambia en cada navegación real. */
 export interface Navigation { seq: number; route: Route }
 
+const SERVER_NAV: NavSnapshot = { seq: 0, hash: '' };
+
 export function useNavigation(): Navigation {
-  const seq = useSyncExternalStore(subscribe, () => navigations, () => 0);
-  return { seq, route: parseRoute(typeof window === 'undefined' ? '' : window.location.hash) };
+  const snap = useSyncExternalStore(subscribe, current, () => SERVER_NAV);
+  return { seq: snap.seq, route: parseRoute(snap.hash) };
 }
 
 export function useRoute(): Route {
@@ -97,10 +123,14 @@ export function absoluteHref(fragment: string, location: Pick<Location, 'origin'
 
 /**
  * Sustituye el fragmento sin crear una entrada de historial ni disparar `hashchange`: refleja en la URL el
- * capítulo o la variante que el usuario eligió dentro del simulador. Así recargar conserva el lugar y no hay
- * bucle: el router solo reacciona a navegación real (enlaces, atrás, adelante, escritura en la barra).
+ * capítulo, la variante o el modo que el usuario eligió dentro del simulador. Así recargar conserva el lugar y no
+ * hay bucle: el router solo reacciona a navegación real (enlaces, atrás, adelante, escritura en la barra).
  */
 export function replaceHash(fragment: string): void {
   if (window.location.hash === fragment) return;
+  // Hay una navegación cuyo evento aún no se ha procesado (la URL ya no es la que la aplicación conoce): no se
+  // sobrescribe; al procesarse, el módulo aplicará ese destino y volverá a reflejar su estado.
+  if (known !== null && window.location.hash !== known) return;
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${fragment}`);
+  known = window.location.hash; // normalizado por el navegador
 }

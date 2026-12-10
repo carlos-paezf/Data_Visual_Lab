@@ -72,14 +72,14 @@ export function linkParams(manifest: LinkManifest, s: LinkState, scope: LinkScop
   return { chapter: s.chapter, variant: showVariant ? s.variant! : undefined, mode: toLinkMode(s.mode) };
 }
 
-/** Fragmento que refleja el estado en la barra de direcciones: capítulo, variante si no es la predeterminada, modo si no es exploración. */
+/**
+ * Fragmento que refleja el estado en la barra de direcciones. Explícito: capítulo, modo y, sin candado, la variante
+ * si el capítulo tiene variantes seleccionables. Así cada entrada del historial describe un estado completo y volver
+ * a ella con «atrás» lo restaura (una URL que omitiera el modo o la variante «conservaría» el de la pestaña).
+ * Variantes únicas que el selector no muestra no se escriben: no serían un parámetro válido del enlace.
+ */
 export function canonicalHash(simulationId: string, manifest: LinkManifest, s: LinkState): string {
-  const defaultVariant = variantsOf(manifest, s.chapter)[0]?.id ?? null;
-  return simulationHref(simulationId, {
-    chapter: s.chapter,
-    variant: !s.locked && s.variant !== null && s.variant !== defaultVariant ? s.variant : undefined,
-    mode: s.mode === 'exploration' ? undefined : toLinkMode(s.mode),
-  });
+  return simulationHref(simulationId, linkParams(manifest, s, 'full'));
 }
 
 /** Petición de la URL para el simulador montado. `seq` cambia en cada navegación real. */
@@ -138,7 +138,8 @@ export function useDeepLink(binding: DeepLinkBinding): void {
     host.replaceHash(canonicalHash(host.request.simulationId, binding.manifest, state));
   }, [host, key, seq, binding]);
 
-  useEffect(() => () => host?.published.set(null), [host]);
+  const published = host?.published;
+  useEffect(() => () => published?.set(null), [published]);
 }
 
 /** Estado publicado por el módulo montado (null si no hay módulo enlazado). */
