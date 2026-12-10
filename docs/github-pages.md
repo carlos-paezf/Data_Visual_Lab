@@ -227,3 +227,25 @@ No se reescribe el historial de `main` para hacer un rollback.
 - Settings → Pages no se puede verificar desde el workflow sin un permiso adicional. Si la fuente vuelve a «Deploy from a branch», el sitio queda en blanco hasta que se corrija (ver §2, paso 0).
 - GitHub Pages no permite cabeceras HTTP propias. La CSP va en `<meta>`, así que `frame-ancestors` no está disponible y la página puede incrustarse en un `iframe`.
 - `catalog.json` se sirve con la caché de GitHub Pages (`max-age` corto). Tras un despliegue puede tardar unos minutos en verse actualizado.
+- Los navegadores limitan la frecuencia de `history.replaceState` (WebKit: 100 llamadas cada 10 s). Si se supera, la URL se actualiza con hasta 1 s de retraso, sin afectar al simulador.
+
+## 10. Registro de la intervención
+
+Rama `feat/gh-pages-deeplink` (worktree aislado; la Fase 9 sigue en el checkout principal y no se toca). Base estable: `22ff9fb`.
+
+| Commit | Contenido |
+| --- | --- |
+| `5a20388` | Enlaces profundos, «Copiar enlace», `catalog.json`, auditoría de `dist`, workflow de Pages, pruebas y documentación |
+| `4827c82` | Correcciones de la revisión independiente y carreras de navegación en WebKit |
+| `6f157d6` | Puerto aislado `DVL_E2E_PORT` para regresiones desde un worktree |
+| `ffc5d22` | `aria-controls` de «Copiar enlace» solo con el panel abierto; `replaceState` tolerante al límite de frecuencia |
+
+Modelos (metodología de agentes): Opus dirige e integra; Haiku hizo el inventario; Sonnet cableó los siete módulos; una revisión independiente (Opus) cubrió navegación, despliegue, seguridad y compatibilidad (hallazgos A1, M1–M4, B1–B6, todos corregidos).
+
+Pruebas:
+
+| Ejecución | Commit | Resultado |
+| --- | --- | --- |
+| N5 (Chromium + WebKit) | `6f157d6` | Vitest 3160/3239: 79 fallos por carga (78 timeouts y 1 umbral de rendimiento), repetidos aislados en verde. Playwright 4091 aprobadas y 10 fallidas: a11y por `aria-controls` → corregido en `ffc5d22` |
+| Suite de Pages ×3 (Chromium + WebKit) | `ffc5d22` | 66/66 |
+| N4 (todos los grupos por cambio compartido) | `ffc5d22` | Vitest 3241/3241; Playwright 4101 aprobadas, 3 omitidas, 0 fallidas, 0 flaky |
