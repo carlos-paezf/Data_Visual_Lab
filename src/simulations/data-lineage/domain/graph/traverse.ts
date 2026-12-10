@@ -1,6 +1,7 @@
 /**
  * Recorrido en anchura POR NIVELES con presupuesto (O14). Genérico y seguro ante ciclos (conjunto de visitados, sin
- * recursión): termina siempre en O(V + E) y respeta `maxDepth`.
+ * recursión): termina siempre en O(V + E) y respeta `maxDepth`: no MUESTRA nada más allá, pero lo CUENTA (nodos y aristas
+ * ocultos por profundidad, con `atDepth = maxDepth + 1`).
  *
  * Presupuesto: se recorre todo el alcance (hasta `maxDepth`) para CONTAR, y luego se selecciona lo mostrado nivel a
  * nivel: el resultado es completo hasta la profundidad `atDepth − 1` y trunca `atDepth`. «Nunca ocultar sin contar»
@@ -80,6 +81,31 @@ export function traverse(g: Csr, start: number, opts: TraverseOptions): Traverse
     levels.push(next);
   }
 
+  // Lo que queda más allá de `maxDepth` también se CUENTA (I18: nunca ocultar sin contar): un recorrido solo de conteo desde la
+  // frontera, sin mostrar nada. Con `revisit` (gancho de mutación sin conjunto de visitados) no se cuenta: no terminaría.
+  let beyondNodes = 0;
+  let beyondEdges = 0;
+  if (seen && levels.length === maxDepth + 1) {
+    let frontier = levels[maxDepth].map((x) => eNode[x]);
+    while (frontier.length > 0) {
+      const nextFrontier: number[] = [];
+      for (const u of frontier) {
+        const r = edgeRange(g, u, direction);
+        for (let i = r.from; i < r.to; i++) {
+          const e = r.edges[i];
+          if (edgeAllowed && !edgeAllowed(e)) continue;
+          beyondEdges++;
+          const v = otherEnd(g, e, direction);
+          if (seen[v] === 1) continue;
+          seen[v] = 1;
+          beyondNodes++;
+          nextFrontier.push(v);
+        }
+      }
+      frontier = nextFrontier;
+    }
+  }
+
   // Selección por niveles dentro del presupuesto de nodos.
   const shownEntries: number[] = [];
   let atDepth: number | null = null;
@@ -115,6 +141,7 @@ export function traverse(g: Csr, start: number, opts: TraverseOptions): Traverse
       candidateDepth.push(tDepth[i]);
     }
   }
+  if (beyondNodes + beyondEdges > 0) atDepth = atDepth === null ? maxDepth + 1 : Math.min(atDepth, maxDepth + 1);
   let edges = candidates;
   if (candidates.length > maxEdges) {
     edges = candidates.slice(0, maxEdges);
@@ -127,10 +154,10 @@ export function traverse(g: Csr, start: number, opts: TraverseOptions): Traverse
     parentPos,
     parentEdge,
     edges,
-    totalNodes: eNode.length,
-    totalEdges: tEdge.length,
-    hiddenNodes: eNode.length - nodes.length,
-    hiddenEdges: tEdge.length - edges.length,
+    totalNodes: eNode.length + beyondNodes,
+    totalEdges: tEdge.length + beyondEdges,
+    hiddenNodes: eNode.length + beyondNodes - nodes.length,
+    hiddenEdges: tEdge.length + beyondEdges - edges.length,
     atDepth,
   };
 }

@@ -2,7 +2,7 @@ import { tabSkipsLinks } from './helpers';
 import { expect, test } from '@playwright/test';
 
 const PLANNED = [
-  'data-lineage', 'data-governance', 'mdm', 'dataops'];
+  'data-governance', 'mdm', 'dataops'];
 
 test('la biblioteca es la pantalla principal y no carga el código de la simulación', async ({ page }) => {
   const errors: string[] = [];
@@ -17,7 +17,7 @@ test('la biblioteca es la pantalla principal y no carga el código de la simulac
 test('solo los módulos implementados se pueden abrir; los planificados no son enlaces', async ({ page }) => {
   await page.goto('/');
   // Cada simulador disponible es un enlace; no se cuenta el total de tarjetas para no depender del tamaño del catálogo.
-  for (const id of ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse']) {
+  for (const id of ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse', 'data-lineage']) {
     expect(await page.getByTestId(`open-${id}`).evaluate((el) => el.tagName)).toBe('A');
     await expect(page.getByTestId(`planned-${id}`)).toHaveCount(0);
   }
@@ -27,6 +27,7 @@ test('solo los módulos implementados se pueden abrir; los planificados no son e
   await expect(page.getByTestId('open-integration-vs-federation')).toBeVisible();
   await expect(page.getByTestId('open-change-data-capture')).toContainText('Carga completa, carga incremental y CDC');
   await expect(page.getByTestId('open-warehouse-lake-lakehouse')).toContainText('Data Warehouse, Data Lake y Lakehouse');
+  await expect(page.getByTestId('open-data-lineage')).toContainText('Linaje de datos');
   for (const id of PLANNED) {
     const card = page.getByTestId(`planned-${id}`);
     await expect(card).toContainText('no disponible');

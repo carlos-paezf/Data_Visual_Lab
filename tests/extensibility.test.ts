@@ -61,7 +61,7 @@ describe('límites entre capas', () => {
   });
 
   it('ningún simulador importa de otro simulador (ARQ4-02)', () => {
-    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse'];
+    const ids = ['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse', 'data-lineage'];
     for (const id of ids) {
       const others = ids.filter((x) => x !== id);
       for (const f of files(`src/simulations/${id}`)) {

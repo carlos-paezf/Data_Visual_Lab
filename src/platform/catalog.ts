@@ -1,5 +1,6 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
 import { changeDataCapture } from '../simulations/change-data-capture';
+import { dataLineage } from '../simulations/data-lineage';
 import { dataQuality } from '../simulations/data-quality';
 import { etlVsElt } from '../simulations/etl-vs-elt';
 import { integrationVsFederation } from '../simulations/integration-vs-federation';
@@ -11,7 +12,7 @@ const planned = (id: string, title: string, term: string, summary: string, topic
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture` y `warehouse-lake-lakehouse` están implementados.
+ * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture`, `warehouse-lake-lakehouse` y `data-lineage` (capítulos 1 a 3 de la Fase 9) están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
@@ -22,9 +23,7 @@ export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: medallion },
   { status: 'available', module: changeDataCapture },
   { status: 'available', module: warehouseLakeLakehouse },
-  planned('data-lineage', 'Linaje de datos', 'Data Lineage',
-    'Recorrido de un dato desde su origen hasta su consumo y análisis de impacto de un cambio.',
-    ['Trazabilidad', 'Análisis de impacto', 'Metadatos']),
+  { status: 'available', module: dataLineage },
   planned('data-governance', 'Gobernanza de datos', 'Data Governance',
     'Roles, políticas y controles aplicados a lo largo del ciclo de vida del dato.',
     ['Roles', 'Políticas', 'Clasificación', 'Retención']),

@@ -1,6 +1,7 @@
 /* B2 · consultas sobre ejecuciones REALES del motor (S0, E1–E8, incidente 4) y sobre el fixture a mano. */
 import { describe, expect, it } from 'vitest';
 import { queryLineage, resolveValue, redactResult, resolveAsOf, effectiveClassification } from '../src/simulations/data-lineage/domain/query';
+import { lookupOf, rowKeys } from '../src/simulations/data-lineage/domain/query/datasets';
 import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { E1_CHANGE, E2_CHANGE, E3_CHANGE, E4_CHANGE, E5_CHANGE, E8_CHANGE, SCENARIO_IDS, scenarioConfig } from '../src/simulations/data-lineage/domain/data/scenario';
 import type { Change, ContributionsResult, GraphResult, ImpactResult, LineageQuery, PathsResult, PipelineRun, RootCauseResult } from '../src/simulations/data-lineage/domain';
@@ -37,6 +38,22 @@ describe('B2 · contribuciones (I1, I2) con el motor', () => {
     expect(d.related.map((r) => r.relation).sort()).toEqual(['duplicate-of', 'orphan-of', 'rejected-by']);
     expect(d.contributions[0].via[0]).toBe('rec:raw.transacciones@1#1');
     expect(d.contributions[0].via[d.contributions[0].via.length - 1]).toBe('rec:ind.total_ventas@1#1');
+  });
+  it('las filas relacionadas son las de SU grupo: Bogotá relaciona T004 (rechazada) y T001#2 (duplicada), no la huérfana T006', () => {
+    const run = engineRun('S0');
+    const keyed = (cell: { dataset: string; rowKey: string; column: string }) => {
+      const d = C(run, cell as never);
+      return d.related.map((r) => {
+        const m = /^rec:(.+)@(\d+)#(\d+)$/.exec(r.node.id)!;
+        const v = lookupOf(run).versionByKey.get(`${m[1]}@${m[2]}`)!;
+        return `${rowKeys(run, v)[Number(m[3]) - 1]}:${r.relation}`;
+      }).sort();
+    };
+    expect(keyed(gold('Bogotá'))).toEqual(['T001:duplicate-of', 'T004:rejected-by']);
+    // Medellín no tiene filas apartadas: ni T004 (cliente de Bogotá) ni la huérfana (sin ciudad) le corresponden.
+    expect(keyed(gold('Medellín'))).toEqual([]);
+    // El total, sin agrupar, las relaciona a las tres.
+    expect(keyed(total)).toEqual(['T001:duplicate-of', 'T004:rejected-by', 'T006:orphan-of']);
   });
   it('COUNT: n_ventas de Bogotá = 2', () => {
     const d = C(engineRun('S0'), { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'n_ventas' });

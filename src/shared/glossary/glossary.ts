@@ -12,6 +12,7 @@ import { WLL_E13_TERMS } from './wll-e/ch13';
 import { WLL_E14_TERMS } from './wll-e/ch14';
 import { WLL_E15_TERMS } from './wll-e/ch15';
 import { WLL_E16_TERMS } from './wll-e/ch16';
+import { DL_TERMS } from './dl';
 export interface GlossaryTerm {
   id: string;
   /** Término en español. */
@@ -35,6 +36,7 @@ const IVF = ['integration-vs-federation'];
 const MED = ['medallion'];
 const CDC = ['change-data-capture'];
 const WLL = ['warehouse-lake-lakehouse'];
+const DL = ['data-lineage'];
 const BOTH = [...BVS, ...ETL];
 
 export const GLOSSARY: GlossaryTerm[] = [
@@ -218,10 +220,10 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'merge-upsert', es: 'Combinación por clave', en: 'MERGE / UPSERT', modules: ETL,
     definition: 'Estrategia de carga que inserta las filas cuya clave no existe en el destino y actualiza las que ya existen.',
     note: 'Es idempotente solo si la clave es estable y única. Con una clave repetida en el lote, una fila sobrescribe a otra sin aviso.' },
-  { id: 'data-lineage', es: 'Linaje de datos', en: 'Data Lineage', modules: [...ETL, ...IVF, ...MED],
+  { id: 'data-lineage', es: 'Linaje de datos', en: 'Data Lineage', modules: [...ETL, ...IVF, ...MED, ...DL],
     definition: 'Registro de la procedencia de cada dato: de qué fuentes, lotes y registros proviene y qué reglas, en qué versión, lo transformaron.',
     note: 'No es el diagrama del pipeline: debe permitir ir de un indicador concreto a los registros de origen que lo componen.' },
-  { id: 'data-masking', es: 'Enmascaramiento', en: 'Data Masking', modules: [...ETL, ...IVF, ...MED, ...WLL],
+  { id: 'data-masking', es: 'Enmascaramiento', en: 'Data Masking', modules: [...ETL, ...IVF, ...MED, ...WLL, ...DL],
     definition: 'Sustitución de parte de un valor sensible por caracteres de relleno para que no se muestre completo.',
     note: 'No es anonimización: lo que queda visible puede bastar para reidentificar a la persona.' },
   { id: 'pseudonymization', es: 'Seudonimización', en: 'Pseudonymization', modules: [...ETL, ...MED],
@@ -374,7 +376,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'lakehouse', es: 'Lakehouse', en: 'Data Lakehouse', modules: [...MED, ...WLL],
     definition: 'Almacenamiento de archivos de bajo costo con tablas transaccionales encima, de modo que sirve tanto para conservar datos crudos como para consultas analíticas.',
     note: 'En la nube suele apoyarse en almacenamiento de objetos. El simulador no modela infraestructura ni nube: solo representa las capas lógicas.' },
-  { id: 'data-product', es: 'Producto de datos', en: 'Data Product', modules: MED,
+  { id: 'data-product', es: 'Producto de datos', en: 'Data Product', modules: [...MED, ...DL],
     definition: 'Conjunto de datos publicado para su consumo, con dueño, contrato, versión y calidad declarados.' },
   { id: 'ingestion-event', es: 'Evento de ingestión', en: 'Ingestion Event', modules: MED,
     definition: 'Entrega identificada de un lote de registros desde un sistema de origen hacia la capa Bronze.' },
@@ -494,7 +496,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'link-status', es: 'Vínculo inferido o declarado', en: 'Inferred and Declared Links', modules: MED,
     definition: 'Estado de un vínculo de linaje: confirmado (hay evidencia registrada), inferido (reconstruido del manifiesto) o declarado (solo afirmado en el catálogo).',
     note: 'Un vínculo inferido o declarado no debe presentarse como evidencia registrada.' },
-  { id: 'data-classification', es: 'Clasificación de datos', en: 'Data Classification', modules: [...MED, ...WLL],
+  { id: 'data-classification', es: 'Clasificación de datos', en: 'Data Classification', modules: [...MED, ...WLL, ...DL],
     definition: 'Asignación de un nivel de sensibilidad (por ejemplo, público, interno o restringido) a cada dato o columna, que determina quién puede verlo y cómo se protege.',
     note: 'La clasificación la decide el Data Owner; clasificar no protege por sí solo: la política debe aplicarse.' },
   { id: 'controlled-deletion', es: 'Eliminación controlada', en: 'Controlled Deletion', modules: MED,
@@ -720,6 +722,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   ...WLL_E14_TERMS,
   ...WLL_E15_TERMS,
   ...WLL_E16_TERMS,
+  ...DL_TERMS,
 ];
 
 export const termById = (id: string): GlossaryTerm | undefined => GLOSSARY.find((t) => t.id === id);

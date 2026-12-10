@@ -37,6 +37,28 @@ describe('B2 · traverse', () => {
     expect(r.nodes).toEqual([0, 1, 2]);
     expect(Math.max(...r.depth)).toBe(1);
   });
+  it('maxDepth CUENTA lo que no muestra: nodos y aristas ocultos y atDepth = maxDepth + 1 (I18)', () => {
+    const r = traverse(diamond, 0, { direction: 'out', maxDepth: 1, maxNodes: 100, maxEdges: 100 });
+    expect(r.nodes).toEqual([0, 1, 2]);
+    expect(r.hiddenNodes).toBe(2); // 3 y 4
+    expect(r.totalNodes).toBe(5);
+    expect(r.edges).toHaveLength(2);
+    expect(r.hiddenEdges).toBe(3); // 1→3, 2→3, 3→4
+    expect(r.totalEdges).toBe(5);
+    expect(r.atDepth).toBe(2);
+    expect(r.nodes.length + r.hiddenNodes).toBe(r.totalNodes);
+    expect(r.edges.length + r.hiddenEdges).toBe(r.totalEdges);
+    const full = traverse(diamond, 0, { direction: 'out', maxDepth: 12, maxNodes: 100, maxEdges: 100 });
+    expect(r.totalNodes).toBe(full.totalNodes);
+    expect(r.totalEdges).toBe(full.totalEdges);
+    // Sin nada más allá de la profundidad pedida no hay truncamiento.
+    const two = traverse(diamond, 0, { direction: 'out', maxDepth: 2, maxNodes: 100, maxEdges: 100 });
+    expect(two.hiddenNodes).toBe(1);
+    expect(two.atDepth).toBe(3);
+    const all = traverse(diamond, 0, { direction: 'out', maxDepth: 3, maxNodes: 100, maxEdges: 100 });
+    expect(all.hiddenNodes).toBe(0);
+    expect(all.atDepth).toBeNull();
+  });
   it('presupuesto: completo hasta atDepth−1 y shown + hidden = total (I18)', () => {
     const r = traverse(diamond, 0, { direction: 'out', maxDepth: 12, maxNodes: 4, maxEdges: 100 });
     expect(r.nodes).toEqual([0, 1, 2, 3]);

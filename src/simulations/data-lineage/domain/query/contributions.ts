@@ -12,7 +12,7 @@
  *  - `Σ valor × multiplicidad` se compara con el valor de la celda: `exact` o `mismatch`.
  *  - Medida: SUM si la columna de origen es numérica; COUNT si no lo es (cada fila aporta 1).
  */
-import { DATASET_KIND_OF, ROW_ROLE } from '../contract';
+import { DATASET_KIND_OF, ROW_ROLE, SINGLE_ROW_KEY } from '../contract';
 import type { DatasetId, EdgeRole, LinkStatus } from '../contract';
 import { formatRecordId, formatVersionNodeId, isDatasetId, isPositiveInt } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
@@ -262,6 +262,32 @@ export function reconstructSum(run: PipelineRun, chain: Chain): number | null {
   return total;
 }
 
+/**
+ * ¿Esta fila apartada (rechazada, duplicada u huérfana) estaría en el grupo de la celda si hubiera continuado? Las celdas por ciudad
+ * (`gold.ventas_ciudad`, `ind.ventas_por_ciudad`) solo se relacionan con filas cuyo cliente es de esa ciudad; una huérfana no tiene
+ * cliente en CRM, así que no pertenece a ninguna ciudad. Las celdas de una sola fila (total) se relacionan con todas. Si la fila no
+ * trae cliente (otro esquema) no se descarta: no se oculta lo que no se sabe clasificar.
+ */
+function relatesToCell(run: PipelineRun, cell: { dataset: DatasetId; rowKey: string }, id: NodeId): boolean {
+  if (cell.rowKey === SINGLE_ROW_KEY || (cell.dataset !== 'gold.ventas_ciudad' && cell.dataset !== 'ind.ventas_por_ciudad')) return true;
+  const m = /^rec:(.+)@(\d+)#(\d+)$/.exec(id);
+  if (!m || !isDatasetId(m[1])) return true;
+  const lk = lookupOf(run);
+  const v = lk.versionByKey.get(`${m[1]}@${m[2]}`);
+  const rows = tableOf(run, m[1], Number(m[2]));
+  const col = v ? v.schema.indexOf('cliente') : -1;
+  if (!v || !rows || col < 0) return true;
+  const client = rows[Number(m[3]) - 1]?.[col];
+  const crm = lk.latest.get('crm.clientes');
+  const crmRows = crm ? tableOf(run, 'crm.clientes', crm.version) : null;
+  if (!crm || !crmRows) return true;
+  const kc = crm.schema.indexOf('cliente');
+  const cc = crm.schema.indexOf('ciudad');
+  if (kc < 0 || cc < 0) return true;
+  const owner = crmRows.find((r) => r[kc] === client);
+  return owner !== undefined && owner[cc] === cell.rowKey;
+}
+
 export const MAX_PAGE_SIZE = 10_000;
 
 function recordRefOf(run: PipelineRun, s: SourceAgg): RecordRef {
@@ -308,6 +334,7 @@ export function runContributions(run: PipelineRun, q: Extract<LineageQuery, { ki
   const shown = all.slice(page.cursor, page.cursor + page.size);
   const rel: { node: LineageNode; relation: EdgeRole }[] = [];
   for (const r of chain.related) {
+    if (!relatesToCell(run, { dataset: cell.dataset, rowKey: q.cell.rowKey }, r.id)) continue;
     const n = nodeFor(r.id);
     if (n) rel.push({ node: n, relation: r.relation });
   }
