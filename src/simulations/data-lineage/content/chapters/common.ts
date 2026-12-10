@@ -1,3 +1,4 @@
+import type { Change, DatasetId } from '../../domain';
 import type { QuestionContent } from '../../../../shared/evaluation/contracts';
 import type { ExperienceId } from '../../state/experiences';
 import type { TraceKey } from '../../state/runs';
@@ -22,6 +23,12 @@ export interface Variant {
   readonly column?: ColumnSelection;
   /** Ejecución con la que abre la línea de tiempo (por omisión, DEFAULT_RUN). */
   readonly run?: string;
+  /** Datos de las vistas de análisis (capítulos 10 a 13): comparación de versiones, cambio hipotético o referencia de la causa raíz. */
+  readonly analysis?: {
+    readonly compare?: { readonly dataset: DatasetId; readonly from: number; readonly to: number };
+    readonly change?: Change;
+    readonly reference?: 'clean' | 'previous';
+  };
 }
 
 /** Cifras del motor para la variante activa (ejecuciones reales; nunca escritas a mano en la prosa). */
@@ -119,3 +126,30 @@ export const RUN_KEYS: Readonly<Record<string, string>> = {
 };
 /** Texto de un identificador de fila sin la aparición cuando la clave es única (`T003#1` → `T003`). */
 export const rowName = (identity: string): string => identity.replace(/#1$/, '');
+
+/** Elementos de las vistas de análisis de los capítulos 10 a 13 (el candado oculta los que declare `reveals`). */
+export const VERSION_KEYS: Readonly<Record<string, string>> = {
+  'versions:meta': 'Evidencia · las dos versiones comparadas con su huella, sus filas y la ejecución que las produjo',
+  'versions:rows': 'Evidencia · filas y celdas que cambian entre las dos versiones',
+  'versions:edges': 'Evidencia · aristas de ejecución de cada versión y cuáles se reutilizan',
+  'versions:reused': 'Conclusión · versiones que se reutilizan sin cambio y ejecuciones omitidas',
+  'versions:summary': 'Conclusión · recuento de filas cambiadas, nuevas y retiradas',
+};
+export const IMPACT_KEYS: Readonly<Record<string, string>> = {
+  'impact:potential': 'Evidencia · nodos que el linaje alcanza (impacto potencial) por dataset',
+  'impact:effective': 'Evidencia · nodos que cambian al reejecutar el pipeline (impacto efectivo) por dataset',
+  'impact:false': 'Conclusión · falsos positivos y falsos negativos del impacto potencial',
+  'impact:summary': 'Conclusión · recuento de potencial, efectivo, falsos positivos, falsos negativos y precisión',
+};
+export const ROOTCAUSE_KEYS: Readonly<Record<string, string>> = {
+  'rootcause:ascent': 'Evidencia · recorrido ascendente desde la celda anómala hasta las filas de origen',
+  'rootcause:candidates': 'Conclusión · filas de origen candidatas y si explican la diferencia',
+  'rootcause:propagation': 'Conclusión · propagación de la causa hacia los consumidores',
+  'rootcause:summary': 'Conclusión · diferencia con la referencia y recuento de candidatas',
+};
+export const CATALOG_KEYS: Readonly<Record<string, string>> = {
+  'catalog:matrix': 'Evidencia · aristas del grafo por nivel y estado de confirmación',
+  'catalog:edges': 'Conclusión · aristas sin confirmar o con discrepancia, con su motivo',
+  'catalog:record': 'Conclusión · ejecuciones sin evidencia, lecturas no declaradas y falsos negativos',
+  'catalog:summary': 'Conclusión · aristas declaradas por el catálogo, confirmadas y discrepancias',
+};

@@ -2,6 +2,8 @@
  * Cifras de los capítulos 4 a 9 derivadas del motor (estándar §13: ninguna cifra escrita a mano). Cada función lee los modelos de vista en la
  * última posición de la ejecución, de modo que los textos y las respuestas dicen lo mismo que las vistas.
  */
+import type { Variant } from '../content/chapters/common';
+import { catalogModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
 import { columnsModel, contributionsModel, runsModel, type CellSelection, type ColumnEdgeRow, type ColumnHop, type ColumnSelection, type ContributionItem, type RelatedRow, type RunRow, type TableDep } from './model';
 import { traceRunFor, type TraceKey } from './runs';
 
@@ -67,3 +69,9 @@ export function tableDeps(key: TraceKey, dataset: ColumnSelection['dataset']): r
   const column = first.choices.find((c) => c.dataset === dataset)?.columns[0] ?? '';
   return columnsModel(t, { dataset, column }, 'analista', t.steps.length).tableDeps;
 }
+
+/** Modelos de los capítulos 10 a 13 en la variante dada (rol analista): las conclusiones y las respuestas citan exactamente lo que muestran las vistas. */
+export const versionsFacts = (v: Variant): VersionsModel => versionsModel(traceRunFor(v.scenario), v, 'analista');
+export const impactFacts = (v: Variant): ImpactModel => impactModel(traceRunFor(v.scenario), v, 'analista');
+export const rootCauseFacts = (v: Variant): RootCauseModel => rootCauseModel(traceRunFor(v.scenario), v, 'analista');
+export const catalogFacts = (v: Variant): CatalogModel => catalogModel(traceRunFor(v.scenario), v, 'analista');

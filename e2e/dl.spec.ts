@@ -99,7 +99,7 @@ test.describe('DL: correcciones de la validación en navegador', () => {
   });
 });
 test.describe('DL: carga y capítulos', () => {
-  test('se abre desde la biblioteca, ofrece los capítulos 1 a 9 y no produce errores', async ({ page }) => {
+  test('se abre desde la biblioteca, ofrece los capítulos 1 a 13 y no produce errores', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -370,3 +370,136 @@ test.describe('DL: G1 y G2, el grafo cabe y la leyenda no se corta a 720p', () =
     await saveDocShot(page, browserName, `${SHOTS}/dl-d-g2-leyenda-720p.png`);
   });
 });
+
+/** Lleva todos los contenedores con desplazamiento al inicio: la captura muestra la parte alta de la vista. */
+const toTop = async (page: Page) => { await page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('*').forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; }); }); await page.waitForTimeout(250); };
+
+test.describe('DL: capítulos 10 a 13', () => {
+  const variant = (id: string) => `s.setVariant('${id}')`;
+  const text = (page: Page, id: string) => page.getByTestId(id).innerText();
+
+  test('capítulo 10: el comparador muestra v1 280.000 frente a v2 295.000 y las versiones reutilizadas', async ({ page, browserName }) => {
+    await open(page, chapterSetup(10, END));
+    await expect(page.getByTestId('versions-view')).toBeVisible();
+    expect(await text(page, 'versions-meta')).toContain('v1');
+    expect(await text(page, 'versions-rows')).toContain('280.000');
+    expect(await text(page, 'versions-rows')).toContain('295.000');
+    expect(await text(page, 'versions-summary')).toContain('cambian 1 fila');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap10-total.png`);
+    await open(page, `${chapterSetup(10, END)}; ${variant('e7-silver')}`);
+    expect(await text(page, 'versions-rows')).toContain('T002');
+    expect(await text(page, 'versions-edges')).toContain('se reutiliza');
+    expect(await text(page, 'versions-reused')).toContain('raw.clientes v1');
+    expect(await text(page, 'versions-skipped')).toContain('R9');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap10-silver.png`);
+    await open(page, `${chapterSetup(10, END)}; ${variant('e5')}`);
+    expect(await text(page, 'versions-columns')).toContain('monto_cop');
+    expect(await page.locator('body').innerText()).not.toMatch(/succeeded|failed|skipped/i);
+  });
+
+  test('capítulo 11: potencial frente a efectivo, falsos positivos y falsos negativos', async ({ page, browserName }) => {
+    await open(page, chapterSetup(11, END));
+    await expect(page.getByTestId('impact-view')).toBeVisible();
+    expect(await text(page, 'impact-summary')).toContain('12 nodos');
+    await expect(page.getByTestId('impact-fp')).toHaveText('4');
+    await expect(page.getByTestId('impact-fn')).toHaveText('0');
+    await expect(page.getByTestId('impact-incomplete')).toHaveCount(0);
+    expect(await text(page, 'impact-fp-box')).toContain('ind.total_ventas');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap11-c02.png`);
+    await open(page, `${chapterSetup(11, END)}; ${variant('doc-rg')}`);
+    expect(await text(page, 'impact-change')).toContain('restrictedToGold');
+    expect(await text(page, 'impact-change')).not.toContain('documento nuevo');
+    expect(await page.locator('#root').innerHTML()).not.toMatch(/(?<![\d.])9\d{8}(?!\d)/);
+    await open(page, `${chapterSetup(11, END)}; ${variant('inc11')}`);
+    await expect(page.getByTestId('impact-fn')).toHaveText('2');
+    await expect(page.getByTestId('impact-incomplete')).toBeVisible();
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap11-incidente11.png`);
+  });
+
+  test('capítulo 12: del indicador anómalo a la fila de origen y a los consumidores', async ({ page, browserName }) => {
+    await open(page, chapterSetup(12, END));
+    await expect(page.getByTestId('rootcause-view')).toBeVisible();
+    expect(await text(page, 'rootcause-cell')).toContain('Cali');
+    expect(await text(page, 'rootcause-observed')).toBe('550.000');
+    expect(await text(page, 'rootcause-ascent')).toContain('(T007)');
+    await expect(page.getByTestId('rootcause-candidates').locator('tr[data-explains="true"]')).toHaveCount(1);
+    expect(await text(page, 'rootcause-consumers')).toContain('consumer.tablero');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap12-inc5.png`);
+    await open(page, `${chapterSetup(12, END)}; ${variant('inc4')}`);
+    expect(await text(page, 'rootcause-ascent')).toContain('(C01)');
+    await expect(page.getByTestId('rootcause-candidates').locator('tr[data-key="T001"]')).toHaveAttribute('data-explains', 'true');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap12-inc4.png`);
+  });
+
+  test('capítulo 13: catálogo frente a observado con E6, discrepancias y linaje incompleto', async ({ page, browserName }) => {
+    await open(page, chapterSetup(13, END));
+    await expect(page.getByTestId('catalog-view')).toBeVisible();
+    await expect(page.getByTestId('catalog-matrix').locator('tr[data-level="column"]')).toContainText('9');
+    expect(await text(page, 'catalog-edges')).toContain('se perdió la evidencia');
+    expect(await text(page, 'catalog-noevidence')).toContain('R5');
+    expect(await text(page, 'catalog-record')).toContain('2 aristas desconocidas');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap13-e6.png`);
+    await open(page, `${chapterSetup(13, END)}; ${variant('inc2')}`);
+    expect(await text(page, 'catalog-edges')).toContain('contradice');
+    await open(page, `${chapterSetup(13, END)}; ${variant('inc11')}`);
+    await expect(page.getByTestId('catalog-disc')).toHaveText('0');
+    expect(await text(page, 'catalog-fn')).toContain('2');
+    await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap13-incidente11.png`);
+    await open(page, `${chapterSetup(13, END)}; ${variant('inc12')}`);
+    expect(await text(page, 'catalog-edges')).toContain('Inferido');
+  });
+
+  test('evaluación: en los capítulos 10 a 13 la respuesta se oculta y la evidencia de la pregunta sigue visible', async ({ page }) => {
+    for (const [n, evidence, answer] of [[10, 'versions-rows', 'versions-summary'], [11, 'impact-table', 'impact-summary'], [12, 'rootcause-ascent', 'rootcause-summary'], [13, 'catalog-matrix', 'catalog-summary']] as const) {
+      await open(page, chapterSetup(n, END));
+      await page.evaluate(`window.__dvl_dl.modes.setMode('evaluation', 'clave-7')`);
+      await page.waitForTimeout(200);
+      await expect(page.getByTestId('chapter-conclusion'), `capítulo ${n}`).toHaveCount(0);
+      await expect(page.getByTestId(evidence), `capítulo ${n}`).toBeVisible();
+      await expect(page.getByTestId(answer).locator('[data-masked="true"]'), `capítulo ${n}`).toHaveCount(1);
+    }
+  });
+
+  test('el analista no recibe `documento` en los capítulos 10 a 13', async ({ page }) => {
+    for (const n of [10, 11, 12, 13]) {
+      await open(page, chapterSetup(n, END));
+      expect(await page.locator('#root').innerHTML(), `capítulo ${n}`).not.toMatch(/(?<![\d.])9\d{8}(?!\d)/);
+    }
+  });
+});
+
+const NEW_VIEWS: { id: string; setup: string; shot: string }[] = [
+  { id: 'cap 10 versiones', setup: chapterSetup(10, `${END}; s.setVariant('e7-silver')`), shot: 'cap10-versiones' },
+  { id: 'cap 11 impacto', setup: chapterSetup(11, END), shot: 'cap11-impacto' },
+  { id: 'cap 11 impacto con falsos negativos', setup: chapterSetup(11, `${END}; s.setVariant('inc11')`), shot: 'cap11-falsos-negativos' },
+  { id: 'cap 12 causa raíz', setup: chapterSetup(12, END), shot: 'cap12-causa-raiz' },
+  { id: 'cap 13 catálogo', setup: chapterSetup(13, END), shot: 'cap13-catalogo' },
+];
+for (const [width, height] of SIZES) {
+  for (const side of [true, false]) {
+    test.describe(`DL ${height}p, panel ${side ? 'abierto' : 'cerrado'}: capítulos 10 a 13 sin desbordes y con axe limpio`, () => {
+      test.use({ viewport: { width, height } });
+      for (const v of NEW_VIEWS) {
+        test(`${v.id}`, async ({ page, browserName }) => {
+          await open(page, `${v.setup}; s.set({ showSide: ${side} })`);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          expect(overflow).toBeLessThanOrEqual(1);
+          const body = await page.locator('.dl-view-body').evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(body).toBeLessThanOrEqual(1);
+          const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+          expect(results.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([]);
+          if (side) await toTop(page);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-${v.shot}-${height}p.png`);
+        });
+      }
+    });
+  }
+}

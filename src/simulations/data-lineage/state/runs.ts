@@ -5,21 +5,54 @@
  */
 import {
   DATASET_KIND_OF, getGraphIndex, layoutLayers, queryLineage, replayAll, runPipeline, scenarioConfig, buildSteps, SCENARIO_IDS,
-  INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED,
-  type DatasetKind, type LineageEdge, type LineageQuery, type LineageResult, type PipelineConfig, type PipelineRun, type ReplayState, type ResultOf, type Role, type Step,
+  INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED, incidentById,
+  type DatasetKind, type LineageEdge, type LineageQuery, type LineageResult, type PipelineConfig, type PipelineRun, type ReplayState, type Change, type ImpactResult, type ResultOf, type Role, type Step,
 } from '../domain';
 
 /**
- * Ejecuciones que el módulo sabe construir: los escenarios S0 y E1–E8 y las tres configuraciones del incidente 4 (dimensión de CRM con la clave C01 repetida):
- * I4 la inflada por el join, I4R la recuperada con dimensionDedupe y I4C la contradictoria (la fila repetida trae otra ciudad).
+ * Incidentes del catálogo del dominio que el módulo sabe reproducir: la clave nombra los ids que se activan, EN ORDEN, sobre S0
+ * (cada activación usa como sonda la ejecución resultante de las anteriores, como `runIncidentCombo`). Ninguna clave combina
+ * incidentes incompatibles (`comboProblem`; lo comprueba `tests/dl-c-content`).
  */
-export const TRACE_KEYS = [...SCENARIO_IDS, 'I4', 'I4R', 'I4C'] as const;
-export type TraceKey = (typeof TRACE_KEYS)[number];
-export const TRACE_TITLES: Readonly<Record<'I4' | 'I4R' | 'I4C', string>> = {
-  I4: 'Incidente 4 · C01 repetido en CRM', I4R: 'Incidente 4 · recuperación con dimensionDedupe', I4C: 'Incidente 4 · fila repetida contradictoria',
-};
-const configOf = (key: TraceKey): PipelineConfig => (key === 'I4' ? INCIDENT4_JOIN_DUPLICATION : key === 'I4R' ? INCIDENT4_RECOVERED : key === 'I4C' ? INCIDENT4_CONFLICTING : scenarioConfig(key));
+export const INCIDENT_RUNS = {
+  INC1: [1], INC2: [2], INC3: [3], INC4: [4], INC5: [5], INC11: [11], INC12: [12],
+} as const satisfies Readonly<Record<string, readonly number[]>>;
+export type IncidentRunKey = keyof typeof INCIDENT_RUNS;
 
+/**
+ * Ejecuciones que el módulo sabe construir: los escenarios S0 y E1–E8, las tres configuraciones del incidente 4 (dimensión de CRM con la clave C01
+ * repetida: I4 inflada por el join, I4R recuperada con dimensionDedupe, I4C contradictoria), `RG` (Gold proyecta el atributo restringido,
+ * incidente 10) y los incidentes de `INCIDENT_RUNS`.
+ */
+export const TRACE_KEYS = [...SCENARIO_IDS, 'I4', 'I4R', 'I4C', 'RG', ...(Object.keys(INCIDENT_RUNS) as IncidentRunKey[])] as const;
+export type TraceKey = (typeof TRACE_KEYS)[number];
+export const TRACE_TITLES: Readonly<Record<'I4' | 'I4R' | 'I4C' | 'RG' | IncidentRunKey, string>> = {
+  I4: 'Incidente 4 · C01 repetido en CRM', I4R: 'Incidente 4 · recuperación con dimensionDedupe', I4C: 'Incidente 4 · fila repetida contradictoria',
+  RG: 'Incidente 10 · Gold proyecta el atributo restringido',
+  INC1: 'Incidente 1 · dependencia ausente del catálogo', INC2: 'Incidente 2 · linaje desactualizado',
+  INC3: 'Incidente 3 · reprocesamiento con T002 = 65 000', INC12: 'Incidente 12 · deriva de esquema con inferencia', INC4: 'Incidente 4 · duplicación por join', INC5: 'Incidente 5 · error propagado desde el origen', INC11: 'Incidente 11 · dependencia oculta',
+};
+
+/** Configuración de un incidente (o de varios) activado sobre S0. Nunca lanza para las claves de `INCIDENT_RUNS`. */
+function incidentConfig(ids: readonly number[]): PipelineConfig {
+  let config = scenarioConfig('S0');
+  for (const id of ids) {
+    const probe = runPipeline(config);
+    const def = incidentById(id);
+    if (probe.status !== 'ok' || !def) throw new Error(`el incidente ${id} no se pudo activar`);
+    config = def.activation.apply(config, probe.run);
+  }
+  return config;
+}
+const isIncidentKey = (k: string): k is IncidentRunKey => Object.hasOwn(INCIDENT_RUNS, k);
+const configOf = (key: TraceKey): PipelineConfig => {
+  if (key === 'I4') return INCIDENT4_JOIN_DUPLICATION;
+  if (key === 'I4R') return INCIDENT4_RECOVERED;
+  if (key === 'I4C') return INCIDENT4_CONFLICTING;
+  if (key === 'RG') { const s0 = scenarioConfig('S0'); return { ...s0, options: { ...s0.options, restrictedToGold: true } }; }
+  if (isIncidentKey(key)) return incidentConfig(INCIDENT_RUNS[key]);
+  return scenarioConfig(key);
+};
 /** Disposición estable del grafo de tablas: no cambia con la selección, así que los nodos no saltan al ampliar el recorrido. */
 export interface GraphLayout {
   readonly layerOf: ReadonlyMap<string, number>;
@@ -111,3 +144,18 @@ export function lineage<Q extends LineageQuery>(t: TraceRun, query: Q, role: Rol
 
 /** Tipo de nodo de un id de tabla o de regla. */
 export const nodeTone = toneOf;
+
+const impacts = new Map<string, LineageResult<ImpactResult>>();
+/**
+ * Impacto de un cambio hipotético sobre la ejecución. El modo `effective` reejecuta el pipeline COMPLETO con el cambio (`ctx.rerun`, A5): la interfaz inyecta
+ * `runPipeline` y el dominio compara las salidas. Memorizado por escenario, cambio, modo y rol (función pura).
+ */
+export function impactOf(t: TraceRun, change: Change, mode: 'potential' | 'effective', role: Role): LineageResult<ImpactResult> {
+  const key = `${t.scenario}|${role}|${mode}|${JSON.stringify(change)}`;
+  const hit = impacts.get(key);
+  if (hit) return hit;
+  const r = queryLineage(t.run, { kind: 'impact', change, mode }, { role, rerun: runPipeline });
+  if (impacts.size >= 100) impacts.clear();
+  impacts.set(key, r);
+  return r;
+}

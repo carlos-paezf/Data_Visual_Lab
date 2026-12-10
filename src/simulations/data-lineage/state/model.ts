@@ -286,7 +286,7 @@ export interface RecordModel {
 }
 
 /** `T001#2`: clave y aparición, para distinguir filas con la misma clave. */
-function identitiesOf(keys: readonly string[]): string[] {
+export function identitiesOf(keys: readonly string[]): string[] {
   const seen = new Map<string, number>();
   return keys.map((k) => { const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); return `${k}#${n}`; });
 }
@@ -677,8 +677,7 @@ export interface RunRow {
   readonly epoch: number;
   /** Estado final registrado por el motor, en español (`exitosa`, `fallida`, `omitida`). */
   readonly status: string;
-  /** Motivo registrado cuando la ejecución se omitió o falló (en español), o 
-ull. */
+  /** Motivo registrado cuando la ejecución se omitió o falló (en español), o null. */
   readonly reason: string | null;
   /** Dónde está la reproducción respecto de la ejecución. */
   readonly state: RunState;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
-import { queryLineage, type NodeId } from '../src/simulations/data-lineage/domain';
+import { queryLineage, runPipeline, type NodeId } from '../src/simulations/data-lineage/domain';
 import { buildView, type ViewSelection } from '../src/simulations/data-lineage/state/view';
 import { lineage, traceRunFor } from '../src/simulations/data-lineage/state/runs';
 import { consumerNodes, cellChoices, columnChoices, runChoices } from '../src/simulations/data-lineage/state/model';
@@ -237,3 +237,76 @@ describe('dl-c: capítulos 4 a 9 (modelos de columnas, ejecuciones y celdas)', (
       for (const l of lines) expect(l.length, `${name} → ${l}`).toBeLessThanOrEqual(11);
     }
   });});
+
+describe('dl-c: capítulos 10 a 13 (modelos de análisis)', () => {
+  const ch = (n: number) => CHAPTERS.find((c) => c.id === n)!;
+  const view = (cid: number, vid: string, role: ViewSelection['role'] = 'analista', pos = Number.MAX_SAFE_INTEGER) => {
+    const v = ch(cid).variants.find((x) => x.id === vid)!;
+    return buildView(cid, v.id, selOf(v, role), pos);
+  };
+
+  it('cada variante de los capítulos 10 a 13 construye el modelo de su vista y solo ese', () => {
+    for (const [cid, key] of [[10, 'versions'], [11, 'impact'], [12, 'rootCause'], [13, 'catalog']] as const) {
+      for (const v of ch(cid).variants) {
+        const w = buildView(cid, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+        const models = { versions: w.versions, impact: w.impact, rootCause: w.rootCause, catalog: w.catalog };
+        for (const [k, m] of Object.entries(models)) expect(m === null, `${cid}/${v.id}: ${k}`).toBe(k !== key);
+        expect((models[key] as { status?: string }).status ?? 'ok', `${cid}/${v.id}`).toBe('ok');
+      }
+    }
+  });
+
+  it('I7: el impacto potencial contiene al efectivo (sin falsos negativos) salvo con una dependencia oculta, y coincide con la consulta del dominio', () => {
+    for (const v of ch(11).variants) {
+      const w = buildView(11, v.id, selOf(v), Number.MAX_SAFE_INTEGER).impact!;
+      const t = traceRunFor(v.scenario);
+      const direct = queryLineage(t.run, { kind: 'impact', change: v.analysis!.change!, mode: 'effective' }, { role: 'analista', rerun: runPipeline });
+      expect(direct.status).toBe('ok');
+      if (direct.status !== 'ok') return;
+      expect(w.potential, v.id).toBe(direct.data.potential.length);
+      expect(w.effective, v.id).toBe(direct.data.effective!.length);
+      expect(w.falseNegatives, v.id).toBe(direct.data.falseNegatives!.length);
+      expect(w.falsePositives, v.id).toBe(direct.data.reachableUnchanged!.length);
+      expect(w.rows.filter((r) => r.group === 'false-negative').length > 0, v.id).toBe(v.id === 'inc11');
+    }
+  });
+
+  it('I9: el modelo de análisis no depende de la posición de la reproducción', () => {
+    for (const [cid, vid] of [[10, 'e7-silver'], [11, 'c02'], [12, 'inc5'], [13, 'e6']] as const) {
+      const a = plain({ v: view(cid, vid, 'analista', 0).versions, i: view(cid, vid, 'analista', 0).impact, r: view(cid, vid, 'analista', 0).rootCause, c: view(cid, vid, 'analista', 0).catalog });
+      const b = plain({ v: view(cid, vid).versions, i: view(cid, vid).impact, r: view(cid, vid).rootCause, c: view(cid, vid).catalog });
+      expect(a, `${cid}/${vid}`).toBe(b);
+    }
+  });
+
+  it('el comparador cuenta las filas y las celdas que cambian y lo reutilizado sale de las ejecuciones del motor (I15)', () => {
+    const m = view(10, 'e7-silver').versions!;
+    expect(m.rowCounts).toEqual({ same: 3, changed: 1, added: 0, removed: 0 });
+    expect(m.changedRows[0].cells).toEqual([{ column: 'importe_cop', before: '50.000', after: '65.000' }]);
+    const e7 = traceRunFor('E7').run;
+    expect(m.reused.map((r) => `${r.runId}:${r.input}`)).toContain('R13:raw.clientes v1');
+    expect(e7.runs.find((r) => r.runId === 'R13')!.inputs.some((i) => i.dataset === 'raw.clientes' && i.version === 1)).toBe(true);
+    expect(m.skipped.map((s) => s.runId)).toEqual(['R9']);
+  });
+
+  it('el análisis de causa raíz coincide con la consulta del dominio y el ascenso llega a las fuentes', () => {
+    const m = view(12, 'inc5').rootCause!;
+    const t = traceRunFor('INC5');
+    const direct = queryLineage(t.run, { kind: 'rootCause', cell: ch(12).variants[0].cell, baseline: { kind: 'version', dataset: 'gold.ventas_ciudad', version: 1 } }, { role: 'analista' });
+    expect(direct.status).toBe('ok');
+    if (direct.status !== 'ok') return;
+    expect(m.candidates.length).toBe(direct.data.candidates.length);
+    expect(m.ascent[m.ascent.length - 1].labels.some((l) => l.includes('(T007)'))).toBe(true);
+  });
+
+  it('el catálogo cuenta las aristas del grafo y ningún valor restringido sale en ninguna vista de análisis para el analista', () => {
+    const DOC = /(?<![\d.])9\d{8}(?!\d)/;
+    for (const c of CHAPTERS.filter((x) => x.id >= 10)) for (const v of c.variants) for (const role of ['analista', 'auditor'] as const) {
+      const w = buildView(c.id, v.id, selOf(v, role), Number.MAX_SAFE_INTEGER);
+      expect(plain({ a: w.versions, b: w.impact, c: w.rootCause, d: w.catalog }), `${c.id}/${v.id}/${role}`).not.toMatch(DOC);
+    }
+    const m = view(13, 'e6').catalog!;
+    const total = m.byLevel.table.confirmed + m.byLevel.table.declared + m.byLevel.column.confirmed + m.byLevel.column.declared + m.byLevel.run.confirmed + m.byLevel.run.declared;
+    expect(total).toBe(m.total);
+  });
+});

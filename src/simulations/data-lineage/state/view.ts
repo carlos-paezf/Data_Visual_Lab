@@ -6,6 +6,7 @@ import type { Chapter, ChapterFacts, Variant } from '../content/chapters';
 import { chapterById, variantOf } from '../content/chapters';
 import { DEFAULT_COLUMN, DEFAULT_RUN } from '../content/chapters/common';
 import { stepLine } from '../content/present';
+import { catalogModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
 import { experienceOf } from './experiences';
 import {
   columnsModel, contributionsModel, graphModel, nodeMetadata, recordModel, runsModel, wholeTableEdges,
@@ -62,6 +63,11 @@ export interface DlView {
   readonly contributions: ContributionsModel | null;
   readonly columns: ColumnsModel | null;
   readonly runs: RunsModel | null;
+  /** Vistas de análisis (capítulos 10 a 13). */
+  readonly versions: VersionsModel | null;
+  readonly impact: ImpactModel | null;
+  readonly rootCause: RootCauseModel | null;
+  readonly catalog: CatalogModel | null;
   /** Metadatos del nodo seleccionado (solo si el capítulo ofrece el grafo). */
   readonly metadata: NodeMetadata | null;
   /** Arista elegida (si sigue visible en la posición actual). */
@@ -92,6 +98,10 @@ export function buildView(chapterId: number, variantId: string, sel: ViewSelecti
     contributions: chapter.stages.includes('contributions') ? contributionsModel(trace, sel.cell, sel.role, at) : null,
     columns: chapter.stages.includes('columns') ? columnsModel(trace, sel.column ?? variant.column ?? DEFAULT_COLUMN, sel.role, at) : null,
     runs: chapter.stages.includes('runs') ? runsModel(trace, { runId: sel.run ?? variant.run ?? DEFAULT_RUN }, sel.role, at) : null,
+    versions: chapter.stages.includes('versions') ? versionsModel(trace, variant, sel.role) : null,
+    impact: chapter.stages.includes('impact') ? impactModel(trace, variant, sel.role) : null,
+    rootCause: chapter.stages.includes('rootcause') ? rootCauseModel(trace, variant, sel.role) : null,
+    catalog: chapter.stages.includes('catalog') ? catalogModel(trace, variant, sel.role) : null,
     metadata: graph ? nodeMetadata(trace, sel.graph.node, at) : null,
     edge: sel.edge === null ? null : (graph?.edges.find((e) => e.id === sel.edge) ?? null),
     facts: exp.facts(ctx),

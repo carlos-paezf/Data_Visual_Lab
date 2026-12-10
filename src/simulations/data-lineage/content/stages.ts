@@ -14,6 +14,10 @@ export const STAGE_REGISTRY = {
   records: { label: 'Inspector de registros', hint: 'Una fila: valores según el rol, disposición y evidencia de la ejecución' },
   columns: { label: 'Explorador de columnas', hint: 'Una columna, las columnas de las que sale y la transformación de cada arista: copia, renombre, cálculo, clave, filtro, agregado' },
   runs: { label: 'Línea de tiempo de ejecuciones', hint: 'Ejecuciones de los procesos, sus versiones de entrada y de salida y las aristas de ejecución' },
+  versions: { label: 'Comparador de versiones', hint: 'Dos versiones de un dataset: qué filas, celdas y aristas de ejecución cambian y qué versiones se reutilizan sin cambio' },
+  impact: { label: 'Análisis de impacto', hint: 'Un cambio hipotético: lo que el linaje alcanza (potencial) frente a lo que cambia al reejecutar el pipeline (efectivo)' },
+  rootcause: { label: 'Causa raíz', hint: 'Una celda anómala: recorrido ascendente hasta las filas de origen y reglas candidatas, y propagación a los consumidores' },
+  catalog: { label: 'Catálogo frente a observado', hint: 'Aristas declaradas por el catálogo frente a las observadas por las ejecuciones, con las desconocidas, las inferidas y las discrepancias' },
   contributions: { label: 'Contribuciones', hint: 'Una celda de Gold o de un indicador y las filas de origen que la forman' },
 } as const satisfies Record<string, StageMeta>;
 

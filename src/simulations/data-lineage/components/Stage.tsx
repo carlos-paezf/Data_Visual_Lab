@@ -8,7 +8,11 @@ import { ColumnsView } from './views/ColumnsView';
 import { ContributionsView } from './views/ContributionsView';
 import { GraphView } from './views/GraphView';
 import { RecordInspector } from './views/RecordInspector';
+import { CatalogDiscrepancyView } from './views/CatalogDiscrepancyView';
+import { ImpactView } from './views/ImpactView';
+import { RootCauseView } from './views/RootCauseView';
 import { RunsView } from './views/RunsView';
+import { VersionComparator } from './views/VersionComparator';
 import type { StageViewProps } from './views/types';
 
 type StageComponent = (p: StageViewProps) => React.ReactNode;
@@ -23,6 +27,10 @@ const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
   contributions: ContributionsView,
   columns: ColumnsView,
   runs: RunsView,
+  versions: VersionComparator,
+  impact: ImpactView,
+  rootcause: RootCauseView,
+  catalog: CatalogDiscrepancyView,
 };
 
 interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }

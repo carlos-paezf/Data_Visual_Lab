@@ -12,7 +12,7 @@ const planned = (id: string, title: string, term: string, summary: string, topic
   ({ status: 'planned', meta: { id, title, term, summary, topics } satisfies SimulationMeta });
 
 /**
- * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture`, `warehouse-lake-lakehouse` y `data-lineage` (capítulos 1 a 9 de la Fase 9) están implementados.
+ * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture`, `warehouse-lake-lakehouse` y `data-lineage` (capítulos 1 a 13 de la Fase 9) están implementados.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [

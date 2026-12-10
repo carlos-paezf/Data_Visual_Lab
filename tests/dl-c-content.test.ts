@@ -3,7 +3,7 @@ import { CHAPTER_MODULES, CHAPTERS } from '../src/simulations/data-lineage/conte
 import { ELEMENT_KEYS, concealedKeys, QUESTIONS } from '../src/simulations/data-lineage/content/questions';
 import { TEACHER_GUIDE } from '../src/simulations/data-lineage/content/teacherGuide';
 import { STAGE_IDS } from '../src/simulations/data-lineage/content/stages';
-import { DATASET_KIND_OF, INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED, formatTableId, getGraphIndex, queryLineage, runPipeline, scenarioConfig, type DatasetId, type NodeId, type ScenarioId } from '../src/simulations/data-lineage/domain';
+import { readCell, DATASET_KIND_OF, INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED, formatTableId, getGraphIndex, queryLineage, runPipeline, scenarioConfig, type DatasetId, type NodeId, type ScenarioId } from '../src/simulations/data-lineage/domain';
 import { fmtInt } from '../src/simulations/data-lineage/content/format';
 import { traceFacts } from '../src/simulations/data-lineage/state/facts';
 import { buildView } from '../src/simulations/data-lineage/state/view';
@@ -14,9 +14,9 @@ if (S0Result.status !== 'ok') throw new Error('S0 no se ejecutó');
 const S0 = S0Result.run;
 const tbl = (d: string) => formatTableId(d as DatasetId) as NodeId;
 
-describe('dl-c: contenido de los capítulos 1 a 9', () => {
-  it('hay nueve capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+describe('dl-c: contenido de los capítulos 1 a 13', () => {
+  it('hay trece capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     for (const c of CHAPTERS) {
       expect(c.terms.core.length, `capítulo ${c.id}`).toBeLessThanOrEqual(2);
       expect(c.terms.core.length).toBeGreaterThan(0);
@@ -137,6 +137,7 @@ describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
     const { DL_TERMS } = await import('../src/shared/glossary/dl');
     const { traceRunFor } = await import('../src/simulations/data-lineage/state/runs');
     const { columnChoices, runChoices } = await import('../src/simulations/data-lineage/state/model');
+    const { versionChoices } = await import('../src/simulations/data-lineage/state/analysis');
     const dlIds = new Set(DL_TERMS.map((t) => t.id));
     for (const m of CHAPTER_MODULES.filter((x) => x.chapter.id >= 4)) {
       const c = m.chapter;
@@ -154,16 +155,18 @@ describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
         const t = traceRunFor(v.scenario);
         if (c.stages.includes('columns')) expect(columnChoices(t).some((x) => x.dataset === v.column?.dataset && x.columns.includes(v.column.column)), `${c.id}/${v.id} columna`).toBe(true);
         if (c.stages.includes('runs')) expect(runChoices(t), `${c.id}/${v.id} ejecución`).toContain(v.run);
+        if (c.stages.includes('versions')) expect(versionChoices(t).some((x) => x.dataset === v.analysis?.compare?.dataset && x.versions.includes(v.analysis.compare.from) && x.versions.includes(v.analysis.compare.to)), `${c.id}/${v.id} versiones`).toBe(true);
+        if (c.stages.includes('impact')) expect(v.analysis?.change, `${c.id}/${v.id} cambio`).toBeDefined();
         expect(v.note.length).toBeGreaterThan(40);
       }
     }
-    const NEW = ['value-dependency', 'informative-evidence', 'control-dependency', 'filter-dependency', 'integration-dependency', 'contribution', 'process-execution', 'dataset-version'];
-    for (const [n, expected] of [[4, 1], [5, 1], [6, 2], [7, 1], [8, 1], [9, 1]] as const) {
+    const NEW = ['value-dependency', 'informative-evidence', 'control-dependency', 'filter-dependency', 'integration-dependency', 'contribution', 'process-execution', 'dataset-version', 'content-versioning', 'impact-analysis', 'potential-effective-impact', 'root-cause-analysis', 'incomplete-lineage', 'catalog-discrepancy'];
+    for (const [n, expected] of [[4, 1], [5, 1], [6, 2], [7, 1], [8, 1], [9, 1], [10, 1], [11, 2], [12, 1], [13, 2]] as const) {
       const c = CHAPTERS.find((x) => x.id === n)!;
       const nuevos = c.terms.core.filter((id) => NEW.includes(id));
       expect(nuevos.length, `capítulo ${n}`).toBe(expected);
     }
-    expect(CHAPTERS.length).toBe(9);
+    expect(CHAPTERS.length).toBe(13);
   });
 
   it('capítulo 4: las transformaciones de columna del texto son las aristas de columna del motor', () => {
@@ -301,7 +304,7 @@ describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
     expect(QUESTIONS.find((x) => x.id === 'q9-3')!.answer).toContain('3 aristas de ejecución aparecen como declaradas');
   });
 
-  it('ningún texto de los capítulos 4 a 9 muestra estados ni roles del motor como códigos', () => {
+  it('ningún texto de los capítulos 4 a 13 muestra estados ni roles del motor como códigos', () => {
     const FORBIDDEN = /succeeded|failed|skipped|rejected-by|duplicate-of|orphan-of|join-key|group-key|\bpredicate\b|\bconsumed\b|\bproduced\b/i;
     for (const m of CHAPTER_MODULES.filter((x) => x.chapter.id >= 4)) {
       const c = m.chapter;
@@ -310,5 +313,116 @@ describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
         ...m.questions.flatMap((x) => [x.prompt, x.objective, x.context, x.demo, x.answer, x.why, ...x.misconceptions])];
       for (const s of surfaces) expect(s, `capítulo ${c.id}: ${s.slice(0, 50)}`).not.toMatch(FORBIDDEN);
     }
+  });
+});
+
+describe('dl-c: capítulos 10 a 13 (Incremento D, tramo 2)', () => {
+  const run = (id: ScenarioId) => { const r = runPipeline(scenarioConfig(id)); if (r.status !== 'ok') throw new Error('rechazado'); return r.run; };
+  const answer = (id: string) => QUESTIONS.find((x) => x.id === id)!.answer;
+  const variants = (n: number) => CHAPTERS.find((c) => c.id === n)!.variants;
+
+  it('capítulo 10: las versiones, las filas y las celdas comparadas salen de los registros del motor', () => {
+    const e7 = run('E7');
+    const total = (v: number) => readCell(e7, { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop', version: v });
+    expect(total(1)).toEqual({ kind: 'value', value: 280000 });
+    expect(total(2)).toEqual({ kind: 'value', value: 295000 });
+    const a1 = answer('q10-1');
+    expect(a1).toContain(fmtInt(280000));
+    expect(a1).toContain(fmtInt(295000));
+    expect(a1).toContain('1 fila');
+    const v1 = e7.versions.find((v) => v.dataset === 'ind.total_ventas' && v.version === 1)!;
+    const v2 = e7.versions.find((v) => v.dataset === 'ind.total_ventas' && v.version === 2)!;
+    expect(v1.contentHash).not.toBe(v2.contentHash);
+    const a2 = answer('q10-2');
+    expect(a2).toContain('T002');
+    expect(a2).toContain(`${fmtInt(50000)} → ${fmtInt(65000)}`);
+    expect(a2).toContain('3 filas quedan iguales');
+    expect(answer('q10-3')).toContain('R13 reutiliza raw.clientes v1');
+    expect(e7.runs.find((r) => r.runId === 'R9')?.reason).toBe('no-change');
+  });
+
+  it('capítulo 10: el comparador distingue filas retiradas, cambio de esquema y versiones idénticas', async () => {
+    const { versionsFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const e3 = versionsFacts(variants(10).find((v) => v.id === 'e3')!);
+    expect(e3.rowCounts).toEqual({ same: 3, changed: 0, added: 0, removed: 1 });
+    const e5 = versionsFacts(variants(10).find((v) => v.id === 'e5')!);
+    expect(e5.columns).toEqual({ added: ['monto_cop'], removed: ['importe_cop'] });
+    expect(e5.skipped.length).toBeGreaterThan(0);
+    const same = versionsFacts({ ...variants(10)[0], analysis: { compare: { dataset: 'raw.clientes', from: 1, to: 1 } } });
+    expect(same.identical).toBe(true);
+  });
+
+  it('capítulo 11: el impacto potencial y el efectivo de la respuesta son los del dominio, y solo el incidente 11 tiene falsos negativos', async () => {
+    const { impactFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const c02 = impactFacts(variants(11).find((v) => v.id === 'c02')!);
+    expect([c02.potential, c02.effective, c02.falsePositives, c02.falseNegatives]).toEqual([12, 8, 4, 0]);
+    expect(c02.precision).toEqual({ num: 8, den: 12 });
+    expect(answer('q11-1')).toContain('12 nodos');
+    expect(answer('q11-1')).toContain('8 (efectivo)');
+    expect(answer('q11-2')).toContain('ind.total_ventas');
+    expect(answer('q11-3')).toContain('2 falsos negativos');
+    for (const v of variants(11)) {
+      const m = impactFacts(v);
+      expect(m.status).toBe('ok');
+      expect(m.falseNegatives > 0, v.id).toBe(v.id === 'inc11');
+      expect(m.confirmed + m.falseNegatives, v.id).toBe(m.effective);
+      expect(m.confirmed + m.falsePositives, v.id).toBe(m.potential);
+    }
+  });
+
+  it('capítulo 11: restrictedToGold hace que el cambio del documento llegue a Gold y la interfaz nunca imprime el valor nuevo', async () => {
+    const { impactFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const gold = (id: string) => impactFacts(variants(11).find((v) => v.id === id)!).byDataset.find((d) => d.dataset === 'gold.ventas_ciudad')!.effective;
+    expect(gold('doc')).toBe(0);
+    expect(gold('doc-rg')).toBe(1);
+    for (const id of ['doc', 'doc-rg']) expect(impactFacts(variants(11).find((v) => v.id === id)!).changeText).not.toContain('documento nuevo');
+  });
+
+  it('capítulo 12: la causa raíz de cada incidente es la fila que reconstruye la diferencia', async () => {
+    const { rootCauseFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const explained = (id: string) => rootCauseFacts(variants(12).find((v) => v.id === id)!);
+    const m5 = explained('inc5');
+    expect(m5.candidates.filter((c) => c.explains).map((c) => c.identity)).toEqual(['T007']);
+    expect(m5.delta).toBe(495000);
+    expect(m5.consumers).toEqual(['consumer.reporte', 'consumer.tablero']);
+    const m4 = explained('inc4');
+    expect(m4.candidates.filter((c) => c.explains).map((c) => c.identity)).toEqual(['T001']);
+    expect(m4.delta).toBe(100000);
+    const m3 = explained('inc3');
+    expect(m3.candidates.filter((c) => c.explains).map((c) => c.identity)).toEqual(['T002']);
+    expect(m3.delta).toBe(15000);
+    expect(answer('q12-1')).toContain('T007');
+    expect(answer('q12-2')).toContain('T001');
+    expect(answer('q12-3')).toContain('T002');
+  });
+
+  it('capítulos 12 y 13: ninguna experiencia combina incidentes incompatibles', async () => {
+    const { INCIDENT_RUNS } = await import('../src/simulations/data-lineage/state/runs');
+    const { comboProblem, INCOMPATIBLE_PAIRS } = await import('../src/simulations/data-lineage/domain');
+    expect(INCOMPATIBLE_PAIRS.length).toBe(8);
+    for (const [key, ids] of Object.entries(INCIDENT_RUNS)) expect(comboProblem([...ids]), key).toBeNull();
+    for (const n of [12, 13]) for (const v of variants(n)) {
+      if (!v.scenario.startsWith('INC')) continue;
+      expect(Object.keys(INCIDENT_RUNS), v.scenario).toContain(v.scenario);
+      expect((INCIDENT_RUNS as Record<string, readonly number[]>)[v.scenario].length, `${n}/${v.id}: un solo incidente por experiencia`).toBe(1);
+    }
+    expect(new Set(variants(12).map((v) => v.scenario)).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('capítulo 13: discrepancias, aristas declaradas y falsos negativos son los del motor', async () => {
+    const { catalogFacts } = await import('../src/simulations/data-lineage/state/chapterFacts');
+    const f = (id: string) => catalogFacts(variants(13).find((v) => v.id === id)!);
+    const e6 = f('e6');
+    expect(e6.byLevel.table.declared + e6.byLevel.column.declared + e6.byLevel.run.declared).toBe(14);
+    expect(e6.runsWithoutEvidence).toEqual(['R5']);
+    expect(e6.unknownRecord?.unknownEdges).toBe(2);
+    expect(f('inc1').discrepancies).toEqual({ notInCatalog: 1, contradicted: 0, unverifiable: 0 });
+    expect(f('inc2').discrepancies).toEqual({ notInCatalog: 0, contradicted: 1, unverifiable: 0 });
+    const i11 = f('inc11');
+    expect(i11.discrepancies).toEqual({ notInCatalog: 0, contradicted: 0, unverifiable: 0 });
+    expect(i11.falseNegatives).toBe(2);
+    expect(i11.runsWithIncompleteReads.length).toBeGreaterThan(0);
+    expect(f('inc12').byLevel.column.inferred).toBe(2);
+    expect(answer('q13-1')).toContain('14 aristas quedan declaradas');
   });
 });

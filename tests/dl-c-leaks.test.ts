@@ -6,9 +6,14 @@ import { ContributionsView } from '../src/simulations/data-lineage/components/vi
 import { GraphView } from '../src/simulations/data-lineage/components/views/GraphView';
 import { ColumnsView } from '../src/simulations/data-lineage/components/views/ColumnsView';
 import { RunsView } from '../src/simulations/data-lineage/components/views/RunsView';
+import { VersionComparator } from '../src/simulations/data-lineage/components/views/VersionComparator';
+import { ImpactView } from '../src/simulations/data-lineage/components/views/ImpactView';
+import { RootCauseView } from '../src/simulations/data-lineage/components/views/RootCauseView';
+import { CatalogDiscrepancyView } from '../src/simulations/data-lineage/components/views/CatalogDiscrepancyView';
 import { SidePanel } from '../src/simulations/data-lineage/components/SidePanel';
 import { NarrativeCard } from '../src/simulations/data-lineage/components/NarrativeCard';
 import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
+import { concealedKeys } from '../src/simulations/data-lineage/content/questions';
 import { ROLES } from '../src/simulations/data-lineage/domain';
 import { useDl } from '../src/simulations/data-lineage/state/store';
 import { buildView } from '../src/simulations/data-lineage/state/view';
@@ -28,7 +33,7 @@ function render(role: (typeof ROLES)[number], chapterId: number, position = Numb
   const props = { view, hidden: new Set<string>(), locked: false, reducedMotion: true };
   return {
     view,
-    html: [RecordInspector, ContributionsView, GraphView, ColumnsView, RunsView].map((C) => renderToStaticMarkup(createElement(C, props))).join('\n')
+    html: [RecordInspector, ContributionsView, GraphView, ColumnsView, RunsView, VersionComparator, ImpactView, RootCauseView, CatalogDiscrepancyView].map((C) => renderToStaticMarkup(createElement(C, props))).join('\n')
       + renderToStaticMarkup(createElement(NarrativeCard, { view, hidden: new Set<string>(), locked: false }))
       + renderToStaticMarkup(createElement(SidePanel, { view, hidden: new Set<string>(), locked: false })),
   };
@@ -54,7 +59,7 @@ describe('dl-c: filtraciones por rol (redacción del dominio)', () => {
   });
 
   it('el analista nunca recibe un valor restringido en el DOM serializado, en ningún paso de ningún capítulo', () => {
-    for (const chapterId of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    for (const chapterId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
       const total = buildView(chapterId, CHAPTERS.find((c) => c.id === chapterId)!.variants[0].id, { role: 'analista', graph: useDl.getState().graph, record: useDl.getState().record, cell: useDl.getState().cell, edge: null }, 0).total;
       for (const k of [0, 1, Math.floor(total / 2), total - 1, total]) {
         const { html } = render('analista', chapterId, k);
@@ -77,5 +82,21 @@ describe('dl-c: filtraciones por rol (redacción del dominio)', () => {
       expect(html).not.toMatch(DOC);
     }
     for (const f of ['rejected', 'duplicate', 'orphan']) expect(seen.has(f), f).toBe(true);
+  });
+  it('capítulos 10 a 13: ninguna variante filtra un valor restringido a ningún rol y bajo el candado cada elemento declarado se oculta', () => {
+    const views = [VersionComparator, ImpactView, RootCauseView, CatalogDiscrepancyView];
+    for (const c of CHAPTERS.filter((x) => x.id >= 10)) {
+      const hidden = concealedKeys(c.id, true);
+      for (const v of c.variants) for (const role of ROLES) {
+        const sel = { role, graph: v.graph, record: v.record, cell: v.cell, edge: null, column: v.column, run: v.run };
+        const view = buildView(c.id, v.id, sel, Number.MAX_SAFE_INTEGER);
+        const open = views.map((C) => renderToStaticMarkup(createElement(C, { view, hidden: new Set<string>(), locked: false, reducedMotion: true }))).join('\n');
+        if (role !== 'custodio') expect(open, `${c.id}/${v.id}/${role}`).not.toMatch(DOC);
+        if (role === 'analista') {
+          const locked = views.map((C) => renderToStaticMarkup(createElement(C, { view, hidden, locked: true, reducedMotion: true }))).join('\n');
+          for (const k of hidden) if (k.includes(':') && /^(versions|impact|rootcause|catalog):/.test(k)) expect(locked, `${c.id}/${v.id}: ${k}`).toContain('Oculto en evaluación');
+        }
+      }
+    }
   });
 });

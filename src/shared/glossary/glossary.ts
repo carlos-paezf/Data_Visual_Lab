@@ -490,7 +490,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'record-lineage', es: 'Linaje de registro', en: 'Record-level Lineage', modules: [...MED, ...DL],
     definition: 'Relación entre un indicador o una fila y los registros de origen concretos que contribuyeron, con las reglas y las versiones que intervinieron.',
     note: 'Permite ir de un total a los registros de Bronze; si el contenido se purgó, solo puede reconstruirse del manifiesto.' },
-  { id: 'impact-analysis', es: 'Análisis de impacto', en: 'Impact Analysis', modules: MED,
+  { id: 'impact-analysis', es: 'Análisis de impacto', en: 'Impact Analysis', modules: [...MED, ...DL],
     definition: 'Identificación, a partir del linaje, de los productos, columnas y consumidores que resultarían afectados por un cambio en un origen, una regla o un esquema.',
     note: 'Se hace antes de cambiar, no después de que algo se rompa.' },
   { id: 'link-status', es: 'Vínculo inferido o declarado', en: 'Inferred and Declared Links', modules: MED,
