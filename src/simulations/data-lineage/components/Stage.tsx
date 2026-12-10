@@ -53,12 +53,23 @@ export function resolveStage(offered: readonly StageId[], stored: string): Stage
 export function RoleSelector() {
   const role = useDl((s) => s.role);
   const setRole = useDl((s) => s.setRole);
+  // Grupo de radio: una sola parada de tabulador (el rol vigente) y las flechas mueven la selección, como en un radiogroup nativo.
+  const onArrow = (e: React.KeyboardEvent<HTMLButtonElement>, current: Role) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const next = ROLES[(ROLES.indexOf(current) + step + ROLES.length) % ROLES.length];
+    setRole(next);
+    const group = e.currentTarget.parentElement;
+    requestAnimationFrame(() => (group?.querySelector(`[data-testid="role-${next}"]`) as HTMLElement | null)?.focus());
+  };
   return (
     <div className="dl-role" role="group" aria-label="Rol del lector">
       <span className="dl-role-label" id="dl-role-label">Rol</span>
       <div className="segmented" role="radiogroup" aria-labelledby="dl-role-label">
         {ROLES.map((r: Role) => (
-          <button key={r} type="button" role="radio" aria-checked={role === r} className={role === r ? 'on' : ''} data-testid={`role-${r}`} title={ROLE_HINT[r]} onClick={() => setRole(r)}>{ROLE_LABEL[r]}</button>
+          <button key={r} type="button" role="radio" aria-checked={role === r} tabIndex={role === r ? 0 : -1} className={role === r ? 'on' : ''} data-testid={`role-${r}`} title={ROLE_HINT[r]} onClick={() => setRole(r)}
+            onKeyDown={(e) => onArrow(e, r)}>{ROLE_LABEL[r]}</button>
         ))}
       </div>
     </div>
@@ -81,7 +92,7 @@ export function Stage(props: StageViewProps) {
         {offered.length > 1 && <Tabs items={items} value={current} onChange={(id) => set({ stage: id })} label="Vista del escenario" panelId="dl-view" className="tabs dl-view-tabs" />}
         <RoleSelector />
       </div>
-      <div id="dl-view" role={offered.length > 1 ? 'tabpanel' : 'region'} className="dl-view-body" data-view={current} tabIndex={0} aria-label={def.hint}><View {...props} /></div>
+      <div id="dl-view" role={offered.length > 1 ? 'tabpanel' : 'region'} className="dl-view-body" data-view={current} tabIndex={0} aria-label={def.label} aria-description={def.hint}><View {...props} /></div>
     </section>
   );
 }

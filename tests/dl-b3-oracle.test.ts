@@ -269,7 +269,7 @@ describe('oráculo: cambios (oracleApply) y estados no evaluables', () => {
   it('renombrar una clave de join falla en la integración; el renombre de la clave de dedupe, en la deduplicación', () => {
     expect(run([{ kind: 'rename-column', source: 'ventas', from: 'cliente', to: 'cliente_id' }])).toMatchObject({ status: 'failed', failedAt: 'join', column: 'cliente' });
     expect(run([{ kind: 'rename-column', source: 'ventas', from: 'txn', to: 'id_txn' }])).toMatchObject({ status: 'failed', failedAt: 'dedupe', column: 'txn' });
-    expect(run([{ kind: 'rename-column', source: 'clientes', from: 'ciudad', to: 'municipio' }])).toMatchObject({ status: 'failed', failedAt: 'join', column: 'ciudad' });
+    expect(run([{ kind: 'rename-column', source: 'clientes', from: 'ciudad', to: 'municipio' }])).toMatchObject({ status: 'failed', failedAt: 'project', column: 'ciudad' });
   });
 
   it('un importe no entero o la suma fuera del entero seguro dan not-evaluable, no un número aproximado (I14)', () => {

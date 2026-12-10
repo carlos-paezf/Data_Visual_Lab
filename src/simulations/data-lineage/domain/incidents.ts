@@ -187,6 +187,26 @@ function ask<R>(input: DetectInput, query: Q, pick: (data: unknown) => R | null)
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const edgesOfData = (d: unknown): readonly LineageEdge[] | null => (isObj(d) && Array.isArray(d['edges']) ? (d['edges'] as LineageEdge[]) : null);
 
+/**
+ * Sugerencias `rename-position`: la inferencia ocurre en la RECONCILIACIÓN (las aristas emitidas son siempre `run-evidence`), así
+ * que se cuentan con una consulta al grafo reconciliado (inyectada), no con `run.emitted`. Sin inferencia activa son 0.
+ */
+function inferredRenames(input: DetectInput): number {
+  let n = 0;
+  const columns = new Set(input.run.versions.filter((v) => v.dataset === 'ventas.transacciones').flatMap((v) => v.schema));
+  for (const c of columns) {
+    let from: ReturnType<typeof formatColumnId>;
+    try {
+      from = formatColumnId('ventas.transacciones', c);
+    } catch {
+      continue;
+    }
+    const edges = ask(input, { kind: 'downstream', from, statuses: ['inferred'], maxDepth: 1 }, edgesOfData);
+    n += (edges ?? []).filter((e) => e.reason === 'inference:rename-position').length;
+  }
+  return n;
+}
+
 const TOTAL = { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop' } as const;
 const totalOf = (run: PipelineRun, version?: number): number | null => {
   const c = readCell(run, version === undefined ? TOTAL : { ...TOTAL, version });
@@ -607,9 +627,9 @@ const incident11: IncidentDefinition = {
   limits: 'La brecha se simula con `emissionGaps` y retirando esas aristas del catálogo declarado; el cálculo es el mismo, solo se deja de emitir y de declarar.',
   conflictsWith: conflictsOf(11),
   activation: {
-    summary: 'La integración y la agregación calculan igual pero no emiten sus aristas de integración, y el catálogo declarado tampoco las conoce.',
+    summary: 'La deduplicación, la integración y la agregación calculan igual pero no emiten sus aristas de integración, y el catálogo declarado tampoco las conoce.',
     apply: (c, probe) => {
-      const sels = runsWithOp(probe, ['join', 'aggregate']);
+      const sels = runsWithOp(probe, ['dedupe', 'join', 'aggregate']);
       const have = new Set(c.options.emissionGaps.map((g) => `${selKey(g)}/${g.kind}`));
       const gaps: EmissionGap[] = sels.map((s) => ({ ...s, kind: 'integration' as const })).filter((g) => !have.has(`${selKey(g)}/${g.kind}`));
       // Dependencia realmente oculta: sin emisión Y sin declaración. Si el catálogo la siguiera declarando, el grafo conciliado
@@ -627,7 +647,7 @@ const incident11: IncidentDefinition = {
   recovery: {
     summary: 'Se emite la lectura y se declara de nuevo: se retiran las brechas de emisión y las aristas de integración quitadas del catálogo.',
     apply: (c, probe) => {
-      const sels = new Set(runsWithOp(probe, ['join', 'aggregate']).map((s) => s.processId));
+      const sels = new Set(runsWithOp(probe, ['dedupe', 'join', 'aggregate']).map((s) => s.processId));
       return withOptions(c, {
         emissionGaps: c.options.emissionGaps.filter((g) => !sels.has(g.processId)),
         catalog: { ...c.options.catalog, remove: c.options.catalog.remove.filter((s) => s.kind !== 'integration') },
@@ -662,7 +682,7 @@ const incident12: IncidentDefinition = {
     const rs = e === null ? [] : input.run.runs.filter((r) => r.epoch === e);
     const failed = rs.flatMap((r) => r.ops).filter((o) => o.status === 'failed' && o.reason === 'column-not-found' && o.column === 'importe_cop').length;
     const skipped = rs.flatMap((r) => r.ops).filter((o) => o.status === 'skipped' && o.reason === 'upstream-failed').length;
-    return { present: failed >= 1 && skipped >= 1, failedColumnNotFound: failed, skippedUpstream: skipped, staleDatasets: staleDatasets(input.run).length, inferredRename: input.run.emitted.edges.filter((x) => x.reason === 'inference:rename-position').length, rawSchemaChanged: new Set(input.run.versions.filter((v) => v.dataset === 'raw.transacciones').map((v) => v.schema.join(','))).size > 1 };
+    return { present: failed >= 1 && skipped >= 1, failedColumnNotFound: failed, skippedUpstream: skipped, staleDatasets: staleDatasets(input.run).length, inferredRename: inferredRenames(input), rawSchemaChanged: new Set(input.run.versions.filter((v) => v.dataset === 'raw.transacciones').map((v) => v.schema.join(','))).size > 1 };
   },
   recovery: { summary: 'Se declara el alias: una época posterior devuelve el nombre original.', apply: (c) => appendEpoch(c, L_ALIAS_EPOCH, [{ kind: 'rename-column', source: 'ventas', from: 'monto_cop', to: 'importe_cop' }]) },
   recoveryEvidence: [ABSENT, claim('failedColumnNotFound', 'ya no hay fallos por columna inexistente', eq(0))],

@@ -13,7 +13,7 @@ import { NarrativeCard, NarrativeSlotContext } from '../components/NarrativeCard
 import { SidePanel } from '../components/SidePanel';
 import { Stage } from '../components/Stage';
 import { TeacherDrawer } from '../components/TeacherDrawer';
-import { concealedKeys, questionsOf, QUESTIONS } from '../content/questions';
+import { concealedKeys, questionsOf, QUESTIONS, resolveQuestion } from '../content/questions';
 import { modes, MODULE_ID, playback, useDl } from '../state/store';
 import { describe, useMode, useView } from '../state/view';
 import '../styles/dl.css';
@@ -56,7 +56,10 @@ export function App({ libraryHref, meta }: SimulationProps) {
   const reducedMotion = useReducedMotion(motion);
   const shown = useDl((s) => s.question);
   const set = useDl((s) => s.set);
-  const question = shown ? QUESTIONS.find((q) => q.id === shown.id) ?? null : null;
+  const found = shown ? QUESTIONS.find((q) => q.id === shown.id) ?? null : null;
+  // Las referencias a variantes se resuelven con el rótulo que el estudiante ve en el selector EN ESTE MODO (hallazgo C1).
+  const question = found ? resolveQuestion(found, mode.locked) : null;
+  const listed = useMemo(() => questionsOf(view.chapter.id).map((x) => resolveQuestion(x, mode.locked)), [view.chapter.id, mode.locked]);
   const hidden = useMemo(() => concealedKeys(view.chapter.id, mode.locked), [view.chapter.id, mode.locked]);
   const spoken = mode.locked ? snapshot.positionLabel : `${snapshot.positionLabel}. ${describe(view, hidden)}`;
 
@@ -99,7 +102,7 @@ export function App({ libraryHref, meta }: SimulationProps) {
       )}
       sideLabel="Panel lateral: explicación e historial"
       side={showSide ? <SidePanel view={view} locked={mode.locked} hidden={hidden} /> : null}
-      controls={<Controls view={view} mode={mode} hidden={hidden} questions={questionsOf(view.chapter.id)} />}
+      controls={<Controls view={view} mode={mode} hidden={hidden} questions={listed} />}
     />
   );
 }

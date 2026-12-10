@@ -19,5 +19,9 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Fiabilidad bajo carga: con tantos procesos como núcleos los tiempos se disparan y algunas pruebas pesadas fallan por plazo.
+    // La mitad de los núcleos y un plazo realista (las pruebas más lentas de la suite tardan pocos segundos en solitario).
+    maxWorkers: '50%',
+    testTimeout: 15_000,
   },
 });

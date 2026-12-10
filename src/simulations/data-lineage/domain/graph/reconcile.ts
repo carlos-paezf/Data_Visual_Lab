@@ -44,7 +44,9 @@ export interface ReconcileOptions {
 }
 
 const CATALOG_KINDS: ReadonlySet<string> = new Set(['value', 'control', 'filter', 'integration']);
-const normKey = (from: string, kind: string, role: string, to: string): string => `${from}|${kind}|${role}|${to}`;
+/** Quita la versión de un nodo de regla (`rule:id@2` → `rule:id`): el catálogo declara la regla, no cada una de sus versiones. */
+const withoutRuleVersion = (id: string): string => (id.startsWith('rule:') ? id.replace(/@\d+$/, '') : id);
+const normKey = (from: string, kind: string, role: string, to: string): string => `${withoutRuleVersion(from)}|${kind}|${role}|${withoutRuleVersion(to)}`;
 const levelEdge = (l: LineageEdge['level']): boolean => l === 'table' || l === 'column';
 
 interface Draft {

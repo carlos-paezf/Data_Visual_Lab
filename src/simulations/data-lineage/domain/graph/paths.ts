@@ -14,7 +14,8 @@ import { cyclicComponents, stronglyConnected } from './scc';
 
 export type PathCount = { readonly value: number; readonly saturated: boolean } | { readonly unavailable: string };
 
-function reach(g: Csr, start: number, dir: Direction, allowed: ((e: number) => boolean) | undefined): Uint8Array {
+/** Nodos alcanzables desde start (1 = alcanzado). Se exporta para que explainPath los calcule UNA vez y los reutilice. */
+export function reach(g: Csr, start: number, dir: Direction, allowed: ((e: number) => boolean) | undefined): Uint8Array {
   const seen = new Uint8Array(g.n);
   const queue: number[] = [start];
   seen[start] = 1;
@@ -33,11 +34,11 @@ function reach(g: Csr, start: number, dir: Direction, allowed: ((e: number) => b
   return seen;
 }
 
-export function countPaths(g: Csr, src: number, dst: number, edgeAllowed?: (e: number) => boolean): PathCount {
+export function countPaths(g: Csr, src: number, dst: number, edgeAllowed?: (e: number) => boolean, pre?: { readonly fwd: Uint8Array; readonly bwd: Uint8Array }): PathCount {
   if (src === dst) return { value: 1, saturated: false };
-  const fwd = reach(g, src, 'out', edgeAllowed);
+  const fwd = pre?.fwd ?? reach(g, src, 'out', edgeAllowed);
   if (fwd[dst] === 0) return { value: 0, saturated: false };
-  const bwd = reach(g, dst, 'in', edgeAllowed);
+  const bwd = pre?.bwd ?? reach(g, dst, 'in', edgeAllowed);
   const inSub = (v: number): boolean => fwd[v] === 1 && bwd[v] === 1;
   const sccOpts = { edgeAllowed, nodeAllowed: inSub };
   const scc = stronglyConnected(g, sccOpts);

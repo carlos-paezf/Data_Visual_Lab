@@ -168,7 +168,8 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
                 return (
                   <g key={e.id} className={`dl-edge s-${e.status} k-${e.kind} ${e.active ? 'active' : ''} ${on ? 'on' : ''} ${reducedMotion ? '' : 'anim'}`}
                     data-edge={e.id} data-status={e.status} data-active={e.active ? 'true' : 'false'}>
-                    <path className="hit" d={d} onClick={() => onEdge(on ? null : e.id)} />
+                    <path className="hit" d={d} role="button" tabIndex={0} aria-pressed={on} aria-label={`Arista ${qual(e.from)} a ${qual(e.to)}: ${EDGE_KIND_LABEL[e.kind]}, ${STATUS_LABEL[e.status]}`}
+                      onClick={() => onEdge(on ? null : e.id)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onEdge(on ? null : e.id); } }} />
                     <path className="line" d={d} strokeDasharray={DASH[e.status]} markerEnd="url(#dl-arrow)" />
                     {e.status === 'unknown' && <text className="q" x={(x1 + x2) / 2} y={my - 4} textAnchor="middle">?</text>}
                     <title>{`${qual(e.from)} → ${qual(e.to)}: ${EDGE_KIND_LABEL[e.kind]}, ${STATUS_LABEL[e.status]}`}</title>

@@ -1,6 +1,7 @@
 import { catalogFacts } from '../../state/chapterFacts';
 import { TOTAL_NODE } from '../../state/facts';
-import { fmtInt, plural } from '../format';
+import type { StatusReason } from '../../domain';
+import { REASON_LABEL, fmtInt, plural } from '../format';
 import { CATALOG_KEYS, CONSTRUCTION_LIMIT, DEFAULT_CELL, SYNTHETIC_LIMIT, list, q, type ChapterModule, type Variant } from './common';
 
 const NODE = { node: TOTAL_NODE, direction: 'upstream', depth: null, scope: 'node' } as const;
@@ -17,8 +18,8 @@ export const CH13_VARIANTS: readonly Variant[] = [
     note: 'El catálogo afirma una dependencia que ninguna ejecución respalda: queda declarada y contradicha por la ejecución.' },
   { id: 'inc11', label: 'Incidente 11 · dependencia oculta', scenario: 'INC11', ...base,
     note: 'La dependencia no se emitió ni se declaró: el grafo no muestra ninguna discrepancia y solo el impacto efectivo delata el hueco.' },
-  { id: 'inc12', label: 'Incidente 12 · aristas inferidas tras un renombre', scenario: 'INC12', ...base,
-    note: 'Con la inferencia activa aparecen aristas inferidas por heurística: son sugerencias, no confirmaciones.' },
+  { id: 'inc12', label: 'Incidente 12 · aristas inferidas por heurística', scenario: 'INC12', ...base,
+    note: 'Con la inferencia activa aparecen aristas inferidas por heurística (el motivo de cada una se lee en la lista): son sugerencias, no confirmaciones.' },
 ];
 
 const byId = (id: string): Variant => CH13_VARIANTS.find((v) => v.id === id)!;
@@ -29,6 +30,8 @@ const inc11 = catalogFacts(byId('inc11'));
 const inc12 = catalogFacts(byId('inc12'));
 const disc = (m: typeof e6) => m.discrepancies.notInCatalog + m.discrepancies.contradicted + m.discrepancies.unverifiable;
 const lvl = (m: typeof e6) => m.byLevel.table.declared + m.byLevel.column.declared + m.byLevel.run.declared;
+/** Motivos de inferencia que el motor emitió en el listado de aristas señaladas (p. ej. «coinciden nombre y tipo»); la posición tras un renombre solo si aparece. */
+const inferenceReasons = (m: typeof e6): string => list([...new Set(m.flagged.filter((e) => e.status === 'inferred').map((e) => REASON_LABEL[e.reason as StatusReason] ?? e.reason))]);
 const inferred = (m: typeof e6) => m.byLevel.table.inferred + m.byLevel.column.inferred + m.byLevel.run.inferred;
 
 export const ch13: ChapterModule = {
@@ -45,7 +48,7 @@ export const ch13: ChapterModule = {
       if (variant.id === 'inc1') return `El catálogo declara ${fmtInt(inc1.declaredInCatalog)} aristas y las ejecuciones confirman ${fmtInt(inc1.observedConfirmed)}: hay ${plural(inc1.discrepancies.notInCatalog, 'arista observada que el catálogo no declara', 'aristas observadas que el catálogo no declara')}. Está confirmada (la respalda una ejecución) pero el catálogo está incompleto.`;
       if (variant.id === 'inc2') return `El catálogo declara ${fmtInt(inc2.declaredInCatalog)} aristas y ${plural(inc2.discrepancies.contradicted, 'queda contradicha', 'quedan contradichas')} por las ejecuciones: se muestra como declarada, nunca como confirmada, porque nadie la observó.`;
       if (variant.id === 'inc11') return `El grafo no muestra ninguna discrepancia (${fmtInt(disc(inc11))}) y aun así hay ${plural(inc11.runsWithIncompleteReads.length, 'ejecución con lecturas no declaradas', 'ejecuciones con lecturas no declaradas')} (${list(inc11.runsWithIncompleteReads)}). El impacto efectivo del cambio de C02 tiene ${plural(inc11.falseNegatives ?? 0, 'falso negativo', 'falsos negativos')}: el linaje incompleto no avisa, hay que contrastarlo.`;
-      if (variant.id === 'inc12') return `La heurística infiere ${plural(inferred(inc12), 'arista', 'aristas')} sin evidencia de ejecución: son sugerencias y se presentan como inferidas, no como confirmadas. Además, ${plural(inc12.discrepancies.notInCatalog, 'arista observada no está declarada', 'aristas observadas no están declaradas')} en el catálogo.`;
+      if (variant.id === 'inc12') return `La heurística infiere ${plural(inferred(inc12), 'arista', 'aristas')} sin evidencia de ejecución (${inferenceReasons(inc12) || 'motivo no listado'}): son sugerencias y se presentan como inferidas, no como confirmadas. Además, ${plural(inc12.discrepancies.notInCatalog, 'arista observada no está declarada', 'aristas observadas no están declaradas')} en el catálogo.`;
       return `La ejecución ${list(e6.runsWithoutEvidence)} perdió su evidencia: ${fmtInt(lvl(e6))} aristas pasan de confirmadas a declaradas (${fmtInt(e6.discrepancies.unverifiable)} sin verificar) y la fila ${e6.unknownRecord?.node ?? '—'} tiene ${plural(e6.unknownRecord?.unknownEdges ?? 0, 'arista desconocida', 'aristas desconocidas')}. Los valores no cambian; cambia cuánto se puede afirmar.`;
     },
     limitations: [
@@ -59,7 +62,7 @@ export const ch13: ChapterModule = {
       'Abra E6: lea la matriz por nivel y estado y busque las aristas declaradas y desconocidas.',
       'Compare los incidentes 1 y 2: la misma discrepancia al revés (observada y no declarada, o declarada y contradicha).',
       'En el incidente 11 no hay ninguna arista marcada: mire la completitud y el falso negativo.',
-      'En el incidente 12 aparecen aristas inferidas: lea el motivo de cada una.',
+      'En el incidente 12 aparecen aristas inferidas: lea el motivo de cada una (la heurística que las sugirió).',
     ],
   },
   guide: {
@@ -76,25 +79,25 @@ export const ch13: ChapterModule = {
     assess: ['Clasifica una arista como confirmada, declarada, inferida o desconocida y justifica el motivo.', 'Explica por qué el incidente 11 no deja discrepancias visibles.'],
   },
   questions: [
-    q('q13-1', 13, 'En E6, ¿cuántas aristas del grafo quedan solo declaradas por la pérdida de evidencia y qué ejecución la perdió?',
+    q('q13-1', 13, 'En {{v:e6}}, ¿cuántas aristas del grafo quedan solo declaradas por la pérdida de evidencia y qué ejecución la perdió? Explique por qué ninguna desaparece.',
       'Contar las aristas declaradas y reconocer la ejecución que perdió su evidencia.', 'Sin evidencia, una arista que antes estaba confirmada solo puede quedar declarada.',
-      'Variante E6: lea la matriz por nivel y estado y la lista de completitud.',
+      'En {{v:e6}}: lea la matriz por nivel y estado y la lista de completitud.',
       `${fmtInt(lvl(e6))} aristas quedan declaradas (${e6.byLevel.table.declared} de tabla, ${e6.byLevel.column.declared} de columna y ${e6.byLevel.run.declared} de ejecución); la ejecución sin evidencia es ${list(e6.runsWithoutEvidence)}.`,
       'El linaje confirma solo lo que una ejecución con evidencia emitió; lo demás se degrada con su motivo, sin desaparecer.',
       ['Creer que las aristas desaparecen.', 'Contar solo las aristas de tabla.'],
       ['catalog:matrix'], ['catalog:edges', 'catalog:record', 'catalog:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       [`${fmtInt(lvl(e6))} aristas quedan declaradas`]),
-    q('q13-2', 13, '¿En qué se diferencian la discrepancia del incidente 1 y la del incidente 2?',
+    q('q13-2', 13, 'Compare {{v:inc1}} con {{v:inc2}}: ¿qué afirma el catálogo y qué observó la ejecución en cada una, y cuál de las dos exagera lo que se sabe?',
       'Distinguir una arista observada y no declarada de una declarada y contradicha.', 'La discrepancia depende de quién afirma qué: el catálogo, la ejecución o ambos.',
-      'Variantes Incidente 1 e Incidente 2: compare el estado de la arista marcada en cada una.',
-      `Incidente 1: ${plural(inc1.discrepancies.notInCatalog, 'arista observada', 'aristas observadas')} que el catálogo no declara (confirmada, no declarada). Incidente 2: ${plural(inc2.discrepancies.contradicted, 'arista declarada', 'aristas declaradas')} que la ejecución contradice (declarada, nunca confirmada).`,
+      'En {{v:inc1}} y en {{v:inc2}}: compare el estado de la arista marcada en cada una.',
+      `Primera: ${plural(inc1.discrepancies.notInCatalog, 'arista observada', 'aristas observadas')} que el catálogo no declara (confirmada, no declarada). Segunda: ${plural(inc2.discrepancies.contradicted, 'arista declarada', 'aristas declaradas')} que la ejecución contradice (declarada, nunca confirmada).`,
       'En el primer caso falta metadato en el catálogo; en el segundo sobra una afirmación sin respaldo. Las dos se corrigen en el catálogo, pero con efectos distintos.',
       ['Tratar las dos como el mismo defecto.', 'Presentar como confirmada la arista declarada.'],
       ['catalog:edges'], ['catalog:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['observada que el catálogo no declara', 'contradice']),
-    q('q13-3', 13, 'En el incidente 11 no hay aristas con discrepancia: ¿cómo se sabe que el linaje está incompleto?',
+    q('q13-3', 13, 'En {{v:inc11}} no hay aristas con discrepancia. Prediga qué señales distintas del grafo delatarían un linaje incompleto y compruébelas con la matriz y el impacto efectivo del cambio de C02.',
       'Reconocer cómo se delata un linaje incompleto que no deja marcas.', 'Lo que ninguna ejecución emitió ni el catálogo declaró no aparece en el grafo.',
-      'Variante Incidente 11: lea la matriz y compárela con el impacto efectivo del cambio de C02.',
+      'En {{v:inc11}}: lea la matriz y compárela con el impacto efectivo del cambio de C02.',
       `Hay ${fmtInt(disc(inc11))} discrepancias, pero ${plural(inc11.runsWithIncompleteReads.length, 'ejecución tiene lecturas no declaradas', 'ejecuciones tienen lecturas no declaradas')} y el impacto efectivo tiene ${plural(inc11.falseNegatives ?? 0, 'falso negativo', 'falsos negativos')}: cambia algo que el linaje no alcanzó.`,
       'El linaje incompleto no avisa; se detecta contrastando con otra fuente de verdad, aquí la reejecución.',
       ['Creer que sin discrepancias el linaje está completo.', 'Buscar la arista ausente en la lista de discrepancias.'],

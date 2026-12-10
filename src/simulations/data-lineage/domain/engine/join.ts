@@ -6,6 +6,7 @@
  */
 import { ROW_ROLE } from '../contract';
 import type { DatasetId } from '../contract';
+import { MAX_DERIVED_ROWS } from '../limits';
 import type { Disposition } from '../types';
 import { Csr, PASSED, failedOutcome, keyOf, passedList, succeeded } from './dispositions';
 import type { OpOutcome, Table } from './dispositions';
@@ -25,6 +26,14 @@ export function runJoin(op: OpSpec, leftDs: DatasetId, dimDs: DatasetId, output:
     const list = index.get(k);
     if (list) list.push(j + 1);
     else index.set(k, [j + 1]);
+  }
+  // Cota de salida: Σ (coincidencias por fila izquierda) se calcula ANTES de materializar pares (fan-out sin límite → memoria).
+  let derived = 0;
+  for (let i = 0; i < left.rows.length; i++) {
+    const v = left.rows[i][li];
+    const list = v === null ? undefined : index.get(keyOf(v));
+    if (list) derived += list.length;
+    if (derived > MAX_DERIVED_ROWS) return failedOutcome(op, 'fan-out-limit', left.rows.length, JOIN_KEY);
   }
   const leftDisp: Disposition[] = new Array<Disposition>(left.rows.length);
   const pl: number[] = [];

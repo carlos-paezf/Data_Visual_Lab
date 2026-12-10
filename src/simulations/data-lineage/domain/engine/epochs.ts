@@ -5,7 +5,7 @@
  */
 import type { Change, DatasetId, RuleSpec, Scalar, SourceId, SourceSet } from '../contract';
 import { SOURCE_IDS } from '../contract';
-import { isValidColumnName, resolveRowSel } from '../ids';
+import { isValidColumnName, resolveRowSel, rowKeyText } from '../ids';
 import { MAX_COLUMNS, MAX_SOURCE_ROWS_EXPERIMENTAL } from '../limits';
 import { SOURCE_DATASET, SOURCE_KEY_COLUMN } from './specs';
 
@@ -42,7 +42,7 @@ export interface ApplyResult {
 
 function keysOf(s: SourceState): string[] {
   const k = s.schema.indexOf(s.keyColumn);
-  return k < 0 ? [] : s.rows.map((r) => String(r[k]));
+  return k < 0 ? [] : s.rows.map((r) => rowKeyText(r[k]));
 }
 
 /** Aplica `changes` (en orden) sobre `state`, que se MUTA. `pathPrefix` identifica la época en los motivos. */

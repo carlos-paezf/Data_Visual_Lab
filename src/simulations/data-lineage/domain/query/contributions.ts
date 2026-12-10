@@ -20,7 +20,7 @@ import type { LayerIndex } from '../graph/adjacency';
 import { nodeFor } from '../graph/nodes';
 import { checkedAdd, checkedMul } from '../../../../shared/numeric';
 import type { CellRef, CellState, Contribution, ContributionsResult, LineageNode, LineageQuery, LineageResult, NodeId, PipelineRun, RecordRef, Truncation } from '../types';
-import { lookupOf, rowKeys, tableOf } from './datasets';
+import { lookupOf, tableOf, versionKeys } from './datasets';
 import type { VersionPlan } from './asOf';
 import { resolveAsOf } from './asOf';
 import { invalid } from './graphQueries';
@@ -58,7 +58,7 @@ export function resolveCell(run: PipelineRun, cell: CellRef, plan: VersionPlan):
   if (!v || !rows) return { ok: false, status: 'not-evaluable', reason: 'la versión de la celda no existe' };
   const columnIndex = v.schema.indexOf(cell.column);
   if (columnIndex < 0) return { ok: false, status: 'invalid', reason: 'la columna no existe en esa versión' };
-  const keys = rowKeys(run, v);
+  const keys = versionKeys(run, v);
   const i = keys.indexOf(cell.rowKey);
   if (i < 0) return { ok: true, cell: { dataset: cell.dataset, version, ordinal: null, column: cell.column, columnIndex, state: { kind: 'absent', reason: 'no-group-rows' }, key: cell.rowKey } };
   const raw = rows[i][columnIndex];
@@ -268,7 +268,7 @@ export function reconstructSum(run: PipelineRun, chain: Chain): number | null {
  * cliente en CRM, así que no pertenece a ninguna ciudad. Las celdas de una sola fila (total) se relacionan con todas. Si la fila no
  * trae cliente (otro esquema) no se descarta: no se oculta lo que no se sabe clasificar.
  */
-function relatesToCell(run: PipelineRun, cell: { dataset: DatasetId; rowKey: string }, id: NodeId): boolean {
+function relatesToCell(run: PipelineRun, cell: { dataset: DatasetId; rowKey: string }, id: NodeId, plan: VersionPlan): boolean {
   if (cell.rowKey === SINGLE_ROW_KEY || (cell.dataset !== 'gold.ventas_ciudad' && cell.dataset !== 'ind.ventas_por_ciudad')) return true;
   const m = /^rec:(.+)@(\d+)#(\d+)$/.exec(id);
   if (!m || !isDatasetId(m[1])) return true;
@@ -278,7 +278,9 @@ function relatesToCell(run: PipelineRun, cell: { dataset: DatasetId; rowKey: str
   const col = v ? v.schema.indexOf('cliente') : -1;
   if (!v || !rows || col < 0) return true;
   const client = rows[Number(m[3]) - 1]?.[col];
-  const crm = lk.latest.get('crm.clientes');
+  // La versión de CRM es la que leyó la ejecución consultada (as of), no la última: si no, un cambio posterior de ciudad reasigna la fila.
+  const crmVersion = plan.versionOf.get('crm.clientes');
+  const crm = crmVersion === undefined ? lk.latest.get('crm.clientes') : (lk.versionByKey.get(`crm.clientes@${crmVersion}`) ?? lk.latest.get('crm.clientes'));
   const crmRows = crm ? tableOf(run, 'crm.clientes', crm.version) : null;
   if (!crm || !crmRows) return true;
   const kc = crm.schema.indexOf('cliente');
@@ -292,7 +294,7 @@ export const MAX_PAGE_SIZE = 10_000;
 
 function recordRefOf(run: PipelineRun, s: SourceAgg): RecordRef {
   const v = lookupOf(run).versionByKey.get(`${s.dataset}@${s.version}`);
-  const key = v ? (rowKeys(run, v)[s.ordinal - 1] ?? '') : '';
+  const key = v ? (versionKeys(run, v)[s.ordinal - 1] ?? '') : '';
   return { dataset: s.dataset, version: s.version, ordinal: s.ordinal, key };
 }
 
@@ -334,7 +336,7 @@ export function runContributions(run: PipelineRun, q: Extract<LineageQuery, { ki
   const shown = all.slice(page.cursor, page.cursor + page.size);
   const rel: { node: LineageNode; relation: EdgeRole }[] = [];
   for (const r of chain.related) {
-    if (!relatesToCell(run, { dataset: cell.dataset, rowKey: q.cell.rowKey }, r.id)) continue;
+    if (!relatesToCell(run, { dataset: cell.dataset, rowKey: q.cell.rowKey }, r.id, asOf.plan)) continue;
     const n = nodeFor(r.id);
     if (n) rel.push({ node: n, relation: r.relation });
   }

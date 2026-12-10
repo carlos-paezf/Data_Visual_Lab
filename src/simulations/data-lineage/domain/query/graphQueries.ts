@@ -7,7 +7,7 @@ import type { EdgeKind, Level, LinkStatus } from '../contract';
 import { isPositiveInt, parseNodeId } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
 import type { LayerIndex } from '../graph/adjacency';
-import { countPaths, shortestPaths } from '../graph/paths';
+import { countPaths, reach, shortestPaths } from '../graph/paths';
 import { findCycles } from '../graph/scc';
 import { traverse } from '../graph/traverse';
 import type { Direction } from '../graph/csr';
@@ -142,11 +142,12 @@ export function runExplainPath(run: PipelineRun, q: Extract<LineageQuery, { kind
   const allowed = edgePredicate(layer, { kinds: null, levels: null, statuses: null, includeInformative: false }, null);
   const k = Math.min(q.maxPaths ?? ctx.limits.maxPaths, ctx.limits.maxPaths);
   const sp = shortestPaths(layer.csr, a, b, k, ctx.limits.maxDepth, allowed);
-  const count = countPaths(layer.csr, a, b, allowed);
+  // Los alcances se calculan una sola vez y se comparten con el conteo de caminos y con los totales del subgrafo.
+  const reachFrom = reach(layer.csr, a, 'out', allowed);
+  const reachTo = reach(layer.csr, b, 'in', allowed);
+  const count = countPaths(layer.csr, a, b, allowed, { fwd: reachFrom, bwd: reachTo });
   const paths: EdgeId[][] = sp.paths.map((p) => p.map((e) => layer.edges[e].id));
   // Subgrafo entre los extremos y lo que se muestra de él.
-  const reachFrom = reachSet(layer, a, 'out', allowed);
-  const reachTo = reachSet(layer, b, 'in', allowed);
   let totalNodes = 0;
   for (let v = 0; v < layer.csr.n; v++) if (reachFrom[v] === 1 && reachTo[v] === 1) totalNodes++;
   let totalEdges = 0;
@@ -171,28 +172,6 @@ export function runExplainPath(run: PipelineRun, q: Extract<LineageQuery, { kind
     atDepth: truncated && sp.paths.length > 0 ? sp.paths[sp.paths.length - 1].length : null,
   };
   return { status: 'ok', query: q, data: { paths, pathCount: count, truncation } };
-}
-
-function reachSet(layer: LayerIndex, start: number, dir: Direction, allowed: (e: number) => boolean): Uint8Array {
-  const g = layer.csr;
-  const seen = new Uint8Array(g.n);
-  const queue = [start];
-  seen[start] = 1;
-  for (let qi = 0; qi < queue.length; qi++) {
-    const u = queue[qi];
-    const from = dir === 'out' ? g.outStart[u] : g.inStart[u];
-    const to = dir === 'out' ? g.outStart[u + 1] : g.inStart[u + 1];
-    for (let i = from; i < to; i++) {
-      const e = dir === 'out' ? g.outEdges[i] : g.inEdges[i];
-      if (!allowed(e)) continue;
-      const v = dir === 'out' ? g.edgeTo[e] : g.edgeFrom[e];
-      if (seen[v] === 0) {
-        seen[v] = 1;
-        queue.push(v);
-      }
-    }
-  }
-  return seen;
 }
 
 export type { NodeId };

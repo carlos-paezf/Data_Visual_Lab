@@ -19,7 +19,7 @@
  *   <from>|<kind>|<role>|<to>        EdgeId
  */
 import { DATASET_IDS, EDGE_KINDS, isRoleValidForKind } from './contract';
-import type { DatasetId, EdgeKind, EdgeRole, RowSel } from './contract';
+import type { DatasetId, EdgeKind, EdgeRole, RowSel, Scalar } from './contract';
 import type { EdgeId, NodeId, NodeKind, OpId, RunId, VersionRef } from './types';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -290,6 +290,17 @@ export function parseRowSel(text: string): NormalizedRowSel | null {
   if (hash < 0) return normalizeRowSel({ key: text });
   const occurrence = parsePositiveInt(text.slice(hash + 1));
   return occurrence === null ? null : normalizeRowSel({ key: text.slice(0, hash), occurrence });
+}
+/** Texto de `null` como clave de fila: ninguna cadena de los datos puede coincidir con él (véase `rowKeyText`). */
+export const NULL_KEY_TEXT = '\u2205';
+/**
+ * Texto de una clave de fila, inyectivo: `null` es `∅`, y una cadena que empieza por `∅` se antepone otro `∅`. Así la ciudad
+ * `null` y la cadena 'null' no colisionan en la `rowKey`. (`7` y '7' comparten texto: la identidad de fila es clave#ocurrencia.)
+ */
+export function rowKeyText(v: Scalar | undefined): string {
+  if (v === null || v === undefined) return NULL_KEY_TEXT;
+  const s = String(v);
+  return s.startsWith(NULL_KEY_TEXT) ? NULL_KEY_TEXT + s : s;
 }
 /**
  * Resuelve un selector a un ordinal 1-based: la `occurrence`-ésima fila de `keys` cuya clave es `sel.key`.

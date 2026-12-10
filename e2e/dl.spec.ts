@@ -99,7 +99,7 @@ test.describe('DL: correcciones de la validación en navegador', () => {
   });
 });
 test.describe('DL: carga y capítulos', () => {
-  test('se abre desde la biblioteca, ofrece los capítulos 1 a 13 y no produce errores', async ({ page }) => {
+  test('se abre desde la biblioteca, ofrece los capítulos 1 a 16 y no produce errores', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -148,11 +148,10 @@ test.describe('DL: carga y capítulos', () => {
     await open(page, chapterSetup(3));
     expect(await pos(page)).toBe(0);
     await expect(page.getByTestId('graph-summary')).toContainText('aún no emitidas');
-    await page.getByTestId('toggle-side').click().catch(() => undefined);
     await page.evaluate(`window.__dvl_dl.playback.seek(window.__dvl_dl.playback.getSnapshot().max)`);
     await expect(page.locator('.dl-edge.s-confirmed')).toHaveCount(13);
     await expect(page.locator('.dl-edge.s-declared')).toHaveCount(0);
-    await page.locator('#variant-select').selectOption('e6').catch(async () => { await page.evaluate(`window.__dvl_dl.store.getState().setVariant('e6')`); });
+    await page.locator('#variant-select').selectOption('e6');
     await page.evaluate(`const { playback: p } = window.__dvl_dl; ${END}`);
     await expect(page.locator('.dl-edge.s-declared')).toHaveCount(2);
     await expect(page.locator('.dl-edge.s-confirmed')).toHaveCount(11);
@@ -623,14 +622,41 @@ test.describe('DL: capítulos 14 a 16', () => {
   });
 
   test('evaluación: en los capítulos 14 a 16 la respuesta se oculta y la evidencia de la pregunta sigue visible', async ({ page }) => {
-    for (const [n, evidence, answer] of [[14, 'gov-roles', 'gov-summary'], [15, 'export-json', 'export-summary'], [16, 'lab-diagnosis', 'lab-experiment']] as const) {
-      await open(page, chapterSetup(n, END));
+    for (const [n, evidence, answer] of [[14, 'gov-roles', 'gov-summary'], [15, 'export-json', 'export-summary'], [16, 'lab-diagnosis', 'lab-diagnosis']] as const) {
+      await open(page, chapterSetup(n, n === 16 ? `${END}; s.labToggle(9); s.labSubmit()` : END));
       await page.evaluate(`window.__dvl_dl.modes.setMode('evaluation', 'clave-7')`);
       await page.waitForTimeout(200);
       await expect(page.getByTestId('chapter-conclusion'), `capítulo ${n}`).toHaveCount(0);
       await expect(page.getByTestId(evidence), `capítulo ${n}`).toBeVisible();
-      if (n !== 16) await expect(page.getByTestId(answer).locator('[data-masked="true"]'), `capítulo ${n}`).toHaveCount(1);
+      await expect(page.getByTestId(answer).locator('[data-masked="true"]'), `capítulo ${n}`).toHaveCount(1);
+      if (n === 16) {
+        await expect(page.getByTestId('lab-result'), 'la corrección enviada no se ve bajo el candado').toHaveCount(0);
+      }
     }
+  });
+
+  test('capítulo 16: el contador de intentos es visible y la corrección sigue tras enviar', async ({ page }) => {
+    await open(page, chapterSetup(16, END));
+    await expect(page.getByTestId('lab-attempts')).toContainText('Intentos de este caso: 0.');
+    await page.getByTestId('lab-choice-4').check();
+    await page.getByTestId('lab-submit').click();
+    await expect(page.getByTestId('lab-attempts')).toContainText('Intentos de este caso: 1.');
+    await expect(page.getByTestId('lab-result')).toBeVisible();
+    await page.getByTestId('lab-reset').click();
+    await expect(page.getByTestId('lab-attempts')).toContainText('Intentos de este caso: 1.');
+  });
+
+  test('las aristas se seleccionan con el teclado y el selector de rol se mueve con las flechas', async ({ page }) => {
+    await open(page, END);
+    const edge = page.locator('.dl-edge .hit[role="button"]').first();
+    await edge.focus();
+    await expect(edge).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dl-edge .hit[aria-pressed="true"]')).toHaveCount(1);
+    await page.getByTestId('role-analista').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('role-analista')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('role-analista')).toHaveAttribute('tabindex', '-1');
   });
 
   test('el analista no recibe `documento` en los capítulos 14 a 16', async ({ page }) => {

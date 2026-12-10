@@ -114,12 +114,25 @@ export function readCell(run: PipelineRun, cell: CellRef): CellState {
   return typeof value === 'number' && Number.isSafeInteger(value) ? { kind: 'value', value } : { kind: 'unavailable', reason: 'el valor no es un entero seguro' };
 }
 
-/** Datasets desactualizados: alguna entrada registrada tiene una versión más reciente, o una entrada ya está desactualizada. */
+/**
+ * Datasets desactualizados: alguna entrada registrada tiene una versión más reciente, una entrada ya está desactualizada, o la
+ * ÚLTIMA ejecución del proceso que los produce falló o se omitió por un fallo previo (p. ej. una fuente retirada: no hay
+ * versión nueva, pero Gold y los indicadores ya no reflejan la fuente).
+ */
 export function staleDatasets(run: PipelineRun): readonly DatasetId[] {
   const lastRunOf = new Map<DatasetId, RunRecord>();
   for (const r of run.runs) {
     if (r.status !== 'succeeded') continue;
     for (const o of r.outputs) lastRunOf.set(o.dataset, r);
+  }
+  const lastAnyOf = new Map<string, RunRecord>();
+  for (const r of run.runs) lastAnyOf.set(r.processId, r);
+  const processOf = new Map<DatasetId, string>();
+  const runById = new Map<string, RunRecord>();
+  for (const r of run.runs) runById.set(r.runId, r);
+  for (const v of run.versions) {
+    const producer = v.producedBy === 'source' ? undefined : runById.get(v.producedBy);
+    if (producer) processOf.set(v.dataset, producer.processId);
   }
   const memo = new Map<DatasetId, boolean>();
   const visiting = new Set<DatasetId>();
@@ -130,8 +143,9 @@ export function staleDatasets(run: PipelineRun): readonly DatasetId[] {
     const r = lastRunOf.get(d);
     if (!r) return false;
     visiting.add(d);
-    let stale = false;
-    for (const input of r.inputs) {
+    const latestRun = lastAnyOf.get(processOf.get(d) ?? '');
+    let stale = latestRun !== undefined && (latestRun.status === 'failed' || (latestRun.status === 'skipped' && latestRun.reason === 'upstream-failed'));
+    for (const input of stale ? [] : r.inputs) {
       const latest = latestVersion(run, input.dataset);
       if ((latest !== null && latest > input.version) || isStale(input.dataset)) {
         stale = true;

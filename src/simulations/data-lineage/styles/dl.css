@@ -126,6 +126,7 @@
   &.roomy .dl-node .tag, &.roomy .dl-node .name, &.roomy .dl-node-text .tag, &.roomy .dl-node-text .name, &.roomy .dl-layer-label, &.roomy .dl-more text { font-size: 12px; }
   .dl-edge .line { fill: none; stroke: var(--dl-line); stroke-width: 1.6; opacity: 0.75; }
   .dl-edge .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
+  .dl-edge .hit:focus-visible { outline: none; stroke: var(--dl-hl); stroke-opacity: 0.55; stroke-width: 9; }
   .dl-edge.s-declared .line { stroke: var(--dl-warn); }
   .dl-edge.s-inferred .line { stroke: var(--dl-mid); }
   .dl-edge.s-unknown .line { stroke: var(--text-2); opacity: 0.9; }
@@ -136,7 +137,8 @@
   .dl-edge.anim.active .line { animation: dl-draw 0.5s ease-out; }
   /* Pendiente en este paso: posición de la reproducción, no un estado del linaje. Fantasma atenuado, trazo fino de raya y punto. */
   .dl-edge.ghost .line { fill: none; stroke: var(--text-2); stroke-width: 1; opacity: 0.55; }
-  .dl-node.ghost { cursor: default; pointer-events: none; opacity: 0.65; }
+  /* Texto de los nodos pendientes a opacidad plena: con 0,65 el color de texto atenuado quedaba por debajo de 4,5:1. Se distinguen por el trazo punteado y el fondo vacío. */
+  .dl-node.ghost { cursor: default; pointer-events: none; opacity: 1; }
   .dl-node.ghost rect { fill: transparent; stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 7 3 1 3; }
   .dl-node.ghost .tag, .dl-node.ghost .name { fill: var(--text-2); font-weight: 400; }
   .dl-node { cursor: pointer; outline: none; }

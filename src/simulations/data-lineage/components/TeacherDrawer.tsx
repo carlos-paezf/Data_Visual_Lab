@@ -1,5 +1,5 @@
 import { QuestionList, TeacherPanel, type TeacherSection } from '../../../shared/teacher/TeacherPanel';
-import { questionsOf } from '../content/questions';
+import { questionsOf, resolveQuestion } from '../content/questions';
 import { GENERAL_NOTES, SHORTCUTS, TEACHER_GUIDE } from '../content/teacherGuide';
 import { useDl, type TeacherTab } from '../state/store';
 import type { DlView } from '../state/view';
@@ -22,7 +22,7 @@ export function TeacherDrawer({ view }: { view: DlView }) {
       {(current) => (
         <>
           {current === 'questions' && (
-            <QuestionList questions={questionsOf(view.chapter.id).map((q) => ({ id: q.id, prompt: q.prompt, answer: q.answer, meta: `Objetivo: ${q.objective}` }))}
+            <QuestionList questions={questionsOf(view.chapter.id).map((q) => resolveQuestion(q, false)).map((q) => ({ id: q.id, prompt: q.prompt, answer: q.answer, meta: `Objetivo: ${q.objective}` }))}
               onAsk={(id) => set({ question: { id, revealed: false } })} />
           )}
           {current === 'guide' && guide && (

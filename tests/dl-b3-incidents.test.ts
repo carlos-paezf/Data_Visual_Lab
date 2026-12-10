@@ -5,15 +5,30 @@
  * en solitario y combinadas de dos en dos o más.
  */
 import { describe, expect, it } from 'vitest';
-import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
+import { runPipeline as rawRunPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { SCENARIOS } from '../src/simulations/data-lineage/domain/data/scenario';
 import { comboProblem, INCIDENT_IDS, INCIDENT_KEYS, INCIDENTS, INCOMPATIBLE_PAIRS, incidentById, IncidentInapplicable, runIncident, runIncidentCombo } from '../src/simulations/data-lineage/domain/incidents';
 import type { IncidentDeps, Resolution } from '../src/simulations/data-lineage/domain/incidents';
 import { canonicalStringify } from '../src/simulations/data-lineage/domain/util/canonical';
 import type { PipelineConfig } from '../src/simulations/data-lineage/domain/contract';
-import type { PipelineRun } from '../src/simulations/data-lineage/domain/types';
+import type { EngineHooks, PipelineResult, PipelineRun } from '../src/simulations/data-lineage/domain/types';
 import { realQueryLineage as queryLineage, runReal } from './dl-bint-deps';
 
+/**
+ * runPipeline memoizado por configuración canónica: las 66 parejas, las combinaciones y las recuperaciones repiten las mismas
+ * configuraciones y el motor es puro (misma entrada ⇒ misma ejecución congelada). Las llamadas con ganchos no se memorizan.
+ */
+const memo = new Map<string, PipelineResult>();
+const runPipeline = (config: PipelineConfig, hooks?: EngineHooks): PipelineResult => {
+  if (hooks) return rawRunPipeline(config, hooks);
+  const key = canonicalStringify(config);
+  let r = memo.get(key);
+  if (!r) {
+    r = rawRunPipeline(config);
+    memo.set(key, r);
+  }
+  return r;
+};
 const DEPS: IncidentDeps = { runPipeline, queryLineage };
 const BASE = SCENARIOS.S0;
 

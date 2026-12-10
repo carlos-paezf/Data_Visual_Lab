@@ -11,7 +11,7 @@ import { experienceOf } from './experiences';
 import { cellChoices, columnChoices, DEPTHS, isGraphNode, recordChoices, runChoices, type CellSelection, type ColumnSelection, type Direction, type GraphSelection, type RecordSelection } from './model';
 import { traceRunFor } from './runs';
 import { HYPOTHESIS_PRESETS, choiceProblem, evaluateDiagnosis, labTruth, type Diagnosis } from './lab';
-import { INCIDENT_IDS, LAB_PREDICTIONS, type LabPrediction } from '../domain';
+import { INCIDENT_IDS, LAB_PREDICTIONS, comboProblem, type LabPrediction } from '../domain';
 
 export const MODULE_ID = 'data-lineage';
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -24,7 +24,7 @@ export interface LabState {
   readonly predict: LabPrediction;
   readonly checked: boolean;
 }
-const LAB_INITIAL: LabState = { draft: [], submitted: null, preset: HYPOTHESIS_PRESETS[0].id, predict: 'changes', checked: false };
+export const LAB_INITIAL: LabState = { draft: [], submitted: null, preset: HYPOTHESIS_PRESETS[0].id, predict: 'changes', checked: false };
 
 export type SideTab = 'explain' | 'history';
 export type TeacherTab = 'questions' | 'guide' | 'notes';
@@ -53,6 +53,8 @@ export interface DlState {
   question: { id: string; revealed: boolean } | null;
   notice: string | null;
   lab: LabState;
+  /** Envíos de diagnóstico por caso (variante): se conserva al cambiar de caso y al reiniciar el diagnóstico; solo la sesión lo borra. */
+  labAttempts: Readonly<Record<string, number>>;
 
   set: (patch: Partial<Pick<DlState, 'showSide' | 'sideTab' | 'teacher' | 'teacherTab' | 'fontScale' | 'motion' | 'question' | 'notice' | 'stage'>>) => void;
   setChapter: (id: number) => boolean;
@@ -102,7 +104,7 @@ const first = CHAPTERS[0];
 
 export const useDl = create<DlState>((set, get) => ({
   chapterId: first.id, variantId: variantsOf(first)[0].id, role: 'analista', ...selectionsOf(first.id, variantsOf(first)[0].id), edge: null,
-  stage: first.stages[0], showSide: true, sideTab: 'explain', teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null, lab: LAB_INITIAL,
+  stage: first.stages[0], showSide: true, sideTab: 'explain', teacher: false, teacherTab: 'questions', fontScale: 1, motion: 'auto', question: null, notice: null, lab: LAB_INITIAL, labAttempts: {},
 
   set: (patch) => {
     if (patch === null || typeof patch !== 'object') return;
@@ -231,16 +233,22 @@ export const useDl = create<DlState>((set, get) => ({
 
   labSubmit: () => {
     const s = get();
-    if (s.lab.submitted !== null || s.lab.draft.length === 0) return false;
+    const d = s.lab.draft;
+    if (s.lab.submitted !== null || d.length === 0) return false;
+    // Se revalida el borrador entero (no solo lo que labToggle dejó pasar): ids del catálogo, sin repetidos y sin pares incompatibles.
+    if (!d.every((x) => Number.isInteger(x) && INCIDENT_IDS.includes(x)) || new Set(d).size !== d.length || comboProblem([...d]) !== null) return false;
     const v = variantOf(chapterById(s.chapterId), s.variantId);
-    set({ lab: { ...s.lab, submitted: evaluateDiagnosis(labTruth(v.scenario), s.lab.draft) } });
+    set({ lab: { ...s.lab, submitted: evaluateDiagnosis(labTruth(v.scenario), d) }, labAttempts: { ...s.labAttempts, [v.id]: (s.labAttempts[v.id] ?? 0) + 1 } });
     return true;
   },
 
-  labReset: () => set({ lab: LAB_INITIAL }),
+  // Reiniciar el diagnóstico NO borra el experimento de predicción (preajuste, predicción y comprobación) ni el contador de intentos.
+  labReset: () => set((s) => ({ lab: { ...LAB_INITIAL, preset: s.lab.preset, predict: s.lab.predict, checked: s.lab.checked } })),
 
   labExperiment: (patch) => {
     const s = get();
+    if (typeof patch !== 'object' || patch === null) return false;
+    if ((patch.preset !== undefined && typeof patch.preset !== 'string') || (patch.checked !== undefined && typeof patch.checked !== 'boolean')) return false;
     const preset = patch.preset ?? s.lab.preset;
     const predict = patch.predict ?? s.lab.predict;
     if (!HYPOTHESIS_PRESETS.some((p) => p.id === preset) || !LAB_PREDICTIONS.includes(predict)) return false;

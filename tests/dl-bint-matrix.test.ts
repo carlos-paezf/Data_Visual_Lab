@@ -34,11 +34,13 @@ describe('matriz escenarios × invariantes (motor y consultas reales)', () => {
     }
   });
 
-  it('los únicos not-evaluable son I15 (vista), I21 (reejecución rechazada), I23 (linaje incompleto por diseño)', () => {
+  it('el único not-evaluable que queda es I15 (parejas y laboratorio no tienen vista); I21 e I23 se evalúan también con fuente retirada y linaje incompleto', () => {
     const na = summarize(cells).filter((s) => s.notEvaluable > 0);
-    expect(na.map((s) => s.id)).toEqual(['I15', 'I21', 'I23']);
+    expect(na.map((s) => s.id)).toEqual(['I15']);
     const s = Object.fromEntries(na.map((x) => [x.id, x]));
-    expect(s['I15'].notEvaluable).toBe(112);
+    // I15 se evalúa en las ejecuciones que son un escenario del simulador (las parejas y el laboratorio no tienen vista).
+    expect(s['I15'].pass + s['I15'].notEvaluable).toBe(112);
+    expect(s['I15'].pass).toBeGreaterThanOrEqual(24);
     // I21 solo cuando la fuente está retirada (7): la reejecución con el cambio nulo se rechaza.
     for (const c of cells.filter((x) => x.result.id === 'I21' && x.result.status === 'not-evaluable')) expect(c.row, c.row).toMatch(/#7/);
     // I23 solo con evidencia perdida (6, E6) o dependencia oculta (11), o configuraciones del laboratorio con pérdida.

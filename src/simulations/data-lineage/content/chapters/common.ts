@@ -1,4 +1,4 @@
-import type { Change, DatasetId } from '../../domain';
+import type { CellRef, Change, DatasetId } from '../../domain';
 import type { QuestionContent } from '../../../../shared/evaluation/contracts';
 import type { ExperienceId } from '../../state/experiences';
 import type { TraceKey } from '../../state/runs';
@@ -28,6 +28,8 @@ export interface Variant {
     readonly compare?: { readonly dataset: DatasetId; readonly from: number; readonly to: number };
     readonly change?: Change;
     readonly reference?: 'clean' | 'previous';
+    /** Consulta histórica (as-of): la celda a explicar y la versión de un dataset a la que se fija la consulta. */
+    readonly asOf?: { readonly cell: CellRef; readonly pin: { readonly dataset: DatasetId; readonly version: number } };
   };
 }
 
@@ -48,6 +50,8 @@ export interface Chapter {
   readonly intro: string;
   readonly prerequisite: string;
   readonly variants: readonly Variant[];
+  /** Sustantivo del rótulo neutro de una variante bajo el candado (por omisión «Variante»; el laboratorio usa «Caso»). */
+  readonly variantNoun?: string;
   readonly stages: readonly StageId[];
   /** El grafo ofrece el inspector de metadatos y procedencia del nodo (capítulo 2). */
   readonly inspector?: boolean;
@@ -60,6 +64,10 @@ export interface Chapter {
   readonly terms: { readonly core: readonly string[]; readonly support: readonly string[] };
 }
 
+/**
+ * Los textos de una pregunta (`prompt`, `context`, `demo`, `answer`, `why`, `objective`, `misconceptions`) nombran las variantes con la marca
+ * `{{v:ID}}` (véase `content/variants.ts`): la etiqueta se resuelve según el modo con `resolveQuestion`.
+ */
 export interface DlQuestion extends QuestionContent {
   chapter: number;
   objective: string;
@@ -134,6 +142,7 @@ export const VERSION_KEYS: Readonly<Record<string, string>> = {
   'versions:edges': 'Evidencia · aristas de ejecución de cada versión y cuáles se reutilizan',
   'versions:reused': 'Conclusión · versiones que se reutilizan sin cambio y ejecuciones omitidas',
   'versions:summary': 'Conclusión · recuento de filas cambiadas, nuevas y retiradas',
+  'versions:asof': 'Evidencia · consulta histórica (as-of) con las versiones registradas frente a la última versión',
 };
 export const IMPACT_KEYS: Readonly<Record<string, string>> = {
   'impact:potential': 'Evidencia · nodos que el linaje alcanza (impacto potencial) por dataset',

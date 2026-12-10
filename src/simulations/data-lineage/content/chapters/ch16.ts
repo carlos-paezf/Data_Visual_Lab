@@ -24,7 +24,7 @@ const borrarPreset = HYPOTHESIS_PRESETS.find((p) => p.id === 'borrar')!;
 
 export const ch16: ChapterModule = {
   chapter: {
-    id: 16, title: 'Laboratorio experimental', experience: 'trace', opens: 'end',
+    id: 16, title: 'Laboratorio experimental', experience: 'trace', opens: 'end', variantNoun: 'Caso',
     objective: 'Diagnosticar un caso desconocido con las vistas del linaje y contrastar una predicción con un oráculo independiente.',
     guide: '¿Qué incidentes explican lo que muestran el grafo, las columnas, el impacto y la causa raíz de este caso?',
     intro: 'Cada caso es una ejecución del motor con uno o dos incidentes del catálogo activos, sin decir cuáles. Elija un caso, investíguelo con las vistas que ya conoce (grafo, columnas, registro, impacto, causa raíz) y marque en el diagnóstico los incidentes que cree activos. La evaluación es determinista: se compara su selección con el conjunto exacto de incidentes del caso, y solo al enviar se muestra la corrección. Algunos incidentes no se pueden combinar porque sus efectos se anulan o se enmascaran, y el formulario no deja marcarlos juntos. Además, un experimento de predicción reejecuta el motor con un cambio y lo contrasta con un oráculo independiente.',
@@ -37,6 +37,7 @@ export const ch16: ChapterModule = {
       'Los casos son configuraciones del motor sobre datos sintéticos: cada incidente se activa por construcción, no se descubre en un sistema real.',
       'El laboratorio de predicción usa datos escalados de semilla fija y cotas provisionales: no es una medición de rendimiento ni de capacidad.',
       'La evaluación compara conjuntos de incidentes: no valora la calidad del razonamiento que condujo al diagnóstico.',
+      'La letra de cada caso es fija (A, B, C…): quien repita el laboratorio, o un grupo que haya visto el caso de otro, puede reconocerlo por la letra; para evaluar, asigne casos distintos a cada grupo o cambie el orden entre convocatorias.',
       CONSTRUCTION_LIMIT,
       SYNTHETIC_LIMIT,
     ],
@@ -48,7 +49,7 @@ export const ch16: ChapterModule = {
     ],
   },
   guide: {
-    minutes: 30,
+    minutes: 20,
     prepare: ['Cualquier caso con el panel lateral abierto.', 'Pregunta de arranque: «¿qué síntoma delataría que algo falla en este linaje?»'],
     steps: [
       'Asigne un caso distinto a cada grupo (la letra no revela el incidente).',
@@ -61,9 +62,9 @@ export const ch16: ChapterModule = {
     assess: ['Justifica cada incidente diagnosticado con la evidencia de una vista.', 'Explica por qué dos incidentes concretos no se pueden combinar.'],
   },
   questions: [
-    q('q16-1', 16, 'En el caso A, ¿qué incidente hay activo?',
+    q('q16-1', 16, `En {{v:${caseA.id}}}, ¿qué incidente hay activo? Justifique con la evidencia de al menos dos vistas.`,
       'Diagnosticar un caso a partir de la evidencia de las vistas.', 'Un caso no dice qué contiene: se deduce de lo que el motor muestra.',
-      'Abra el caso A, investigue con el grafo, las columnas y la causa raíz, y envíe su diagnóstico.',
+      `Abra {{v:${caseA.id}}}, investigue con el grafo, las columnas y la causa raíz, y envíe su diagnóstico.`,
       `${list(truthA.map((id) => `Incidente ${id} · ${incident(id).title}`))}. ${incident(truthA[0]).cause}`,
       'Cada incidente deja una firma observable en el linaje; el diagnóstico es leerla, no adivinarla.',
       ['Marcar varios incidentes por si acaso.', 'Diagnosticar por el síntoma sin comprobar la causa.'],
@@ -77,12 +78,12 @@ export const ch16: ChapterModule = {
       ['Creer que todos los incidentes se combinan.', 'Creer que el formulario solo avisa y deja marcar.'],
       ['lab:choices'], ['lab:result', 'lab:experiment', 'narrative:result', 'narrative:explanation', 'history:results'],
       [pair.reason]),
-    q('q16-3', 16, 'En el experimento de predicción, si se elimina la primera venta, ¿cambia el total? ¿Qué dice el oráculo?',
-      'Contrastar una predicción con un oráculo independiente.', 'El oráculo recalcula desde los datos sin usar el linaje: es la verdad con la que se compara el motor.',
-      'En el experimento elija el cambio «se elimina la primera venta», prediga «Cambia» y pulse Comprobar.',
-      `${borrarPreset.label} El oráculo dice que ${PREDICTION_LABEL[borrar.oracle ?? ''] ?? '—'} y el motor que ${PREDICTION_LABEL[borrar.engine ?? ''] ?? '—'} (${borrar.agree ? 'coinciden' : 'divergen'}); el impacto potencial alcanza ${fmtInt(borrar.potential ?? 0)} nodos y el efectivo, ${fmtInt(borrar.effective ?? 0)}.`,
-      'Cuando motor y oráculo coinciden, el linaje y la reejecución cuentan lo mismo; si divergieran, el linaje sería incompleto.',
-      ['Confundir lo que el linaje alcanza con lo que cambia.', 'Creer que el oráculo usa el grafo.'],
+    q('q16-3', 16, 'En el experimento de predicción, elija el cambio «se elimina la primera venta» y decida usted, antes de comprobar, si el total cambia. Después compare su predicción con el oráculo y con el motor: ¿coinciden? ¿Qué diría una divergencia entre ellos?',
+      'Contrastar una predicción propia con un oráculo independiente.', 'El oráculo recalcula desde los datos sin usar el linaje: es la verdad con la que se compara el motor.',
+      'En el experimento elija el cambio «se elimina la primera venta», escoja su predicción y pulse Comprobar.',
+      `${borrarPreset.label} El oráculo dice que ${PREDICTION_LABEL[borrar.oracle ?? ''] ?? '—'} y el motor que ${PREDICTION_LABEL[borrar.engine ?? ''] ?? '—'} (${borrar.agree ? 'coinciden' : 'divergen'}); el impacto potencial alcanza ${fmtInt(borrar.potential ?? 0)} nodos y el efectivo, ${fmtInt(borrar.effective ?? 0)}. Una divergencia entre motor y oráculo indicaría un fallo del motor, no un linaje incompleto.`,
+      'El oráculo y el motor responden a la misma pregunta con métodos distintos: si divergen, hay un fallo del motor. El linaje incompleto es otra cosa y se ve en los falsos negativos del impacto (cambia algo que el potencial no alcanzó).',
+      ['Confundir lo que el linaje alcanza con lo que cambia.', 'Creer que una divergencia entre motor y oráculo indica un linaje incompleto.'],
       ['lab:experiment'], ['lab:result', 'narrative:result', 'narrative:explanation', 'history:results'],
       [`el efectivo, ${fmtInt(borrar.effective ?? 0)}`]),
   ],

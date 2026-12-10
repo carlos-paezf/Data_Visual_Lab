@@ -6,7 +6,7 @@ import { deepFreeze } from '../src/simulations/data-lineage/domain';
 import type { PipelineConfig, PipelineRun, QueryContext } from '../src/simulations/data-lineage/domain';
 
 const cache = new Map<string, PipelineRun>();
-/** RG: S0 con la opción estrictedToGold (el documento restringido se proyecta a Gold, incidente 10). */
+/** RG: S0 con la opción restrictedToGold (el documento restringido se proyecta a Gold, incidente 10). */
 const restrictedGold = (): PipelineConfig => ({ ...scenarioConfig('S0'), options: { ...scenarioConfig('S0').options, restrictedToGold: true } });
 export function engineRun(id: ScenarioId | 'INC4' | 'RG'): PipelineRun {
   let r = cache.get(id);

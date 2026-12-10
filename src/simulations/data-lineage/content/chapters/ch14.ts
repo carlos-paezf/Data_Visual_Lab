@@ -15,14 +15,13 @@ export const CH14_VARIANTS: readonly Variant[] = [
 const byId = (id: string): Variant => CH14_VARIANTS.find((v) => v.id === id)!;
 const s0 = governanceFacts(byId('s0'));
 const inc10 = governanceFacts(byId('inc10'));
-const asCustodio = governanceFacts(byId('s0'), 'custodio');
 const doc = s0.columns.find((c) => c.name === 'documento')!;
 const rolesOf = (vis: 'visible' | 'masked' | 'hidden') => list((['analista', 'auditor', 'custodio'] as const).filter((r) => doc.byRole[r] === vis).map((r) => ROLE_LABEL[r].toLowerCase()));
 const goldNodes = inc10.propagation.filter((p) => p.classification === 'restricted' && p.node.startsWith('gold.')).map((p) => p.node);
 
 export const ch14: ChapterModule = {
   chapter: {
-    id: 14, title: 'Gobierno, privacidad y auditoría', experience: 'trace', opens: 'end',
+    id: 14, title: 'Gobernanza, privacidad y auditoría', experience: 'trace', opens: 'end',
     objective: 'Leer cómo cambia lo que se ve del linaje según el rol, y reconocer que la redacción ocurre en un único punto de salida.',
     guide: '¿Qué recibe cada rol de una columna restringida y hasta dónde llega esa restricción?',
     intro: 'El linaje puede revelar datos que el lector no debe ver: un valor, una clave de fila, una suma. Por eso cada columna tiene una clasificación (pública, interna o restringida) y cada rol una regla: el custodio recibe el valor, el auditor una máscara que deja solo los últimos caracteres y el analista no recibe nada. Esa regla se aplica en un único punto de salida, la redacción del dominio, por el que pasa todo resultado de una consulta de linaje: la interfaz nunca recibe el original, solo lo que su rol permite. Cambie de rol con el selector y compare la fila y la matriz. Después, en el incidente 10, mire hasta dónde se propaga la restricción.',
@@ -62,30 +61,30 @@ export const ch14: ChapterModule = {
     assess: ['Describe qué recibe cada rol de una columna restringida.', 'Explica por qué una columna de Gold puede heredar una restricción.'],
   },
   questions: [
-    q('q14-1', 14, 'En la fila de clientes de S0, ¿qué recibe cada rol de la columna documento?',
+    q('q14-1', 14, 'En {{v:s0}}, el auditor debe verificar un documento sin poder reutilizarlo, el analista no lo necesita y el custodio lo gestiona: ¿qué rol conviene a cada tarea y qué recibe cada uno de la columna documento? Justifique con la matriz.',
       'Distinguir las tres formas de visibilidad: valor, máscara y oculto.', 'Una misma columna produce tres vistas distintas según el rol: no es el dato el que cambia sino su redacción.',
-      'Variante S0: lea la matriz «Qué recibe cada rol».',
+      'En {{v:s0}}: lea la matriz «Qué recibe cada rol».',
       `Oculta para ${rolesOf('hidden')}; enmascarada, con solo los últimos caracteres, para ${rolesOf('masked')}; con su valor para ${rolesOf('visible')}.`,
       'Cada rol recibe lo mínimo que necesita: el custodio gestiona el dato, el auditor lo verifica sin poder reutilizarlo y el analista no lo necesita.',
       ['Creer que el analista recibe el valor con una máscara.', 'Creer que la máscara deja ver el valor completo.'],
       ['governance:roles'], ['governance:record', 'governance:summary', 'governance:echo', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['Oculta para']),
-    q('q14-2', 14, 'En el incidente 10, ¿a qué columnas de Gold llega la clasificación restringida de documento?',
+    q('q14-2', 14, 'En {{v:inc10}}, ¿a qué columnas de Gold llega la clasificación restringida de documento?',
       'Seguir una columna restringida hasta las tablas de consumo.', 'Quien recibe un valor restringido hereda su clasificación aunque se llame distinto.',
-      'Variante Incidente 10: lea la lista de columnas a las que llega «documento».',
+      'En {{v:inc10}}: lea la lista de columnas a las que llega «documento».',
       `Llega a ${list(goldNodes)}: ${plural(inc10.restrictedInGold, 'columna', 'columnas')} de Gold ${inc10.restrictedInGold === 1 ? 'hereda' : 'heredan'} la clasificación restringida.`,
       'Publicar Gold sin revisar su linaje de columna expondría el atributo que se protegió en el origen.',
       ['Creer que la restricción termina en la tabla de origen.', 'Creer que Gold solo contiene agregados y no puede llevar el atributo.'],
       ['governance:propagation'], ['governance:summary', 'governance:echo', 'governance:record', 'narrative:result', 'narrative:explanation', 'history:results'],
       [goldNodes[0] ?? 'gold.']),
-    q('q14-3', 14, 'Una consulta de impacto repite el documento de C01 en su pregunta: ¿qué eco recibe el analista y qué ocurre con el custodio?',
-      'Reconocer que la redacción también barre el eco de la consulta.', 'El valor protegido puede colarse en un mensaje o en el eco de la pregunta, no solo en una celda.',
-      'Variante S0: compare el eco con el rol Analista y con el rol Custodio.',
-      `El analista recibe «${s0.echo}»: la redacción sustituye el literal antes de que el resultado salga del dominio. El custodio, que tiene permiso, ${asCustodio.echo === s0.echo ? 'recibe lo mismo' : 'recibe el valor sin sustituir'}.`,
+    q('q14-3', 14, 'Una consulta de impacto repite el documento de C01 en su pregunta. Con la matriz de roles, ¿quién recibiría el valor tal cual en el eco, quién una máscara y quién nada, y por qué el eco sigue la misma regla que las celdas?',
+      'Reconocer que la redacción también barre el eco de la consulta, con la misma regla que las celdas.', 'El valor protegido puede colarse en un mensaje o en el eco de la pregunta, no solo en una celda.',
+      'En {{v:s0}}: lea la matriz «Qué recibe cada rol» y aplique esa misma regla al eco de la consulta.',
+      `Lo mismo que en las celdas: ${rolesOf('visible')} recibiría el valor tal cual, ${rolesOf('masked')} una máscara y ${rolesOf('hidden')} nada (el eco del analista es «${s0.echo}»). Es la misma regla porque la redacción ocurre en un único punto de salida.`,
       'Un único punto de salida garantiza que ningún camino (celda, clave, suma, mensaje o eco) devuelva el valor a quien no puede verlo.',
       ['Creer que solo se ocultan las celdas.', 'Creer que cada vista decide por su cuenta qué ocultar.'],
-      ['governance:record'], ['governance:echo', 'governance:summary', 'governance:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [`recibe «${s0.echo}»`]),
+      ['governance:roles'], ['governance:echo', 'governance:record', 'governance:summary', 'governance:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
+      [`el eco del analista es «${s0.echo}»`]),
   ],
   elementKeys: GOV_KEYS,
 };

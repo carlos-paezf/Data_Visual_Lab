@@ -4,7 +4,7 @@
  */
 import { DATASET_KIND_OF, SINGLE_ROW_KEY } from '../contract';
 import type { DatasetId, Scalar } from '../contract';
-import { formatVersionKey } from '../ids';
+import { formatVersionKey, rowKeyText } from '../ids';
 import { isCacheable } from '../graph/adjacency';
 import type { DatasetVersion, PipelineRun, RunRecord } from '../types';
 
@@ -81,8 +81,34 @@ export function rowKeys(run: PipelineRun, v: DatasetVersion): string[] {
   const rows = tableOf(run, v.dataset, v.version) ?? [];
   const kc = KEY_COLUMNS[v.dataset];
   const idx = kc === undefined ? -1 : v.schema.indexOf(kc);
-  if (idx >= 0) return rows.map((r) => String(r[idx]));
+  if (idx >= 0) return rows.map((r) => rowKeyText(r[idx]));
   return rows.length === 1 ? [SINGLE_ROW_KEY] : rows.map((_, i) => String(i + 1));
+}
+
+const keysMemo = new WeakMap<PipelineRun, Map<string, readonly string[]>>();
+const identitiesMemo = new WeakMap<PipelineRun, Map<string, readonly string[]>>();
+function memoFor(store: WeakMap<PipelineRun, Map<string, readonly string[]>>, run: PipelineRun, v: DatasetVersion, make: () => readonly string[]): readonly string[] {
+  if (!isCacheable(run)) return make();
+  let m = store.get(run);
+  if (!m) {
+    m = new Map();
+    store.set(run, m);
+  }
+  const k = `${v.dataset}@${v.version}`;
+  let r = m.get(k);
+  if (!r) {
+    r = make();
+    m.set(k, r);
+  }
+  return r;
+}
+/** `rowKeys` memoizada por (ejecución, versión) cuando la ejecución es inmutable: O(1) tras la primera llamada. Solo lectura. */
+export function versionKeys(run: PipelineRun, v: DatasetVersion): readonly string[] {
+  return memoFor(keysMemo, run, v, () => rowKeys(run, v));
+}
+/** `rowIdentities(rowKeys(...))` memoizada por (ejecución, versión). Solo lectura. */
+export function versionIdentities(run: PipelineRun, v: DatasetVersion): readonly string[] {
+  return memoFor(identitiesMemo, run, v, () => rowIdentities(versionKeys(run, v)));
 }
 
 /** Clave de fila con ocurrencia explícita (`T001#2`): identifica de forma única una fila aunque la clave se repita. */

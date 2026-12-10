@@ -348,6 +348,18 @@ describe('dl-c: capítulos 10 a 13 (Incremento D, tramo 2)', () => {
     const e5 = versionsFacts(variants(10).find((v) => v.id === 'e5')!);
     expect(e5.columns).toEqual({ added: ['monto_cop'], removed: ['importe_cop'] });
     expect(e5.skipped.length).toBeGreaterThan(0);
+    // R3-M2: el fallo es R11 (validate, columna no encontrada); solo las ejecuciones omitidas POR ese fallo se atribuyen a él (no R9, que es no-change).
+    expect(e5.failed.map((f) => [f.runId, f.process, f.reason])).toEqual([['R11', 'validate', expect.stringMatching(/columna/i)]]);
+    expect(e5.skipped.filter((s) => s.cause === 'upstream-failed').map((s) => s.runId)).toEqual(['R12', 'R13', 'R14', 'R15', 'R16']);
+    expect(e5.skipped.filter((s) => s.cause === 'no-change').map((s) => s.runId)).toEqual(['R9']);
+    const { staleDatasets } = await import('../src/simulations/data-lineage/domain');
+    const { traceRunFor } = await import('../src/simulations/data-lineage/state/runs');
+    expect(e5.stale).toEqual(staleDatasets(traceRunFor('E5').run));
+    expect(e5.stale.length).toBeGreaterThan(0);
+    const conclusion = CHAPTERS.find((c) => c.id === 10)!.conclusion({ variant: variants(10).find((v) => v.id === 'e5')!, facts: undefined as never });
+    expect(conclusion).toContain('R11');
+    expect(conclusion).not.toMatch(/omitidas por ese fallo[^.]*R9/);
+    expect(conclusion).toContain('ninguna fila ni celda cambia de valor');
     const same = versionsFacts({ ...variants(10)[0], analysis: { compare: { dataset: 'raw.clientes', from: 1, to: 1 } } });
     expect(same.identical).toBe(true);
   });
@@ -388,12 +400,14 @@ describe('dl-c: capítulos 10 a 13 (Incremento D, tramo 2)', () => {
     const m4 = explained('inc4');
     expect(m4.candidates.filter((c) => c.explains).map((c) => c.identity)).toEqual(['T001']);
     expect(m4.delta).toBe(100000);
-    const m3 = explained('inc3');
+    const m3 = explained('e7');
     expect(m3.candidates.filter((c) => c.explains).map((c) => c.identity)).toEqual(['T002']);
     expect(m3.delta).toBe(15000);
+    // El incidente 3 (versión equivocada) ya no se presenta como un reprocesamiento: no hay variante suya en el capítulo 12.
+    expect(variants(12).some((v) => v.scenario === 'INC3')).toBe(false);
+    expect(answer('q12-3')).toContain('15.000');
     expect(answer('q12-1')).toContain('T007');
     expect(answer('q12-2')).toContain('T001');
-    expect(answer('q12-3')).toContain('T002');
   });
 
   it('capítulos 12 y 13: ninguna experiencia combina incidentes incompatibles', async () => {

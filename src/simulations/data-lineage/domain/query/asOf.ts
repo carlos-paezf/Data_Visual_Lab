@@ -70,20 +70,18 @@ export function resolveAsOf(run: PipelineRun, asOf: AsOf | undefined, resolution
         work.push(rec);
       }
     }
-    // Descendientes: versiones cuyas entradas registradas pertenecen al conjunto fijado (se toma la mayor de cada dataset).
+    // Descendientes: versiones cuyas entradas registradas pertenecen al conjunto fijado. Las ejecuciones se recorren en orden
+    // cronológico, así que de cada dataset se toma la PRIMERA versión derivada (la más antigua que consumió lo fijado); nunca se
+    // pisa una versión ya fijada (un ancestro o un descendiente anterior).
     let grew = true;
     while (grew) {
       grew = false;
       for (const r of run.runs) {
         if (r.status !== 'succeeded' || !r.inputs.some((i) => map.get(i.dataset) === i.version)) continue;
         for (const o of r.outputs) {
-          if (!map.has(o.dataset) || (map.get(o.dataset) as number) < o.version) {
-            // No se pisa un ancestro ya fijado.
-            if (!map.has(o.dataset)) {
-              map.set(o.dataset, o.version);
-              grew = true;
-            }
-          }
+          if (map.has(o.dataset)) continue;
+          map.set(o.dataset, o.version);
+          grew = true;
         }
       }
     }

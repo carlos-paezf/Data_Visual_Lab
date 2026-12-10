@@ -8,6 +8,11 @@ import { canonicalJson, runPipeline } from '../src/simulations/data-lineage/doma
 import { genConfig } from './dl-b1-gen';
 
 const REPS = 3;
+/**
+ * Cota por tamaño: ≈ 25 × la mediana medida en `bench/dl-engine.bench.ts` (1 000: 35 ms; 5 000: 180 ms; 10 000: 360 ms) para
+ * absorber la carga de la suite completa sin dejar pasar una regresión de orden de magnitud. La medición fina vive en el benchmark.
+ */
+const BOUND_MS: Readonly<Record<number, number>> = { 1000: 1_000, 5000: 5_000, 10000: 10_000 };
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 describe('rendimiento del motor (medianas de 3 repeticiones, semillas distintas)', () => {
@@ -16,7 +21,7 @@ describe('rendimiento del motor (medianas de 3 repeticiones, semillas distintas)
     runPipeline(genConfig(1, { sales: 200, customers: 20 }));
     const ms: number[] = [];
     const genMs: number[] = [];
-    let stats = '';
+    let last: ReturnType<typeof runPipeline> | null = null;
     for (let rep = 0; rep < REPS; rep++) {
       const g0 = performance.now();
       const cfg = genConfig(100 + rep * 9973 + n, { sales: n, customers: Math.min(200, Math.max(10, n / 50)), cities: 12 });
@@ -25,13 +30,16 @@ describe('rendimiento del motor (medianas de 3 repeticiones, semillas distintas)
       const r = runPipeline(cfg);
       ms.push(performance.now() - t0);
       expect(r.status).toBe('ok');
-      if (r.status === 'ok') {
-        const bytes = canonicalJson(r.run).length;
-        stats = `ejecuciones=${r.run.runs.length} aristas=${r.run.emitted.edges.length} procedencia=${r.run.provenance.length} pares=${r.run.provenance.reduce((a, p) => a + p.slots.length, 0)} canónico=${(bytes / 1e6).toFixed(2)} MB`;
-      }
+      last = r;
+    }
+    // El tamaño canónico se calcula UNA vez (es lo más caro de esta prueba y no forma parte de lo medido).
+    let stats = '';
+    if (last?.status === 'ok') {
+      const run = last.run;
+      stats = `ejecuciones=${run.runs.length} aristas=${run.emitted.edges.length} procedencia=${run.provenance.length} pares=${run.provenance.reduce((a, p) => a + p.slots.length, 0)} canónico=${(canonicalJson(run).length / 1e6).toFixed(2)} MB`;
     }
     console.log(`[dl-b1-perf] N=${n}: runPipeline mediana ${median(ms).toFixed(1)} ms (mín ${Math.min(...ms).toFixed(1)}, máx ${Math.max(...ms).toFixed(1)}); generación ${median(genMs).toFixed(1)} ms; ${stats}`);
-    expect(median(ms)).toBeLessThan(60_000);
+    expect(median(ms)).toBeLessThan(BOUND_MS[n]);
   });
 
   it('con épocas y reprocesos (N = 2000, 3 épocas) para ver el costo del versionado', () => {

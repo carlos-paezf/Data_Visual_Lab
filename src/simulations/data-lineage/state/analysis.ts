@@ -9,8 +9,8 @@
  * causas ni discrepancias por su cuenta (I15). Todo valor de celda pasa por `resolveValue` con el rol vigente (I13).
  */
 import {
-  DATASET_KIND_OF, formatRecordId, getGraphIndex, lookupOf, readCell, resolveValue, rowKeys,
-  ROLES, type Classification, type CellState, type Change, type DatasetId, type DatasetVersion, type ImpactItem, type LineageNode, type NodeId, type Role, type RunRecord, type ValueView, type VersionRef,
+  DATASET_KIND_OF, REASON_ES, formatRecordId, getGraphIndex, lookupOf, queryLineage, readCell, resolveValue, rowKeys, staleDatasets,
+  ROLES, type Classification, type CellState, type Change, type ContributionsResult, type DatasetId, type DatasetVersion, type ImpactItem, type LineageNode, type NodeId, type Role, type RunRecord, type ValueView, type VersionRef,
 } from '../domain';
 import type { Variant } from '../content/chapters/common';
 import { fmtInt, qual } from '../content/format';
@@ -45,7 +45,24 @@ export interface CellChange { readonly column: string; readonly before: string; 
 export interface RowChange { readonly identity: string; readonly cells: readonly CellChange[] }
 export interface EdgeDiff { readonly label: string; readonly side: 'both' | 'from' | 'to' }
 export interface ReusedInput { readonly runId: string; readonly process: string; readonly input: string }
-export interface SkippedRun { readonly runId: string; readonly process: string; readonly reason: string }
+export interface SkippedRun { readonly runId: string; readonly process: string; readonly reason: string; /** Código del motor: `no-change` (nada que hacer) frente a `upstream-failed` (un fallo anterior). */ readonly cause: string }
+/** Ejecución fallida: la que causa que las siguientes se omitan. */
+export interface FailedRun { readonly runId: string; readonly process: string; readonly reason: string }
+/** Un lado de la consulta histórica: la reconstrucción de la celda y los contribuyentes que usó. */
+export interface AsOfSide {
+  readonly kind: 'exact' | 'mismatch' | 'not-evaluable' | 'invalid';
+  readonly reason: string | null;
+  readonly sum: number | null;
+  readonly expected: number | null;
+  readonly contributors: readonly { readonly label: string; readonly value: number }[];
+}
+/** Consulta histórica (as-of) de una celda con las versiones que registró la ejecución, frente a la que usa la última versión de cada dato. */
+export interface AsOfModel {
+  readonly cell: string;
+  readonly pinned: string;
+  readonly recorded: AsOfSide;
+  readonly latest: AsOfSide;
+}
 
 export interface VersionsModel {
   readonly status: 'ok' | 'invalid';
@@ -66,6 +83,11 @@ export interface VersionsModel {
   readonly edges: readonly EdgeDiff[];
   readonly reused: readonly ReusedInput[];
   readonly skipped: readonly SkippedRun[];
+  /** Ejecuciones fallidas (con su motivo, del motor). */
+  readonly failed: readonly FailedRun[];
+  /** Datasets desactualizados al final de la ejecución (`staleDatasets` del dominio): nunca se calculan a mano. */
+  readonly stale: readonly DatasetId[];
+  readonly asOf: AsOfModel | null;
 }
 
 const REASON_SKIP: Readonly<Record<string, string>> = { 'no-change': 'su entrada no cambió', 'upstream-failed': 'una ejecución anterior falló', 'source-removed': 'la fuente se retiró' };
@@ -79,7 +101,7 @@ function producerOf(run: TraceRun['run'], v: DatasetVersion): RunRecord | undefi
 }
 
 function emptyVersions(reason: string, choices: VersionsModel['choices']): VersionsModel {
-  return { status: 'invalid', reason, choices, dataset: null, from: null, to: null, identical: false, columns: { added: [], removed: [] }, rowCounts: { same: 0, changed: 0, added: 0, removed: 0 }, changedRows: [], addedRows: [], removedRows: [], moreChanged: 0, edges: [], reused: [], skipped: [] };
+  return { status: 'invalid', reason, choices, dataset: null, from: null, to: null, identical: false, columns: { added: [], removed: [] }, rowCounts: { same: 0, changed: 0, added: 0, removed: 0 }, changedRows: [], addedRows: [], removedRows: [], moreChanged: 0, edges: [], reused: [], skipped: [], failed: [], stale: [], asOf: null };
 }
 
 export function versionChoices(t: TraceRun): VersionsModel['choices'] {
@@ -88,16 +110,18 @@ export function versionChoices(t: TraceRun): VersionsModel['choices'] {
 }
 
 /** Versiones reutilizadas sin cambio: entradas de una ejecución posterior que ya leyó o produjo una ejecución de una época anterior. */
-function reusedInputs(run: TraceRun['run']): { reused: ReusedInput[]; skipped: SkippedRun[] } {
+function reusedInputs(run: TraceRun['run']): { reused: ReusedInput[]; skipped: SkippedRun[]; failed: FailedRun[] } {
   const reused: ReusedInput[] = [];
   const skipped: SkippedRun[] = [];
+  const failed: FailedRun[] = [];
   for (const r of run.runs) {
+    if (r.status === 'failed') failed.push({ runId: r.runId, process: r.processId, reason: r.reason ? (REASON_ES[r.reason] ?? r.reason) : 'causa no informada' });
     if (r.epoch === 0) continue;
-    if (r.status === 'skipped') { skipped.push({ runId: r.runId, process: r.processId, reason: REASON_SKIP[r.reason ?? ''] ?? 'omitida' }); continue; }
+    if (r.status === 'skipped') { skipped.push({ runId: r.runId, process: r.processId, reason: REASON_SKIP[r.reason ?? ''] ?? 'omitida', cause: r.reason ?? '' }); continue; }
     const earlier = new Set(run.runs.filter((x) => x.epoch < r.epoch).flatMap((x) => [...x.inputs, ...x.outputs].map(versionLabel)));
     for (const ref of r.inputs) if (earlier.has(versionLabel(ref))) reused.push({ runId: r.runId, process: r.processId, input: versionLabel(ref) });
   }
-  return { reused, skipped };
+  return { reused, skipped, failed };
 }
 export function versionsModel(t: TraceRun, variant: Variant, role: Role): VersionsModel {
   const choices = versionChoices(t);
@@ -143,12 +167,39 @@ export function versionsModel(t: TraceRun, variant: Variant, role: Role): Versio
   for (const lbl of keyB) if (!keyA.has(lbl)) edges.push({ label: `${lbl} → ${pb?.runId} (consumida)`, side: 'to' });
   if (pa) edges.push({ label: `${pa.runId} → ${versionLabel(a)} (producida)`, side: 'from' });
   if (pb) edges.push({ label: `${pb.runId} → ${versionLabel(b)} (producida)`, side: 'to' });
-  const { reused, skipped } = reusedInputs(t.run);
+  const { reused, skipped, failed } = reusedInputs(t.run);
   return {
     status: 'ok', reason: null, choices, dataset: a.dataset, from: metaOf(t.run, a), to: metaOf(t.run, b), identical: a.contentHash === b.contentHash,
     columns: { added: b.schema.filter((c) => !a.schema.includes(c)), removed: a.schema.filter((c) => !b.schema.includes(c)) },
     rowCounts: { same, changed: changed.length, added: added.length, removed: removed.length },
-    changedRows: changed.slice(0, MAX_ROWS), addedRows: added, removedRows: removed, moreChanged: Math.max(0, changed.length - MAX_ROWS), edges, reused, skipped,
+    changedRows: changed.slice(0, MAX_ROWS), addedRows: added, removedRows: removed, moreChanged: Math.max(0, changed.length - MAX_ROWS), edges, reused, skipped, failed, stale: staleDatasets(t.run),
+    asOf: variant.analysis?.asOf ? asOfModel(t, variant.analysis.asOf, role) : null,
+  };
+}
+
+function asOfSide(r: ReturnType<typeof queryLineage>, run: TraceRun['run']): AsOfSide {
+  if (r.status !== 'ok') return { kind: 'invalid', reason: r.reason, sum: null, expected: null, contributors: [] };
+  const d = r.data as ContributionsResult;
+  const rc = d.reconstruction;
+  const lk = lookupOf(run);
+  return {
+    kind: rc.kind, reason: rc.kind === 'not-evaluable' ? rc.reason : null,
+    sum: rc.kind === 'not-evaluable' ? null : rc.sum, expected: rc.kind === 'mismatch' ? rc.expected : d.value.kind === 'value' ? d.value.value : null,
+    contributors: d.contributions.map((c) => {
+      const sv = lk.versionByKey.get(`${c.source.dataset}@${c.source.version}`);
+      const identity = sv ? identitiesOf(rowKeys(run, sv))[c.source.ordinal - 1] : undefined;
+      return { label: `${c.source.dataset} v${c.source.version} · ${identity ?? c.source.key}`, value: c.value * c.multiplicity };
+    }),
+  };
+}
+
+/** Cap. 10 · consulta histórica: la misma celda y la misma versión pedida, resuelta con las versiones que registró la ejecución y con la última de cada dato. */
+export function asOfModel(t: TraceRun, a: NonNullable<Analysis['asOf']>, role: Role): AsOfModel {
+  const query = { kind: 'contributions' as const, cell: a.cell, asOf: { kind: 'version' as const, dataset: a.pin.dataset, version: a.pin.version } };
+  return {
+    cell: `${a.cell.dataset} · ${a.cell.column} (v${a.cell.version ?? '?'})`, pinned: `${a.pin.dataset} v${a.pin.version}`,
+    recorded: asOfSide(queryLineage(t.run, query, { role }), t.run),
+    latest: asOfSide(queryLineage(t.run, query, { role, hooks: { ignoreRecordedVersions: true } }), t.run),
   };
 }
 

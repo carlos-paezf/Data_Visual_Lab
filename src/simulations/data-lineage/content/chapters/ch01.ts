@@ -1,3 +1,4 @@
+import { depthBadges } from '../../state/chapterFacts';
 import { traceFacts, CRM_NODE, TOTAL_NODE } from '../../state/facts';
 import { fmtInt, plural } from '../format';
 import { CONSTRUCTION_LIMIT, DEFAULT_CELL, DEFAULT_RECORD, SYNTHETIC_LIMIT, list, q, type ChapterModule, type Variant } from './common';
@@ -14,13 +15,17 @@ export const CH1_VARIANTS: readonly Variant[] = [
 const S0 = traceFacts('S0');
 const sourceNames = list(S0.up.sources);
 const consumerNames = list(S0.down.consumers);
+/** Insignias «+n» del recorrido ascendente con profundidad 1: lo que el estudiante lee en el lienzo (bajo el candado el contador de la lista está oculto). */
+const badges = depthBadges('S0', { ...CH1_VARIANTS[0].graph, depth: 1 });
+const badgeText = list(badges.map((b) => `${b.name} («+${b.hidden}»)`));
+const badgeTotal = badges.reduce((n, b) => n + b.hidden, 0);
 
 export const ch01: ChapterModule = {
   chapter: {
     id: 1, title: 'Fundamentos de Data Lineage', experience: 'trace', opens: 'start',
     objective: 'Distinguir el linaje ascendente del descendente y nombrar para qué sirve cada uno, recorriendo el mismo grafo desde «Total ventas» hacia sus fuentes y desde CRM hacia sus consumidores.',
     guide: '¿De dónde sale el total de ventas y qué se vería afectado si CRM cambiara?',
-    intro: 'El linaje de datos es el registro de por dónde viaja un dato. Aquí no se dibuja a mano: el motor ejecuta un pipeline sintético y cada operación declara qué leyó y qué produjo; el grafo es esa evidencia. Se lee en dos sentidos: el ascendente va del dato hacia su origen y el descendente va del dato hacia quien lo consume. Elija un nodo, un sentido y una profundidad, y observe qué aparece y qué queda oculto (siempre contado). Avance hasta el final de la ejecución para leer el linaje completo.',
+    intro: 'El linaje de datos es el registro de por dónde viaja un dato. Aquí no se dibuja a mano: el motor ejecuta un pipeline sintético y cada operación declara qué leyó y qué produjo; el grafo es esa evidencia. Se lee en dos sentidos: el ascendente va del dato hacia su origen y el descendente va del dato hacia quien lo consume. Elija un nodo, un sentido y una profundidad, y observe qué aparece y qué queda oculto (siempre contado). Avance hasta el final de la ejecución para leer el linaje completo. La pestaña «Contribuciones» se presenta aquí solo como adelanto y no se evalúa: su vocabulario se define en los capítulos 5 y 8.',
     prerequisite: 'Idea general de un pipeline de datos por capas (fuente, bruto, intermedio, Silver, Gold). ETL vs. ELT y Medallion ofrecen ese contexto; aquí solo se citan.',
     variants: CH1_VARIANTS,
     stages: ['graph', 'contributions'],
@@ -59,7 +64,7 @@ export const ch01: ChapterModule = {
   questions: [
     q('q1-1', 1, '¿Cuántas fuentes (sistemas de origen) alimentan «Total ventas» y cuáles son?',
       'Recorrer el linaje ascendente hasta las fuentes.', 'Todos los nodos tienen un tipo; las fuentes son las tablas que entran al pipeline desde un sistema externo.',
-      'Abra la variante ascendente, deje la profundidad completa y lea el tipo de cada nodo del extremo izquierdo.',
+      'Abra {{v:ascendente}}, deje la profundidad completa y lea el tipo de cada nodo del extremo izquierdo.',
       `${plural(S0.up.sources.length, 'fuente', 'fuentes')}: ${sourceNames}. Son los nodos de tipo Fuente a los que llega el recorrido ascendente; el resto son pasos intermedios.`,
       'El linaje ascendente termina donde ya no hay un origen declarado: ahí están las fuentes. Saber cuáles son permite saber a quién preguntar por el dato.',
       ['Contar todas las tablas alcanzadas como si fueran fuentes.', 'Creer que solo el sistema más cercano al indicador interviene.'],
@@ -67,20 +72,20 @@ export const ch01: ChapterModule = {
       [`${plural(S0.up.sources.length, 'tabla es una fuente', 'tablas son fuentes')}`]),
     q('q1-2', 1, 'Si CRM dejara de entregar datos, ¿qué consumidores se quedarían sin su cifra?',
       'Recorrer el linaje descendente hasta los consumidores.', 'Los consumidores son las tablas que leen indicadores y no producen ninguna otra.',
-      'Elija la variante descendente (o cambie el sentido) desde crm.clientes con profundidad completa y busque los nodos de tipo Consumidor.',
+      'Elija {{v:descendente}} (o cambie el sentido) desde crm.clientes con profundidad completa y busque los nodos de tipo Consumidor.',
       `${plural(S0.down.consumers.length, 'consumidor', 'consumidores')}: ${consumerNames}. Todos están aguas abajo de crm.clientes: es lo que muestra el recorrido descendente.`,
       'El linaje descendente responde «¿qué se afecta?» antes de cambiar nada. Es la base del análisis de impacto, que se trata más adelante.',
       ['Pensar que solo se afecta lo que lee la fuente directamente.', 'Confundir «alcanzable» con «cambia su cifra»: aquí solo se afirma la dependencia.'],
       ['graph:canvas'], ['graph:summary', 'graph:paths', 'narrative:result', 'history:results'],
       [`de las cuales ${plural(S0.down.consumers.length, 'es un consumidor', 'son consumidores')}`]),
-    q('q1-3', 1, 'En el recorrido ascendente desde «Total ventas», ¿qué tabla aparece con profundidad 1 y cuántos nodos quedan ocultos?',
-      'Observar el truncamiento del recorrido: lo que no se muestra se cuenta.', 'La profundidad limita cuántos saltos desde el nodo de partida se muestran; el resto no desaparece, se cuenta.',
-      'Variante ascendente, profundidad 1. Lea el contador de ocultos junto al grafo y compárelo con la profundidad completa.',
-      `${list(S0.up.depth1)}; quedan ${plural(S0.up.hiddenAtDepth1, 'nodo oculto', 'nodos ocultos')} (los que se alcanzan con más saltos).`,
+    q('q1-3', 1, 'En el recorrido ascendente desde «Total ventas» con profundidad 1, ¿qué tabla aparece, qué indica la insignia «+n» de su nodo y significa que ahí termina el linaje?',
+      'Observar el truncamiento del recorrido: lo que no se muestra se cuenta.', 'La profundidad limita cuántos saltos desde el nodo de partida se muestran; el resto no desaparece, se cuenta en la insignia del nodo que lo deja atrás.',
+      '{{v:ascendente}}, profundidad 1. Lea la insignia «+n» del nodo extremo y compárela con lo que aparece al elegir la profundidad completa.',
+      `Aparece ${list(S0.up.depth1)}; su insignia dice ${badgeText}: ${plural(badgeTotal, 'nodo queda', 'nodos quedan')} justo más allá del extremo dibujado, y en total la profundidad 1 deja fuera ${plural(S0.up.hiddenAtDepth1, 'nodo oculto', 'nodos ocultos')}. No termina ahí: el recorrido sigue hasta las fuentes y lo que no se dibuja se cuenta.`,
       'Un grafo grande no se dibuja entero: se expande desde un nodo, y lo que se deja fuera se cuenta para que nadie crea que el recorrido terminó donde se cortó.',
-      ['Creer que con profundidad 1 el linaje «termina» en esa tabla.', 'Ignorar el contador de ocultos.'],
+      ['Creer que con profundidad 1 el linaje «termina» en esa tabla.', 'Ignorar la insignia de nodos ocultos.'],
       ['graph:canvas'], ['graph:summary', 'graph:paths', 'narrative:result'],
-      [`quedan ${plural(S0.up.hiddenAtDepth1, 'nodo oculto', 'nodos ocultos')}`]),
+      [`quedan ${plural(S0.up.hiddenAtDepth1, 'nodo oculto', 'nodos ocultos')}`, `${fmtInt(S0.up.hiddenAtDepth1)} ${S0.up.hiddenAtDepth1 === 1 ? 'oculto' : 'ocultos'} por la profundidad`]),
   ],
   elementKeys: {
     'graph:canvas': 'Evidencia · nodos y aristas del recorrido, con su tipo y estado',

@@ -9,7 +9,7 @@ export const GENERAL_NOTES: readonly string[] = [
   'El estado de confirmación (confirmado, declarado, inferido, desconocido) se codifica con trazo y símbolo, nunca solo con color.',
   'La redacción por rol (analista, auditor, custodio) es una demostración pedagógica, no una medida de seguridad: los datos sintéticos viajan en el paquete de la aplicación.',
   'Evaluación: el candado oculta los resultados, las conclusiones y los detalles que delatarían la respuesta; los nodos, las aristas y las filas que la pregunta necesita se mantienen visibles. Es un control de aula, no de seguridad.',
-  'Esta versión incluye los capítulos 1 a 16 de la especificación; los demás se añaden sobre el mismo motor sin cambiar su estructura.',
+  'Esta versión incluye los 16 capítulos de la especificación. Las aristas del grafo se pueden seleccionar con el ratón o con el teclado (Tab hasta la arista e Intro o Espacio).',
 ];
 
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
@@ -21,6 +21,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ['D / P', 'Docente / presentación'],
   ['Esc', 'Cerrar pregunta y paneles'],
   ['Tab y flechas (en el grafo)', 'Entrar al grafo y moverse entre nodos; Intro selecciona'],
+  ['Tab en una arista', 'Intro o Espacio selecciona la arista y muestra su evidencia'],
 ];
 
 /** Guía docente por capítulo, generada desde el contenido. */

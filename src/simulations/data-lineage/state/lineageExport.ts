@@ -23,8 +23,22 @@ interface DatasetFacets {
 }
 interface EventDataset { readonly namespace: string; readonly name: string; readonly facets: DatasetFacets }
 
-export interface LineageEvent {
-  readonly eventType: 'START' | 'COMPLETE' | 'FAIL' | 'OTHER';
+/**
+ * Evento de INICIO: cuando la ejecución arranca todavía no hay estado final, ni evidencia, ni salidas. Solo lleva la identidad de la ejecución,
+ * el proceso y las entradas que va a leer (R3-A3): el estado y la evidencia pertenecen únicamente al evento de FIN.
+ */
+export interface StartEvent {
+  readonly eventType: 'START';
+  readonly simulatedTimeMs: number;
+  readonly run: { readonly runId: string; readonly facets: Readonly<Record<string, never>> };
+  readonly job: { readonly namespace: string; readonly name: string };
+  readonly inputs: readonly EventDataset[];
+  readonly outputs: readonly [];
+  readonly producer: string;
+}
+/** Evento de FIN (COMPLETE, FAIL u OTHER): lleva el estado final, el motivo, la evidencia y las salidas. */
+export interface EndEvent {
+  readonly eventType: 'COMPLETE' | 'FAIL' | 'OTHER';
   readonly simulatedTimeMs: number;
   readonly run: { readonly runId: string; readonly facets: { readonly evidence: { readonly present: boolean; readonly readsComplete: boolean }; readonly status: string; readonly reason?: string } };
   readonly job: { readonly namespace: string; readonly name: string };
@@ -32,6 +46,7 @@ export interface LineageEvent {
   readonly outputs: readonly EventDataset[];
   readonly producer: string;
 }
+export type LineageEvent = StartEvent | EndEvent;
 
 export interface ExportModel {
   readonly status: 'ok' | 'invalid';
@@ -39,6 +54,8 @@ export interface ExportModel {
   readonly role: Role;
   readonly runId: string;
   readonly events: readonly LineageEvent[];
+  readonly start: StartEvent | null;
+  readonly end: EndEvent | null;
   readonly json: string;
   readonly counts: { readonly events: number; readonly inputs: number; readonly outputs: number; readonly columnFields: number; readonly declaredFields: number };
 }
@@ -53,7 +70,7 @@ function transformationOf(kind: string, role: string): { type: string; subtype: 
 export function exportModel(t: TraceRun, runId: string, role: Role): ExportModel {
   const lk = lookupOf(t.run);
   const r: RunRecord | undefined = lk.runById.get(runId);
-  const empty = (reason: string): ExportModel => ({ status: 'invalid', reason, role, runId, events: [], json: '', counts: { events: 0, inputs: 0, outputs: 0, columnFields: 0, declaredFields: 0 } });
+  const empty = (reason: string): ExportModel => ({ status: 'invalid', reason, role, runId, events: [], start: null, end: null, json: '', counts: { events: 0, inputs: 0, outputs: 0, columnFields: 0, declaredFields: 0 } });
   if (!r) return empty('la ejecución elegida no existe');
   const colEdges = getGraphIndex(t.run).structural.edges.filter((e) => e.level === 'column');
   const splitCol = (id: string): { dataset: string; field: string } => { const q = id.slice(id.indexOf(':') + 1); const i = q.lastIndexOf('.'); return { dataset: q.slice(0, i), field: q.slice(i + 1) }; };
@@ -77,16 +94,19 @@ export function exportModel(t: TraceRun, runId: string, role: Role): ExportModel
     return { namespace: EXPORT_NAMESPACE, name: ref.dataset, facets: { version: ref.version, schema, rowCount: v.rowCount, contentHash: v.contentHash.slice(0, 8), ...(Object.keys(fields).length > 0 ? { columnLineage: { fields } } : {}), ...(sampleRow ? { sampleRow } : {}) } };
   };
 
-  const base = { run: { runId: r.runId, facets: { evidence: { present: r.evidencePresent, readsComplete: r.readsComplete }, status: r.status, ...(r.reason ? { reason: r.reason } : {}) } }, job: { namespace: EXPORT_NAMESPACE, name: r.processId }, producer: 'data-visual-lab/data-lineage (simulado)' } as const;
+  const common = { job: { namespace: EXPORT_NAMESPACE, name: r.processId }, producer: 'data-visual-lab/data-lineage (simulado)' } as const;
   const inputs = r.inputs.map((x) => dataset(x, false));
   const outputs = r.outputs.map((x) => dataset(x, true));
-  const events: LineageEvent[] = [
-    { eventType: 'START', simulatedTimeMs: r.startedAt, ...base, inputs, outputs: [] },
-    { eventType: r.status === 'succeeded' ? 'COMPLETE' : r.status === 'failed' ? 'FAIL' : 'OTHER', simulatedTimeMs: r.finishedAt, ...base, inputs, outputs },
-  ];
+  const start: StartEvent = { eventType: 'START', simulatedTimeMs: r.startedAt, run: { runId: r.runId, facets: {} }, ...common, inputs, outputs: [] };
+  const end: EndEvent = {
+    eventType: r.status === 'succeeded' ? 'COMPLETE' : r.status === 'failed' ? 'FAIL' : 'OTHER', simulatedTimeMs: r.finishedAt,
+    run: { runId: r.runId, facets: { evidence: { present: r.evidencePresent, readsComplete: r.readsComplete }, status: r.status, ...(r.reason ? { reason: r.reason } : {}) } },
+    ...common, inputs, outputs,
+  };
+  const events: readonly LineageEvent[] = [start, end];
   const doc = { _aviso: EXPORT_NOTICE, events };
   return {
-    status: 'ok', reason: null, role, runId, events, json: JSON.stringify(doc, null, 2),
+    status: 'ok', reason: null, role, runId, events, start, end, json: JSON.stringify(doc, null, 2),
     counts: { events: events.length, inputs: inputs.length, outputs: outputs.length, columnFields, declaredFields },
   };
 }

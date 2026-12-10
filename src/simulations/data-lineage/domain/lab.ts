@@ -137,16 +137,23 @@ export interface LabCostEstimate {
   readonly edges: number;
   /** Ejecuciones completas del pipeline (una por época) más las de la hipótesis. */
   readonly reruns: number;
-  /** Los coeficientes NO están medidos: se calibran con el benchmark (sin aciertos de caché). */
+  /** Calibrado con labExecute real (sin aciertos de caché; véase docs/benchmarks.md, sección Data Lineage); sigue siendo una estimación. */
   readonly provisional: true;
 }
 
 export const LAB_OPS_FOR_NODES = 6;
-const COEF = { a: 5, b: 0.004, perRunA: 3, perRunB: 0.03, c: 0.0004 } as const;
+/**
+ * Coeficientes ajustados a mediciones de labExecute (Node 22, medianas de 3 semillas, sin caché): una ejecución completa cuesta
+ * ≈ 0,030 ms por fila de origen y por época; evaluar una hipótesis (reejecución inyectada, diff por identidad y oráculo) añade un
+ * término SUPERLINEAL en las filas (hypLin·N + hypQuad·N²) que crece ≈ 0,7 × por cada época adicional.
+ */
+const COEF = { a: 3, perRun: 0.03, hypLin: 0.09, hypQuad: 1.95e-5, hypPerEpoch: 0.7 } as const;
 
 /**
- * Estimación cerrada (O(1), sin generar datos): `ms = a + b·N + c·aristas + ejecuciones·(a' + b'·N)`. El efectivo cuesta una
- * reejecución por hipótesis (tope `MAX_EFFECTIVE_RERUNS`). Coeficientes provisionales, sin medición.
+ * Estimación cerrada (O(1), sin generar datos): `ms = a + perRun·N·crecimiento·épocas` y, con hipótesis,
+ * `+ (hypLin·N + hypQuad·N²)·(1 + hypPerEpoch·(épocas − 1))`. Calibrada con `labExecute` real (docs/benchmarks.md): en el rango
+ * medido (1 000–10 000 filas, 1–4 épocas) el error es de ≈ +10 % a +40 % por exceso (conservadora) salvo en 1 000 filas con
+ * 4 épocas, donde subestima. Un valor por encima de `LAB_REJECT_MS` se RECHAZA en `resolveLabParams`.
  */
 export function estimateLabCost(p: Pick<LabParams, 'sourceRows' | 'epochs' | 'duplicatePct' | 'dimDuplicatePct'>, withHypothesis = false): LabCostEstimate {
   const n = Math.max(0, p.sourceRows);
@@ -155,8 +162,9 @@ export function estimateLabCost(p: Pick<LabParams, 'sourceRows' | 'epochs' | 'du
   const growth = 1 + Math.max(0, p.duplicatePct) / 100 + Math.max(0, p.dimDuplicatePct) / 100;
   const nodes = Math.round(n * growth * LAB_OPS_FOR_NODES);
   const edges = Math.round(5.3 * n * growth);
-  const ms = Math.round(COEF.a + COEF.b * n + COEF.c * edges * epochs + reruns * (COEF.perRunA + COEF.perRunB * n));
-  return { ms, nodes, edges, reruns, provisional: true };
+  const run = COEF.perRun * n * growth * epochs;
+  const hyp = withHypothesis ? (COEF.hypLin * n + COEF.hypQuad * n * n) * (1 + COEF.hypPerEpoch * (epochs - 1)) : 0;
+  const ms = Math.round(COEF.a + run + hyp);  return { ms, nodes, edges, reruns, provisional: true };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */

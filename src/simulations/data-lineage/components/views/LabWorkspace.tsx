@@ -29,10 +29,11 @@ export function LabWorkspace(props: StageViewProps) {
   const reset = useDl((s) => s.labReset);
   const experiment = useDl((s) => s.labExperiment);
   const set = useDl((s) => s.set);
-  return <LabPanel {...props} lab={lab} actions={{ toggle, submit, reset, experiment, open: (stage) => set({ stage }) }} />;
+  const attempts = useDl((s) => s.labAttempts[props.view.variant.id] ?? 0);
+  return <LabPanel {...props} lab={lab} attempts={attempts} actions={{ toggle, submit, reset, experiment, open: (stage) => set({ stage }) }} />;
 }
 
-export function LabPanel({ view, hidden, lab, actions }: StageViewProps & { readonly lab: LabState; readonly actions: LabActions }) {
+export function LabPanel({ view, hidden, lab, actions, attempts = 0 }: StageViewProps & { readonly lab: LabState; readonly actions: LabActions; /** Diagnósticos enviados de este caso (se conserva al reiniciar el diagnóstico). */ readonly attempts?: number }) {
   const { toggle, submit, reset, experiment } = actions;
   const setStage = (patch: { stage: StageId }) => actions.open(patch.stage);
   const kase = labCaseByKey(view.variant.scenario);
@@ -73,6 +74,7 @@ export function LabPanel({ view, hidden, lab, actions }: StageViewProps & { read
             </ul>
           </fieldset>
         )}
+        <p className="muted" data-testid="lab-attempts" data-attempts={attempts}>Intentos de este caso: {fmtInt(attempts)}.</p>
         <div className="dl-lab-actions">
           <button type="button" className="btn primary" data-testid="lab-submit" disabled={done || lab.draft.length === 0} onClick={() => submit()}>Enviar diagnóstico</button>
           {done && <button type="button" className="btn" data-testid="lab-reset" onClick={() => reset()}>Probar otro diagnóstico</button>}

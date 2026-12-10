@@ -13,6 +13,7 @@ import { runIndicator } from './indicators';
 import { runJoin } from './join';
 import { runProject } from './project';
 import { runValidate } from './validate';
+import { dedupeKeyOf } from './specs';
 import type { OpSpec, ProcessSpec } from './specs';
 
 export interface OpEnv {
@@ -66,7 +67,7 @@ export function runOp(proc: ProcessSpec, op: OpSpec, env: OpEnv, scratch: { pair
     case 'validate':
       return runValidate(op, proc.inputs[0], proc.outputs[0], t0, env.rule);
     case 'dedupe':
-      return runDedupe(op, proc.inputs[0], proc.outputs[0], t0, proc.id === 'dedupe-clientes' ? 'cliente' : 'txn', env.policy, env.hooks?.skipDedupe === true);
+      return runDedupe(op, proc.inputs[0], proc.outputs[0], t0, dedupeKeyOf(proc), env.policy, env.hooks?.skipDedupe === true);
     case 'join': {
       const dim = need(1);
       if (!dim) return failedOutcome(op, 'source-unavailable', t0.rows.length);

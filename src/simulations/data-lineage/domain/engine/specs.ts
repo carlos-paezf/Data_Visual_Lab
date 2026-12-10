@@ -45,6 +45,9 @@ export const IND_CITY_SCHEMA = ['ciudad', 'total_cop'] as const;
 export const SOURCE_KEY_COLUMN = { ventas: 'txn', clientes: 'cliente' } as const;
 export const SOURCE_DATASET = { ventas: 'ventas.transacciones', clientes: 'crm.clientes' } as const satisfies Record<string, DatasetId>;
 
+/** Columna que usa cada proceso de deduplicación como clave (la comparten el motor y la plantilla de emisión). */
+export const dedupeKeyOf = (proc: Pick<ProcessSpec, 'id'>): string => (proc.id === 'dedupe-clientes' ? 'cliente' : 'txn');
+
 /** Dimensión del join según la variante estructural. */
 export function dimensionOf(dimensionDedupe: boolean): DatasetId {
   return dimensionDedupe ? 'dedup.clientes' : 'raw.clientes';

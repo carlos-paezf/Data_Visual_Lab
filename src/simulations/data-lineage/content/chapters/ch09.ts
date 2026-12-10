@@ -35,7 +35,7 @@ export const ch09: ChapterModule = {
     conclusion: ({ variant }) => {
       if (variant.id === 'e7') return `El reprocesamiento deja ${plural(e7Runs.length, 'ejecución', 'ejecuciones')} de ${plural(processesE7, 'proceso', 'procesos')}: la ejecución ${R13.runId} (${R13.process}) leyó ${list(R13.inputs)} y produjo ${list(R13.outputs)}, mientras que ${R9.runId} (${R9.process}) quedó ${R9.status}${R9.reason ? ` (${R9.reason})` : ''}. Las versiones nuevas conviven con las anteriores y cada una apunta a la ejecución que la produjo.`;
       if (variant.id === 'e6') return `La ejecución ${R5e6.runId} (${R5e6.process}) leyó ${list(R5e6.inputs)} y produjo ${list(R5e6.outputs)}, pero perdió su evidencia: sus 3 aristas de ejecución quedan solo declaradas, sin respaldo. Las demás ejecuciones siguen confirmadas; esta no debe presentarse como linaje confirmado.`;
-      return `La ejecución ${R5.runId} (${R5.process}) leyó ${list(R5.inputs)} y produjo ${list(R5.outputs)}; terminó ${R5.status} y dejó evidencia. ${R8.runId} (${R8.process}) consumió ${list(R8.inputs)} y no produjo ninguna versión: aparece en el linaje solo por sus aristas de consumo.`;
+      return `La ejecución ${R5.runId} (${R5.process}) leyó ${list(R5.inputs)} y produjo ${list(R5.outputs)}; quedó ${R5.status} y dejó evidencia. ${R8.runId} (${R8.process}) consumió ${list(R8.inputs)} y no produjo ninguna versión: aparece en el linaje solo por sus aristas de consumo.`;
     },
     limitations: [
       'Las ejecuciones son simuladas: sus instantes son milisegundos simulados, no tiempos de un planificador real.',
@@ -67,24 +67,24 @@ export const ch09: ChapterModule = {
   questions: [
     q('q9-1', 9, '¿Qué ejecución produjo silver.ventas, qué versiones leyó y qué aristas de ejecución quedan registradas?',
       'Leer una ejecución con sus versiones de entrada y de salida.', 'Cada ejecución consume versiones y produce versiones; esas relaciones son aristas de ejecución.',
-      'Variante S0: en la línea de tiempo, elija la ejecución que produce silver.ventas y lea sus aristas.',
+      'En {{v:s0}}: en la línea de tiempo, elija la ejecución que produce silver.ventas y lea sus aristas.',
       `La ejecución ${R5.runId} (${R5.process}) leyó ${list(R5.inputs)} y produjo ${list(R5.outputs)}: ${R5.inputs.length} aristas «consumida» y ${R5.outputs.length} «producida».`,
       'La ejecución es el eslabón que ata una versión a las versiones exactas que leyó; sin ella, solo se sabría que Silver «viene de» tablas, no de qué versiones.',
       ['Responder con las tablas de origen sin la versión.', 'Creer que la ejecución es lo mismo que la versión que produce.'],
       ['runs:timeline', 'runs:edges'], ['runs:detail', 'runs:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       [R5.process, R5.inputs[0] ?? 'dedup.transacciones v1']),
-    q('q9-2', 9, 'En el reprocesamiento (E7), ¿qué estado tiene la ejecución de la ingesta de CRM y qué versión de raw.clientes lee la nueva integración?',
+    q('q9-2', 9, 'En {{v:e7}}, ¿qué estado tiene la ejecución de la ingesta de CRM y qué versión de raw.clientes lee la nueva integración?',
       'Leer qué ejecuciones se omiten y qué versiones sobreviven a un reprocesamiento.', 'Una ejecución se omite cuando su entrada no cambió: la versión anterior sigue vigente.',
-      'Variante E7: en la línea de tiempo, compare las ejecuciones de ingest-crm e integrate de la segunda ronda.',
+      'En {{v:e7}}: en la línea de tiempo, compare las ejecuciones de ingest-crm e integrate de la segunda ronda.',
       `${R9.runId} (${R9.process}) queda ${R9.status}${R9.reason ? ` (${R9.reason})` : ''}. La nueva integración ${R13.runId} lee ${list(R13.inputs)}: la versión de raw.clientes sigue siendo la anterior.`,
       'Omitir una ejecución no es un fallo: es la prueba de que no hubo cambio. El linaje lo registra para que la versión antigua siga explicándose.',
       ['Creer que una ejecución omitida falló.', 'Creer que todo reprocesamiento crea versiones nuevas de todos los datasets.'],
       ['runs:timeline'], ['runs:detail', 'runs:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['omitida', 'se omite']),
-    q('q9-3', 9, 'En la variante E6, ¿qué ejecución perdió su evidencia y con qué estado aparecen sus aristas de ejecución?',
+    q('q9-3', 9, 'En {{v:e6}}, ¿qué ejecución perdió su evidencia y con qué estado aparecen sus aristas de ejecución?',
       'Reconocer qué estado tienen las aristas de una ejecución sin evidencia.', 'Sin evidencia vigente, las aristas de la ejecución solo pueden declararse, aunque su registro se conserve.',
-      'Variante E6: seleccione la ejecución de la integración y lea sus aristas de ejecución.',
-      `${R5e6.runId} (${R5e6.process}): sus 3 aristas de ejecución aparecen como declaradas, no confirmadas, aunque sus operaciones siguen registradas; las demás ejecuciones conservan las suyas confirmadas.`,
+      'En {{v:e6}}: seleccione la ejecución de la integración y lea sus aristas de ejecución.',
+      `${R5e6.runId} (${R5e6.process}): sus ${plural(R5e6.inputs.length + R5e6.outputs.length, 'arista', 'aristas')} de ejecución aparecen como declaradas, no confirmadas, aunque sus operaciones siguen registradas; las demás ejecuciones conservan las suyas confirmadas.`,
       'Declarar es más honesto que confirmar sin respaldo: el linaje confirma solo lo que una ejecución con evidencia emitió.',
       ['Creer que la ejecución no ocurrió.', 'Creer que el catálogo puede presentar como confirmadas aristas que solo están declaradas.'],
       ['runs:timeline', 'runs:edges'], ['runs:detail', 'runs:summary', 'narrative:result', 'narrative:explanation', 'history:results'],

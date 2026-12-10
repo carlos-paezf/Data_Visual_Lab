@@ -19,7 +19,7 @@ import {
   parseNodeId,
 } from '../ids';
 import type { CatalogEdge, DeclaredCatalog, EvidenceRef, LineageEdge, LineageNode, NodeId, OpId, RunId, VersionRef } from '../types';
-import { goldSchemaOf, IND_CITY_SCHEMA, IND_TOTAL_SCHEMA, SILVER_SCHEMA, processSpecs } from './specs';
+import { dedupeKeyOf, goldSchemaOf, IND_CITY_SCHEMA, IND_TOTAL_SCHEMA, SILVER_SCHEMA, processSpecs } from './specs';
 import type { OpSpec, ProcessSpec } from './specs';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -70,6 +70,12 @@ export function opEdges(proc: ProcessSpec, op: OpSpec, schemaOf: SchemaOf, rule:
       }
       for (const c of schemaOf(a) ?? []) out.push(col(a, c, o, c));
       if (op.kind === 'validate' && has(a, rule.column)) out.push(col(a, rule.column, o, rule.column, 'filter', 'predicate', 'N:1'));
+      // La clave de deduplicación decide la pertenencia de OTRAS filas (cuál sobrevive): es una clave de agrupación
+      // (A4, I7). Cambiarla puede mover cualquier fila del destino, así que alcanza a todas sus columnas.
+      if (op.kind === 'dedupe') {
+        const key = dedupeKeyOf(proc);
+        if (has(a, key)) for (const c of schemaOf(a) ?? []) out.push(col(a, key, o, c, 'integration', 'group-key', 'N:1'));
+      }
       break;
     }
     case 'join': {
@@ -99,7 +105,7 @@ export function opEdges(proc: ProcessSpec, op: OpSpec, schemaOf: SchemaOf, rule:
         out.push(col(a, 'ciudad', o, 'ciudad', 'integration', 'group-key', 'N:1'));
         for (const m of ['total_cop', 'n_ventas', 'documento']) if (has(o, m)) out.push(col(a, 'ciudad', o, m, 'integration', 'group-key', 'N:1'));
       }
-      // `restrictedToGold` (incidente 10): el atributo restringido llega a Gold por una arista alue (mínimo del grupo).
+      // `restrictedToGold` (incidente 10): el atributo restringido llega a Gold por una arista value (mínimo del grupo).
       if (has(a, 'documento') && has(o, 'documento')) out.push(col(a, 'documento', o, 'documento', 'value', 'aggregate', 'N:1'));
       break;
     }

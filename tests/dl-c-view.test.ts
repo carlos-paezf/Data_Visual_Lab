@@ -3,6 +3,7 @@ import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
 import { queryLineage, runPipeline, type NodeId } from '../src/simulations/data-lineage/domain';
 import { buildView, type ViewSelection } from '../src/simulations/data-lineage/state/view';
 import { lineage, traceRunFor } from '../src/simulations/data-lineage/state/runs';
+import { playback, useDl } from '../src/simulations/data-lineage/state/store';
 import { consumerNodes, cellChoices, columnChoices, runChoices } from '../src/simulations/data-lineage/state/model';
 import { nameLines } from '../src/simulations/data-lineage/components/graph/LineageCanvas';
 
@@ -50,18 +51,19 @@ describe('dl-c: modelo de vista (I9, I15)', () => {
     expect(lineage(t, { kind: 'upstream', from: v.graph.node as NodeId, levels: ['table'] }, 'analista').status).toBe('ok');
   });
 
-  it('saltar a un paso o llegar avanzando de uno en uno da el mismo modelo (I9)', () => {
+  it('I9: con la reproducción real, avanzar, retroceder y saltar dejan el mismo modelo en cada posición', () => {
     for (const c of CHAPTERS) for (const v of c.variants) {
-      const total = buildView(c.id, v.id, selOf(v), 0).total;
-      const walked: string[] = [];
-      for (let k = 0; k <= total; k++) walked.push(plain({ ...buildView(c.id, v.id, selOf(v), k), trace: undefined, replay: undefined }));
-      for (const k of [total, Math.floor(total / 2), 0, total - 1, 7, total]) {
-        const jumped = plain({ ...buildView(c.id, v.id, selOf(v), k), trace: undefined, replay: undefined });
-        expect(jumped, `${c.id}/${v.id} paso ${k}`).toBe(walked[k]);
-      }
+      useDl.getState().setChapter(c.id);
+      useDl.getState().setVariant(v.id);
+      playback.restart();
+      const at = () => plain({ ...buildView(c.id, v.id, selOf(v), playback.getSnapshot().position), trace: undefined, replay: undefined });
+      const total = playback.getSnapshot().max;
+      const forward: string[] = [at()];
+      for (let k = 1; k <= total; k++) { playback.step(1); expect(playback.getSnapshot().position).toBe(k); forward.push(at()); }
+      for (let k = total - 1; k >= 0; k--) { playback.step(-1); expect(at(), `${c.id}/${v.id} retrocediendo a ${k}`).toBe(forward[k]); }
+      for (const k of [total, Math.floor(total / 2), 0, total - 1, 7, total]) { playback.seek(k); expect(at(), `${c.id}/${v.id} salto a ${k}`).toBe(forward[Math.min(Math.max(k, 0), total)]); }
     }
   });
-
   it('el recorrido con profundidad limitada cuenta lo oculto y lo ocultó nunca es negativo', () => {
     const c = CHAPTERS[0];
     const v = c.variants[0];
@@ -176,18 +178,20 @@ describe('dl-c: capítulos 4 a 9 (modelos de columnas, ejecuciones y celdas)', (
     for (const h of m.up.hops) if (h.role === 'group-key' || h.kind === 'integration' || h.kind === 'filter') expect(h.bearsValue).toBe(false);
   });
 
-  it('I9: avanzar paso a paso o saltar da el mismo modelo de columnas y de ejecuciones', () => {
+  it('I9: con la reproducción real, columnas y ejecuciones no dependen del camino seguido hasta la posición', () => {
     for (const [cid, vid] of [[4, 'silver'], [6, 'validacion'], [8, 's0'], [9, 's0'], [9, 'e7'], [9, 'e6']] as const) {
-      const total = view(cid, vid, 0).total;
-      const walked: string[] = [];
-      for (let k = 0; k <= total; k++) { const v = view(cid, vid, k); walked.push(plain({ columns: v.columns, runs: v.runs, contributions: v.contributions })); }
-      for (const k of [total, Math.floor(total / 2), 0, Math.max(0, total - 1)]) {
-        const v = view(cid, vid, k);
-        expect(plain({ columns: v.columns, runs: v.runs, contributions: v.contributions }), `${cid}/${vid} paso ${k}`).toBe(walked[k]);
-      }
+      useDl.getState().setChapter(cid);
+      useDl.getState().setVariant(vid);
+      playback.restart();
+      const at = () => { const v = view(cid, vid, playback.getSnapshot().position); return plain({ columns: v.columns, runs: v.runs, contributions: v.contributions }); };
+      const total = playback.getSnapshot().max;
+      const forward: string[] = [at()];
+      for (let k = 1; k <= total; k++) { playback.step(1); forward.push(at()); }
+      for (let k = total - 1; k >= 0; k--) { playback.step(-1); expect(at(), `${cid}/${vid} retrocediendo a ${k}`).toBe(forward[k]); }
+      expect(forward[0], `${cid}/${vid}: la posición 0 difiere de la final`).not.toBe(forward[total]);
+      for (const k of [total, Math.floor(total / 2), 0, Math.max(0, total - 1)]) { playback.seek(k); expect(at(), `${cid}/${vid} salto a ${k}`).toBe(forward[k]); }
     }
   });
-
   it('ejecuciones: las ejecuciones pasan de pendiente a terminada con la reproducción y E6 declara (no confirma) las aristas de la integración', () => {
     const t0 = view(9, 's0', 0).runs!;
     expect(t0.rows.every((r) => r.state === 'pendiente')).toBe(true);
@@ -380,8 +384,11 @@ describe('dl-c: capítulos 14 a 16 (modelos de gobierno, exportación y laborato
   it('capítulo 16: cada caso construye un grafo, columnas, registro, impacto y causa raíz sin lanzar', () => {
     for (const v of ch(16).variants) {
       const w = buildView(16, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
-      expect(w.impact!.status, v.id).toBeDefined();
-      expect(w.rootCause!.status, v.id).toBeDefined();
+      for (const m of [w.impact!, w.rootCause!]) {
+        expect(['ok', 'invalid'], v.id).toContain(m.status);
+        if (m.status === 'invalid') expect((m.reason ?? '').length, `${v.id}: un modelo inválido explica por qué`).toBeGreaterThan(10);
+      }
+      expect(w.graph!.status, v.id).toBe('ok');
     }
   });
 });

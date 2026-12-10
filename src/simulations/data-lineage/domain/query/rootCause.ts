@@ -11,11 +11,13 @@ import { DATASET_KIND_OF } from '../contract';
 import { formatRecordId, formatTableId } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
 import { nodeFor } from '../graph/nodes';
-import type { GraphResult, LineageNode, LineageQuery, LineageResult, NodeId, PipelineRun, RootCauseCandidate, RootCauseResult } from '../types';
+import { forwardKey, forwardMap } from '../graph/records';
+import type { GraphResult, LineageNode, LineageQuery, LineageResult, NodeId, PipelineRun, RootCauseCandidate, RootCauseDisposition, RootCauseResult } from '../types';
 import { checkedMul } from '../../../../shared/numeric';
 import { buildChain, resolveCell, sourceValue } from './contributions';
 import type { Chain, SourceAgg } from './contributions';
-import { lookupOf, rowIdentities, rowKeys } from './datasets';
+import { lookupOf, versionIdentities, versionKeys } from './datasets';
+import type { VersionPlan } from './asOf';
 import { resolveAsOf } from './asOf';
 import { edgePredicate, invalid, truncationOf, walk } from './graphQueries';
 import type { ResolvedContext } from './policy';
@@ -25,9 +27,75 @@ const PROPAGATE_TOP = 5;
 
 function identity(run: PipelineRun, s: SourceAgg): string {
   const v = lookupOf(run).versionByKey.get(`${s.dataset}@${s.version}`);
-  return v ? `${s.dataset}|${rowIdentities(rowKeys(run, v))[s.ordinal - 1]}` : `${s.dataset}|${s.ordinal}`;
+  return v ? `${s.dataset}|${versionIdentities(run, v)[s.ordinal - 1]}` : `${s.dataset}|${s.ordinal}`;
 }
 
+interface Cand {
+  readonly s: SourceAgg;
+  readonly before: number | null;
+  readonly after: number;
+  readonly explains: boolean;
+  readonly disposition: RootCauseDisposition | undefined;
+  /** Magnitud del cambio de la fuente (para ordenar). */
+  readonly delta: number;
+}
+
+const positions = new WeakMap<readonly string[], Map<string, number>>();
+function ordinalOfIdentity(ids: readonly string[], identityKey: string): number {
+  let m = positions.get(ids);
+  if (!m) {
+    m = new Map();
+    for (let i = ids.length - 1; i >= 0; i--) m.set(ids[i], i + 1);
+    positions.set(ids, m);
+  }
+  return m.get(identityKey) ?? 0;
+}
+
+const MAX_FORWARD_HOPS = 12;
+/**
+ * Destino actual de una fila de la línea base que ya no contribuye. Si su identidad (clave#ocurrencia) ya no está en la
+ * versión actual de la fuente, fue borrada (`removed`); si sigue en ella, se avanza por la procedencia de la ejecución actual
+ * hasta la primera operación que la excluye (regla, duplicado, huérfana). Sin destino identificable: `unknown`.
+ */
+function dispositionOf(run: PipelineRun, plan: VersionPlan, s: SourceAgg): RootCauseDisposition {
+  const lk = lookupOf(run);
+  const old = lk.versionByKey.get(`${s.dataset}@${s.version}`);
+  const curVersion = plan.versionOf.get(s.dataset);
+  const cur = curVersion === undefined ? undefined : lk.versionByKey.get(`${s.dataset}@${curVersion}`);
+  if (!old || !cur || curVersion === undefined) return { kind: 'unknown' };
+  const idn = versionIdentities(run, old)[s.ordinal - 1];
+  let o = idn === undefined ? 0 : ordinalOfIdentity(versionIdentities(run, cur), idn);
+  if (o === 0) return { kind: 'removed' };
+  const idx = getGraphIndex(run);
+  let ds = s.dataset;
+  let v = curVersion;
+  for (let hop = 0; hop < MAX_FORWARD_HOPS; hop++) {
+    let advanced = false;
+    for (const P of idx.prov.byInput.get(`${ds}@${v}`) ?? []) {
+      const slot = P.inputs.findIndex((i) => i.dataset === ds && i.version === v);
+      if (slot < 0) continue;
+      const wanted = plan.versionOf.get(P.output.dataset);
+      if (wanted !== undefined && P.output.version !== wanted) continue;
+      const d = P.dispositions[slot]?.[o - 1];
+      if (d !== undefined && d.kind !== 'passed') {
+        if (d.kind === 'rejected') return { kind: 'rejected', ruleId: d.ruleId, ruleVersion: d.ruleVersion };
+        if (d.kind === 'duplicate') return { kind: 'duplicate', ofOrdinal: d.ofOrdinal };
+        if (d.kind === 'orphan') return { kind: 'orphan' };
+        return { kind: 'unknown' };
+      }
+      const outs = forwardMap(P, true).get(forwardKey(slot, o));
+      if (outs !== undefined && outs.length > 0) {
+        ds = P.output.dataset;
+        v = P.output.version;
+        o = outs[0];
+        advanced = true;
+        break;
+      }
+    }
+    if (!advanced) return { kind: 'unknown' };
+  }
+  return { kind: 'unknown' };
+}
 function propagate(run: PipelineRun, rec: NodeId, ctx: ResolvedContext): GraphResult | null {
   const idx = getGraphIndex(run);
   const layer = idx.full();
@@ -96,13 +164,17 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
   const emptyProp: GraphResult = { nodes: [], edges: [], reached: [], truncation: { totalNodes: 0, shownNodes: 0, hiddenNodes: 0, totalEdges: 0, shownEdges: 0, hiddenEdges: 0, atDepth: null }, cycles: [] };
   if (delta === 0) return { status: 'ok', query: q, data: { candidates: [], propagation: emptyProp } };
 
-  const before = new Map<string, number>();
-  if (baseChain) for (const s of baseChain.sources) before.set(identity(run, s), sourceValue(run, baseChain, s) ?? 0);
-  const out: RootCauseCandidate[] = [];
+  // Identidad (dataset|clave#ocurrencia) de cada fuente de la línea base y valor que aportaba. Memoizado por (ejecución, versión).
+  const before = new Map<string, { s: SourceAgg; value: number }>();
+  if (baseChain) for (const s of baseChain.sources) before.set(identity(run, s), { s, value: sourceValue(run, baseChain, s) ?? 0 });
+  const raw: Cand[] = [];
+  const present = new Set<string>();
   for (const s of chain.sources) {
     const after = sourceValue(run, chain, s);
     if (after === null) continue;
-    const b = baseChain ? (before.get(identity(run, s)) ?? null) : null;
+    const idn = identity(run, s);
+    present.add(idn);
+    const b = baseChain ? (before.get(idn)?.value ?? null) : null;
     if (baseChain && b === after) continue;
     let explains: boolean;
     if (baseChain) {
@@ -112,12 +184,24 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
       const corrected = after - delta / s.mult;
       explains = Number.isInteger(corrected) && corrected >= 0;
     }
-    const v = lookupOf(run).versionByKey.get(`${s.dataset}@${s.version}`);
-    out.push({ source: { dataset: s.dataset, version: s.version, ordinal: s.ordinal, key: v ? rowKeys(run, v)[s.ordinal - 1] : '' }, column: chain.srcColumn, before: b, after, explainsDelta: explains, propagatedTo: [] });
+    raw.push({ s, before: b, after, explains, disposition: undefined, delta: Math.abs(after - (b ?? 0)) });
   }
-  out.sort((a, b) => Number(b.explainsDelta) - Number(a.explainsDelta) || Math.abs(b.after - (b.before ?? 0)) - Math.abs(a.after - (a.before ?? 0)) || (a.source.ordinal - b.source.ordinal));
-  const top = out.slice(0, MAX_CANDIDATES);
-  let propagation: GraphResult = emptyProp;
+  // Fuentes de la línea base que ya no contribuyen (borradas de la fuente, rechazadas por una regla, duplicadas o huérfanas):
+  // son la causa de un desvío a la baja y no están en la cadena actual.
+  if (baseChain && baseCell) {
+    for (const [idn, { s, value }] of before) {
+      if (present.has(idn)) continue;
+      const p = checkedMul(0 - value, s.mult);
+      raw.push({ s, before: value, after: 0, explains: p.ok && p.value === delta, disposition: dispositionOf(run, cur.plan, s), delta: Math.abs(value) });
+    }
+  }
+  if (raw.length === 0) return { status: 'not-evaluable', reason: 'el desvío no se debe a ninguna fila de origen identificable: ninguna fuente de la cadena actual ni de la línea base cambió' };
+  // Se ordena y se recorta ANTES de resolver claves (cada resolución de clave es de la versión, no de la fila: ya está memoizada).
+  raw.sort((x, y) => Number(y.explains) - Number(x.explains) || y.delta - x.delta || x.s.ordinal - y.s.ordinal || (x.s.dataset < y.s.dataset ? -1 : x.s.dataset > y.s.dataset ? 1 : 0));
+  const top: RootCauseCandidate[] = raw.slice(0, MAX_CANDIDATES).map((c) => {
+    const v = lookupOf(run).versionByKey.get(`${c.s.dataset}@${c.s.version}`);
+    return { source: { dataset: c.s.dataset, version: c.s.version, ordinal: c.s.ordinal, key: v ? (versionKeys(run, v)[c.s.ordinal - 1] ?? '') : '' }, column: chain.srcColumn, before: c.before, after: c.after, explainsDelta: c.explains, propagatedTo: [], ...(c.disposition ? { disposition: c.disposition } : {}) };
+  });  let propagation: GraphResult = emptyProp;
   const withProp = top.map((c, i) => {
     if (i >= PROPAGATE_TOP) return c;
     const g = propagate(run, formatRecordId(c.source), ctx);

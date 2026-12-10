@@ -30,6 +30,7 @@ export const REASON_ES: Readonly<Record<string, string>> = {
   'column-not-found': 'no se encontró la columna',
   'source-unavailable': 'la fuente no está disponible',
   'schema-mismatch': 'el esquema no coincide',
+  'fan-out-limit': 'el cruce produciría más filas que el límite',
   'upstream-failed': 'falló una ejecución anterior',
   'no-change': 'la entrada no cambió',
   'source-removed': 'se retiró la fuente',

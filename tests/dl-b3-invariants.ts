@@ -11,6 +11,8 @@ import { compareWithOracle } from '../src/simulations/data-lineage/domain/refere
 import { canonicalStringify } from '../src/simulations/data-lineage/domain/util/canonical';
 import { replayAll, stateAt, statesEqual, stepCount, traceProblems } from '../src/simulations/data-lineage/domain/replay';
 import { buildSteps } from '../src/simulations/data-lineage/domain/steps';
+import { TRACE_KEYS, traceRunFor } from '../src/simulations/data-lineage/state/runs';
+import { graphModel } from '../src/simulations/data-lineage/state/model';
 import type { Change, PipelineConfig } from '../src/simulations/data-lineage/domain/contract';
 import type { NodeId, PipelineResult, PipelineRun, QueryLineageFn } from '../src/simulations/data-lineage/domain/types';
 
@@ -371,7 +373,9 @@ export function neutralityCheck(run: PipelineRun, ask: (query: unknown) => { sta
 function i21(run: PipelineRun, q: Q | null, deps: InvariantDeps): InvariantResult {
   if (!q || !deps.runPipeline) return NA('I21', 'sin queryLineage o sin runPipeline para el impacto efectivo');
   const rep = neutralityCheck(run, q, deps.runPipeline);
-  if (rep.nullChangeEffective === null || rep.sameFingerprint === null) return NA('I21', rep.reason ?? 'la reejecución no se pudo completar');
+  if (rep.sameFingerprint === null) return NA('I21', rep.reason ?? 'la reejecución no se pudo completar');
+  // Con la fuente retirada (incidente 7) la reejecución con el cambio nulo se rechaza: se evalúa lo que sí se puede, el determinismo.
+  if (rep.nullChangeEffective === null) return rep.sameFingerprint ? verdict('I21', [], 'el cambio nulo se rechaza (fuente retirada); la misma configuración da la misma huella') : verdict('I21', ['reejecutar la misma configuración cambió la huella'], '');
   const bad: string[] = [];
   if (rep.nullChangeEffective !== 0) bad.push(`un cambio nulo produjo ${rep.nullChangeEffective} elemento(s) de impacto efectivo`);
   if (rep.nullChangeFalseNegatives !== 0) bad.push('un cambio nulo produjo falsos negativos');
@@ -473,14 +477,38 @@ export function sensitivityCheck(run: PipelineRun, runPipeline: (config: Pipelin
 
 function i23(run: PipelineRun, deps: InvariantDeps): InvariantResult {
   if (!deps.runPipeline) return NA('I23', 'sin runPipeline para reejecutar con perturbaciones');
-  if (run.runs.some((r) => !r.evidencePresent)) return NA('I23', 'hay evidencia perdida: el linaje confirmado es incompleto por diseño');
-  if (run.runs.some((r) => !r.readsComplete)) return NA('I23', 'hay brechas de emisión (dependencia oculta): el linaje confirmado es incompleto por diseño');
   const rep = sensitivityCheck(run, deps.runPipeline);
   if (rep.perturbations === 0) return NA('I23', 'ninguna perturbación se pudo reejecutar');
+  // Con evidencia perdida (E6, incidente 6) o dependencia oculta (incidente 11) el linaje confirmado es incompleto por diseño:
+  // los cambios sin camino son esperables (no fallan), pero las aristas espurias siguen siendo un defecto.
+  const incomplete = run.runs.some((r) => !r.evidencePresent || !r.readsComplete);
+  if (incomplete) return verdict('I23', [...rep.spurious], `${rep.perturbations} perturbación(es) con linaje incompleto por diseño: ${rep.unsound.length} cambio(s) sin camino esperados y sin aristas espurias`);
   return verdict('I23', [...rep.unsound, ...rep.spurious], `${rep.perturbations} perturbación(es): cambios dentro del alcance y sin aristas espurias`);
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- */
+
+/**
+ * I15 · el plan es la evidencia: al final de la reproducción las aristas que dibuja el modelo de vista (grafo completo de
+ * tablas, rol analista) son exactamente las del resultado de la consulta al dominio, y no queda nada pendiente. La
+ * ejecución se identifica por su huella entre los escenarios del simulador; si no es uno de ellos, no es evaluable.
+ */
+function i15(run: PipelineRun): InvariantResult {
+  const known = TRACE_KEYS.find((k) => {
+    try { return traceRunFor(k).run.fingerprint === run.fingerprint; } catch { return false; }
+  });
+  if (!known) return NA('I15', 'la ejecución no es un escenario del simulador: no hay vista que comparar');
+  const t = traceRunFor(known);
+  const g = graphModel(t, { node: '', direction: 'upstream', depth: null, scope: 'all' }, 'analista', Number.MAX_SAFE_INTEGER);
+  if (g.status !== 'ok') return R('I15', 'fail', `el modelo de vista no resolvió el grafo completo: ${g.reason ?? g.status}`);
+  const shown = new Set(g.edges.map((e) => e.id));
+  const result = new Set(g.resultEdgeIds);
+  const bad: string[] = [];
+  for (const id of shown) if (!result.has(id)) bad.push(`la vista dibuja ${id}, que no está en el resultado`);
+  for (const id of result) if (!shown.has(id)) bad.push(`la vista omite ${id}, que está en el resultado`);
+  if (g.counts.pendingEdges !== 0) bad.push(`quedan ${g.counts.pendingEdges} aristas pendientes al final`);
+  return verdict('I15', bad, `${shown.size} arista(s) de la vista iguales a las del resultado de ${known}`);
+}
 
 /** Evalúa los 23 invariantes sobre una ejecución. Nunca lanza: un fallo interno se informa como `fail` con su causa. */
 export function check(run: PipelineRun, deps: InvariantDeps = {}): InvariantResult[] {
@@ -507,7 +535,7 @@ export function check(run: PipelineRun, deps: InvariantDeps = {}): InvariantResu
     safe('I12', () => i12(run)),
     safe('I13', () => i13(run, q)),
     safe('I14', () => i14(run)),
-    NA('I15', 'pendiente de la vista: «plan = evidencia» se prueba sobre el modelo de vista del Incremento C, que aún no existe'),
+    safe('I15', () => i15(run)),
     safe('I16', () => i16(run)),
     safe('I17', () => i17(run)),
     safe('I18', () => i18(run, q)),

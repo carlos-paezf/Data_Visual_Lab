@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { renderLive } from './dl-c-render';
 import { createElement } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RecordInspector } from '../src/simulations/data-lineage/components/views/RecordInspector';
@@ -190,19 +191,31 @@ describe('dl-c: capítulos 14 a 16 (gobierno, exportación y laboratorio)', () =
     const panel = (hidden: ReadonlySet<string>) => renderToStaticMarkup(createElement(LabPanel, { view: open.view, hidden, locked: hidden.size > 0, reducedMotion: true, lab: useDl.getState().lab, actions: { toggle: noop, submit: noop, reset: noop, experiment: noop, open: noop } }));
     const shown = panel(new Set<string>());
     expect(shown).toContain('data-correct="true"');
-    const locked = panel(new Set(['lab:result']));
+    // R4-A2: el candado real del capítulo (no un conjunto escrito a mano): lab:result debe estar entre los elementos ocultos.
+    const concealed = concealedKeys(16, true);
+    expect(concealed.has('lab:result')).toBe(true);
+    const locked = panel(concealed);
     expect(locked).not.toContain('data-correct');
     expect(locked).toContain('Oculto en evaluación');
+    // R4-A1: la vista CONECTADA (que lee el almacén) también oculta la corrección con el candado y la muestra sin él.
+    const live = (hidden: ReadonlySet<string>) => renderLive(createElement(LabWorkspace, { view: open.view, hidden, locked: hidden.size > 0, reducedMotion: true }));
+    expect(live(new Set()), 'sin candado, la vista conectada muestra la corrección').toContain('data-correct="true"');
+    expect(live(concealed), 'con el candado, la vista conectada no la muestra').not.toContain('data-correct');
     useDl.getState().labReset();
     expect(useDl.getState().lab.draft).toEqual([]);
+    expect(useDl.getState().lab.submitted).toBeNull();
   });
 
   it('bajo el candado cada elemento declarado de los capítulos 14 a 16 se oculta', () => {
     for (const c of CHAPTERS.filter((x) => x.id >= 14)) {
       const hidden = concealedKeys(c.id, true);
       const v = c.variants[0];
-      const { html } = draw(c.id, v.id, 'analista', undefined, hidden);
-      for (const k of hidden) if (/^(governance|export|lab):/.test(k) && k !== 'lab:result') expect(html, `${c.id}: ${k}`).toContain('Oculto en evaluación');
+      draw(c.id, v.id, 'analista');
+      // `lab:result` solo se pinta tras el envío: se envía un diagnóstico válido para que el elemento exista y el candado deba ocultarlo (R4-A2).
+      if (c.id === 16) { expect(useDl.getState().labToggle(9)).toBe(true); expect(useDl.getState().labSubmit()).toBe(true); }
+      const view = buildView(c.id, v.id, { role: 'analista', graph: v.graph, record: v.record, cell: v.cell, edge: null, column: v.column, run: v.run }, Number.MAX_SAFE_INTEGER);
+      const html = NEW_VIEWS.map((C) => renderLive(createElement(C, { view, hidden, locked: true, reducedMotion: true }))).join('\n');
+      for (const k of hidden) if (/^(governance|export|lab):/.test(k)) expect(html, `${c.id}: ${k}`).toContain('Oculto en evaluación');
     }
   });
 });

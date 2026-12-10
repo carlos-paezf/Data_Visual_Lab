@@ -341,3 +341,42 @@ El chunk de entrada `index-*.js` incluía todo el glosario (`glossary.ts`, ~87 k
 
 CSP del `index.html` en producción: 0 errores de consola en la biblioteca y los 7 simuladores, y el spec pasa también
 contra el build de producción. En el caso (c) React registra en consola el error capturado por la frontera; es esperado.
+
+## Data Lineage: motor y consultas (cierre E, 10 de diciembre de 2026)
+
+**Método.** `bench/dl-engine.bench.ts` (`npx vitest run --config vitest.bench.config.ts bench/dl-engine.bench.ts`; salida en `bench-results/dl-engine.txt`). Por cada tamaño N (filas de Ventas: 1 000, 5 000, 10 000) se hacen 5 repeticiones, cada una con una **semilla nueva** (configuración distinta, así las memorias por ejecución, `WeakMap`, parten vacías: no hay aciertos de caché) tras un calentamiento del JIT. Se informa la mediana (mín–máx entre paréntesis). Cada consulta debe devolver `ok`; si no, el banco falla. Las consultas corren con el rol custodio y con `rerun` inyectado.
+
+**Máquina.** Intel Core i5-12450HX, 24 GB de RAM, Windows 11, Node 22.15, Vitest 5.1 (un solo proceso, sin otras cargas pesadas). Los valores absolutos dependen del equipo; lo comparable es el orden de magnitud y la escala con N.
+
+| Operación | N = 1 000 | N = 5 000 | N = 10 000 |
+|---|---|---|---|
+| `runPipeline` | 34,6 ms | 181,7 ms | 358,6 ms |
+| Capa completa (upstream de la tabla del indicador) | 2,1 ms | 3,2 ms | 5,9 ms |
+| Upstream de un registro | 61,1 ms | 253,0 ms | 617,9 ms |
+| Impacto potencial | 2,4 ms | 9,7 ms | 39,8 ms |
+| Impacto efectivo (una reejecución + diff) | 76,8 ms | 391,6 ms | 967,1 ms |
+| `rootCause` con línea base | 21,6 ms | 64,9 ms | 186,0 ms |
+| `contributions` (celda de Gold) | 5,2 ms | 18,2 ms | 77,7 ms |
+
+Antes del cierre E, `rootCause` con N = 10 000 tardaba ≈ 30 s y `contributions` era cuadrático (O(N²) por resolver claves de todas las candidatas); con las claves memorizadas por (ejecución, versión) y el recorte a `MAX_CANDIDATES` previo, ambos cumplen el objetivo (< 1 s y < 300 ms).
+
+**Estimador del laboratorio (`estimateLabCost`).** Se midió `labExecute` completo (sin caché; hipótesis de cambio de ciudad de un cliente), mediana de 3 semillas:
+
+| Filas × versiones | sin hipótesis | con hipótesis |
+|---|---|---|
+| 1 000 × 1 | 48 ms | 164 ms |
+| 1 000 × 4 | 121 ms | 621 ms |
+| 5 000 × 1 | 206 ms | 964 ms |
+| 5 000 × 4 | 792 ms | 2 915 ms |
+| 10 000 × 1 | 431 ms | 2 919 ms |
+| 10 000 × 2 | 758 ms | 4 571 ms |
+| 10 000 × 4 | 1 320 ms | 9 121 ms |
+
+La evaluación de una hipótesis es el término dominante y es superlineal en las filas. El estimador se ajustó a estos valores (`≈ 3 + 0,030·N·crecimiento·épocas`, más `(0,09·N + 1,95·10⁻⁵·N²)·(1 + 0,7·(épocas − 1))` con hipótesis). Sobrestima entre ≈ 10 % y ≈ 40 % en el rango medido y subestima en 1 000 filas × 4 versiones con hipótesis (≈ 470 ms estimados frente a 620 reales). `LAB_REJECT_MS = 3 000` se aplica de verdad: el peor caso con hipótesis (10 000 filas × 4 versiones, ≈ 9 s reales) se rechaza con motivo; antes el estimador nunca superaba ≈ 2 000 ms.
+
+**Cotas y su origen.**
+- `MAX_DERIVED_ROWS = 200 000` (salida de un `join`): con N = 10 000 y un `fan-out` de 20 la salida es de 200 000 filas; la cota se comprueba con Σ coincidencias antes de materializar. Es la misma que `MAX_DATASET_ROWS_FOR_DIFF`.
+- `MAX_SOURCE_ROWS_EXPERIMENTAL = 10 000`: `runPipeline` ≈ 0,36 s y el impacto efectivo ≈ 1 s a ese tamaño, dentro de `LAB_WARN_MS`/`LAB_REJECT_MS` sin hipótesis.
+- `MAX_SOURCE_ROWS_OFFICIAL = 1 000` sigue siendo un marcador de validación: no se midió la interfaz de producción en este cierre.
+
+**Alcance y límites.** Solo se midió el dominio en Node; no se midió la interfaz (React, Chromium) ni otros navegadores. Cinco repeticiones dan medianas estables, pero el máximo puede duplicar a la mediana por el recolector de basura (p. ej. upstream de un registro con N = 10 000: 551–1 162 ms). `tests/dl-b1-perf.test.ts` conserva una cota holgada (≈ 25 × la mediana) solo para detectar regresiones de orden de magnitud.

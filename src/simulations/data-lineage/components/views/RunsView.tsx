@@ -7,6 +7,12 @@ import type { StageViewProps } from './types';
 const STATE_GLYPH: Readonly<Record<RunRow['state'], string>> = { pendiente: '○', 'en curso': '◐', terminada: '●' };
 
 /** Barra de la ejecución en el eje del tiempo simulado: decorativa (el tiempo va escrito en la fila). */
+/** Situación de una ejecución en este paso: una omitida dice «omitida» y una fallida «fallida» (nunca «terminada», que sugiere que hizo su trabajo). */
+function situation(x: RunRow): string {
+  if (x.state !== 'terminada') return x.state;
+  return x.status === 'omitida' || x.status === 'fallida' ? x.status : x.state;
+}
+
 function Bar({ row, max }: { row: RunRow; max: number }) {
   const left = max === 0 ? 0 : (row.startedAt / max) * 100;
   const width = max === 0 ? 100 : Math.max(1.5, ((row.finishedAt - row.startedAt) / max) * 100);
@@ -37,8 +43,8 @@ export function RunsView({ view, hidden }: StageViewProps) {
                 <tr key={x.runId} className={x.runId === sel ? 'on' : ''} data-run={x.runId} data-state={x.state}>
                   <th scope="row"><button type="button" className="dl-linkbtn" aria-pressed={x.runId === sel} data-testid={`run-${x.runId}`} onClick={() => setRun(x.runId)}>{x.runId}</button></th>
                   <td><code>{x.process}</code></td>
-                  <td><span className="dl-status"><b aria-hidden="true">{STATE_GLYPH[x.state]}</b> {x.state}</span></td>
-                  <td>{x.state === 'terminada' ? (x.reason ? ` (${x.reason})` : x.status) : '—'}</td>
+                  <td><span className="dl-status"><b aria-hidden="true">{STATE_GLYPH[x.state]}</b> {situation(x)}</span></td>
+                  <td>{x.state === 'terminada' ? (x.reason ? `${x.status} · ${x.reason}` : x.status) : '—'}</td>
                   <td>{x.state === 'pendiente' ? '—' : x.inputs.join(', ')}</td>
                   <td>{x.state === 'terminada' ? (x.outputs.length === 0 ? 'ninguna tabla' : x.outputs.join(', ')) : '—'}</td>
                   <td><span className="muted">{x.startedAt}–{x.finishedAt} ms</span> <Bar row={x} max={max} /></td>

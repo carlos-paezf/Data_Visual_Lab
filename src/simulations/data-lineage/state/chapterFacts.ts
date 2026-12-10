@@ -4,7 +4,7 @@
  */
 import type { Variant } from '../content/chapters/common';
 import { catalogModel, governanceModel, impactModel, rootCauseModel, versionsModel, type CatalogModel, type GovernanceModel, type ImpactModel, type RootCauseModel, type VersionsModel } from './analysis';
-import { columnsModel, contributionsModel, runsModel, type CellSelection, type ColumnEdgeRow, type ColumnHop, type ColumnSelection, type ContributionItem, type RelatedRow, type RunRow, type TableDep } from './model';
+import { columnsModel, contributionsModel, graphModel, runsModel, type GraphSelection, type CellSelection, type ColumnEdgeRow, type ColumnHop, type ColumnSelection, type ContributionItem, type RelatedRow, type RunRow, type TableDep } from './model';
 import type { Role } from '../domain';
 import { exportModel, type ExportModel } from './lineageExport';
 import { traceRunFor, type TraceKey } from './runs';
@@ -81,3 +81,9 @@ export const catalogFacts = (v: Variant): CatalogModel => catalogModel(traceRunF
 /** Capítulos 14 y 15: gobierno por rol y exportación de eventos (el rol por omisión es el analista: el que menos ve). */
 export const governanceFacts = (v: Variant, role: Role = 'analista'): GovernanceModel => governanceModel(traceRunFor(v.scenario), v, role);
 export const exportFacts = (v: Variant, runId: string, role: Role = 'analista'): ExportModel => exportModel(traceRunFor(v.scenario), runId, role);
+
+/** Insignias «+n» que lleva cada nodo de un recorrido (nodos que quedan más allá de la profundidad elegida): es lo que se lee en el lienzo. */
+export function depthBadges(key: TraceKey, selection: GraphSelection): readonly { readonly name: string; readonly hidden: number }[] {
+  const t = traceRunFor(key);
+  return graphModel(t, selection, 'analista', t.steps.length).nodes.filter((n) => n.hiddenBeyond > 0).map((n) => ({ name: n.name, hidden: n.hiddenBeyond }));
+}

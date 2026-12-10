@@ -32,7 +32,7 @@ export const TRACE_TITLES: Readonly<Record<'I4' | 'I4R' | 'I4C' | 'RG' | Inciden
   RG: 'Incidente 10 · Gold proyecta el atributo restringido',
   INC1: 'Incidente 1 · dependencia ausente del catálogo', INC2: 'Incidente 2 · linaje desactualizado',
   INC6: 'Incidente 6 · pérdida de evidencia', INC7: 'Incidente 7 · fuente retirada', INC8: 'Incidente 8 · dependencia cíclica', INC9: 'Incidente 9 · duplicado contradictorio', INC10: 'Incidente 10 · propagación de un atributo restringido',
-  'INC1+4': 'Incidentes 1 y 4', 'INC5+9': 'Incidentes 5 y 9', INC3: 'Incidente 3 · reprocesamiento con T002 = 65 000', INC12: 'Incidente 12 · deriva de esquema con inferencia', INC4: 'Incidente 4 · duplicación por join', INC5: 'Incidente 5 · error propagado desde el origen', INC11: 'Incidente 11 · dependencia oculta',
+  'INC1+4': 'Incidentes 1 y 4', 'INC5+9': 'Incidentes 5 y 9', INC3: 'Incidente 3 · reprocesamiento con T002 = 65.000', INC12: 'Incidente 12 · deriva de esquema con inferencia', INC4: 'Incidente 4 · duplicación por join', INC5: 'Incidente 5 · error propagado desde el origen', INC11: 'Incidente 11 · dependencia oculta',
 };
 
 /** Configuración de un incidente (o de varios) activado sobre S0. Nunca lanza para las claves de `INCIDENT_RUNS`. */

@@ -10,6 +10,11 @@ export function VersionComparator({ view, hidden }: StageViewProps) {
   if (!m) return null;
   if (m.status !== 'ok' || !m.from || !m.to) return <p className="muted" data-testid="versions-invalid">{m.reason}</p>;
   const { from, to } = m;
+  const schemaChanged = m.columns.added.length > 0 || m.columns.removed.length > 0;
+  const bySkipCause = (cause: string) => m.skipped.filter((s) => s.cause === cause);
+  const afterFailure = bySkipCause('upstream-failed');
+  const unchanged = bySkipCause('no-change');
+  const otherSkipped = m.skipped.filter((s) => s.cause !== 'upstream-failed' && s.cause !== 'no-change');
   return (
     <div className="dl-an dl-versions" data-testid="versions-view">
       {hidden.has('versions:summary') ? <p className="dl-summary" data-testid="versions-summary"><Masked what="Resumen de la comparación" /></p> : (
@@ -40,7 +45,9 @@ export function VersionComparator({ view, hidden }: StageViewProps) {
           <h4>Qué filas y celdas cambian</h4>
           {hidden.has('versions:rows') ? <Masked what="Filas y celdas" /> : (
             <>
-              {m.changedRows.length === 0 && m.addedRows.length === 0 && m.removedRows.length === 0 ? <p className="muted" data-testid="versions-no-rows">Ninguna fila ni celda cambia: la versión nueva no aporta contenido distinto.</p> : (
+              {m.changedRows.length === 0 && m.addedRows.length === 0 && m.removedRows.length === 0 ? <p className="muted" data-testid="versions-no-rows">{schemaChanged || !m.identical
+                ? 'Ninguna fila ni celda cambia de valor, pero la versión nueva es distinta: cambian el esquema y la huella.'
+                : 'Ninguna fila ni celda cambia: la versión nueva no aporta contenido distinto.'}</p> : (
                 <table className="dl-table">
                   <thead><tr><th scope="col">Fila</th><th scope="col">Columna</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead>
                   <tbody>
@@ -77,11 +84,32 @@ export function VersionComparator({ view, hidden }: StageViewProps) {
                   {m.reused.map((r) => <li key={`${r.runId}/${r.input}`} data-reused={r.input}>{r.runId} ({r.process}) lee <code>{r.input}</code> sin que cambie</li>)}
                 </ul>
               )}
-              {m.skipped.length > 0 && <p className="muted" data-testid="versions-skipped">Ejecuciones omitidas: {m.skipped.map((s) => `${s.runId} (${s.process}): ${s.reason}`).join('; ')}.</p>}
+              {m.failed.length > 0 && <p className="muted" data-testid="versions-failed">Ejecución fallida: {m.failed.map((f) => `${f.runId} (${f.process}): ${f.reason}`).join('; ')}.</p>}
+              {afterFailure.length > 0 && <p className="muted" data-testid="versions-skipped-failure">Omitidas por ese fallo: {afterFailure.map((s) => `${s.runId} (${s.process})`).join(', ')}.</p>}
+              {(unchanged.length > 0 || otherSkipped.length > 0) && <p className="muted" data-testid="versions-skipped">Omitidas por otro motivo: {[...unchanged, ...otherSkipped].map((s) => `${s.runId} (${s.process}): ${s.reason}`).join('; ')}.</p>}
+              {m.stale.length > 0 && <p className="muted" data-testid="versions-stale">Desactualizados al final: {m.stale.join(', ')}.</p>}
             </>
           )}
         </section>
       </div>
+      {m.asOf && (
+        <section className="dl-box" aria-label="Consulta histórica" data-testid="versions-asof">
+          <h4>Consulta histórica (as-of): {m.asOf.cell} con {m.asOf.pinned}</h4>
+          {hidden.has('versions:asof') ? <Masked what="Consulta histórica" /> : (
+            <div className="dl-an-grid">
+              {([['recorded', 'Con las versiones que registró la ejecución', m.asOf.recorded], ['latest', 'Con la última versión de cada dato', m.asOf.latest]] as const).map(([k, title, side]) => (
+                <div key={k} data-asof={k} data-kind={side.kind}>
+                  <h5>{title}</h5>
+                  <p>{side.kind === 'exact' ? <>Reconstrucción <b>exacta</b>: los aportes suman {fmtInt(side.sum ?? 0)}.</>
+                    : side.kind === 'mismatch' ? <>Reconstrucción <b>no coincide</b>: los aportes suman {fmtInt(side.sum ?? 0)} y el valor registrado es {fmtInt(side.expected ?? 0)}.</>
+                    : <>No evaluable: {side.reason ?? 'sin motivo'}.</>}</p>
+                  <ul className="dl-evidence">{side.contributors.map((c) => <li key={c.label}>{c.label}: {fmtInt(c.value)}</li>)}</ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

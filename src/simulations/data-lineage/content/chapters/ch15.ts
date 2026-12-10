@@ -18,7 +18,7 @@ const byId = (id: string): Variant => CH15_VARIANTS.find((v) => v.id === id)!;
 const s0 = exportFacts(byId('s0'), 'R5');
 const e6 = exportFacts(byId('e6'), 'R5');
 const names = (xs: readonly { readonly name: string }[]) => list(xs.map((x) => x.name));
-const end = s0.events[1];
+const end = s0.end!;
 const docRow = end.outputs.map((o) => o.facets.sampleRow).find((r) => r !== undefined && 'documento' in r);
 
 export const ch15: ChapterModule = {
@@ -33,7 +33,7 @@ export const ch15: ChapterModule = {
     terms: { core: ['lineage-event', 'column-lineage-facet'], support: ['process-execution', 'column-lineage', 'data-masking'] },
     conclusion: ({ variant }) => {
       const m = variant.id === 'e6' ? e6 : s0;
-      const ev = m.events[1];
+      const ev = m.end!;
       return `La ejecución ${m.runId} (${ev.job.name}) emite ${plural(m.counts.events, 'evento', 'eventos')} (${m.events.map((e) => e.eventType).join(' y ')}); lee ${names(ev.inputs)} y produce ${names(ev.outputs)}. Sus facetas de columna recogen ${plural(m.counts.columnFields, 'arista', 'aristas')}${m.counts.declaredFields > 0 ? ` (${fmtInt(m.counts.declaredFields)} sin confirmar)` : ''} y la faceta de evidencia dice «${ev.run.facets.evidence.present ? 'con evidencia' : 'sin evidencia'}».`;
     },
     limitations: [
@@ -66,23 +66,23 @@ export const ch15: ChapterModule = {
   questions: [
     q('q15-1', 15, '¿Qué proceso ejecuta R5 y qué datasets lee y produce, según su evento de fin?',
       'Reconocer job, entradas y salidas en un evento.', 'El evento nombra el proceso y los datasets que tocó: es la unidad mínima de linaje de ejecución.',
-      'Variante S0: lea el evento COMPLETE del JSON.',
+      'En {{v:s0}}: lea el evento COMPLETE del JSON.',
       `Es el proceso ${end.job.name}: lee ${names(end.inputs)} y produce ${names(end.outputs)}.`,
       'Con eso otra herramienta puede dibujar la arista de ejecución sin conocer cómo funciona el proceso.',
       ['Confundir el proceso (job) con la ejecución (run).', 'Creer que el evento incluye las filas leídas.'],
       ['export:json'], ['export:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       [`produce ${names(end.outputs)}`]),
-    q('q15-2', 15, '¿Qué dice la faceta de evidencia de R5 en S0 y en E6?',
+    q('q15-2', 15, 'Compare la faceta de evidencia de R5 en {{v:s0}} y en {{v:e6}}: ¿qué dice cada una y qué debería hacer un consumidor con las aristas de la ejecución de {{v:e6}}?',
       'Leer en el evento la situación de evidencia de la ejecución.', 'Un evento puede declarar que la ejecución no dejó evidencia: el consumidor no debe tratar sus aristas como confirmadas.',
-      'Variantes S0 y E6: compare la faceta de evidencia de la ejecución.',
-      `En S0 la evidencia está ${s0.events[1].run.facets.evidence.present ? 'presente' : 'ausente'} y en E6 está ${e6.events[1].run.facets.evidence.present ? 'presente' : 'ausente'}; en E6 las aristas de columna sin confirmar son ${fmtInt(e6.counts.declaredFields)} (en S0, ${fmtInt(s0.counts.declaredFields)}).`,
+      'En {{v:s0}} y en {{v:e6}}: compare la faceta de evidencia de la ejecución.',
+      `En la primera la evidencia está ${s0.end!.run.facets.evidence.present ? 'presente' : 'ausente'} y en la segunda está ${e6.end!.run.facets.evidence.present ? 'presente' : 'ausente'}; en la segunda las aristas de columna sin confirmar son ${fmtInt(e6.counts.declaredFields)} (en la primera, ${fmtInt(s0.counts.declaredFields)}).`,
       'La exportación no maquilla la incertidumbre: lleva al evento lo que el linaje sabe y lo que no.',
       ['Creer que un evento siempre implica evidencia.', 'Creer que la pérdida de evidencia borra el evento.'],
       ['export:json'], ['export:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [`en E6 está ${e6.events[1].run.facets.evidence.present ? 'presente' : 'ausente'}`]),
+      [`en la segunda está ${e6.end!.run.facets.evidence.present ? 'presente' : 'ausente'}`]),
     q('q15-3', 15, 'En el JSON que ve el analista, ¿qué recibe la columna documento de la fila de muestra?',
       'Comprobar que la exportación pasa por la redacción del rol.', 'Un formato de intercambio es otra salida por la que el valor protegido podría escapar.',
-      'Variante S0 con el rol Analista: lea la fila de muestra de la salida.',
+      'En {{v:s0}} con el rol Analista: lea la fila de muestra de la salida.',
       `Recibe «${docRow?.documento ?? '—'}»: el JSON se genera con la misma redacción que las vistas, así que el valor no sale de ahí para quien no tiene permiso.`,
       'Quien exporta linaje debe asumir que el archivo viaja: se redacta antes de generarlo, no después.',
       ['Creer que la redacción es solo cosa de la interfaz.', 'Creer que el JSON es una vista distinta con otras reglas.'],

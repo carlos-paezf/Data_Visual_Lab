@@ -107,9 +107,9 @@ Un único campo `role` por arista. `ROLES_BY_KIND` fija qué roles admite cada t
 - `RecordRef = { dataset, version, ordinal, key }` (A3): el ordinal identifica; `key` solo informa. Los ordinales de salida los asigna cada operación en un orden estable (I11).
 - El nivel de una arista se deduce de sus extremos (`tbl`→`tbl`: tabla; `col`→`col`: columna; `rec`/`dec`: registro; `ver`/`run`: ejecución); por eso `EdgeId` no lo incluye.
 
-## 5. Límites (provisionales)
+## 5. Límites
 
-Todo valor de `limits.ts` es inicial y se calibra con el benchmark del motor y de la interfaz de producción, sin medir aciertos de caché. Ninguna interfaz puede citarlos como capacidad.
+Las cotas de CONSULTA y de laboratorio se calibraron con `bench/dl-engine.bench.ts` (semilla nueva por repetición, sin aciertos de caché; método, máquina y medianas en `docs/benchmarks.md`, sección «Data Lineage»). Lo medido: con 10 000 filas de Ventas, `runPipeline` ≈ 0,36 s, `rootCause` ≈ 0,19 s, `contributions` ≈ 0,08 s, impacto efectivo ≈ 1,0 s y upstream de un registro ≈ 0,6 s. Los valores de capacidad por interfaz (UI de producción) siguen sin medirse: ninguna interfaz puede citarlos como capacidad oficial.
 
 | Constante | Valor | Origen |
 |---|---|---|
@@ -122,9 +122,10 @@ Todo valor de `limits.ts` es inicial y se calibra con el benchmark del motor y d
 | `MAX_SOURCE_ROWS_EXPERIMENTAL` | 10 000 | O15 (provisional) |
 | `MAX_SOURCE_ROWS_OFFICIAL` | 1 000 | **marcador sin medición**, solo cota de validación para B1 |
 | `MAX_EFFECTIVE_RERUNS` | 3 | O15 |
-| `LAB_WARN_MS` / `LAB_REJECT_MS` | 1 000 / 3 000 | O15 (arranque igual a WLL) |
+| `MAX_DERIVED_ROWS` | 200 000 | cierre E (R2-8): cota de filas de salida de un `join`; se calcula Σ coincidencias ANTES de materializar y se falla con `fan-out-limit`. Igual a `MAX_DATASET_ROWS_FOR_DIFF` |
+| `LAB_WARN_MS` / `LAB_REJECT_MS` | 1 000 / 3 000 | O15; `estimateLabCost` se ajustó a `labExecute` medido (peor caso con hipótesis: 10 000 filas × 4 versiones ≈ 9 s reales, rechazado) |
 
-`DEFAULT_QUERY_LIMITS` (interfaz) y `ENGINE_QUERY_LIMITS` (motor y pruebas) agrupan las cotas de consulta; `resolveQueryLimits` ignora los valores que no sean enteros seguros ≥ 1.
+`DEFAULT_QUERY_LIMITS` (interfaz) y `ENGINE_QUERY_LIMITS` (motor y pruebas) agrupan las cotas de consulta; `resolveQueryLimits` ignora los valores que no sean enteros seguros ≥ 1 y RECORTA por arriba los válidos con `MAX_DEPTH` y `ENGINE_QUERY_LIMITS` (cierre E, R2-9).
 
 ## 6. Reparto de archivos por línea
 
@@ -184,7 +185,7 @@ Notas de reparto:
 
 - `hash53` no es un hash criptográfico ni resiste colisiones adversarias.
 - La redacción (`REDACTION_MATRIX`) es pedagógica: los datos sintéticos viajan en el paquete de la aplicación.
-- Los límites son provisionales y no hay capacidad oficial hasta el benchmark.
+- Las cotas de consulta están calibradas con el benchmark del motor (véase §5); la capacidad oficial de la interfaz de producción no está medida.
 - `tests/dl-helpers.ts` es un fixture manual del escenario S0; no cubre E1–E8 ni los incidentes.
 
 ## 10. Integración B-int (motor B1 + consultas B2 + dominio B3)
@@ -229,3 +230,13 @@ I9 se cubre solo a nivel de dominio (`stateAt` ≡ pliegue de `applyEvent`, un p
 ### Barril
 
 `domain/index.ts` exporta los contratos y los sub-barriles (`engine`, `data/scenario`, `graph`, `query`, `reference`, `incidents`, `lab`, `metrics`, `steps`, `replay`). La interfaz importa solo de él. `testing/` (ganchos de mutación) no se exporta.
+
+## 11. Cierre E (revisión R1/R2)
+
+- **Arista de pertenencia de la deduplicación (R1-1, I7).** `dedupe` emite `integration/group-key` desde la clave de deduplicación (`txn`; `cliente` en la dimensión, `dedupeKeyOf` en `engine/specs.ts`) hacia cada columna del esquema destino; también entra en el catálogo. Así cambiar `txn` ensancha el impacto potencial y desaparecen los falsos negativos. `txn → n_ventas` sigue siendo `value/aggregate` (I1: COUNT reconstruye con las contribuciones). En la capa de columna hay 4 aristas más (8 con `dimensionDedupe`).
+- **Identidad y diff efectivo.** Editar la clave o borrar una fila desplaza `clave#ocurrencia`; el diff compara por posición+contenido, identidad+contenido, solo contenido y solo identidad. Una edición de clave aparece como `removed` + `added`, no como `changed`.
+- **rootCause (R1-2).** Las filas retiradas o excluidas (E3, E4) entran como candidatas con `disposition` (`removed`, `rejected{ruleId,ruleVersion}`, `duplicate{ofOrdinal}`, `orphan`, `unknown`); sin candidatas y con desvío, `not-evaluable` con motivo.
+- **Oráculo (R1-3).** Sin importar el motor: keep-last en la dimensión, `project` exige `fecha` y `documento`, claves `null` y de tipo mixto con texto inyectivo, y `compareWithOracle` usa la última salida de la época objetivo y declara `not-evaluable` en lugar de omitir comprobaciones.
+- **Reconciliación (R1-4/R1-5/R1-6).** `normKey` ignora la versión de la regla (E4 ya no da `notInCatalog`); `related` de `contributions` usa la versión de CRM de la ejecución consultada; la ciudad `null` es `∅` en la `rowKey` (no colisiona con la cadena `'null'`); `staleDatasets` considera fuentes retiradas; `inferredRename` del incidente 12 sale de la reconciliación.
+- **Rendimiento (R2-7).** `keysOf`/`identitiesOf` se memorizan por (ejecución congelada, versión) en un `WeakMap`; `rootCause` ordena y recorta a `MAX_CANDIDATES` antes de resolver claves. `explainPath` calcula los alcances una vez.
+- **Cotas (R2-8/R2-9).** `fan-out-limit` en el join; `resolveQueryLimits` recorta; `findCycles` solo sobre el subgrafo inducido de los nodos mostrados; estimador del laboratorio recalibrado.

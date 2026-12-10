@@ -16,11 +16,7 @@ import {
 import { edgeSeq, type TraceRun } from './runs';
 import { modes, playback, useDl } from './store';
 
-/** Rótulo neutro de una variante bajo el candado (coincide con el de la cabecera compartida). */
-export function variantTag(chapter: Chapter, variantId: string): string {
-  const i = Math.max(0, chapter.variants.findIndex((v) => v.id === variantId));
-  return `Variante ${String.fromCharCode(65 + i)}`;
-}
+export { variantTag } from '../content/variants';
 
 /** Modo docente del módulo y candado de evaluación. */
 export function useMode() {

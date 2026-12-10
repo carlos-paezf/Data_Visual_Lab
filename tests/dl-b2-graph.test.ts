@@ -281,9 +281,10 @@ describe('B2 · reconcile', () => {
     expect(run.runs.some((r) => !r.readsComplete)).toBe(true);
     expect(reconcile(run).edges.some((e) => e.status === 'declared' && e.kind === 'filter' && e.discrepancy === 'unverifiable')).toBe(true);
   });
-  it('E4: la regla v2 no está en el catálogo (acuerdo con B1)', () => {
+  it('E4: la regla v2 se compara sin versión con el catálogo: ninguna arista queda fuera de él (cierre E)', () => {
     const r = reconcile(engineRun('E4'));
-    expect(r.edges.filter((e) => e.discrepancy === 'not-in-catalog').map((e) => e.from)).toContain('rule:importe-positivo@2');
+    expect(r.edges.filter((e) => e.discrepancy === 'not-in-catalog')).toEqual([]);
+    expect(r.edges.some((e) => e.from === 'rule:importe-positivo@2' && e.status === 'confirmed')).toBe(true);
   });
   it('es pura: no muta la ejecución congelada y es determinista', () => {
     const run = miniRun();

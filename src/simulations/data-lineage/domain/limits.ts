@@ -1,7 +1,7 @@
 /**
- * Límites del dominio (A12). TODOS son PROVISIONALES: valores iniciales de la coplanificación (O14, O15) que se calibran
- * con los benchmarks del motor y de la interfaz de producción (sin medir aciertos de caché). No son capacidad oficial
- * hasta que el benchmark los fije; ningún texto de interfaz debe citarlos como capacidad.
+ * Límites del dominio (A12). Las cotas del motor y del laboratorio se calibraron con `bench/dl-engine.bench.ts` (semilla nueva
+ * por repetición, sin aciertos de caché; método, máquina y medianas en docs/benchmarks.md, sección «Data Lineage»). La capacidad
+ * de la interfaz de producción NO está medida: ningún texto de interfaz debe citar estos valores como capacidad oficial.
  */
 import type { QueryLimits } from './types';
 
@@ -26,9 +26,16 @@ export const MAX_CATALOG_EDGES = 2_000;
 export const MAX_SOURCE_ROWS_EXPERIMENTAL = 10_000;
 export const MAX_SOURCE_ROWS_OFFICIAL = 1_000;
 
+/**
+ * Filas derivadas máximas de una operación (hoy, la salida de un join): se calcula Σ coincidencias ANTES de materializar y,
+ * si se supera, la operación falla con el motivo `fan-out-limit` (nunca se trunca ni se agota la memoria). Es también la cota
+ * por dataset del impacto efectivo. Calibrada con `bench/dl-engine.bench.ts` (véase docs/benchmarks.md).
+ */
+export const MAX_DERIVED_ROWS = 200_000;
+
 /** Reejecuciones completas máximas para calcular el impacto efectivo de una hipótesis (O15). */
 export const MAX_EFFECTIVE_RERUNS = 3;
-/** Umbrales del estimador de costo del laboratorio, en ms (arranque igual a WLL; se calibran). */
+/** Umbrales del estimador de costo del laboratorio, en ms (arranque igual a WLL; el estimador se ajustó a `labExecute` medido, véase el benchmark). */
 export const LAB_WARN_MS = 1_000;
 export const LAB_REJECT_MS = 3_000;
 
@@ -63,15 +70,16 @@ export const ENGINE_QUERY_LIMITS: Readonly<QueryLimits> = Object.freeze({
 
 /**
  * Combina cotas parciales con las de `base`. Un valor que no es un entero seguro ≥ 1 se IGNORA (no se redondea ni se
- * interpreta): se conserva el de `base`. Nunca lanza.
+ * interpreta): se conserva el de `base`. Un valor válido se RECORTA por arriba con `MAX_DEPTH` y `ENGINE_QUERY_LIMITS`: ninguna
+ * llamada puede pedir un recorrido o un resultado mayor que la cota dura del dominio. Nunca lanza.
  */
 export function resolveQueryLimits(partial: Partial<QueryLimits> | undefined, base: Readonly<QueryLimits> = DEFAULT_QUERY_LIMITS): QueryLimits {
-  const pick = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 ? v : fallback);
+  const pick = (v: unknown, fallback: number, ceiling: number): number => Math.min(typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 ? v : fallback, ceiling);
   return {
-    maxDepth: pick(partial?.maxDepth, base.maxDepth),
-    maxNodes: pick(partial?.maxNodes, base.maxNodes),
-    maxEdges: pick(partial?.maxEdges, base.maxEdges),
-    maxPaths: pick(partial?.maxPaths, base.maxPaths),
-    maxCycleReports: pick(partial?.maxCycleReports, base.maxCycleReports),
+    maxDepth: pick(partial?.maxDepth, base.maxDepth, MAX_DEPTH),
+    maxNodes: pick(partial?.maxNodes, base.maxNodes, ENGINE_QUERY_LIMITS.maxNodes),
+    maxEdges: pick(partial?.maxEdges, base.maxEdges, ENGINE_QUERY_LIMITS.maxEdges),
+    maxPaths: pick(partial?.maxPaths, base.maxPaths, ENGINE_QUERY_LIMITS.maxPaths),
+    maxCycleReports: pick(partial?.maxCycleReports, base.maxCycleReports, ENGINE_QUERY_LIMITS.maxCycleReports),
   };
 }

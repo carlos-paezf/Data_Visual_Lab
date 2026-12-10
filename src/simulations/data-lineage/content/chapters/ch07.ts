@@ -39,7 +39,7 @@ export const ch07: ChapterModule = {
     terms: { core: ['integration-dependency', 'cardinality'], support: ['deduplication', 'record-lineage', 'data-lineage'] },
     conclusion: ({ variant }) => {
       if (variant.id === 'recuperada') return `Con la dimensión deduplicada, Bogotá vuelve a valer ${fmtInt(rec.value ?? 0)}: ${plural(rec.distinct, 'contribuyente distinto', 'contribuyentes distintos')} y ${plural(rec.contributions, 'aporte', 'aportes')}, sin multiplicidades. El total vuelve a ${fmtInt(totalRec.value ?? 0)}. La corrección no tocó ninguna transacción: se hizo antes del join.`;
-      if (variant.id === 'contradictoria') return `La fila repetida de C01 trae otra ciudad y ${rowName(multiple?.identity ?? 'T001')} aporta a dos grupos: Medellín vale ${fmtInt(con.value ?? 0)} (${items(con)}) y Bogotá ${fmtInt(conBogota.value ?? 0)}. El total (${fmtInt(totalCon.value ?? 0)}) supera al canónico (${fmtInt(totalRec.value ?? 0)}) y ninguna deduplicación mecánica lo arregla: hay que decidir cuál de las dos filas de cliente es la verdadera.`;
+      if (variant.id === 'contradictoria') return `La fila repetida de C01 trae otra ciudad y ${rowName(multiple?.identity ?? 'T001')} aporta a dos grupos: Medellín vale ${fmtInt(con.value ?? 0)}, con ${items(con)}, y Bogotá ${fmtInt(conBogota.value ?? 0)}. El total (${fmtInt(totalCon.value ?? 0)}) supera al canónico (${fmtInt(totalRec.value ?? 0)}) y ninguna deduplicación mecánica lo arregla: hay que decidir cuál de las dos filas de cliente es la verdadera.`;
       return `Bogotá vale ${fmtInt(dup.value ?? 0)} con ${plural(dup.distinct, 'contribuyente distinto', 'contribuyentes distintos')} pero ${plural(dup.contributions, 'aporte', 'aportes')}: ${items(dup)}. La multiplicidad sale de la cardinalidad del join, no de las ventas. El total del indicador sube a ${fmtInt(totalDup.value ?? 0)}.`;
     },
     limitations: [
@@ -70,9 +70,9 @@ export const ch07: ChapterModule = {
     assess: ['Explica la diferencia entre contribuyentes distintos y aportes.', 'Identifica la tabla que introduce la recuperación y por qué va antes del join.'],
   },
   questions: [
-    q('q7-1', 7, 'En esta ejecución Bogotá se infla. ¿Cuántos contribuyentes distintos y cuántos aportes tiene, y por qué difieren?',
+    q('q7-1', 7, 'En {{v:duplicada}} Bogotá se infla. ¿Cuántos contribuyentes distintos y cuántos aportes tiene, y por qué difieren?',
       'Distinguir contribuyentes distintos de aportes y relacionarlos con la cardinalidad.', 'Cuando una fila de origen empareja con varias filas de la dimensión, aporta varias veces.',
-      'Variante «C01 repetido en CRM»: en Contribuciones, con la celda de Bogotá, lea la tabla y su multiplicidad.',
+      'En {{v:duplicada}}: en Contribuciones, con la celda de Bogotá, lea la tabla y su multiplicidad.',
       `${plural(dup.distinct, 'contribuyente distinto', 'contribuyentes distintos')} y ${plural(dup.contributions, 'aporte', 'aportes')}: ${rowName(multiple?.identity ?? 'T001')} aporta ${multiple?.multiplicity ?? 2} veces porque la clave del cliente C01 está repetida en CRM. Por eso Bogotá suma ${fmtInt(dup.value ?? 0)} en lugar de ${fmtInt(rec.value ?? 0)}.`,
       'El join multiplicó la fila por la cardinalidad de la relación; la multiplicidad está declarada en la arista, y por eso la reconstrucción de la celda sigue siendo exacta aunque el valor sea incorrecto.',
       ['Buscar el error en el importe de la transacción.', 'Creer que una reconstrucción exacta prueba que el valor es correcto.'],
@@ -80,15 +80,15 @@ export const ch07: ChapterModule = {
       [fmtInt(dup.value ?? 0), 'multiplicidad']),
     q('q7-2', 7, 'La recuperación añade una tabla antes del join. ¿Cuál es y cuántas veces aporta ahora esa transacción a Bogotá?',
       'Leer en el grafo y en la tabla el efecto de la recuperación.', 'dimensionDedupe deduplica la dimensión de clientes antes de integrar.',
-      'Variante «Recuperación»: en el grafo (Silver, profundidad 1) busque la tabla nueva y, en Contribuciones, la multiplicidad.',
+      'En {{v:recuperada}}: en el grafo (Silver, profundidad 1) busque la tabla nueva y, en Contribuciones, la multiplicidad.',
       `Aparece dedup.clientes entre raw.clientes y silver.ventas. ${rowName(multiple?.identity ?? 'T001')} aporta ${multipleRec?.multiplicity ?? 1} vez y Bogotá vuelve a ${fmtInt(rec.value ?? 0)}.`,
       'Corregir antes del join evita que la fila se multiplique; corregir después (en Gold o en el indicador) taparía el síntoma sin quitar la causa.',
       ['Creer que la recuperación cambia las ventas.', 'Creer que la tabla nueva está después de Silver.'],
       ['graph:canvas', 'contrib:list'], ['graph:summary', 'graph:edge', 'contrib:reconstruction', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['dedup.clientes']),
-    q('q7-3', 7, 'En la variante contradictoria, ¿a cuántos grupos aporta la misma transacción y cuánto suma Medellín?',
+    q('q7-3', 7, 'En {{v:contradictoria}}, ¿a cuántos grupos aporta la misma transacción y cuánto suma Medellín?',
       'Reconocer una multiplicidad que cruza grupos.', 'Si la fila repetida trae otra ciudad, la transacción cae en dos grupos a la vez.',
-      'Variante contradictoria: en Contribuciones, lea la celda de Medellín y compárela con la de Bogotá.',
+      'En {{v:contradictoria}}: en Contribuciones, lea la celda de Medellín y compárela con la de Bogotá.',
       `${rowName(multiple?.identity ?? 'T001')} aporta a ${plural(2, 'grupo', 'grupos')} (Bogotá y Medellín): Medellín suma ${fmtInt(con.value ?? 0)} con ${items(con)}, y Bogotá ${fmtInt(conBogota.value ?? 0)}. El total (${fmtInt(totalCon.value ?? 0)}) deja de coincidir con las ventas válidas únicas (${fmtInt(totalRec.value ?? 0)}).`,
       'La misma venta cuenta dos veces en dos ciudades distintas: no es un error de suma sino una clave que identifica dos hechos incompatibles.',
       ['Creer que dimensionDedupe lo arregla sin más.', 'Creer que Medellín solo tiene las ventas de Medellín.'],

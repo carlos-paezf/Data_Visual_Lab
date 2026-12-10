@@ -17,12 +17,13 @@
  */
 import { CHANGE_KINDS, DATASET_IDS, DATASET_KIND_OF, EDGE_KINDS, LEVELS } from '../contract';
 import type { Change, DatasetId, EdgeKind, Level, PipelineConfig, SourceId } from '../contract';
+import { MAX_DERIVED_ROWS } from '../limits';
 import { formatRecordId, formatTableId, isPositiveInt, isValidColumnName, isValidKebab, normalizeRowSel, resolveRowSel } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
 import { forwardKey, forwardMap } from '../graph/records';
 import { nodeFor } from '../graph/nodes';
 import type { CellState, ImpactItem, ImpactResult, LineageNode, LineageQuery, LineageResult, PipelineRun, RowProvenance, Truncation } from '../types';
-import { lookupOf, measureColumnOf, rowIdentities, rowKeys, tableOf } from './datasets';
+import { KEY_COLUMNS, lookupOf, measureColumnOf, tableOf, versionIdentities, versionKeys } from './datasets';
 import { invalid } from './graphQueries';
 import type { ResolvedContext } from './policy';
 
@@ -31,7 +32,7 @@ const bit = (k: EdgeKind): number => 1 << EDGE_KINDS.indexOf(k);
 const kindsOf = (m: number): EdgeKind[] => EDGE_KINDS.filter((k) => (m & bit(k)) !== 0);
 const SOURCE_DATASET: Readonly<Record<SourceId, DatasetId>> = { ventas: 'ventas.transacciones', clientes: 'crm.clientes' };
 const ABSENT: CellState = { kind: 'absent', reason: 'no-group-rows' };
-export const MAX_DATASET_ROWS_FOR_DIFF = 200_000;
+export const MAX_DATASET_ROWS_FOR_DIFF = MAX_DERIVED_ROWS;
 
 interface Seeds {
   readonly nodes: readonly string[];
@@ -136,7 +137,7 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
     if (change.kind === 'rename-column' && srcVersion.schema.includes(change.to)) return invalid('la columna de destino ya existe');
     let row: Seeds['row'] = null;
     if (change.kind === 'set-cell' || change.kind === 'delete-row' || change.kind === 'duplicate-row') {
-      const ordinal = resolveRowSel(rowKeys(run, srcVersion), change.row);
+      const ordinal = resolveRowSel(versionKeys(run, srcVersion), change.row);
       if (ordinal === null) return invalid('la fila no existe en la fuente');
       row = { dataset: srcDs, version: srcVersion.version, ordinal };
     }
@@ -212,10 +213,13 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
 
   // Borrar una fila desplaza las ocurrencias posteriores de la misma clave: sus identidades (clave#ocurrencia) cambian.
   const shifted: number[] = [];
-  if (seeds.row && change.kind === 'delete-row') {
-    const keys = rowKeys(run, srcVersion as NonNullable<typeof srcVersion>);
-    const k0 = keys[seeds.row.ordinal - 1];
-    for (let o = seeds.row.ordinal + 1; o <= keys.length; o++) if (keys[o - 1] === k0) shifted.push(o);
+  // Cambiar la propia clave de negocio (set-cell sobre la columna clave) hace lo mismo con la clave vieja (sus ocurrencias
+  // posteriores retroceden) y con la nueva (las posteriores avanzan): sus identidades cambian aunque sus datos no.
+  if (seeds.row && (change.kind === 'delete-row' || (change.kind === 'set-cell' && change.column === KEY_COLUMNS[seeds.row.dataset]))) {
+    const keys = versionKeys(run, srcVersion as NonNullable<typeof srcVersion>);
+    const moved = new Set<string>([keys[seeds.row.ordinal - 1]]);
+    if (change.kind === 'set-cell' && change.value !== null) moved.add(String(change.value));
+    for (let o = seeds.row.ordinal + 1; o <= keys.length; o++) if (moved.has(keys[o - 1])) shifted.push(o);
   }
 
   // ---- Fase 2: cierre por registros (solo VALUE) y relaciones de duplicado ----
@@ -305,7 +309,7 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
     let ids = identityCache.get(k);
     if (!ids) {
       const rec = lk.versionByKey.get(k);
-      ids = rec ? rowIdentities(rowKeys(run, rec)) : [];
+      ids = rec ? [...versionIdentities(run, rec)] : [];
       identityCache.set(k, ids);
     }
     return ids[o - 1] ?? String(o);
@@ -387,19 +391,57 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
     const rb = vb ? (tableOf(run, ds, vb.version) ?? []) : [];
     const ra = va ? (tableOf(after, ds, va.version) ?? []) : [];
     if (rb.length > MAX_DATASET_ROWS_FOR_DIFF || ra.length > MAX_DATASET_ROWS_FOR_DIFF) return { status: 'not-evaluable', reason: 'el dataset es demasiado grande para comparar' };
-    const idB = vb ? rowIdentities(rowKeys(run, vb)) : [];
-    const idA = va ? rowIdentities(rowKeys(after, va)) : [];
+    const idB = vb ? versionIdentities(run, vb) : [];
+    const idA = va ? versionIdentities(after, va) : [];
     const posA = new Map(idA.map((k, i) => [k, i]));
-    const posB = new Map(idB.map((k, i) => [k, i]));
     const mB = vb ? vb.schema.indexOf(measureColumnOf(vb.schema) ?? '') : -1;
     const mA = va ? va.schema.indexOf(measureColumnOf(va.schema) ?? '') : -1;
+    // La identidad clave#ocurrencia se desplaza cuando cambia una clave o se borra una fila: dos filas con los mismos
+    // datos son la misma fila aunque su identidad haya cambiado. Se empareja en tres pasos: (1) identidad y contenido,
+    // (2) solo contenido (identidad desplazada: no hay cambio), (3) solo identidad (cambió); el resto se retira o se añade.
+    const sameSchema = vb !== undefined && va !== undefined && vb.schema.join('|') === va.schema.join('|');
+    const sig = (row: readonly (string | number | null)[] | undefined): string => JSON.stringify(row ?? null);
+    const matchedB = new Int32Array(idB.length).fill(-1);
+    const usedA = new Uint8Array(idA.length);
+    if (sameSchema) {
+      // Con filas idénticas (T001 repetida) el empate se resuelve a favor de la misma posición: así se señala la fila editada.
+      for (let i = 0; i < Math.min(idB.length, idA.length); i++) {
+        if (sig(rb[i]) === sig(ra[i])) {
+          matchedB[i] = i;
+          usedA[i] = 1;
+        }
+      }
+      for (let i = 0; i < idB.length; i++) {
+        if (matchedB[i] >= 0) continue;
+        const j = posA.get(idB[i]);
+        if (j !== undefined && usedA[j] === 0 && sig(rb[i]) === sig(ra[j])) {
+          matchedB[i] = j;
+          usedA[j] = 1;
+        }
+      }
+      const byContent = new Map<string, number[]>();
+      for (let j = 0; j < idA.length; j++) if (usedA[j] === 0) byContent.set(sig(ra[j]), [...(byContent.get(sig(ra[j])) ?? []), j]);
+      for (let i = 0; i < idB.length; i++) {
+        if (matchedB[i] >= 0) continue;
+        const list = byContent.get(sig(rb[i]));
+        const j = list?.shift();
+        if (j !== undefined) {
+          matchedB[i] = j;
+          usedA[j] = 1;
+        }
+      }
+    }
+    const unchangedPair = new Set<number>();
+    if (sameSchema) for (let i = 0; i < idB.length; i++) if (matchedB[i] >= 0) unchangedPair.add(i);
     idB.forEach((k, i) => {
-      const j = posA.get(k);
+      if (unchangedPair.has(i)) return;
       const node = recNode(ds, (vb as NonNullable<typeof vb>).version, i + 1);
-      if (j === undefined || !va || !vb) {
+      const j = posA.get(k);
+      if (j === undefined || usedA[j] === 1 || !va || !vb) {
         diffs.push({ ds, delta: 'removed', node, key: `${ds}|${k}`, before: stateOf(rb, i, mB), after: ABSENT, columns: vb ? vb.schema : [] });
         return;
       }
+      usedA[j] = 1;
       const cols = new Set([...vb.schema, ...va.schema]);
       const changedCols: string[] = [];
       for (const c of cols) {
@@ -410,7 +452,7 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
       if (changedCols.length > 0) diffs.push({ ds, delta: 'changed', node, key: `${ds}|${k}`, before: stateOf(rb, i, mB), after: stateOf(ra, j, mA), columns: changedCols });
     });
     idA.forEach((k, j) => {
-      if (posB.has(k) || !va) return;
+      if (usedA[j] === 1 || !va) return;
       diffs.push({ ds, delta: 'added', node: recNode(ds, va.version, j + 1), key: `${ds}|${k}`, before: ABSENT, after: stateOf(ra, j, mA), columns: va.schema });
     });
   }

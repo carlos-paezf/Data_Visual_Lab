@@ -1,28 +1,28 @@
 import { rootCauseFacts } from '../../state/chapterFacts';
 import { TOTAL_NODE } from '../../state/facts';
-import { plural } from '../format';
+import { fmtInt, plural } from '../format';
 import { CONSTRUCTION_LIMIT, DEFAULT_RECORD, ROOTCAUSE_KEYS, SYNTHETIC_LIMIT, list, q, type ChapterModule, type Variant } from './common';
 
 const NODE = { node: TOTAL_NODE, direction: 'upstream', depth: null, scope: 'node' } as const;
 const TOTAL_CELL = { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop' } as const;
 
 /**
- * Cada variante es UN incidente del catálogo activado solo sobre S0 (nunca una combinación): los incidentes 3, 4 y 5 no figuran entre los
- * ocho pares incompatibles y, aun así, aquí no se combinan. La clave de ejecución (`INC3`, `INC4`, `INC5`) la fija `state/runs.ts`.
+ * Dos variantes son UN incidente del catálogo activado solo sobre S0 (nunca una combinación) y una es el escenario E7 (reprocesamiento).
+ * El incidente 3 (versión equivocada) NO se usa aquí: es un fallo de la consulta histórica y se enseña en el capítulo 10 (variante as-of).
  */
 export const CH12_VARIANTS: readonly Variant[] = [
-  { id: 'inc5', label: 'Incidente 5 · Cali muestra 550 000', scenario: 'INC5', graph: NODE, record: DEFAULT_RECORD, cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Cali', column: 'total_cop' }, analysis: { reference: 'previous' },
+  { id: 'inc5', label: 'Incidente 5 · Cali muestra 550.000', scenario: 'INC5', graph: NODE, record: DEFAULT_RECORD, cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Cali', column: 'total_cop' }, analysis: { reference: 'previous' },
     note: 'Un error de captura en una fila de origen se propaga hasta Cali, el total y los dos consumidores; la referencia es la versión anterior del propio dataset.' },
   { id: 'inc4', label: 'Incidente 4 · Bogotá infla su total', scenario: 'INC4', graph: NODE, record: DEFAULT_RECORD, cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'total_cop' }, analysis: { reference: 'clean' },
     note: 'La causa no está en un dato equivocado sino en una fila de CRM repetida: la venta aporta dos veces. La referencia es la ejecución limpia (S0).' },
-  { id: 'inc3', label: 'Incidente 3 · el total sube con un reprocesamiento', scenario: 'INC3', graph: NODE, record: DEFAULT_RECORD, cell: TOTAL_CELL, analysis: { reference: 'previous' },
-    note: 'Un reprocesamiento cambia el total: la causa raíz es la fila de Ventas modificada, hallada comparando con la versión anterior del indicador.' },
+  { id: 'e7', label: 'E7 · el total sube con un reprocesamiento', scenario: 'E7', graph: NODE, record: DEFAULT_RECORD, cell: TOTAL_CELL, analysis: { reference: 'previous' },
+    note: 'Un reprocesamiento legítimo cambia el total: la causa raíz es la fila de Ventas modificada, hallada comparando con la versión anterior del indicador.' },
 ];
 
 const byId = (id: string): Variant => CH12_VARIANTS.find((v) => v.id === id)!;
 const inc5 = rootCauseFacts(byId('inc5'));
 const inc4 = rootCauseFacts(byId('inc4'));
-const inc3 = rootCauseFacts(byId('inc3'));
+const e7 = rootCauseFacts(byId('e7'));
 const main = (m: typeof inc5) => m.candidates.find((c) => c.explains)!;
 const others = (m: typeof inc5) => m.candidates.filter((c) => !c.explains).map((c) => c.identity);
 
@@ -37,8 +37,8 @@ export const ch12: ChapterModule = {
     stages: ['rootcause'],
     terms: { core: ['root-cause-analysis'], support: ['upstream-lineage', 'impact-analysis', 'data-lineage'] },
     conclusion: ({ variant }) => {
-      if (variant.id === 'inc4') return `Bogotá muestra ${inc4.observed} y debería mostrar ${inc4.expected}: diferencia de ${inc4.delta === null ? '—' : inc4.delta.toLocaleString('es-CO')}. Entre ${plural(inc4.candidates.length, 'fila candidata', 'filas candidatas')} solo ${main(inc4).identity} explica la diferencia (${others(inc4).length > 0 ? `${list(others(inc4))} no` : 'las demás no'}): aporta dos veces porque la dimensión de CRM repite a su cliente.`;
-      if (variant.id === 'inc3') return `El total pasó de ${inc3.expected} a ${inc3.observed}. La fila de origen ${main(inc3).identity} (${main(inc3).column}: ${main(inc3).before} → ${main(inc3).after}) explica exactamente la diferencia y la causa llega a ${plural(inc3.propagatedNodes, 'nodo', 'nodos')}, entre ellos ${list(inc3.consumers)}.`;
+      if (variant.id === 'inc4') return `Bogotá muestra ${inc4.observed} y debería mostrar ${inc4.expected}: diferencia de ${inc4.delta === null ? '—' : fmtInt(inc4.delta)}. Entre ${plural(inc4.candidates.length, 'fila candidata', 'filas candidatas')} solo ${main(inc4).identity} explica la diferencia (${others(inc4).length > 0 ? `${list(others(inc4))} no` : 'las demás no'}): aporta dos veces porque la dimensión de CRM repite a su cliente.`;
+      if (variant.id === 'e7') return `El total pasó de ${e7.expected} a ${e7.observed}. La fila de origen ${main(e7).identity}, columna ${main(e7).column} (de ${main(e7).before} a ${main(e7).after}), explica exactamente la diferencia y la causa llega a ${plural(e7.propagatedNodes, 'nodo', 'nodos')}, entre ellos ${list(e7.consumers)}.`;
       return `Cali muestra ${inc5.observed} y debería mostrar ${inc5.expected}. La fila ${main(inc5).identity} (${main(inc5).column}: ${main(inc5).before} → ${main(inc5).after}) explica la diferencia; el error se propaga a ${plural(inc5.propagatedNodes, 'nodo', 'nodos')}, incluidos ${list(inc5.consumers)}.`;
     },
     limitations: [
@@ -51,7 +51,7 @@ export const ch12: ChapterModule = {
     notes: [
       'Abra el incidente 5: lea la celda anómala, el valor esperado y el recorrido ascendente hasta la fila de Ventas.',
       'Compare con el incidente 4: aquí la fila de origen es la misma que antes, pero aparece dos veces en el ascenso.',
-      'En el incidente 3 la referencia es la versión anterior del total: la causa es una fila modificada.',
+      'En E7 la referencia es la versión anterior del total: la causa es una fila modificada por el reprocesamiento.',
     ],
   },
   guide: {
@@ -68,30 +68,30 @@ export const ch12: ChapterModule = {
     assess: ['Nombra la fila y la columna de origen que explican la diferencia.', 'Describe a qué consumidores llega el error.'],
   },
   questions: [
-    q('q12-1', 12, 'En el incidente 5, Cali muestra un valor inflado: ¿qué fila de origen y qué columna son la causa raíz?',
+    q('q12-1', 12, 'En {{v:inc5}}, Cali muestra un valor inflado: ¿qué fila de origen y qué columna son la causa raíz?',
       'Ubicar la fila de origen que explica una celda anómala.', 'La causa raíz es la fila cuya aportación reconstruye la diferencia con la referencia.',
-      'Variante Incidente 5: lea la celda anómala y siga el recorrido ascendente hasta las fuentes.',
-      `La fila ${main(inc5).identity}, columna ${main(inc5).column}: pasó de ${main(inc5).before} a ${main(inc5).after} y explica la diferencia de ${inc5.delta === null ? '—' : inc5.delta.toLocaleString('es-CO')}.`,
+      'En {{v:inc5}}: lea la celda anómala y siga el recorrido ascendente hasta las fuentes.',
+      `La fila ${main(inc5).identity}, columna ${main(inc5).column}: pasó de ${main(inc5).before} a ${main(inc5).after} y explica la diferencia de ${inc5.delta === null ? '—' : fmtInt(inc5.delta)}.`,
       'Con la referencia en mano, el linaje reduce el problema de «el tablero está mal» a una fila concreta de una fuente concreta.',
       ['Corregir la celda de Gold y no la fila de origen.', 'Creer que toda fila del ascenso es causa.'],
       ['rootcause:ascent'], ['rootcause:candidates', 'rootcause:summary', 'rootcause:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
       [`${main(inc5).before} a ${main(inc5).after}`]),
-    q('q12-2', 12, 'En el incidente 4, Bogotá suma de más: ¿qué fila de origen explica la diferencia y qué muestra el recorrido ascendente que lo aclara?',
+    q('q12-2', 12, 'En {{v:inc4}}, Bogotá suma de más: ¿qué fila de origen explica la diferencia y qué muestra el recorrido ascendente que lo aclara?',
       'Reconocer una causa que no es un dato equivocado sino una fila repetida.', 'Una fila puede aportar dos veces si la dimensión repite a su cliente.',
-      'Variante Incidente 4: lea el recorrido ascendente y busque qué se repite en CRM.',
+      'En {{v:inc4}}: lea el recorrido ascendente y busque qué se repite en CRM.',
       `${main(inc4).identity} explica la diferencia (${others(inc4).length > 0 ? `${list(others(inc4))} no` : 'las demás no'}); en el ascenso, la dimensión repite la misma clave de cliente y la venta aporta dos veces.`,
       'El dato de la venta es correcto; la causa está en el join con una dimensión que repite una clave. Por eso la causa raíz no siempre es un valor mal capturado.',
       ['Creer que la venta tiene un importe equivocado.', 'Buscar la causa solo en las tablas de Ventas.'],
       ['rootcause:ascent'], ['rootcause:candidates', 'rootcause:summary', 'rootcause:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['aporta dos veces']),
-    q('q12-3', 12, 'En el incidente 3, el total sube con un reprocesamiento: ¿qué fila de origen explica el aumento y a cuántos nodos llega?',
-      'Hallar la causa de un cambio comparando una celda con su versión anterior.', 'La versión anterior del propio indicador sirve de referencia cuando no hay otro valor esperado.',
-      'Variante Incidente 3: compare el valor observado con el esperado y siga el ascenso.',
-      `La fila ${main(inc3).identity} (${main(inc3).column}: ${main(inc3).before} → ${main(inc3).after}) explica un aumento de ${inc3.delta === null ? '—' : inc3.delta.toLocaleString('es-CO')}; la causa llega a ${plural(inc3.propagatedNodes, 'nodo', 'nodos')}.`,
-      'Sin la versión anterior no habría referencia; el versionado por contenido (capítulo 10) es lo que permite buscar la causa de un cambio.',
-      ['Responder solo con la diferencia, sin nombrar la fila.', 'Confundir los nodos alcanzados con las filas de origen.'],
+    q('q12-3', 12, 'En {{v:e7}}, el total cambió tras un reprocesamiento legítimo. Con el valor observado y el esperado (la versión 1), ¿cuánto subió y a cuántos pasos arriba del total está el ascenso hasta las fuentes? ¿Por qué sirve la versión anterior como referencia?',
+      'Razonar sobre la diferencia de una celda con su versión anterior y leer la profundidad del ascenso.', 'La versión anterior del propio indicador sirve de referencia cuando no hay otro valor esperado: la diferencia con ella acota qué cambió.',
+      'En {{v:e7}}: lea el valor observado, el esperado y el recorrido ascendente hasta las fuentes.',
+      `Subió ${e7.delta === null ? '—' : fmtInt(e7.delta)} (de ${e7.expected} a ${e7.observed}) y el ascenso llega a ${e7.ascent.length - 1} pasos arriba de la celda. La versión 1 es la referencia porque es lo que se informó antes con los mismos procesos: si el valor cambia, lo que cambió fue una entrada, no la lógica.`,
+      'Sin la versión anterior no habría referencia; el versionado por contenido (capítulo 10) es lo que permite buscar la causa de un cambio. Un reprocesamiento legítimo también mueve los indicadores: no todo cambio es un error.',
+      ['Responder solo con la diferencia, sin justificar la referencia.', 'Creer que todo cambio de un indicador es un error.'],
       ['rootcause:ascent'], ['rootcause:candidates', 'rootcause:summary', 'rootcause:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [`${main(inc3).before} → ${main(inc3).after}`]),
+      [e7.delta === null ? 'subió' : `subió ${fmtInt(e7.delta)}`]),
   ],
   elementKeys: ROOTCAUSE_KEYS,
 };

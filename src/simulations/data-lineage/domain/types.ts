@@ -125,7 +125,7 @@ export interface DeclaredCatalog {
 /* Ejecución del pipeline                                                                                             */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-export type FailureReason = 'column-not-found' | 'source-unavailable' | 'schema-mismatch';
+export type FailureReason = 'column-not-found' | 'source-unavailable' | 'schema-mismatch' | 'fan-out-limit';
 export type SkipReason = 'upstream-failed' | 'no-change' | 'source-removed';
 /** Motivo (cerrado, sin valores) de una operación o ejecución fallida u omitida. */
 export type RunReason = FailureReason | SkipReason;
@@ -400,6 +400,17 @@ export interface ImpactResult {
   readonly truncation: Truncation;
 }
 
+/**
+ * Destino actual de una fila de la línea base que ya no contribuye (candidata «ausente»): borrada de la fuente, rechazada por
+ * una regla, duplicada, huérfana o sin destino identificable. Nunca lleva valores de datos.
+ */
+export type RootCauseDisposition =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'rejected'; readonly ruleId: string; readonly ruleVersion: number }
+  | { readonly kind: 'duplicate'; readonly ofOrdinal: number }
+  | { readonly kind: 'orphan' }
+  | { readonly kind: 'unknown' };
+
 export interface RootCauseCandidate {
   readonly source: RecordRef;
   readonly column: string;
@@ -407,6 +418,8 @@ export interface RootCauseCandidate {
   readonly after: number;
   readonly explainsDelta: boolean;
   readonly propagatedTo: readonly NodeId[];
+  /** Solo en candidatas que estaban en la línea base y ya no contribuyen (`after = 0`); `source` apunta a la versión de la línea base. */
+  readonly disposition?: RootCauseDisposition;
 }
 export interface RootCauseResult {
   readonly candidates: readonly RootCauseCandidate[];

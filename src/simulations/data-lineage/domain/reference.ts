@@ -28,7 +28,7 @@ export interface OracleOptions {
 }
 
 export type OracleDisposition = 'passed' | 'rejected' | 'duplicate' | 'orphan';
-export type OracleStage = 'ingest' | 'validate' | 'dedupe' | 'join' | 'aggregate';
+export type OracleStage = 'ingest' | 'validate' | 'dedupe' | 'join' | 'project' | 'aggregate';
 
 export interface OracleContributor {
   readonly txn: string;
@@ -88,7 +88,7 @@ export type OracleSummary =
       readonly dispositions: Readonly<Record<string, OracleDisposition>>;
       readonly counts: OracleCounts;
     }
-  | { readonly status: 'failed'; readonly failedAt: OracleStage; readonly reason: 'column-not-found' | 'source-unavailable'; readonly column: string | null }
+  | { readonly status: 'failed'; readonly failedAt: OracleStage; readonly reason: 'column-not-found' | 'source-unavailable' | 'schema-mismatch' | 'fan-out-limit'; readonly column: string | null }
   | { readonly status: 'not-evaluable'; readonly reason: string };
 
 export interface OracleDiff {
@@ -126,9 +126,21 @@ const FK_VENTAS = 'cliente';
 const AMOUNT = 'importe_cop';
 const KEY_CRM = 'cliente';
 const CITY = 'ciudad';
+const DATE = 'fecha';
+/** Copia local de la cota de filas derivadas del join (el oráculo no importa limits): el motor falla con fan-out-limit por encima. */
+const MAX_DERIVED_ROWS = 200_000;
+const DOCUMENT = 'documento';
 
 const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const textOf = (v: Scalar | undefined): string => (v === null || v === undefined ? '' : String(v));
+/** Texto de una clave (inyectivo para `null`: `∅`; una cadena que empiece por `∅` lo duplica). Copia local: el oráculo no importa el motor. */
+const NULL_TEXT = '∅';
+const textOf = (v: Scalar | undefined): string => {
+  if (v === null || v === undefined) return NULL_TEXT;
+  const s = String(v);
+  return s.startsWith(NULL_TEXT) ? NULL_TEXT + s : s;
+};
+/** Clave de emparejamiento que distingue tipo y valor (`7` ≠ `'7'`) y agrupa los `null` entre sí; `null` nunca empareja en el join. */
+const typedKey = (v: Scalar | undefined): string => (v === null || v === undefined ? 'null:' : `${typeof v}:${String(v)}`);
 
 function sameContent(a: SourceRow, b: SourceRow, schema: readonly string[]): boolean {
   for (const c of schema) if ((a[c] ?? null) !== (b[c] ?? null)) return false;
@@ -241,7 +253,7 @@ export function oracleStateAt(config: PipelineConfig, epoch: number): { readonly
 /* Resumen: algoritmo directo                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
-const FAIL = (failedAt: OracleStage, reason: 'column-not-found' | 'source-unavailable', column: string | null): OracleSummary => ({ status: 'failed', failedAt, reason, column });
+const FAIL = (failedAt: OracleStage, reason: 'column-not-found' | 'source-unavailable' | 'schema-mismatch' | 'fan-out-limit', column: string | null): OracleSummary => ({ status: 'failed', failedAt, reason, column });
 const NOT_EVAL = (reason: string): OracleSummary => ({ status: 'not-evaluable', reason });
 
 interface Acc {
@@ -256,16 +268,23 @@ export function oracleSummary(sources: SourceSet, rule: RuleSpec, opts: OracleOp
   const crm = sources.clientes;
   if (!isUsableSource(ventas) || !isUsableSource(crm)) return FAIL('ingest', 'source-unavailable', null);
   // Orden del pipeline: la primera operación que necesita una columna ausente falla; las demás quedan omitidas.
+  // Con deduplicación de la dimensión, ese proceso corre antes que la validación.
+  if (opts.dimensionDedupe && !crm.schema.includes(KEY_CRM)) return FAIL('dedupe', 'column-not-found', KEY_CRM);
   if (!ventas.schema.includes(rule.column)) return FAIL('validate', 'column-not-found', rule.column);
   if (!ventas.schema.includes(KEY_VENTAS)) return FAIL('dedupe', 'column-not-found', KEY_VENTAS);
-  for (const [schema, column] of [[ventas.schema, FK_VENTAS], [crm.schema, KEY_CRM], [crm.schema, CITY]] as const) {
+  for (const [schema, column] of [[ventas.schema, FK_VENTAS], [crm.schema, KEY_CRM]] as const) {
     if (!schema.includes(column)) return FAIL('join', 'column-not-found', column);
   }
-  if (!ventas.schema.includes(AMOUNT)) return FAIL('aggregate', 'column-not-found', AMOUNT);
+  // `project` (A6) exige las columnas del lado izquierdo (txn, cliente, importe, fecha) y de la dimensión (ciudad, documento).
+  for (const [schema, column] of [[ventas.schema, KEY_VENTAS], [ventas.schema, FK_VENTAS], [ventas.schema, AMOUNT], [ventas.schema, DATE], [crm.schema, CITY], [crm.schema, DOCUMENT]] as const) {
+    if (!schema.includes(column)) return FAIL('project', 'column-not-found', column);
+  }
 
   // 1. Validación: una pasada. Disposición única: el destino de la primera operación que excluye la fila.
   const n = ventas.rows.length;
   const txnOf = ventas.rows.map((r) => textOf(r[KEY_VENTAS]));
+  // La deduplicación agrupa por clave TIPADA (7 ≠ '7'; null solo con null), no por el texto de visualización.
+  const dedupeKeyOf = ventas.rows.map((r) => typedKey(r[KEY_VENTAS]));
   const occurrenceOf: number[] = [];
   const seenKey = new Map<string, number>();
   for (let i = 0; i < n; i++) {
@@ -282,9 +301,9 @@ export function oracleSummary(sources: SourceSet, rule: RuleSpec, opts: OracleOp
   const validByKey = new Map<string, number[]>();
   for (let i = 0; i < n; i++) {
     if (rejected[i]) continue;
-    const list = validByKey.get(txnOf[i]);
+    const list = validByKey.get(dedupeKeyOf[i]);
     if (list) list.push(i);
-    else validByKey.set(txnOf[i], [i]);
+    else validByKey.set(dedupeKeyOf[i], [i]);
   }
   const duplicateOf = new Map<number, { survivor: number; exact: boolean }>();
   for (const list of validByKey.values()) {
@@ -292,13 +311,17 @@ export function oracleSummary(sources: SourceSet, rule: RuleSpec, opts: OracleOp
     for (const i of list) if (i !== survivor) duplicateOf.set(i, { survivor, exact: sameContent(ventas.rows[i], ventas.rows[survivor], ventas.schema) });
   }
 
-  // 3. Integración: dimensión indexada por clave (con o sin deduplicación previa de la dimensión).
+  // 3. Integración: dimensión indexada por clave TIPADA; un null no empareja (como en SQL). Con deduplicación previa de la
+  //    dimensión sobrevive una fila por clave según la MISMA política (keep-first o keep-last).
   const dim = new Map<string, number[]>();
   for (let j = 0; j < crm.rows.length; j++) {
-    const k = textOf(crm.rows[j][KEY_CRM]);
+    const key = crm.rows[j][KEY_CRM];
+    if (key === null || key === undefined) continue;
+    const k = typedKey(key);
     const list = dim.get(k);
     if (!list) dim.set(k, [j]);
     else if (!opts.dimensionDedupe) list.push(j);
+    else if (opts.dedupePolicy === 'keep-last') list[0] = j;
   }
 
   const fates: OracleRowFate[] = [];
@@ -326,7 +349,8 @@ export function oracleSummary(sources: SourceSet, rule: RuleSpec, opts: OracleOp
       dispositions[id] = 'duplicate';
       continue;
     }
-    const matches = dim.get(textOf(ventas.rows[i][FK_VENTAS]));
+    const fk = ventas.rows[i][FK_VENTAS];
+    const matches = fk === null || fk === undefined ? undefined : dim.get(typedKey(fk));
     if (!matches || matches.length === 0) {
       counts.orphans++;
       fates.push({ ...base, disposition: 'orphan' });
@@ -334,9 +358,12 @@ export function oracleSummary(sources: SourceSet, rule: RuleSpec, opts: OracleOp
       continue;
     }
     const amount = ventas.rows[i][AMOUNT];
-    if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) return NOT_EVAL(`el importe de la fila ${ordinal} no es un entero seguro`);
+    // Un importe no numérico hace fallar la agregación (schema-mismatch); uno numérico fuera del entero seguro no es evaluable (I14).
+    if (typeof amount !== 'number') return FAIL('aggregate', 'schema-mismatch', AMOUNT);
+    if (!Number.isSafeInteger(amount)) return NOT_EVAL(`el importe de la fila ${ordinal} no es un entero seguro`);
     counts.passed++;
     counts.silverRows += matches.length;
+    if (counts.silverRows > MAX_DERIVED_ROWS) return FAIL('join', 'fan-out-limit', FK_VENTAS);
     counts.fanOutExtra += matches.length - 1;
     fates.push({ ...base, disposition: 'passed', silverRows: matches.length });
     dispositions[id] = 'passed';
@@ -476,13 +503,15 @@ function tableAt(run: PipelineRun, ref: VersionRef): TableView | null {
   return v && rows ? { schema: v.schema, rows } : null;
 }
 
+/** Versión vigente de dataset al final de la época: la que produjo la última ejecución exitosa de la época o anterior (un reproceso sin cambios no la reescribe). */
 const outputOf = (run: PipelineRun, epoch: number, dataset: string): VersionRef | null => {
+  let found: VersionRef | null = null;
   for (const r of run.runs) {
-    if (r.epoch !== epoch || r.status !== 'succeeded') continue;
+    if (r.epoch > epoch || r.status !== 'succeeded') continue;
     const o = r.outputs.find((x) => x.dataset === dataset);
-    if (o) return o;
+    if (o) found = o;
   }
-  return null;
+  return found;
 };
 
 function numberAt(row: readonly Scalar[], schema: readonly string[], column: string): number | null {
@@ -533,30 +562,42 @@ export function compareWithOracle(run: PipelineRun, epoch: number): Verdict {
   }
   for (const city of goldByCity.keys()) if (!wanted.has(city)) keys.push(cellKey(ORACLE_GOLD, city, 'total_cop'));
 
-  const totalRef = outputOf(run, epoch, ORACLE_TOTAL);
-  const totalTable = totalRef ? tableAt(run, totalRef) : null;
-  if (totalTable) {
+  // Toda tabla que el oráculo necesita debe estar: si falta, el veredicto es `not-evaluable` con motivo (nunca se omite en silencio).
+  const need = (dataset: string): TableView | string => {
+    const ref = outputOf(run, epoch, dataset);
+    if (!ref) return `el motor no produjo ${dataset} hasta esa época`;
+    const t = tableAt(run, ref);
+    return t ?? `las filas de ${dataset} no están disponibles en la ejecución`;
+  };
+  const totalTable = need(ORACLE_TOTAL);
+  if (typeof totalTable === 'string') return { kind: 'not-evaluable', reason: totalTable };
+  const totalColumn = totalTable.schema.indexOf('total_cop');
+  if (totalColumn < 0) return { kind: 'not-evaluable', reason: `${ORACLE_TOTAL} no tiene la columna total_cop` };
+  {
     const got = totalTable.rows.length === 0 ? null : numberAt(totalTable.rows[0], totalTable.schema, 'total_cop');
     if (got !== summary.total) keys.push(cellKey(ORACLE_TOTAL, '*', 'total_cop'));
   }
-  const cityRef = outputOf(run, epoch, ORACLE_BY_CITY);
-  const cityTable = cityRef ? tableAt(run, cityRef) : null;
-  if (cityTable) {
+  const cityTable = need(ORACLE_BY_CITY);
+  if (typeof cityTable === 'string') return { kind: 'not-evaluable', reason: cityTable };
+  {
     const idx = cityTable.schema.indexOf(CITY);
+    if (idx < 0) return { kind: 'not-evaluable', reason: `${ORACLE_BY_CITY} no tiene la columna ciudad` };
     const got = new Map<string, number | null>();
-    if (idx >= 0) for (const r of cityTable.rows) got.set(textOf(r[idx]), numberAt(r, cityTable.schema, 'total_cop'));
+    for (const r of cityTable.rows) got.set(textOf(r[idx]), numberAt(r, cityTable.schema, 'total_cop'));
     for (const c of summary.cities) if (got.get(c.city) !== c.total) keys.push(cellKey(ORACLE_BY_CITY, c.city, 'total_cop'));
     for (const city of got.keys()) if (!wanted.has(city)) keys.push(cellKey(ORACLE_BY_CITY, city, 'total_cop'));
   }
 
-  // Conservación y disposiciones: contadores de las operaciones del motor frente a los del oráculo (a nivel de época).
-  // La operación se localiza por el dataset que produce su ejecución (la deduplicación de la dimensión no es la de Ventas).
-  const sumOf = (dataset: string, op: string, field: 'rejected' | 'duplicates' | 'orphans' | 'fanOutExtra'): number | null => {
-    const ops = runsOfEpoch
-      .filter((r) => r.status === 'succeeded' && r.outputs.some((o) => o.dataset === dataset))
-      .flatMap((r) => r.ops)
-      .filter((o) => o.op === op && o.status === 'succeeded');
-    return ops.length === 0 ? null : ops.reduce((a, o) => a + o[field], 0);
+  // Conservación y disposiciones: contadores de la última ejecución exitosa de cada operación (hasta esa época) frente a los del
+  // oráculo. La operación se localiza por el dataset que produce su ejecución (la deduplicación de la dimensión no es la de Ventas).
+  const countOf = (dataset: string, op: string, field: 'rejected' | 'duplicates' | 'orphans' | 'fanOutExtra'): number | null => {
+    let got: number | null = null;
+    for (const r of run.runs) {
+      if (r.epoch > epoch || r.status !== 'succeeded' || !r.outputs.some((o) => o.dataset === dataset)) continue;
+      const rec = r.ops.find((o) => o.op === op && o.status === 'succeeded');
+      if (rec) got = rec[field];
+    }
+    return got;
   };
   const expectCount: readonly [string, string, string, 'rejected' | 'duplicates' | 'orphans' | 'fanOutExtra', number][] = [
     ['val.transacciones', 'validate', 'rejected', 'rejected', summary.counts.rejected],
@@ -565,21 +606,22 @@ export function compareWithOracle(run: PipelineRun, epoch: number): Verdict {
     ['silver.ventas', 'join', 'fanOutExtra', 'fanOutExtra', summary.counts.fanOutExtra],
   ];
   for (const [dataset, op, label, field, want] of expectCount) {
-    const got = sumOf(dataset, op, field);
-    if (got !== null && got !== want) keys.push(`ops|${label}`);
+    const got = countOf(dataset, op, field);
+    if (got === null) return { kind: 'not-evaluable', reason: `no hay una ejecución de ${op} sobre ${dataset} hasta esa época para contar ${label}` };
+    if (got !== want) keys.push(`ops|${label}`);
   }
 
   // Contribuyentes por valor: filas de Silver (txn, ciudad, importe) como multiconjunto.
-  const silverRef = outputOf(run, epoch, 'silver.ventas');
-  const silver = silverRef ? tableAt(run, silverRef) : null;
-  if (silver && ['txn', CITY, AMOUNT].every((c) => silver.schema.includes(c))) {
+  const silver = need('silver.ventas');
+  if (typeof silver === 'string') return { kind: 'not-evaluable', reason: silver };
+  for (const c of ['txn', CITY, AMOUNT]) if (!silver.schema.includes(c)) return { kind: 'not-evaluable', reason: `silver.ventas no tiene la columna ${c}` };
+  {
     const gotRows = silver.rows.map((r) => `${textOf(r[silver.schema.indexOf('txn')])}|${textOf(r[silver.schema.indexOf(CITY)])}|${textOf(r[silver.schema.indexOf(AMOUNT)])}`).sort(byCode);
     const wantRows: string[] = [];
     for (const c of summary.cities) for (const k of c.contributors) for (let m = 0; m < k.multiplicity; m++) wantRows.push(`${k.txn}|${c.city}|${k.amount}`);
     wantRows.sort(byCode);
     if (gotRows.length !== wantRows.length || gotRows.some((x, i) => x !== wantRows[i])) keys.push('silver.ventas|contributors');
   }
-
   if (keys.length > 0) return { kind: 'divergent', reason: `${keys.length} diferencia(s) entre el motor y el oráculo`, keys: [...new Set(keys)].sort(byCode) };
   return { kind: 'equivalent' };
 }
