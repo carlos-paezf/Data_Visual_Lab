@@ -6,6 +6,13 @@ import type { StageViewProps } from './types';
 const LEVELS = [['table', 'Tablas'], ['column', 'Columnas'], ['run', 'Ejecuciones']] as const;
 
 /** Catálogo frente a observado: aristas confirmadas, declaradas, inferidas y desconocidas, con sus discrepancias y el motivo de cada una. */
+/** Quién afirma la arista: solo el estado y el origen, sin interpretar la evidencia (la explicación va bajo `catalog:why`). */
+function assertedBy(status: string, discrepancy: string | null | undefined): string {
+  if (discrepancy === 'not-in-catalog') return 'la ejecución';
+  if (discrepancy === 'contradicted-by-run' || discrepancy === 'unverifiable') return 'el catálogo';
+  return status === 'declared' ? 'el catálogo' : status === 'confirmed' ? 'la ejecución' : 'ninguna fuente directa';
+}
+
 export function CatalogDiscrepancyView({ view, hidden }: StageViewProps) {
   const m = view.catalog;
   if (!m) return null;
@@ -41,7 +48,8 @@ export function CatalogDiscrepancyView({ view, hidden }: StageViewProps) {
                   {m.flagged.map((e) => (
                     <li key={e.id} data-status={e.status} data-discrepancy={e.discrepancy ?? ''}>
                       <code>{e.from}</code> → <code>{e.to}</code> <b>{EDGE_KIND_LABEL[e.kind as EdgeKind] ?? e.kind}</b> <StatusBadge status={e.status as 'confirmed'} />
-                      {' '}<span className="muted">{REASON_LABEL[e.reason as StatusReason] ?? e.reason}{e.discrepancy ? `; ${DISCREPANCY_LABEL[e.discrepancy] ?? e.discrepancy}` : ''}</span>
+                      {' '}<span className="muted" data-testid="catalog-asserts">Lo afirma: {assertedBy(e.status, e.discrepancy)}.</span>
+                      {!hidden.has('catalog:why') && <span className="muted" data-testid="catalog-why"> {REASON_LABEL[e.reason as StatusReason] ?? e.reason}{e.discrepancy ? `; ${DISCREPANCY_LABEL[e.discrepancy] ?? e.discrepancy}` : ''}</span>}
                     </li>
                   ))}
                 </ul>

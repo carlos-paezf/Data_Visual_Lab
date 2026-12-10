@@ -1,5 +1,6 @@
 import { cellFacts } from '../../state/chapterFacts';
 import { TOTAL_NODE } from '../../state/facts';
+import { traceRunFor } from '../../state/runs';
 import { fmtInt, plural } from '../format';
 import { CONSTRUCTION_LIMIT, DEFAULT_CELL, SYNTHETIC_LIMIT, list, q, rowName, type ChapterModule, type Variant } from './common';
 
@@ -20,7 +21,13 @@ const total = cellFacts('S0', TOTAL_CELL);
 const totalE3 = cellFacts('E3', TOTAL_CELL);
 const contributors = (f: typeof bogota) => list(f.items.map((i) => `${rowName(i.identity)} (${fmtInt(i.contribution)})`));
 const relatedText = (f: typeof bogota) => list(f.related.map((r) => `${r.identity}: ${r.headline.toLowerCase()}, ${r.reason}`));
-const rejected = bogota.related.find((r) => r.relation === 'rejected-by');
+/** Importe de T004 (fila 4 de ventas.transacciones v1): sale de la tabla de la ejecución, no se escribe a mano. */
+const t004 = (() => {
+  const run = traceRunFor('S0').run;
+  const v = run.versions.find((x) => x.dataset === 'ventas.transacciones' && x.version === 1);
+  const col = v?.schema.indexOf('importe_cop') ?? -1;
+  return col < 0 ? undefined : run.tables['ventas.transacciones@1']?.[3]?.[col];
+})();
 
 export const ch05: ChapterModule = {
   chapter: {
@@ -81,14 +88,13 @@ export const ch05: ChapterModule = {
       ['Creer que una fila apartada desapareció del linaje.', 'Creer que la fila duplicada se descarta sin dejar rastro.'],
       ['contrib:reconstruction'], ['narrative:result', 'narrative:explanation', 'history:results'],
       [`${relatedText(bogota)}.`]),
-    q('q5-3', 5, 'Abra T004 en el inspector de registros. ¿Qué le ocurrió y por qué no aparece como contribuyente de ninguna celda?',
-      'Seguir una fila concreta y leer su disposición.', 'La disposición de una fila la registra la operación que la apartó.',
-      'En {{v:s0}}: pestaña «Inspector de registros»; el dataset ventas.transacciones abre en T004 (fila 4).',
-      `Fue ${rejected?.headline.toLowerCase() ?? 'rechazada'}: ${rejected?.reason ?? 'no cumple la regla'}. No llega a Silver, así que ninguna celda de Gold la tiene como contribuyente; solo queda como evidencia informativa.`,
-      'El valor de la fila (un importe negativo) explica la decisión de la regla, pero lo que decide es la disposición registrada por la ejecución, no una interpretación del valor.',
+    q('q5-3', 5, 'Abra T004 en el inspector de registros. ¿Qué valor de la fila decide que se aparte y por qué ese valor la deja fuera de toda celda de Gold?',
+      'Seguir una fila concreta hasta el valor que decide su disposición.', 'La disposición de una fila la decide una regla aplicada a sus valores; la vista de contribuciones dice la regla, el inspector da el valor.',
+      'En {{v:s0}}: pestaña «Inspector de registros»; el dataset ventas.transacciones abre en T004 (fila 4). Lea sus valores y compárelos con la regla que la apartó.',
+      `El importe de T004 es ${t004 === undefined ? '—' : fmtInt(Number(t004))}: es negativo y la regla pide importe positivo, así que la fila se aparta antes de Silver y ninguna celda de Gold la tiene como contribuyente; solo queda como evidencia informativa.`,
+      'La regla se aplica al valor de la fila: un importe negativo la deja fuera, y lo que decide es la disposición registrada por la ejecución, no una interpretación del valor.',
       ['Creer que una fila rechazada llega a Silver y se filtra después.', 'Creer que la evidencia informativa cuenta en la suma.'],
       ['rec:values'], ['rec:disposition', 'narrative:result', 'narrative:explanation', 'history:results'],
-      ['No llega a Silver, así que ninguna celda de Gold']),
-  ],
+      ['es negativo y la regla pide importe positivo']),  ],
   elementKeys: {},
 };

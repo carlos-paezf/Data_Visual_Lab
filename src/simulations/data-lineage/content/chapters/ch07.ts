@@ -77,7 +77,7 @@ export const ch07: ChapterModule = {
       'El join multiplicó la fila por la cardinalidad de la relación; la multiplicidad está declarada en la arista, y por eso la reconstrucción de la celda sigue siendo exacta aunque el valor sea incorrecto.',
       ['Buscar el error en el importe de la transacción.', 'Creer que una reconstrucción exacta prueba que el valor es correcto.'],
       ['contrib:list'], ['contrib:reconstruction', 'narrative:result', 'narrative:explanation', 'history:results'],
-      ['multiplicidad']),
+      ['porque la clave del cliente C01 está repetida en CRM']),
     q('q7-2', 7, 'En {{v:recuperada}}, ¿qué tabla nueva aparece antes del join y cuántas veces aporta ahora la transacción repetida a Bogotá?',
       'Leer en el grafo y en la tabla el efecto de la recuperación.', 'Una corrección aplicada antes del join cambia lo que cada fila aporta.',
       'En {{v:recuperada}}: en el grafo (Silver, profundidad 1) busque la tabla nueva y, en Contribuciones, la multiplicidad.',

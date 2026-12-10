@@ -3,7 +3,7 @@
  *
  * Necesita una referencia: una línea base (`baseline`, una consulta histórica de la misma celda) o un valor `expected`.
  * Sin ninguna de las dos devuelve `not-evaluable` (no adivina). Con línea base, los candidatos son las filas de origen cuyo
- * valor cambió (comparadas por clave de negocio y ocurrencia, no por ordinal); `explainsDelta` indica que ese cambio, por su
+ * valor cambió (alineadas por posición y contenido entre versiones de la fuente, no por clave#ocurrencia, que se desplaza cuando una clave cambia); `explainsDelta` indica que ese cambio, por su
  * multiplicidad, explica EXACTAMENTE el desvío. Solo con `expected`, un candidato explica el desvío si corregir su valor
  * lo dejaría en un entero ≥ 0.
  */
@@ -17,7 +17,7 @@ import type { DatasetVersion, GraphResult, LineageEdge, LineageNode, LineageQuer
 import { checkedMul } from '../../../../shared/numeric';
 import { buildChain, resolveCell, sourceValue } from './contributions';
 import type { Chain, SourceAgg } from './contributions';
-import { KEY_COLUMNS, lookupOf, tableOf, versionIdentities, versionKeys } from './datasets';
+import { lookupOf, tableOf, versionIdentities, versionKeys } from './datasets';
 import type { VersionPlan } from './asOf';
 import { resolveAsOf } from './asOf';
 import { invalid, truncationOf } from './graphQueries';
@@ -25,11 +25,6 @@ import type { ResolvedContext } from './policy';
 
 const MAX_CANDIDATES = 20;
 const PROPAGATE_TOP = 5;
-
-function identity(run: PipelineRun, s: SourceAgg): string {
-  const v = lookupOf(run).versionByKey.get(`${s.dataset}@${s.version}`);
-  return v ? `${s.dataset}|${versionIdentities(run, v)[s.ordinal - 1]}` : `${s.dataset}|${s.ordinal}`;
-}
 
 interface Cand {
   readonly s: SourceAgg;
@@ -54,20 +49,90 @@ function ordinalOfIdentity(ids: readonly string[], identityKey: string): number 
   return m.get(identityKey) ?? 0;
 }
 
-/** Ordinal (1-based) en `cur` de la fila `ordinal` de `old` si solo cambió su clave de negocio; 0 si no aparece (fue borrada). */
-function rowMovedTo(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion, ordinal: number): number {
-  const kc = KEY_COLUMNS[old.dataset];
-  const keyCol = kc === undefined ? -1 : old.schema.indexOf(kc);
-  if (keyCol < 0 || old.schema.join('|') !== cur.schema.join('|')) return 0;
-  const rowsOld = tableOf(run, old.dataset, old.version);
-  const rowsCur = tableOf(run, cur.dataset, cur.version);
-  const target = rowsOld?.[ordinal - 1];
-  if (!rowsCur || !target) return 0;
-  const same = (r: readonly Scalar[]): boolean => r.length === target.length && r.every((x, i) => i === keyCol || x === target[i]);
-  // Primero la misma posición (editar una clave no desplaza filas); después, la primera fila de igual contenido.
-  if (rowsCur[ordinal - 1] && same(rowsCur[ordinal - 1])) return ordinal;
-  for (let i = 0; i < rowsCur.length; i++) if (same(rowsCur[i])) return i + 1;
-  return 0;
+const alignMemo = new WeakMap<PipelineRun, Map<string, Int32Array>>();
+/**
+ * Alineación de las filas de una fuente entre dos versiones: `result[i]` = ordinal (1-based) en `cur` de la fila `i + 1` de `old`
+ * (0 si ya no existe). Se compara por POSICIÓN y contenido de la fila de origen, no por `clave#ocurrencia`: cuando una clave cambia,
+ * las ocurrencias de esa clave y de la nueva se desplazan y la identidad dejaría de identificar a la misma fila.
+ *   1. misma posición y mismo contenido; 2. misma identidad y mismo contenido; 3. mismo contenido (la fila se desplazó);
+ *   4. misma posición con contenido distinto (la fila se editó en el sitio: clave, importe…). El resto fue borrado.
+ */
+function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): Int32Array {
+  const cacheable = Object.isFrozen(run);
+  const k = `${old.dataset}@${old.version}>${cur.version}`;
+  const hit = cacheable ? alignMemo.get(run)?.get(k) : undefined;
+  if (hit) return hit;
+  const rowsOld = tableOf(run, old.dataset, old.version) ?? [];
+  const rowsCur = tableOf(run, cur.dataset, cur.version) ?? [];
+  const out = new Int32Array(rowsOld.length);
+  if (old.version === cur.version) {
+    for (let i = 0; i < out.length; i++) out[i] = i + 1;
+  } else if (old.schema.join('|') !== cur.schema.join('|')) {
+    // Esquema distinto (renombre): sin contenido comparable, se cae a la identidad clave#ocurrencia.
+    const idsOld = versionIdentities(run, old);
+    const idsCur = versionIdentities(run, cur);
+    for (let i = 0; i < out.length; i++) out[i] = ordinalOfIdentity(idsCur, idsOld[i]);
+  } else {
+    const sig = (r: readonly Scalar[] | undefined): string => JSON.stringify(r ?? null);
+    const sigOld = rowsOld.map(sig);
+    const sigCur = rowsCur.map(sig);
+    const used = new Uint8Array(rowsCur.length);
+    const idsOld = versionIdentities(run, old);
+    const idsCur = versionIdentities(run, cur);
+    for (let i = 0; i < rowsOld.length && i < rowsCur.length; i++) {
+      if (sigOld[i] === sigCur[i]) {
+        out[i] = i + 1;
+        used[i] = 1;
+      }
+    }
+    const posCur = new Map<string, number>();
+    idsCur.forEach((id, j) => posCur.set(id, j));
+    for (let i = 0; i < rowsOld.length; i++) {
+      if (out[i] !== 0) continue;
+      const j = posCur.get(idsOld[i]);
+      if (j !== undefined && used[j] === 0 && sigCur[j] === sigOld[i]) {
+        out[i] = j + 1;
+        used[j] = 1;
+      }
+    }
+    const byContent = new Map<string, number[]>();
+    for (let j = 0; j < rowsCur.length; j++) {
+      if (used[j] !== 0) continue;
+      const list = byContent.get(sigCur[j]);
+      if (list) list.push(j);
+      else byContent.set(sigCur[j], [j]);
+    }
+    for (let i = 0; i < rowsOld.length; i++) {
+      if (out[i] !== 0) continue;
+      const j = byContent.get(sigOld[i])?.shift();
+      if (j !== undefined) {
+        out[i] = j + 1;
+        used[j] = 1;
+      }
+    }
+    for (let i = 0; i < rowsOld.length && i < rowsCur.length; i++) {
+      if (out[i] === 0 && used[i] === 0) {
+        out[i] = i + 1;
+        used[i] = 1;
+      }
+    }
+  }
+  if (cacheable) {
+    let m = alignMemo.get(run);
+    if (!m) alignMemo.set(run, (m = new Map()));
+    m.set(k, out);
+  }
+  return out;
+}
+
+/** Ordinal actual (en la versión vigente del plan) de una fuente de la línea base; 0 si la fila ya no existe en la fuente. */
+function currentOrdinal(run: PipelineRun, plan: VersionPlan, s: SourceAgg): number {
+  const lk = lookupOf(run);
+  const old = lk.versionByKey.get(`${s.dataset}@${s.version}`);
+  const curVersion = plan.versionOf.get(s.dataset);
+  const cur = curVersion === undefined ? undefined : lk.versionByKey.get(`${s.dataset}@${curVersion}`);
+  if (!old || !cur) return s.ordinal;
+  return alignRows(run, old, cur)[s.ordinal - 1] ?? 0;
 }
 
 const MAX_FORWARD_HOPS = 12;
@@ -82,14 +147,9 @@ function dispositionOf(run: PipelineRun, plan: VersionPlan, s: SourceAgg): RootC
   const curVersion = plan.versionOf.get(s.dataset);
   const cur = curVersion === undefined ? undefined : lk.versionByKey.get(`${s.dataset}@${curVersion}`);
   if (!old || !cur || curVersion === undefined) return { kind: 'unknown' };
-  const idn = versionIdentities(run, old)[s.ordinal - 1];
-  let o = idn === undefined ? 0 : ordinalOfIdentity(versionIdentities(run, cur), idn);
-  if (o === 0) {
-    // La identidad (clave#ocurrencia) ya no existe: o la fila se borró, o cambió de clave (y quizá quedó duplicada de otra). Se la
-    // busca por contenido sin la clave en la versión actual; si aparece, se sigue su disposición real en vez de informarla como borrada.
-    o = rowMovedTo(run, old, cur, s.ordinal);
-    if (o === 0) return { kind: 'removed' };
-  }
+  // La fila se sigue por su posición en la fuente (alineación entre versiones), no por clave#ocurrencia.
+  let o = alignRows(run, old, cur)[s.ordinal - 1] ?? 0;
+  if (o === 0) return { kind: 'removed' };
   const idx = getGraphIndex(run);
   let ds = s.dataset;
   let v = curVersion;
@@ -239,15 +299,17 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
   const emptyProp: GraphResult = { nodes: [], edges: [], reached: [], truncation: { totalNodes: 0, shownNodes: 0, hiddenNodes: 0, totalEdges: 0, shownEdges: 0, hiddenEdges: 0, atDepth: null }, cycles: [] };
   if (delta === 0) return { status: 'ok', query: q, data: { candidates: [], propagation: emptyProp } };
 
-  // Identidad (dataset|clave#ocurrencia) de cada fuente de la línea base y valor que aportaba. Memoizado por (ejecución, versión).
+  // Cada fuente de la línea base se identifica por su POSICIÓN ACTUAL en la fuente (alineación de filas entre versiones), no por
+  // clave#ocurrencia: si una clave cambia, las ocurrencias se desplazan y la identidad ya no designa a la misma fila.
+  const posKey = (s: SourceAgg, ordinal: number): string => (ordinal > 0 ? `${s.dataset}|${ordinal}` : `${s.dataset}|gone:${s.version}#${s.ordinal}`);
   const before = new Map<string, { s: SourceAgg; value: number }>();
-  if (baseChain) for (const s of baseChain.sources) before.set(identity(run, s), { s, value: sourceValue(run, baseChain, s) ?? 0 });
+  if (baseChain) for (const s of baseChain.sources) before.set(posKey(s, currentOrdinal(run, cur.plan, s)), { s, value: sourceValue(run, baseChain, s) ?? 0 });
   const raw: Cand[] = [];
   const present = new Set<string>();
   for (const s of chain.sources) {
     const after = sourceValue(run, chain, s);
     if (after === null) continue;
-    const idn = identity(run, s);
+    const idn = posKey(s, s.ordinal);
     present.add(idn);
     const b = baseChain ? (before.get(idn)?.value ?? null) : null;
     if (baseChain && b === after) continue;

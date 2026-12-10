@@ -240,6 +240,19 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
       addTo(rowsByKey, seeds.row.dataset, seeds.row.version, o);
       work.push({ ds: seeds.row.dataset, v: seeds.row.version, o });
     }
+    // Grupo de clave del cambio (criterio del Anexo A: la deduplicación agrupa por clave, `integration/group-key`): las filas de la
+    // fuente que comparten clave con la cambiada (la vieja y, si se edita la clave, la nueva) son un solo grupo de deduplicación.
+    // Con copias idénticas el diff efectivo no puede decidir cuál de ellas «salió», así que TODO el grupo es impacto potencial:
+    // se siembra el cierre con sus hermanas (la fila hermana no se lista como cambiada en la fuente, solo su cierre aguas abajo).
+    {
+      const srcKeys = versionKeys(run, srcVersion as NonNullable<typeof srcVersion>);
+      const groupKeys = new Set<string>([srcKeys[seeds.row.ordinal - 1]]);
+      if (change.kind === 'set-cell' && change.column === KEY_COLUMNS[seeds.row.dataset] && change.value !== null) groupKeys.add(String(change.value));
+      for (let o = 1; o <= srcKeys.length; o++) {
+        if (o === seeds.row.ordinal || !groupKeys.has(srcKeys[o - 1])) continue;
+        if (addTo(rowsByKey, seeds.row.dataset, seeds.row.version, o)) work.push({ ds: seeds.row.dataset, v: seeds.row.version, o });
+      }
+    }
     while (work.length > 0) {
       const { ds, v, o } = work.pop() as (typeof work)[number];
       for (const p of idx.prov.byInput.get(`${ds}@${v}`) ?? []) {

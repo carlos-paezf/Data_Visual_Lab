@@ -28,6 +28,7 @@ import { STAGE_VIEWS } from '../src/simulations/data-lineage/components/Stage';
 import { Header } from '../src/simulations/data-lineage/components/Header';
 import { RootCauseView } from '../src/simulations/data-lineage/components/views/RootCauseView';
 import { CatalogDiscrepancyView } from '../src/simulations/data-lineage/components/views/CatalogDiscrepancyView';
+import { ContributionsView } from '../src/simulations/data-lineage/components/views/ContributionsView';
 import { renderLive } from './dl-c-render';
 
 const selOf = (v: (typeof CHAPTERS)[number]['variants'][number], role: ViewSelection['role'] = 'analista'): ViewSelection => ({ role, graph: v.graph, record: v.record, cell: v.cell, edge: null, column: v.column, run: v.run });
@@ -697,6 +698,8 @@ describe('Erratas, formato y metadatos (R3-BAJO)', () => {
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
+  /** Compara sin mayúsculas ni tildes: un fragmento no puede esquivar la prueba cambiando de caja. */
+  const fold = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
   /** Variantes que muestra el estudiante al responder: las que la pregunta nombra (o todas si no nombra ninguna). */
   const variantsOf = (q: ReturnType<typeof question>) => {
@@ -717,7 +720,8 @@ describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
         const view = buildView(c.id, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
         const text = textOf(renderLive(createElement(def.Component, { view, hidden, locked: true, reducedMotion: true })));
         checked += 1;
-        for (const leak of q.leaks) if (text.includes(leak)) found.push(`${q.id} · ${v.id} · ${stage}: «${leak}»`);
+        const folded = fold(text);
+        for (const leak of q.leaks) if (folded.includes(fold(leak))) found.push(`${q.id} · ${v.id} · ${stage}: «${leak}»`);
       }
     }
     expect(checked).toBeGreaterThan(200);
@@ -826,5 +830,34 @@ describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
     const html = renderLive(createElement(LabWorkspace, { view: viewOf(16, chapter(16).variants[0].id), hidden: new Set<string>(), locked: false, reducedMotion: true }));
     for (const p of LAB_PREDICTIONS) expect(html, p).toMatch(new RegExp(`data-testid="lab-predict-${p}"[^>]*/> [A-ZÁ][^<]+</label>`));
     expect(html).not.toContain('undefined');
+  });
+
+  it('ronda 3 · q5-3: pide el valor que decide la disposición (que solo da el inspector) y la vista no lo da hecho', () => {
+    const q = question('q5-3');
+    expect(q.prompt).toMatch(/qué valor/i);
+    expect(q.evidence).toEqual(['rec:values']);
+    const view = viewOf(5, 's0');
+    const html = textOf(renderLive(createElement(ContributionsView, { view, hidden: concealedKeys(5, true), locked: true, reducedMotion: true })));
+    // La vista de contribuciones dice la regla y el estado, pero no el importe de T004 ni la conclusión «es negativo».
+    expect(fold(html)).not.toContain('es negativo');
+    const amount = /es (-?[\d.]+):/.exec(q.answer)?.[1];
+    expect(amount, 'el importe sale del motor y figura en la respuesta').toBeDefined();
+    expect(html).not.toMatch(new RegExp(`T004[^.]*${amount!.replace(/[.-]/g, '\\$&')}`));
+  });
+
+  it('ronda 3 · q13-2: bajo candado la fila de discrepancia da el estado y quién la afirma, sin la frase que interpreta la evidencia', () => {
+    for (const id of ['inc1', 'inc2']) {
+      const view = viewOf(13, id);
+      const locked = textOf(renderLive(createElement(CatalogDiscrepancyView, { view, hidden: concealedKeys(13, true), locked: true, reducedMotion: true })));
+      expect(concealedKeys(13, true).has('catalog:why')).toBe(true);
+      expect(locked, id).toMatch(/Lo afirma: (el catálogo|la ejecución)/);
+      expect(fold(locked), id).not.toMatch(/contradice|no la declara|no hay evidencia para verificarla/);
+      const open = textOf(renderLive(createElement(CatalogDiscrepancyView, { view, hidden: new Set<string>(), locked: false, reducedMotion: true })));
+      expect(fold(open), id).toMatch(/contradice|no la declara/);
+    }
+  });
+
+  it('ronda 3 · la prueba de fugas ignora mayúsculas y tildes', () => {
+    expect(fold('MULTIPLICIDAD Él')).toBe(fold('multiplicidad el'));
   });
 });

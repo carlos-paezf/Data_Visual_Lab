@@ -161,6 +161,7 @@ export const CATALOG_KEYS: Readonly<Record<string, string>> = {
   'catalog:matrix': 'Evidencia · aristas del grafo por nivel y estado de confirmación',
   'catalog:edges': 'Conclusión · aristas sin confirmar o con discrepancia, con su motivo',
   'catalog:record': 'Evidencia · fila desconocida y falsos negativos del impacto efectivo',
+  'catalog:why': 'Conclusión · la frase que interpreta cada arista marcada (qué afirma el catálogo y qué observó la ejecución)',
   'catalog:reads': 'Conclusión · ejecuciones sin evidencia, lecturas no declaradas y marca de linaje incompleto',
   'catalog:summary': 'Conclusión · aristas declaradas por el catálogo, confirmadas y discrepancias',
 };
