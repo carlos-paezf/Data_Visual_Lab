@@ -1,0 +1,188 @@
+# Arquitectura · Data Lineage (Incremento B, línea B0)
+
+Documento técnico de la Fase 9. Fija las capas, los contratos **congelados** del dominio y el reparto de archivos entre las líneas B1 (motor), B2 (grafo y consultas) y B3 (oráculo, incidentes y laboratorio). El Apéndice A de [`especificacion.md`](especificacion.md) prevalece sobre el cuerpo de la especificación; este documento transcribe y aplica las resoluciones O1–O20 de la coplanificación.
+
+> **Congelado.** Los archivos de B0 (`contract.ts`, `types.ts`, `ids.ts`, `limits.ts`, `util/*`) no se editan desde B1, B2 ni B3. Si una línea necesita un cambio de contrato, lo pide a Opus o a B0 con el motivo y la prueba que lo exige.
+
+## 1. Capas
+
+```
+state/ components/ content/ app/        (Incremento C: interfaz; nunca importada por el dominio)
+        │ usa
+domain/query/   ──►  domain/graph/       (B2: consultas, redacción, grafo, SCC, caminos)
+        │ lee PipelineRun (tipos)          │ sin nombres de dominio: candidato a shared/graph (A11)
+domain/engine/  ──►  domain/data/        (B1: runPipeline, escenarios S0, E1–E8)
+        │
+domain/reference.ts                      (B3: oráculo; solo `import type` de ./contract y ./types)
+domain/{incidents,lab,metrics,steps,replay}.ts   (B3: usan B1 y B2 a la vez)
+        │
+domain/{contract,types,ids,limits}.ts, domain/util/{canonical,hash,freeze}.ts     (B0: congelado)
+        │
+src/shared/{random,numeric}              (única dependencia externa permitida al dominio)
+```
+
+Reglas (las vigila `tests/dl-imports.test.ts`):
+
+- `domain/` no importa React, componentes, estado, contenido ni otro simulador; de `src/shared` solo `random` y `numeric`.
+- Sin `Date`, `Math.random` ni `performance` en `domain/` (I11). El tiempo es simulado, en ms enteros.
+- `types.ts` solo importa **tipos** de `./contract`. `contract.ts` es la hoja (solo usa `./util/freeze`) y `util/*` no importa nada.
+- `query/` y `graph/` no importan `engine/`; `engine/` no importa `graph/` ni `query/`. `queryLineage` recibe la reejecución por inyección (`ctx.rerun`), lo que evita ciclos y permite probar con un doble (A5).
+- `reference.ts` solo tiene `import type` de `./contract` y `./types`: el oráculo no ve el motor (I10).
+
+## 2. Contratos (resumen)
+
+### `contract.ts` — vocabulario cerrado y entrada
+
+Cada unión sale de una constante `as const` (lista y tipo no pueden divergir) y las tablas exportadas están congeladas.
+
+| Grupo | Exporta |
+|---|---|
+| Vocabulario | `DATASET_IDS`/`DatasetId` (13, incluye `dedup.clientes`), `DATASET_KIND_OF`, `CLASSIFICATIONS`, `CLASSIFICATION_RANK`, `LEVELS`, `EDGE_KINDS`, `EDGE_ROLES`, `LINK_STATUSES`, `CARDINALITIES`, `OPERATION_KINDS`, `SOURCE_IDS` |
+| Roles de arista | `ROLES_BY_KIND`, `isRoleValidForKind`, `kindOfRole`, `isEdgeKind`, `isEdgeRole`, `RECORD_VALUE_ROLE` |
+| Gobernanza | `ROLES` (`analista`, `custodio`, `auditor`), `VISIBILITIES`, `REDACTION_MATRIX`, `visibilityFor` |
+| Entrada del motor | `SourceRow`, `SourceVersion`, `SourceSet`, `RowSel`, `RuleSpec`, `Change` (6 variantes), `Epoch`, `RunSelector`, `EmissionGap`, `CatalogEdgeSpec`, `PipelineOptions`, `PipelineConfig` |
+| Máscara de procedencia | `ROW_ROLE` (`VALUE`, `FILTER`, `JOIN_KEY`, `GROUP_KEY`), `ROW_ROLE_ALL`, `ROW_ROLE_EDGE` |
+
+### `types.ts` — solo tipos
+
+| Grupo | Tipos |
+|---|---|
+| Identidad | `NodeId`, `EdgeId`, `OpId` (marcados), `RunId`, `NodeKind`, `VersionRef`, `RecordRef` |
+| Grafo | `LineageNode`, `LineageEdge`, `EvidenceRef`, `StatusReason`, `Discrepancy`, `CatalogEdge`, `DeclaredCatalog` |
+| Ejecución | `Disposition`, `RowProvenance` (CSR), `OpRecord`, `RunRecord`, `DatasetVersion`, `CellState`, `CellRef`, `TraceEvent`, `PipelineRun` |
+| Motor | `PipelineResult`, `EngineHooks`, `ConfigParseResult`, `RunPipelineFn`, `ParsePipelineConfigFn` |
+| Consultas | `AsOf`, `QueryLimits`, `QueryHooks`, `QueryContext`, `Filters`, `LineageQuery`, `Truncation`, `GraphResult`, `ContributionsResult`, `ImpactResult`, `RootCauseResult`, `PathsResult`, `LineageResult<D>`, `ResultOf<Q>`, `QueryLineageFn` |
+| Valores y redacción | `ValueRef`, `ValueView`, `ResolveValueFn` |
+
+`PipelineRun` es la única estructura que cruza las líneas: la produce B1, la leen B2 y B3, y la fabrica a mano `tests/dl-helpers.ts` (`miniRun()`) hasta que el motor aterrice.
+
+### `ids.ts`, `limits.ts`, `util/*`
+
+- `ids.ts`: formateadores y analizadores de nodos, aristas, ejecuciones, operaciones, claves de versión y selector de fila (sección 4).
+- `limits.ts`: constantes provisionales y `resolveQueryLimits` (sección 5).
+- `util/canonical.ts`: `canonicalStringify` (lanza `CanonicalError`) y `canonicalize` (devuelve `{ok, reason, path}`); claves ordenadas por unidad UTF-16, solo enteros seguros, sin `undefined`, sin −0, sin ciclos, profundidad ≤ 64.
+- `util/hash.ts`: FNV-1a de **32 bits** sobre UTF-8 (`hash32`, coincide con los vectores publicados) y de **53 bits** (`hash53`, dos carriles de 32 bits, entero seguro). `fingerprintOf` da 14 dígitos hexadecimales. No es criptográfico; una colisión solo haría que una versión «no cambie» cuando sí cambió.
+- `util/freeze.ts`: `deepFreeze` iterativo y `isDeepFrozen`; rechaza `Map`, `Set` y buffers.
+
+## 3. Semántica de `kind` y `role`
+
+Un único campo `role` por arista. `ROLES_BY_KIND` fija qué roles admite cada tipo y los 16 roles forman una **partición** (cada rol pertenece a un solo `kind`); `isRoleValidForKind` es la única comprobación de pares. Las aristas `informative` usan los valores de relación como `role`; no existe un campo `relation` aparte.
+
+| kind | roles | Origen → destino | Contribuye al valor |
+|---|---|---|---|
+| `value` | `copy`, `rename`, `compute`, `aggregate` | entrada → salida derivada | sí |
+| `control` | `rule`, `parameter` | regla o parámetro (entidad que no es dato) → lo que gobierna | no |
+| `filter` | `predicate` | columna usada en un predicado → decisión o columna filtrada | no |
+| `integration` | `join-key`, `group-key` | clave de join o de agrupación → columna o fila asociada | no al valor; sí a la asignación de grupo |
+| `execution` | `consumed`, `produced` | `ver:` → `run:` (consumida) y `run:` → `ver:` (producida) | no |
+| `informative` | `rejected-by`, `duplicate-of`, `orphan-of`, `corrected-by`, `removed-in` | sujeto → evidencia | no; nunca en contribuciones |
+
+- `filter` nace de una **columna de datos**; `control` nace de una entidad que **no es dato** (regla, parámetro, umbral). No se solapan.
+- Las filas excluidas emiten `filter` hacia un nodo de decisión `dec:`. El impacto potencial usa por defecto `rejected-by`, `duplicate-of` y `orphan-of`; las contribuciones nunca (A4).
+- **Registro:** un par (fila de salida, fila de entrada) puede cumplir varios papeles a la vez, así que `RowProvenance.roleMasks` es una máscara de bits (`ROW_ROLE`). Cada bit se materializa como una arista: `VALUE` toma el rol de `RECORD_VALUE_ROLE[op]` (`aggregate` para `aggregate` y `compute`; `copy` para el resto); `FILTER` → `filter/predicate`; `JOIN_KEY` → `integration/join-key`; `GROUP_KEY` → `integration/group-key` (`ROW_ROLE_EDGE`).
+- **Estado (`LinkStatus`) y motivo (`StatusReason`):** `confirmed` (`run-evidence`), `declared` (`catalog-only` o `evidence-lost`), `inferred` (`inference:*`), `unknown` (`no-evidence`, hacia un nodo `unk:`). Una arista con `evidence` vacía nunca es `confirmed` (I4). `discrepancy` distingue `not-in-catalog` (incidente 1), `contradicted-by-run` (incidente 2) y `unverifiable` (E6).
+- **Evidencia perdida (E6):** una ejecución con `evidencePresent = false` no emite aristas ni `RowProvenance`; sus `OpRecord` se conservan. La reconciliación (B2) degrada **toda** arista cuya única evidencia era esa ejecución a `declared` (si el catálogo la declara) o `unknown` (registro: no hay catálogo a ese nivel), sin perder ninguna (I20).
+- **Dependencia oculta (incidente 11):** `PipelineOptions.emissionGaps` hace que la ejecución calcule igual pero no emita las aristas de un `kind`; queda con `readsComplete = false`. El efectivo supera entonces al potencial (`falseNegatives ≠ ∅`).
+- **Reproducción (A10):** no hay `seq` en nodos ni aristas. El prefijo `seq ≤ k` se deriva de `events` (índice `opId → seq` y evento `version`), de modo que el dato no está duplicado.
+
+## 4. Identificadores (I17)
+
+| Forma | Ejemplo | Función |
+|---|---|---|
+| `tbl:<dataset>` | `tbl:silver.ventas` | `formatTableId` |
+| `col:<dataset>.<columna>` | `col:silver.ventas.ciudad` | `formatColumnId` |
+| `rec:<dataset>@<v>#<ordinal>` | `rec:silver.ventas@2#4` | `formatRecordId` |
+| `ver:<dataset>@<v>` | `ver:gold.ventas_ciudad@2` | `formatVersionNodeId` |
+| `run:<runId>` | `run:R3` | `formatRunNodeId` |
+| `rule:<regla>@<v>` | `rule:importe-positivo@2` | `formatRuleNodeId` |
+| `dec:<opId>#<ordinal>` | `dec:R3/validate#4` | `formatDecisionId` |
+| `unk:<dataset>` | `unk:raw.clientes` | `formatUnknownId` |
+| `<from>\|<kind>\|<role>\|<to>` | `col:…\|value\|copy\|col:…` | `formatEdgeId` |
+| `<runId>/<opName>` (OpId) | `R3/validate` | `formatOpId` |
+| `clave#ocurrencia` (RowSel) | `T001#2` | `formatRowSel` |
+
+- La forma textual es **canónica** (sin ceros a la izquierda, ordinales y versiones ≥ 1, enteros seguros): `parse(format(x)) = x` y, para cada cadena que el analizador acepta, `format(parse(s)) = s`. La prueba lo comprueba con 20 000 cadenas aleatorias y mutaciones de ids válidos.
+- Los formateadores **lanzan** `RangeError` (mensaje sin eco del valor) y los analizadores **devuelven `null`**. El motor valida la configuración antes de formatear (`isValidColumnName`, `isValidToken`, `isValidKebab`, `isDatasetId`).
+- `opName` es una etiqueta de instancia (`ingest`, `join`, `by-city`), **no** un `OperationKind`: una ejecución puede tener dos operaciones del mismo tipo.
+- `RecordRef = { dataset, version, ordinal, key }` (A3): el ordinal identifica; `key` solo informa. Los ordinales de salida los asigna cada operación en un orden estable (I11).
+- El nivel de una arista se deduce de sus extremos (`tbl`→`tbl`: tabla; `col`→`col`: columna; `rec`/`dec`: registro; `ver`/`run`: ejecución); por eso `EdgeId` no lo incluye.
+
+## 5. Límites (provisionales)
+
+Todo valor de `limits.ts` es inicial y se calibra con el benchmark del motor y de la interfaz de producción, sin medir aciertos de caché. Ninguna interfaz puede citarlos como capacidad.
+
+| Constante | Valor | Origen |
+|---|---|---|
+| `MAX_DEPTH` | 12 | O14 |
+| `MAX_NODES_PER_QUERY_UI` / `_ENGINE` | 400 / 2 000 | O14 |
+| `MAX_EDGES_PER_QUERY` | 1 200 | O14 |
+| `MAX_PATHS_LISTED` | 20 | O14 |
+| `MAX_CYCLE_REPORTS` | 5 | O14 |
+| `MAX_CATALOG_EDGES` | 2 000 | O14 |
+| `MAX_SOURCE_ROWS_EXPERIMENTAL` | 10 000 | O15 (provisional) |
+| `MAX_SOURCE_ROWS_OFFICIAL` | 1 000 | **marcador sin medición**, solo cota de validación para B1 |
+| `MAX_EFFECTIVE_RERUNS` | 3 | O15 |
+| `LAB_WARN_MS` / `LAB_REJECT_MS` | 1 000 / 3 000 | O15 (arranque igual a WLL) |
+
+`DEFAULT_QUERY_LIMITS` (interfaz) y `ENGINE_QUERY_LIMITS` (motor y pruebas) agrupan las cotas de consulta; `resolveQueryLimits` ignora los valores que no sean enteros seguros ≥ 1.
+
+## 6. Reparto de archivos por línea
+
+Los archivos son disjuntos. Los puntos de unión son solo `types.ts`, `contract.ts` y las firmas de la tabla.
+
+| Línea | Archivos que posee | Depende de | Firmas de unión (congeladas en B0) |
+|---|---|---|---|
+| **B0** (hecha) | `domain/{contract,types,ids,limits,index}.ts`, `domain/util/*`, `tests/dl-helpers.ts`, `tests/dl-b0-types.test.ts`, `tests/dl-imports.test.ts` (el esqueleto de B3 lo amplía), esta guía | — | — |
+| **B1 Motor** | `domain/data/scenario.ts`, `domain/engine/*` (`runPipeline`, `parseConfig`, `ops`, `validate`, `dedupe`, `join`, `project`, `aggregate`, `indicators`, `versions`, `clock`, `emit`, `dispositions`), `domain/testing/mutations.ts` (lado motor), `dl-b1-*`, `dl-replay`, `dl-perf` (motor) | B0 | `runPipeline: RunPipelineFn`; `parsePipelineConfig: ParsePipelineConfigFn`; `canonicalJson(run: PipelineRun): string` (usa `canonicalStringify`); `PipelineRun.fingerprint = fingerprintOf(canonicalStringify(run sin fingerprint))` |
+| **B2 Grafo y consultas** | `domain/graph/*` (`catalog`, `reconcile`, `infer`, `adjacency`, `traverse`, `scc`, `paths`, `layout`), `domain/query/*` (`queryLineage`, `upstream`, `contributions`, `impact`, `rootCause`, `asOf`, `redaction`, `policy`), `dl-b2-*`, `dl-hostile` | B0 y `miniRun()` hasta que llegue B1 | `queryLineage: QueryLineageFn` (nunca lanza; todo resultado sale por `redactResult`); `resolveValue: ResolveValueFn`; `ctx.rerun` inyectado |
+| **B3 Verificación** | `domain/reference.ts`, `incidents.ts`, `lab.ts`, `metrics.ts`, `steps.ts`, `replay.ts`, `dl-imports` (ampliación), `dl-b3-*`, `dl-contract` | B0; integra con B1 y B2 al final | `oracleSummary(sources, rule, opts)`, `oracleApply(sources, change)`, `oracleEffectiveImpact(…)`, `compareWithOracle(run, epoch) → Verdict` (solo `import type`); `labExecute` nunca lanza; `createStepPlayback({ steps: events.length })` |
+| **B-int** (serial, corto) | `domain/index.ts` (añade los sub-barriles), suite `dl-*` completa | B1, B2, B3 | — |
+
+Notas de reparto:
+
+- **Fixture:** hasta que B1 aterrice, B2 trabaja con `miniRun()`; después repite sus pruebas con el motor. El fixture **no** es una especificación de emisión: la proyección de Silver va dentro de la operación `join` y B1 puede emitir más aristas.
+- **Ganchos de mutación:** `EngineHooks` (`skipDedupe`, `dropFilterEdges`) los interpreta B1; `QueryHooks` (`includeInformativeInContributions`, `leakRestricted`, `ignoreRecordedVersions`, `skipCycleGuard`) los interpreta B2 a través de `ctx.hooks`. En producción son `undefined`.
+- **Orden de las operaciones:** validación → deduplicación → integración. Disposición única: cada fila excluida tiene un solo destino, el de la primera operación que la excluye; la deduplicación elige entre filas válidas con `keep-first` (A2).
+- **Épocas:** `epoch 0` es la configuración base y `epoch k ≥ 1` es `epochs[k − 1]`. Los cambios de una época se aplican acumulativamente. Los escenarios «sobre S0» (E2, E3, E4) son configuraciones distintas, no épocas encadenadas.
+
+## 7. Decisiones y desviaciones respecto de la propuesta (§3 del informe de coplanificación)
+
+| # | Cambio | Motivo |
+|---|---|---|
+| 1 | `EdgeRole` añade `parameter` (control); no hay campo `relation`; `ROLES_BY_KIND` es la fuente única y el tipo se **deriva** de ella | Ajuste de Opus; así lista y unión no divergen |
+| 2 | El vocabulario (`DatasetId`, `EdgeKind`, `EdgeRole`, `Level`, `Role`…) vive en `contract.ts`, no en `types.ts` | Evita un ciclo de tipos: `CatalogEdgeSpec` y `PipelineOptions` (entrada) necesitan `EdgeRole`, y `PipelineRun` (salida) necesita `PipelineConfig` |
+| 3 | Nueva familia de nodo `ver:<dataset>@<v>` | Las aristas `execution` («la ejecución R produjo la versión V») necesitan extremos versionados; sin ella `run:R3 → tbl:gold` no dice qué versión |
+| 4 | `DatasetId` añade `dedup.clientes` | La variante `dimensionDedupe` (recuperación del incidente 4) crea un staging que no cabía en la unión de 12 |
+| 5 | `OperationKind` usa `compute` (spec §5), no `compute-indicator` | El cuerpo de la especificación es normativo y el Apéndice A no lo cambia |
+| 6 | `SalesRow`/`CustomerRow` son solo la forma canónica; las fuentes usan `SourceRow` (columnas por nombre) | `rename-column` (E5) hace imposible tipar `importe_cop` como campo fijo |
+| 7 | `RuleSpec.column` | E5 solo puede fallar con `column-not-found` si la regla nombra su columna |
+| 8 | `evidenceLoss` es una lista de `RunSelector { processId, epoch }`, no `runIds` | El id de ejecución lo asigna el motor: la configuración no puede depender de él |
+| 9 | `PipelineOptions.emissionGaps` (nuevo) | El incidente 11 (`hidden-dependency`) no tenía forma de activarse en la configuración |
+| 10 | `EngineHooks` se divide en `EngineHooks` y `QueryHooks` (en `QueryContext.hooks`) | Cuatro de los seis ganchos actúan en consultas, y `queryLineage` no recibía ganchos |
+| 11 | `RowProvenance.roleMasks` (máscara de bits) en lugar de `roles: EdgeRole[]`; se añade `op` | Un par puede ser `value` y `join-key` a la vez; un solo rol perdería información |
+| 12 | `CatalogEdgeSpec` (cadenas, entrada) y `CatalogEdge` (`NodeId`, validado) | «Analizar, no validar»: los ids de la configuración se convierten una vez con `parseNodeId` |
+| 13 | `OpRecord.reason` y `RunRecord.reason` son `RunReason` (enumeración); `OpRecord.column` | I13: ningún mensaje del motor lleva valores; solo nombres y enumeraciones |
+| 14 | `Truncation` con campos explícitos de nodos y de aristas (`total/shown/hidden`) | La forma original mezclaba `total`, `shown` y dos `hidden…`: I18 era ambigua |
+| 15 | `precision` es un cociente entero `{ effectiveInPotential, potential }` | I14 y la serialización canónica excluyen decimales |
+| 16 | `EvidenceRef` sin `seq`; el prefijo de reproducción se deriva de `events` | No duplicar el dato (A10) |
+| 17 | `SINGLE_ROW_KEY = '*'` para `CellRef.rowKey` de datasets de una fila | Faltaba definir la clave de `ind.total_ventas` |
+| 18 | `MAX_SOURCE_ROWS_OFFICIAL = 1 000` como marcador | O14 no da valor; se necesita una cota de validación y el benchmark la sustituye |
+
+## 8. Invariantes y dónde se prueban
+
+| Invariante | Dónde |
+|---|---|
+| I11 determinismo / canónico | `dl-b0-types` (serialización y huella del fixture), `dl-b1-determinism` |
+| I14 sin `NaN`, `Infinity` ni enteros no seguros | `dl-b0-types` (rechazo en el canónico), `dl-b1-*`, `dl-b3-invariants` |
+| I16 monotonía de versiones y tiempo | `dl-b0-types` (fixture), `dl-b1-*` |
+| I17 identificadores | `dl-b0-types` (ida y vuelta, fuzz y mutaciones) |
+| I19 pureza | `dl-b0-types` (`deepFreeze`), `dl-b2-*` |
+| I10 independencia del oráculo | `dl-imports` |
+| I1–I9, I12, I13, I15, I18, I20–I23 | B1, B2 y B3 (véase `especificacion.md`, Apéndice A) |
+
+## 9. Limitaciones del B0
+
+- `hash53` no es un hash criptográfico ni resiste colisiones adversarias.
+- La redacción (`REDACTION_MATRIX`) es pedagógica: los datos sintéticos viajan en el paquete de la aplicación.
+- Los límites son provisionales y no hay capacidad oficial hasta el benchmark.
+- `tests/dl-helpers.ts` es un fixture manual del escenario S0; no cubre E1–E8 ni los incidentes.

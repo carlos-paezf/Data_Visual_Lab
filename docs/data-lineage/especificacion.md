@@ -271,7 +271,7 @@ Este apéndice **prevalece sobre el cuerpo** cuando difieren. Fuente: informe de
 - `control`: `rule | parameter`;
 - `execution`: `consumed | produced`.
 
-Las informativas llevan además `relation` (`rejected-by | duplicate-of | orphan-of | corrected-by | removed-in`), y todas, una `cardinality` informativa. Las filas excluidas emiten `filter` hacia un nodo de decisión. El impacto potencial usa por defecto las relaciones de pertenencia (`rejected-by`, `duplicate-of`, `orphan-of`); las contribuciones nunca las usan.
+Las informativas usan el mismo campo `role` con los valores de relación (`rejected-by | duplicate-of | orphan-of | corrected-by | removed-in`); no hay un campo `relation` aparte. `ROLES_BY_KIND` fija qué roles admite cada kind. Todas las aristas llevan una `cardinality` informativa. Las filas excluidas emiten `filter` hacia un nodo de decisión. El impacto potencial usa por defecto las relaciones de pertenencia (`rejected-by`, `duplicate-of`, `orphan-of`); las contribuciones nunca las usan.
 
 **A5. Impacto.** Potencial en dos fases: primero un recorrido por columna y luego el estrechamiento a registros solo por caminos puramente `value`; si no, se ensancha a toda la columna y se marca `narrowing: 'column-wide'`. El efectivo se obtiene por reejecución **completa**. **No** se implementa un motor incremental: se informa `rowsToReprocess` como métrica. `queryLineage` no importa el motor y recibe `ctx.rerun` por inyección.
 

@@ -38,3 +38,27 @@ Estado recuperable de la fase. Los modelos se registran tal como se **solicitaro
   - Implementación: Sonnet (solicitado), con medición antes y después.
 - **G02** (diseño de Opus, en `docs/metodologia-agentes.md` → «Regresión por niveles»): soporte con `e2e/smoke.spec.ts` y `scripts/regresion.mjs`, por Sonnet (solicitado).
 - **Incremento A:** borrador de `especificacion.md` (Opus); coplanificación de Sonnet (solicitado) en curso.
+
+## Gate F9: cierre (2026-12-10)
+
+**Commits locales, sin push:**
+- `f563a80`: G01 D1/D2, G02, G03 e Incremento A.
+- `22ff9fb`: asignación de `g03-bundle`. La validación del ejecutor detectó que el spec nuevo no tenía grupo y abortó antes de ejecutar.
+
+**G01, decisión de Opus sobre D1:** `merge` también aborta. Se reescribió la expectativa de R2-02, que codificaba el defecto. Vitest de WLL: 1271/1271.
+
+**G03, corrección de Opus:**
+- CDC, Medallion y WLL importan el glosario de forma estática, así que su ruta crítica no mejora.
+- El ahorro real es de unos 27 kB gzip, en la biblioteca y en BvS, ETL, DQ e IvF.
+- En `g03-bundle (a)` se sustituyó la espera fija por la señal `html[data-glossary-ready]`. Resultado: 36/36 con `--repeat-each=3`, en Chromium y WebKit.
+
+**Regresión sobre `22ff9fb`** (árbol limpio, workers 2, retries 0, sin carga concurrente):
+
+| Nivel | Vitest | Playwright | Omitidas | Fallidas | Repetidas |
+|---|---|---|---|---|---|
+| N1 | 3118/3118 (126 archivos) | 26/26 (smoke, library) | 0 | 0 | 0 |
+| N2 | 3118/3118 | 268/268 (shell, motion, library, legibility, g03-bundle) | 0 | 0 | 0 |
+
+Evidencia: `regresion-out/n1-22ff9fb9-*` y `regresion-out/n2-22ff9fb9-*`, sin versionar.
+
+**Veredicto del gate: CERRADO.** La regresión integral (N5) queda para el cierre de la fase.
