@@ -31,7 +31,7 @@ const GROUPS = [
   },
   {
     id: 'plataforma', aliases: ['platform'], dir: null,
-    e2e: { names: ['library', 'shell', 'motion', 'smoke'] },
+    e2e: { names: ['library', 'shell', 'motion', 'smoke', 'g03-bundle'] },
     unit: { names: ['platform', 'extensibility', 'shell-contracts', 'motion'], prefixes: ['shared'] },
   },
   { id: 'etl-vs-elt', aliases: ['etl'], dir: 'etl-vs-elt', e2e: { prefixes: ['etl'] }, unit: { prefixes: ['etl'] } },
@@ -45,7 +45,7 @@ const PLATFORM = 'plataforma';
 
 /** Specs de los niveles transversales (N1 y N2). */
 const N1_SPECS = ['smoke', 'library'];
-const N2_SPECS = ['shell', 'motion', 'library', 'legibility'];
+const N2_SPECS = ['shell', 'motion', 'library', 'legibility', 'g03-bundle'];
 
 const matches = (rule, base) => (rule?.names ?? []).includes(base) || (rule?.prefixes ?? []).some((p) => base === p || base.startsWith(`${p}-`));
 
