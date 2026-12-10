@@ -3,11 +3,12 @@ import { createModeSession } from '../../../shared/modes/modes';
 import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { ROLES, type Role } from '../domain';
+import { DEFAULT_COLUMN, DEFAULT_RUN } from '../content/chapters/common';
 import { chapterById, CHAPTERS, isAvailableChapter, variantOf, variantsOf, type StageId } from '../content/chapters';
 import { QUESTIONS } from '../content/questions';
 import { isStageId } from '../content/stages';
 import { experienceOf } from './experiences';
-import { cellChoices, DEPTHS, isGraphNode, recordChoices, type CellSelection, type Direction, type GraphSelection, type RecordSelection } from './model';
+import { cellChoices, columnChoices, DEPTHS, isGraphNode, recordChoices, runChoices, type CellSelection, type ColumnSelection, type Direction, type GraphSelection, type RecordSelection } from './model';
 import { traceRunFor } from './runs';
 
 export const MODULE_ID = 'data-lineage';
@@ -25,6 +26,9 @@ export interface DlState {
   graph: GraphSelection;
   record: RecordSelection;
   cell: CellSelection;
+  column: ColumnSelection;
+  /** Ejecución elegida en la línea de tiempo (R5). */
+  run: string;
   /** Arista elegida para ver su evidencia (id), o `null`. */
   edge: string | null;
   stage: StageId;
@@ -48,6 +52,8 @@ export interface DlState {
   setScope: (scope: GraphSelection['scope']) => boolean;
   setRecord: (sel: RecordSelection) => boolean;
   setCell: (sel: CellSelection) => boolean;
+  setColumn: (sel: ColumnSelection) => boolean;
+  setRun: (runId: string) => boolean;
 }
 
 export const playback = createStepPlayback({
@@ -72,7 +78,7 @@ function resync(chapterId: number, variantId: string): void {
 /** Selecciones con las que abre una variante. */
 const selectionsOf = (chapterId: number, variantId: string) => {
   const v = variantOf(chapterById(chapterId), variantId);
-  return { graph: v.graph, record: v.record, cell: v.cell };
+  return { graph: v.graph, record: v.record, cell: v.cell, column: v.column ?? DEFAULT_COLUMN, run: v.run ?? DEFAULT_RUN };
 };
 
 const first = CHAPTERS[0];
@@ -176,6 +182,24 @@ export const useDl = create<DlState>((set, get) => ({
     const hit = cellChoices(t).find((c) => c.dataset === sel.dataset && c.rowKey === sel.rowKey && c.column === sel.column);
     if (!hit) return false;
     set({ cell: { dataset: hit.dataset, rowKey: hit.rowKey, column: hit.column } });
+    return true;
+  },
+
+  setColumn: (sel) => {
+    const s = get();
+    if (sel === null || typeof sel !== 'object') return false;
+    const t = traceRunFor(variantOf(chapterById(s.chapterId), s.variantId).scenario);
+    const ok = columnChoices(t).some((c) => c.dataset === sel.dataset && c.columns.includes(sel.column));
+    if (!ok) return false;
+    set({ column: { dataset: sel.dataset, column: sel.column } });
+    return true;
+  },
+
+  setRun: (runId) => {
+    const s = get();
+    const t = traceRunFor(variantOf(chapterById(s.chapterId), s.variantId).scenario);
+    if (typeof runId !== 'string' || !runChoices(t).includes(runId)) return false;
+    set({ run: runId });
     return true;
   },
 }));

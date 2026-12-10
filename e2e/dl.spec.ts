@@ -5,7 +5,7 @@ import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
 import { traceFacts } from '../src/simulations/data-lineage/state/facts';
 
 /**
- * Linaje de datos (Incremento C: capítulos 1 a 3). Se ejecuta en Chromium y WebKit.
+ * Linaje de datos (Incrementos C y D: capítulos 1 a 9). Se ejecuta en Chromium y WebKit.
  * El acceso `window.__dvl_dl` existe solo en desarrollo o con VITE_DVL_BENCH=1.
  */
 const ROUTE = '/#/sim/data-lineage';
@@ -37,7 +37,7 @@ test.describe('DL: correcciones de la validación en navegador', () => {
     expect(await page.locator('body').innerText()).not.toMatch(/succeeded|failed|skipped/i);
     await page.evaluate(`window.__dvl_dl.store.getState().setChapter(2)`);
     await seekEnd(page);
-    await page.locator('.dl-node', { hasText: 'ventas' }).first().click();
+    await page.locator('.dl-node[data-node*="ventas"]').first().click();
     await expect(page.getByTestId('node-inspector')).toContainText('exitosa');
     expect(await page.getByTestId('node-inspector').innerText()).not.toMatch(/succeeded|failed|skipped/i);
   });
@@ -50,7 +50,7 @@ test.describe('DL: correcciones de la validación en navegador', () => {
     expect(await page.locator('[data-ghost-node]').count()).toBeGreaterThan(0);
     await expect(page.locator('.dl-edge[data-status]')).toHaveCount(0);
     await expect(page.getByTestId('legend-pending')).toContainText(`Pendiente en este paso (${ghosts})`);
-    await expect(page.getByTestId('legend')).toContainText('no es un estado del linaje');
+    await expect(page.getByTestId('legend')).toContainText('no un estado del linaje');
     const dash = await page.locator('[data-ghost-edge] path').first().getAttribute('stroke-dasharray');
     expect(dash).toBe('7 3 1 3');
     await seekEnd(page);
@@ -99,7 +99,7 @@ test.describe('DL: correcciones de la validación en navegador', () => {
   });
 });
 test.describe('DL: carga y capítulos', () => {
-  test('se abre desde la biblioteca, ofrece los capítulos 1 a 3 y no produce errores', async ({ page }) => {
+  test('se abre desde la biblioteca, ofrece los capítulos 1 a 9 y no produce errores', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -162,7 +162,7 @@ test.describe('DL: carga y capítulos', () => {
 
   test('capítulo 2: inspector de nodo con las cuatro familias y rol que redacta `documento`', async ({ page }) => {
     await open(page, chapterSetup(2, END));
-    await page.locator('.dl-node', { hasText: 'ventas' }).first().click();
+    await page.locator('.dl-node[data-node*="ventas"]').first().click();
     await expect(page.getByTestId('node-inspector')).toBeVisible();
     for (const f of ['technical', 'business', 'operational', 'provenance']) await expect(page.locator(`[data-family="${f}"]`)).toBeVisible();
     await page.getByTestId('view-records').click();
@@ -199,6 +199,12 @@ const VIEWS: { id: string; setup: string; shot: string }[] = [
   { id: 'cap 2 inspector', setup: `${chapterSetup(2, END)}; s.selectNode('tbl:silver.ventas')`, shot: 'cap02-inspector' },
   { id: 'cap 2 registros', setup: `${chapterSetup(2, END)}; s.set({ stage: 'records' }); s.setRecord({ dataset: 'silver.ventas', ordinal: 1 })`, shot: 'cap02-registros' },
   { id: 'cap 3 paso intermedio', setup: chapterSetup(3, 'p.seek(14)'), shot: 'cap03-construccion' },
+  { id: 'cap 4 columnas', setup: chapterSetup(4, END), shot: 'cap04-columnas' },
+  { id: 'cap 5 contribuciones', setup: chapterSetup(5, END), shot: 'cap05-contribuciones' },
+  { id: 'cap 6 grafo y control', setup: chapterSetup(6, END), shot: 'cap06-control' },
+  { id: 'cap 7 join duplicado', setup: chapterSetup(7, END), shot: 'cap07-join' },
+  { id: 'cap 8 agregaciones', setup: chapterSetup(8, END), shot: 'cap08-agregaciones' },
+  { id: 'cap 9 ejecuciones', setup: chapterSetup(9, END), shot: 'cap09-ejecuciones' },
 ];
 
 for (const [width, height] of SIZES) {
@@ -216,3 +222,151 @@ for (const [width, height] of SIZES) {
     }
   });
 }
+
+test.describe('DL: capítulos 4 a 9', () => {
+  const variant = (id: string) => `s.setVariant('${id}')`;
+  const text = (page: Page, id: string) => page.getByTestId(id).innerText();
+
+  test('capítulo 4: la tabla de columnas separa renombre, cálculo y copia, y la clave de integración no aporta valor', async ({ page, browserName }) => {
+    await open(page, chapterSetup(4, END));
+    const overview = page.getByTestId('columns-overview');
+    await expect(overview).toBeVisible();
+    const t = await overview.innerText();
+    expect(t).toContain('renombre');
+    expect(t).toContain('cálculo');
+    expect(t).toContain('copia');
+    expect(await text(page, 'columns-summary')).toContain('silver.ventas.cliente_id');
+    expect(await page.locator('body').innerText()).toContain('no aporta valor');
+    await open(page, `${chapterSetup(4, END)}; ${variant('gold')}`);
+    await seekEnd(page);
+    await expect(page.getByTestId('columns-up')).toContainText('total_cop');
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap04-gold.png`);
+  });
+
+  test('capítulo 5: Bogotá separa contribuyentes y evidencia informativa', async ({ page }) => {
+    await open(page, chapterSetup(5, END));
+    await expect(page.getByTestId('contrib-reconstruction')).toContainText('Exacta');
+    await expect(page.getByTestId('contrib-related')).toContainText('T004');
+    await page.getByTestId('view-records').click();
+    await expect(page.getByTestId('record-values')).toBeVisible();
+  });
+
+  test('capítulo 6: la regla llega a val.transacciones como control y la columna por copia y filtro', async ({ page }) => {
+    await open(page, chapterSetup(6, END));
+    await expect(page.locator('.dl-node[data-node*="importe"]').first()).toBeVisible();
+    await page.getByTestId('view-columns').click();
+    const t = await text(page, 'columns-overview');
+    expect(t).toContain('copia');
+    expect(t).toContain('filtro');
+    expect(await text(page, 'columns-table-deps')).toContain('control');
+    await open(page, `${chapterSetup(6, END)}; ${variant('e4')}`);
+    await seekEnd(page);
+    await expect(page.locator('.dl-node[data-node="rule:importe-positivo@2"]').first()).toBeVisible();
+  });
+
+  test('capítulo 7: Bogotá se infla con C01 repetido y se recupera con dimensionDedupe', async ({ page }) => {
+    await open(page, chapterSetup(7, END));
+    await page.getByTestId('view-contributions').click();
+    await expect(page.getByTestId('contrib-summary')).toContainText('275.000');
+    await open(page, `${chapterSetup(7, END)}; ${variant('recuperada')}; s.set({ stage: 'contributions' })`);
+    await seekEnd(page);
+    await expect(page.getByTestId('contrib-summary')).toContainText('175.000');
+    await page.getByTestId('view-graph').click();
+    await expect(page.locator('.dl-node[data-node*="dedup.clientes"]').first()).toBeVisible();
+  });
+
+  test('capítulo 8: el total se reconstruye con sus contribuyentes y n_ventas cuenta filas', async ({ page }) => {
+    await open(page, chapterSetup(8, END));
+    await expect(page.getByTestId('contrib-reconstruction')).toContainText('Exacta');
+    await expect(page.getByTestId('contrib-summary')).toContainText('280.000');
+    await page.getByTestId('view-columns').click();
+    await expect(page.getByTestId('columns-summary')).toContainText('n_ventas');
+    await open(page, `${chapterSetup(8, END)}; ${variant('e8')}`);
+    await seekEnd(page);
+    await expect(page.getByTestId('contrib-summary')).toContainText('775.000');
+  });
+
+  test('capítulo 9: línea de tiempo de ejecuciones, aristas de ejecución y E6 declarada', async ({ page, browserName }) => {
+    await open(page, chapterSetup(9));
+    await expect(page.getByTestId('runs-timeline')).toBeVisible();
+    await expect(page.getByTestId('runs-timeline').locator('tbody tr')).toHaveCount(8);
+    expect(await page.locator('body').innerText()).not.toMatch(/succeeded|failed|skipped/i);
+    await seekEnd(page);
+    await expect(page.getByTestId('run-edges').locator('li')).toHaveCount(3);
+    await open(page, `${chapterSetup(9, END)}; ${variant('e7')}`);
+    await seekEnd(page);
+    await expect(page.getByTestId('runs-timeline').locator('tbody tr')).toHaveCount(16);
+    expect(await text(page, 'runs-timeline')).toContain('la entrada no cambió');
+    await open(page, `${chapterSetup(9, END)}; ${variant('e6')}`);
+    await seekEnd(page);
+    await expect(page.getByTestId('run-detail')).toContainText('perdió su evidencia');
+    await expect(page.getByTestId('run-edges').locator('li')).toHaveCount(3);
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap09-e6.png`);
+  });
+
+  test('el analista no recibe `documento` en ningún capítulo 4 a 9', async ({ page }) => {
+    for (const n of [4, 5, 6, 7, 8, 9]) {
+      await open(page, chapterSetup(n, END));
+      expect(await page.locator('#root').innerHTML(), `capítulo ${n}`).not.toMatch(/(?<![\d.])9\d{8}(?!\d)/);
+    }
+  });
+
+  test('evaluación: en los capítulos 4 a 9 la respuesta no queda visible y la evidencia de la pregunta sí', async ({ page }) => {
+    for (const n of [4, 5, 7, 9]) {
+      await open(page, chapterSetup(n, END));
+      await page.evaluate(`window.__dvl_dl.modes.setMode('evaluation', 'clave-7')`);
+      await page.waitForTimeout(200);
+      await expect(page.getByTestId('chapter-conclusion'), `capítulo ${n}`).toHaveCount(0);
+      if (n !== 5) await expect(page.locator('[data-masked="true"]').first()).toBeVisible();
+    }
+  });
+});
+
+test.describe('DL: G1 y G2, el grafo cabe y la leyenda no se corta a 720p', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  for (const side of [true, false]) {
+    test(`G1: el grafo completo del capítulo 3 cabe sin desplazamiento y con texto legible (panel ${side ? 'abierto' : 'cerrado'})`, async ({ page, browserName }) => {
+      await open(page, chapterSetup(3, `s.set({ showSide: ${side} }); ${END}`));
+      const svg = page.locator('.dl-canvas-wrap .fit-svg');
+      await expect(svg).toBeVisible();
+      await expect(page.locator('.dl-canvas-wrap .fit-svg.scroll')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await svg.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      const m = await page.evaluate(() => {
+        const wrap = document.querySelector('.dl-canvas-wrap')!.getBoundingClientRect();
+        const side = document.querySelector('.main > .side-col')?.getBoundingClientRect() ?? null;
+        const nodes = [...document.querySelectorAll('.dl-node:not(.ghost)')].map((n) => n.getBoundingClientRect());
+        const right = Math.max(...nodes.map((r) => r.right));
+        const left = Math.min(...nodes.map((r) => r.left));
+        const sizes = [...document.querySelectorAll('.dl-node-text .name')].map((t) => {
+          const svg = (t as SVGTSpanElement).ownerSVGElement!;
+          return parseFloat(getComputedStyle(t).fontSize) * svg.getScreenCTM()!.a;
+        });
+        return { wrapRight: wrap.right, wrapLeft: wrap.left, sideLeft: side?.left ?? null, right, left, minText: Math.min(...sizes) };
+      });
+      expect(m.right).toBeLessThanOrEqual(m.wrapRight + 1);
+      expect(m.left).toBeGreaterThanOrEqual(m.wrapLeft - 1);
+      if (m.sideLeft !== null) expect(m.right, 'el panel lateral no tapa nodos').toBeLessThanOrEqual(m.sideLeft + 1);
+      expect(m.minText).toBeGreaterThanOrEqual(10.5);
+      await saveDocShot(page, browserName, `${SHOTS}/dl-d-g1-grafo-${side ? 'panel-abierto' : 'panel-cerrado'}-720p.png`);
+    });
+  }
+
+  test('G2: la leyenda fluye en varias líneas y queda completa dentro de la ventana', async ({ page, browserName }) => {
+    await open(page, chapterSetup(3, END));
+    const legend = page.getByTestId('legend');
+    await legend.scrollIntoViewIfNeeded();
+    const m = await legend.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const kids = [...el.querySelectorAll('*')].map((k) => k.getBoundingClientRect()).filter((k) => k.width > 0);
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, kidsRight: Math.max(...kids.map((k) => k.right)), over: el.scrollWidth - el.clientWidth, overY: el.scrollHeight - el.clientHeight, vh: window.innerHeight, vw: window.innerWidth };
+    });
+    expect(m.over).toBeLessThanOrEqual(1);
+    expect(m.overY).toBeLessThanOrEqual(1);
+    expect(m.kidsRight).toBeLessThanOrEqual(m.right + 1);
+    expect(m.right).toBeLessThanOrEqual(m.vw);
+    expect(m.bottom).toBeLessThanOrEqual(m.vh + 1);
+    await expect(legend).toContainText('Pendiente');
+    await saveDocShot(page, browserName, `${SHOTS}/dl-d-g2-leyenda-720p.png`);
+  });
+});

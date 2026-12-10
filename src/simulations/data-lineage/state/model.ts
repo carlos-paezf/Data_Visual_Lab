@@ -9,10 +9,10 @@
  *  - Todo valor de celda pasa por `resolveValue` del dominio con el rol vigente.
  */
 import {
-  DATASET_KIND_OF, formatRecordId, formatTableId, isDatasetId, lookupOf, resolveValue, rowKeys,
+  DATASET_IDS, DATASET_KIND_OF, REASON_ES, STATUS_ES, formatColumnId, formatRecordId, formatTableId, isDatasetId, lookupOf, resolveValue, rowKeys,
   type CellRef, type CellState, type Classification, type Disposition, type DatasetId, type EdgeKind, type EdgeRole, type LineageEdge, type LinkStatus, type NodeId, type Reconstruction, type Role, type ValueView,
 } from '../domain';
-import { NODE_TONE_LABEL, shortName, type NodeTone } from '../content/format';
+import { bearsValue, NODE_TONE_LABEL, qual, shortName, transformationLabel, type NodeTone } from '../content/format';
 import { edgeSeq, lineage, nodeTone, type TraceRun } from './runs';
 
 export type Direction = 'upstream' | 'downstream';
@@ -396,13 +396,17 @@ export interface RelatedRow {
 }
 
 export const CELL_COLUMN = 'total_cop';
+/** Columna de Gold que cuenta ventas (COUNT): depende de la pertenencia de las filas, no de sus importes. */
+export const COUNT_COLUMN = 'n_ventas';
 
 export function cellChoices(t: TraceRun): CellChoice[] {
   const lk = lookupOf(t.run);
   const gold = lk.latest.get('gold.ventas_ciudad');
   const cities = gold ? rowKeys(t.run, gold) : [];
+  const count = gold?.schema.includes(COUNT_COLUMN) === true;
   return [
     ...cities.map((c) => ({ dataset: 'gold.ventas_ciudad' as DatasetId, rowKey: c, column: CELL_COLUMN, label: `Gold · ${c}` })),
+    ...(count ? cities.map((c) => ({ dataset: 'gold.ventas_ciudad' as DatasetId, rowKey: c, column: COUNT_COLUMN, label: `Gold · ${c} · número de ventas` })) : []),
     ...(lk.latest.has('ind.total_ventas') ? [{ dataset: 'ind.total_ventas' as DatasetId, rowKey: '*', column: CELL_COLUMN, label: 'Indicador · total de ventas' }] : []),
   ];
 }
@@ -546,4 +550,202 @@ export function nodeMetadata(t: TraceRun, id: string, position: number): NodeMet
       ops: producer.ops.map((o) => ({ opId: o.opId, op: o.op, rowsIn: o.inputRows, rowsOut: o.outputRows })),
     } : null,
   };
+}
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Explorador de columnas (capítulos 4, 6 y 8)                                                                        */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export interface ColumnSelection { readonly dataset: DatasetId; readonly column: string }
+export interface ColumnChoice { readonly dataset: DatasetId; readonly columns: readonly string[] }
+
+/** Arista entre columnas con la transformación que expresa y si transporta valor. */
+export interface ColumnEdgeRow {
+  readonly id: string;
+  /** Nombres calificados sin prefijo: `raw.transacciones.importe_cop`. */
+  readonly from: string;
+  readonly to: string;
+  readonly kind: EdgeKind;
+  readonly role: EdgeRole;
+  /** Copia, renombre, cálculo, agregado, clave, clave de grupo o filtro. */
+  readonly transformation: string;
+  readonly bearsValue: boolean;
+  readonly status: LinkStatus;
+}
+export interface ColumnHop extends ColumnEdgeRow { readonly depth: number }
+export interface ColumnChain {
+  readonly hops: readonly ColumnHop[];
+  readonly nodes: number;
+  /** Columnas en el extremo del recorrido: las fuentes (ascendente) o los últimos consumidores (descendente). */
+  readonly ends: readonly string[];
+}
+export interface ColumnOverviewRow { readonly column: string; readonly classification: Classification; readonly incoming: readonly ColumnEdgeRow[] }
+/** Dependencia de TABLA de entrada del dataset elegido (la regla de validación es una de ellas). */
+export interface TableDep { readonly id: string; readonly from: string; readonly to: string; readonly kind: EdgeKind; readonly role: EdgeRole; readonly transformation: string; readonly bearsValue: boolean; readonly status: LinkStatus }
+
+export interface ColumnsModel {
+  readonly status: 'ok' | 'pending' | 'invalid';
+  readonly reason: string | null;
+  readonly selection: ColumnSelection;
+  readonly position: number;
+  readonly choices: readonly ColumnChoice[];
+  readonly overview: readonly ColumnOverviewRow[];
+  readonly tableDeps: readonly TableDep[];
+  readonly incoming: readonly ColumnEdgeRow[];
+  readonly outgoing: readonly ColumnEdgeRow[];
+  readonly up: ColumnChain;
+  readonly down: ColumnChain;
+  /** Aristas de columna de los recorridos que aún no se emiten en esta posición. */
+  readonly pendingEdges: number;
+}
+
+const EMPTY_CHAIN: ColumnChain = { hops: [], nodes: 0, ends: [] };
+
+/** Columnas de cada dataset con versión (su última versión). */
+export function columnChoices(t: TraceRun): ColumnChoice[] {
+  const lk = lookupOf(t.run);
+  return DATASET_IDS.flatMap((dataset) => {
+    const v = lk.latest.get(dataset);
+    return v && v.schema.length > 0 ? [{ dataset, columns: [...v.schema] }] : [];
+  });
+}
+
+const colNode = (s: ColumnSelection): string => formatColumnId(s.dataset, s.column) as string;
+const toRow = (e: LineageEdge): ColumnEdgeRow => ({
+  id: e.id, from: qual(e.from), to: qual(e.to), kind: e.kind, role: e.role, transformation: transformationLabel(e.kind, e.role), bearsValue: bearsValue(e.kind), status: e.status,
+});
+
+export function columnsModel(t: TraceRun, selection: ColumnSelection, role: Role, position: number): ColumnsModel {
+  const at = Math.max(0, Math.min(t.steps.length, Math.trunc(position)));
+  const choices = columnChoices(t);
+  const base = { selection, position: at, choices, overview: [], tableDeps: [], incoming: [], outgoing: [], up: EMPTY_CHAIN, down: EMPTY_CHAIN, pendingEdges: 0 };
+  const choice = choices.find((c) => c.dataset === selection.dataset);
+  const v = lookupOf(t.run).latest.get(selection.dataset);
+  if (!choice || !v || !choice.columns.includes(selection.column)) return { ...base, status: 'invalid', reason: 'la columna elegida no existe en esta ejecución' };
+  const born = DATASET_KIND_OF[selection.dataset] === 'source' ? 0 : t.replay.findIndex((s) => s.versions.includes(`${v.dataset}@${v.version}`));
+  if (born < 0 || at < born) return { ...base, status: 'pending', reason: `${v.dataset} v${v.version} se crea en el paso ${born < 0 ? '—' : born}` };
+  let pending = 0;
+  const visible = (e: LineageEdge): boolean => {
+    if (edgeSeq(t, e) <= at) return true;
+    pending++;
+    return false;
+  };
+  const direct = (dataset: DatasetId, column: string): ColumnEdgeRow[] => {
+    const r = lineage(t, { kind: 'upstream', from: formatColumnId(dataset, column), levels: ['column'], maxDepth: 1 }, role);
+    return r.status === 'ok' ? r.data.edges.filter((e) => e.to === formatColumnId(dataset, column)).filter((e) => edgeSeq(t, e) <= at).map(toRow).sort((a, b) => (a.id < b.id ? -1 : 1)) : [];
+  };
+  const overview: ColumnOverviewRow[] = v.schema.map((column) => ({ column, classification: v.classification[column] ?? 'internal', incoming: direct(selection.dataset, column) }));
+  const node = colNode(selection);
+
+  const chain = (dir: 'upstream' | 'downstream'): { chain: ColumnChain; edges: LineageEdge[] } => {
+    const r = lineage(t, { kind: dir, from: node as NodeId, levels: ['column'] }, role);
+    if (r.status !== 'ok') return { chain: EMPTY_CHAIN, edges: [] };
+    const depthOf = new Map(r.data.reached.map((x) => [x.node.id as string, x.depth]));
+    const seen = r.data.edges.filter(visible);
+    const hops: ColumnHop[] = seen.map((e) => ({ ...toRow(e), depth: depthOf.get(dir === 'upstream' ? e.from : e.to) ?? 1 })).sort((a, b) => a.depth - b.depth || (a.id < b.id ? -1 : 1));
+    const nearEnd = dir === 'upstream' ? 'from' : 'to';
+    const farEnd = dir === 'upstream' ? 'to' : 'from';
+    const hasMore = new Set(seen.map((e) => e[farEnd] as string));
+    const ends = [...new Set(seen.map((e) => e[nearEnd] as string))].filter((id) => !hasMore.has(id)).map(qual).sort();
+    return { chain: { hops, nodes: new Set(seen.flatMap((e) => [e.from, e.to])).size, ends }, edges: seen };
+  };
+  const up = chain('upstream');
+  const down = chain('downstream');
+
+  const tbl = formatTableId(selection.dataset) as string;
+  const td = isGraphNode(t, tbl) ? lineage(t, { kind: 'upstream', from: tbl as NodeId, levels: ['table'], maxDepth: 1 }, role) : null;
+  const tableDeps: TableDep[] = td && td.status === 'ok'
+    ? td.data.edges.filter((e) => e.to === tbl && edgeSeq(t, e) <= at).map((e) => ({ id: e.id as string, from: qual(e.from), to: qual(e.to), kind: e.kind, role: e.role, transformation: transformationLabel(e.kind, e.role), bearsValue: bearsValue(e.kind), status: e.status })).sort((a, b) => (a.id < b.id ? -1 : 1))
+    : [];
+
+  return {
+    status: 'ok', reason: null, selection, position: at, choices, overview, tableDeps,
+    incoming: overview.find((o) => o.column === selection.column)?.incoming ?? [],
+    outgoing: down.chain.hops.filter((h) => h.depth === 1),
+    up: up.chain, down: down.chain, pendingEdges: pending,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Procesos y ejecuciones (capítulo 9)                                                                                */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+export interface RunSelection { readonly runId: string }
+export type RunState = 'pendiente' | 'en curso' | 'terminada';
+export interface RunRow {
+  readonly runId: string;
+  readonly process: string;
+  readonly epoch: number;
+  /** Estado final registrado por el motor, en español (`exitosa`, `fallida`, `omitida`). */
+  readonly status: string;
+  /** Motivo registrado cuando la ejecución se omitió o falló (en español), o 
+ull. */
+  readonly reason: string | null;
+  /** Dónde está la reproducción respecto de la ejecución. */
+  readonly state: RunState;
+  readonly startedAt: number;
+  readonly finishedAt: number;
+  readonly inputs: readonly string[];
+  readonly outputs: readonly string[];
+  readonly ops: readonly { readonly opId: string; readonly op: string; readonly rowsIn: number; readonly rowsOut: number }[];
+  readonly evidence: boolean;
+}
+export interface ExecutionEdge {
+  readonly id: string;
+  readonly role: 'consumed' | 'produced';
+  /** `ver:` o `run:` en lenguaje corriente: «crm.clientes v1», «ejecución R1». */
+  readonly from: string;
+  readonly to: string;
+  readonly status: LinkStatus;
+}
+export interface RunsModel {
+  readonly status: 'ok' | 'invalid';
+  readonly reason: string | null;
+  readonly selection: RunSelection;
+  readonly position: number;
+  readonly choices: readonly string[];
+  readonly rows: readonly RunRow[];
+  readonly selected: RunRow | null;
+  /** Aristas `execution` de la ejecución elegida visibles en esta posición. */
+  readonly edges: readonly ExecutionEdge[];
+  /** Nodos `ver:` distintos que tocan las ejecuciones ya iniciadas. */
+  readonly versionNodes: number;
+  readonly counts: { readonly runs: number; readonly started: number; readonly ended: number };
+}
+
+const versionLabel = (id: string): string => {
+  const m = /^ver:(.+)@(\d+)$/.exec(id);
+  return m ? `${m[1]} v${m[2]}` : id.startsWith('run:') ? `ejecución ${id.slice(4)}` : id;
+};
+
+export function runChoices(t: TraceRun): string[] { return t.run.runs.map((r) => r.runId as string); }
+
+export function runsModel(t: TraceRun, selection: RunSelection, role: Role, position: number): RunsModel {
+  const at = Math.max(0, Math.min(t.steps.length, Math.trunc(position)));
+  const state = t.replay[at];
+  const choices = runChoices(t);
+  const rows: RunRow[] = t.run.runs.map((r) => ({
+    runId: r.runId, process: r.processId, epoch: r.epoch, status: STATUS_ES[r.status] ?? r.status, reason: r.reason ? (REASON_ES[r.reason] ?? r.reason) : null,
+    state: state.runsEnded.includes(r.runId) ? 'terminada' : state.runsStarted.includes(r.runId) ? 'en curso' : 'pendiente',
+    startedAt: r.startedAt, finishedAt: r.finishedAt,
+    inputs: r.inputs.map((i) => `${i.dataset} v${i.version}`), outputs: r.outputs.map((o) => `${o.dataset} v${o.version}`),
+    ops: r.ops.map((o) => ({ opId: o.opId, op: o.op, rowsIn: o.inputRows, rowsOut: o.outputRows })), evidence: r.evidencePresent,
+  }));
+  const base = { selection, position: at, choices, rows, selected: null, edges: [], versionNodes: 0, counts: { runs: rows.length, started: state.runsStarted.length, ended: state.runsEnded.length } };
+  const row = rows.find((r) => r.runId === selection.runId);
+  if (!row) return { ...base, status: 'invalid', reason: 'la ejecución elegida no existe en esta ejecución del motor' };
+  const node = `run:${row.runId}` as NodeId;
+  const edgeMap = new Map<string, LineageEdge>();
+  for (const dir of ['upstream', 'downstream'] as const) {
+    const r = lineage(t, { kind: dir, from: node, levels: ['run'], maxDepth: 1 }, role);
+    if (r.status === 'ok') for (const e of r.data.edges) if (e.kind === 'execution') edgeMap.set(e.id, e);
+  }
+  const started = state.runsStarted.includes(row.runId as never);
+  const edges: ExecutionEdge[] = [...edgeMap.values()].filter((e) => {
+    if (e.role === 'consumed') return started;
+    const m = /^ver:(.+)@(\d+)$/.exec(e.to);
+    return m !== null && state.versions.includes(`${m[1]}@${m[2]}`);
+  }).map((e) => ({ id: e.id as string, role: e.role as 'consumed' | 'produced', from: versionLabel(e.from), to: versionLabel(e.to), status: e.status })).sort((a, b) => (a.role === b.role ? (a.id < b.id ? -1 : 1) : a.role === 'consumed' ? -1 : 1));
+  const touched = new Set<string>();
+  for (const r of t.run.runs) if (state.runsStarted.includes(r.runId)) for (const v of [...r.inputs, ...r.outputs]) touched.add(`${v.dataset}@${v.version}`);
+  return { ...base, status: 'ok', reason: null, selected: row, edges, versionNodes: touched.size };
 }

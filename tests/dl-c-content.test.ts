@@ -3,7 +3,7 @@ import { CHAPTER_MODULES, CHAPTERS } from '../src/simulations/data-lineage/conte
 import { ELEMENT_KEYS, concealedKeys, QUESTIONS } from '../src/simulations/data-lineage/content/questions';
 import { TEACHER_GUIDE } from '../src/simulations/data-lineage/content/teacherGuide';
 import { STAGE_IDS } from '../src/simulations/data-lineage/content/stages';
-import { DATASET_KIND_OF, formatTableId, getGraphIndex, queryLineage, runPipeline, scenarioConfig, type DatasetId, type NodeId } from '../src/simulations/data-lineage/domain';
+import { DATASET_KIND_OF, INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED, formatTableId, getGraphIndex, queryLineage, runPipeline, scenarioConfig, type DatasetId, type NodeId, type ScenarioId } from '../src/simulations/data-lineage/domain';
 import { fmtInt } from '../src/simulations/data-lineage/content/format';
 import { traceFacts } from '../src/simulations/data-lineage/state/facts';
 import { buildView } from '../src/simulations/data-lineage/state/view';
@@ -14,9 +14,9 @@ if (S0Result.status !== 'ok') throw new Error('S0 no se ejecutó');
 const S0 = S0Result.run;
 const tbl = (d: string) => formatTableId(d as DatasetId) as NodeId;
 
-describe('dl-c: contenido de los capítulos 1 a 3', () => {
-  it('hay tres capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3]);
+describe('dl-c: contenido de los capítulos 1 a 9', () => {
+  it('hay nueve capítulos con ≤ 2 conceptos núcleo, términos existentes en el glosario y guía docente', () => {
+    expect(CHAPTERS.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     for (const c of CHAPTERS) {
       expect(c.terms.core.length, `capítulo ${c.id}`).toBeLessThanOrEqual(2);
       expect(c.terms.core.length).toBeGreaterThan(0);
@@ -129,3 +129,186 @@ describe('dl-c: contenido de los capítulos 1 a 3', () => {
     expect(STATUS_ES.failed).toBe('fallida');
     expect(STATUS_ES.skipped).toBe('omitida');
   });});
+
+
+describe('dl-c: capítulos 4 a 9 (Incremento D, tramo 1)', () => {
+
+  it('cada capítulo nuevo tiene ≥ 3 preguntas con su guía, a lo sumo 2 conceptos nuevos y variantes con selecciones válidas', async () => {
+    const { DL_TERMS } = await import('../src/shared/glossary/dl');
+    const { traceRunFor } = await import('../src/simulations/data-lineage/state/runs');
+    const { columnChoices, runChoices } = await import('../src/simulations/data-lineage/state/model');
+    const dlIds = new Set(DL_TERMS.map((t) => t.id));
+    for (const m of CHAPTER_MODULES.filter((x) => x.chapter.id >= 4)) {
+      const c = m.chapter;
+      expect(m.questions.length, `capítulo ${c.id}`).toBeGreaterThanOrEqual(3);
+      expect(new Set(m.questions.map((x) => x.id)).size).toBe(m.questions.length);
+      for (const x of m.questions) expect(x.chapter).toBe(c.id);
+      expect(m.guide.steps.length).toBeGreaterThan(2);
+      expect(m.guide.assess.length).toBeGreaterThan(0);
+      const fresh = [...c.terms.core, ...c.terms.support].filter((id) => dlIds.has(id) && !['data-lineage', 'provenance', 'metadata', 'metadata-catalog', 'lineage-graph', 'lineage-confidence', 'data-product', 'data-classification', 'data-masking', 'upstream-lineage', 'downstream-lineage'].includes(id));
+      expect(c.terms.core.length).toBeLessThanOrEqual(2);
+      // Conceptos nuevos del capítulo = términos de su archivo del glosario.
+      const own = DL_TERMS.filter((t) => fresh.includes(t.id) && c.terms.core.includes(t.id));
+      expect(own.length, `capítulo ${c.id}: núcleo nuevo`).toBeLessThanOrEqual(2);
+      for (const v of c.variants) {
+        const t = traceRunFor(v.scenario);
+        if (c.stages.includes('columns')) expect(columnChoices(t).some((x) => x.dataset === v.column?.dataset && x.columns.includes(v.column.column)), `${c.id}/${v.id} columna`).toBe(true);
+        if (c.stages.includes('runs')) expect(runChoices(t), `${c.id}/${v.id} ejecución`).toContain(v.run);
+        expect(v.note.length).toBeGreaterThan(40);
+      }
+    }
+    const NEW = ['value-dependency', 'informative-evidence', 'control-dependency', 'filter-dependency', 'integration-dependency', 'contribution', 'process-execution', 'dataset-version'];
+    for (const [n, expected] of [[4, 1], [5, 1], [6, 2], [7, 1], [8, 1], [9, 1]] as const) {
+      const c = CHAPTERS.find((x) => x.id === n)!;
+      const nuevos = c.terms.core.filter((id) => NEW.includes(id));
+      expect(nuevos.length, `capítulo ${n}`).toBe(expected);
+    }
+    expect(CHAPTERS.length).toBe(9);
+  });
+
+  it('capítulo 4: las transformaciones de columna del texto son las aristas de columna del motor', () => {
+    const idx = getGraphIndex(S0).structural;
+    const edge = (from: string, to: string, kind: string, role: string) => idx.edges.some((e) => e.level === 'column' && e.from === `col:${from}` && e.to === `col:${to}` && e.kind === kind && e.role === role);
+    expect(edge('dedup.transacciones.cliente', 'silver.ventas.cliente_id', 'value', 'rename')).toBe(true);
+    expect(edge('dedup.transacciones.fecha', 'silver.ventas.mes', 'value', 'compute')).toBe(true);
+    expect(edge('raw.clientes.cliente', 'silver.ventas.cliente_id', 'integration', 'join-key')).toBe(true);
+    expect(edge('silver.ventas.ciudad', 'gold.ventas_ciudad.total_cop', 'integration', 'group-key')).toBe(true);
+    expect(edge('raw.transacciones.importe_cop', 'val.transacciones.importe_cop', 'filter', 'predicate')).toBe(true);
+    const c = CHAPTERS[3];
+    const text = c.conclusion({ variant: c.variants[0], facts: traceFacts('S0') });
+    expect(text).toContain('cliente_id se obtiene por renombre de dedup.transacciones.cliente');
+    expect(text).toContain('mes se calcula a partir de dedup.transacciones.fecha');
+    expect(text).toContain('5 columnas son copias directas de 7');
+    expect(text).toContain('ventas.transacciones.importe_cop');
+    expect(text).toContain('crm.clientes.ciudad');
+    const q42 = QUESTIONS.find((x) => x.id === 'q4-2')!;
+    expect(q42.answer).toContain('3 aristas desde 2 columnas');
+    expect(q42.answer).toContain('solo 1 transporta valor (renombre)');
+  });
+
+  it('capítulo 5: Bogotá = 175.000 ← T001 + T003 y la evidencia aparte son T004 y la segunda T001', () => {
+    const q = queryLineage(S0, { kind: 'contributions', cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'total_cop' } }, { role: 'analista' });
+    expect(q.status).toBe('ok');
+    if (q.status !== 'ok') return;
+    expect(q.data.value).toEqual({ kind: 'value', value: 175000 });
+    expect(q.data.contributions.map((x) => `${x.source.key}:${x.value}`).sort()).toEqual(['T001:100000', 'T003:75000']);
+    const a1 = QUESTIONS.find((x) => x.id === 'q5-1')!.answer;
+    expect(a1).toContain('T001 (100.000)');
+    expect(a1).toContain('T003 (75.000)');
+    expect(a1).toContain('175.000');
+    const a2 = QUESTIONS.find((x) => x.id === 'q5-2')!.answer;
+    expect(a2).toContain('T004');
+    expect(a2).toContain('importe-positivo@1');
+    expect(a2).toContain('T001#2');
+    expect(a2).not.toContain('T006');
+    const concl = CHAPTERS[4].conclusion({ variant: CHAPTERS[4].variants[0], facts: traceFacts('S0') });
+    expect(concl).toContain('175.000');
+    expect(concl).toContain('280.000');
+  });
+
+  it('capítulo 6: la regla es control y no aporta valor; importe_cop llega por una copia y un predicado', () => {
+    const up = queryLineage(S0, { kind: 'upstream', from: tbl('val.transacciones'), levels: ['table'], maxDepth: 1 }, { role: 'analista' });
+    expect(up.status).toBe('ok');
+    if (up.status !== 'ok') return;
+    const control = up.data.edges.filter((e) => e.kind === 'control');
+    expect(control.map((e) => `${e.from}:${e.role}`)).toEqual(['rule:importe-positivo@1:rule']);
+    const col = queryLineage(S0, { kind: 'upstream', from: 'col:val.transacciones.importe_cop' as NodeId, levels: ['column'], maxDepth: 1 }, { role: 'analista' });
+    expect(col.status).toBe('ok');
+    if (col.status !== 'ok') return;
+    expect(col.data.edges.map((e) => `${e.kind}/${e.role}`).sort()).toEqual(['filter/predicate', 'value/copy']);
+    const a2 = QUESTIONS.find((x) => x.id === 'q6-2')!.answer;
+    expect(a2).toContain('1 transporta valor de 2 (copia)');
+    const e4 = runPipeline(scenarioConfig('E4'));
+    expect(e4.status).toBe('ok');
+    if (e4.status !== 'ok') return;
+    const rules = e4.run.emitted.nodes.filter((n) => n.id.startsWith('rule:')).map((n) => n.id).sort();
+    expect(rules).toEqual(['rule:importe-positivo@1', 'rule:importe-positivo@2']);
+    const a3 = QUESTIONS.find((x) => x.id === 'q6-3')!.answer;
+    expect(a3).toContain('importe-positivo@1 y importe-positivo@2');
+  });
+
+  it('capítulo 7: las cifras del incidente 4, su recuperación y la variante contradictoria salen del motor', () => {
+    const cell = (cfg: Parameters<typeof runPipeline>[0], dataset: DatasetId, rowKey: string) => {
+      const r = runPipeline(cfg);
+      if (r.status !== 'ok') throw new Error('rechazado');
+      const q = queryLineage(r.run, { kind: 'contributions', cell: { dataset, rowKey, column: 'total_cop' } }, { role: 'analista' });
+      if (q.status !== 'ok') throw new Error(q.reason);
+      return q.data;
+    };
+    const dup = cell(INCIDENT4_JOIN_DUPLICATION, 'gold.ventas_ciudad', 'Bogotá');
+    expect(dup.value).toEqual({ kind: 'value', value: 275000 });
+    expect(dup.distinctSources).toBe(2);
+    expect(dup.contributions.reduce((a, c) => a + c.multiplicity, 0)).toBe(3);
+    expect(cell(INCIDENT4_RECOVERED, 'gold.ventas_ciudad', 'Bogotá').value).toEqual({ kind: 'value', value: 175000 });
+    expect(cell(INCIDENT4_RECOVERED, 'ind.total_ventas', '*').value).toEqual({ kind: 'value', value: 280000 });
+    expect(cell(INCIDENT4_CONFLICTING, 'gold.ventas_ciudad', 'Medellín').value).toEqual({ kind: 'value', value: 150000 });
+    const a1 = QUESTIONS.find((x) => x.id === 'q7-1')!.answer;
+    expect(a1).toContain('2 contribuyentes distintos y 3 aportes');
+    expect(a1).toContain('275.000');
+    expect(a1).toContain('175.000');
+    expect(QUESTIONS.find((x) => x.id === 'q7-2')!.answer).toContain('dedup.clientes');
+    const a3 = QUESTIONS.find((x) => x.id === 'q7-3')!.answer;
+    expect(a3).toContain('150.000');
+    expect(a3).toContain('380.000');
+    expect(a3).toContain('280.000');
+  });
+
+  it('capítulo 8: el total es la suma de sus contribuciones y n_ventas no cambia con E8', () => {
+    const total = (id: 'S0' | 'E8', rowKey: string, dataset: DatasetId, column: string) => {
+      const r = runPipeline(scenarioConfig(id));
+      if (r.status !== 'ok') throw new Error('rechazado');
+      const q = queryLineage(r.run, { kind: 'contributions', cell: { dataset, rowKey, column } }, { role: 'analista' });
+      if (q.status !== 'ok') throw new Error(q.reason);
+      return q.data;
+    };
+    const t0 = total('S0', '*', 'ind.total_ventas', 'total_cop');
+    expect(t0.value).toEqual({ kind: 'value', value: 280000 });
+    expect(t0.contributions.reduce((a, c) => a + c.value * c.multiplicity, 0)).toBe(280000);
+    expect(total('E8', '*', 'ind.total_ventas', 'total_cop').value).toEqual({ kind: 'value', value: 775000 });
+    expect(total('S0', 'Cali', 'gold.ventas_ciudad', 'n_ventas').value).toEqual({ kind: 'value', value: 1 });
+    expect(total('E8', 'Cali', 'gold.ventas_ciudad', 'n_ventas').value).toEqual({ kind: 'value', value: 1 });
+    expect(total('S0', 'Bogotá', 'gold.ventas_ciudad', 'n_ventas').value).toEqual({ kind: 'value', value: 2 });
+    const a1 = QUESTIONS.find((x) => x.id === 'q8-1')!.answer;
+    expect(a1).toContain('4 contribuyentes distintos');
+    expect(a1).toContain('280.000');
+    const a3 = QUESTIONS.find((x) => x.id === 'q8-3')!.answer;
+    expect(a3).toContain('775.000');
+    const a2 = QUESTIONS.find((x) => x.id === 'q8-2')!.answer;
+    expect(a2).toContain('silver.ventas.txn');
+    expect(a2).toContain('silver.ventas.ciudad');
+    expect(a2).not.toContain('depende de silver.ventas.importe_cop');
+  });
+
+  it('capítulo 9: las ejecuciones, sus versiones y su evidencia salen de los registros del motor', () => {
+    const run = (id: ScenarioId) => { const r = runPipeline(scenarioConfig(id)); if (r.status !== 'ok') throw new Error('rechazado'); return r.run; };
+    const s0 = run('S0');
+    const r5 = s0.runs.find((r) => r.runId === 'R5')!;
+    expect(r5.processId).toBe('integrate');
+    expect(r5.inputs.map((i) => `${i.dataset} v${i.version}`)).toEqual(['dedup.transacciones v1', 'raw.clientes v1']);
+    expect(r5.outputs.map((i) => `${i.dataset} v${i.version}`)).toEqual(['silver.ventas v1']);
+    const a1 = QUESTIONS.find((x) => x.id === 'q9-1')!.answer;
+    expect(a1).toContain('R5 (integrate)');
+    expect(a1).toContain('dedup.transacciones v1 y raw.clientes v1');
+    expect(a1).toContain('2 aristas «consumida» y 1 «producida»');
+    const e7 = run('E7');
+    expect(e7.runs.find((r) => r.runId === 'R9')?.status).toBe('skipped');
+    const r13 = e7.runs.find((r) => r.runId === 'R13')!;
+    expect(r13.inputs.map((i) => `${i.dataset} v${i.version}`)).toContain('raw.clientes v1');
+    const a2 = QUESTIONS.find((x) => x.id === 'q9-2')!.answer;
+    expect(a2).toContain('omitida');
+    expect(a2).toContain('raw.clientes v1');
+    expect(run('E6').runs.find((r) => r.runId === 'R5')?.evidencePresent).toBe(false);
+    expect(QUESTIONS.find((x) => x.id === 'q9-3')!.answer).toContain('3 aristas de ejecución aparecen como declaradas');
+  });
+
+  it('ningún texto de los capítulos 4 a 9 muestra estados ni roles del motor como códigos', () => {
+    const FORBIDDEN = /succeeded|failed|skipped|rejected-by|duplicate-of|orphan-of|join-key|group-key|\bpredicate\b|\bconsumed\b|\bproduced\b/i;
+    for (const m of CHAPTER_MODULES.filter((x) => x.chapter.id >= 4)) {
+      const c = m.chapter;
+      const surfaces = [c.objective, c.guide, c.intro, ...c.limitations, ...c.notes, ...m.guide.steps, ...m.guide.discuss, ...m.guide.pitfalls, ...m.guide.assess, ...m.guide.prepare,
+        ...c.variants.flatMap((v) => [v.label, v.note, c.conclusion({ variant: v, facts: traceFacts(v.scenario) })]),
+        ...m.questions.flatMap((x) => [x.prompt, x.objective, x.context, x.demo, x.answer, x.why, ...x.misconceptions])];
+      for (const s of surfaces) expect(s, `capítulo ${c.id}: ${s.slice(0, 50)}`).not.toMatch(FORBIDDEN);
+    }
+  });
+});

@@ -12,6 +12,8 @@ export interface StageMeta {
 export const STAGE_REGISTRY = {
   graph: { label: 'Grafo de linaje', hint: 'Grafo de tablas con recorrido ascendente o descendente y estado de confirmación de cada arista' },
   records: { label: 'Inspector de registros', hint: 'Una fila: valores según el rol, disposición y evidencia de la ejecución' },
+  columns: { label: 'Explorador de columnas', hint: 'Una columna, las columnas de las que sale y la transformación de cada arista: copia, renombre, cálculo, clave, filtro, agregado' },
+  runs: { label: 'Línea de tiempo de ejecuciones', hint: 'Ejecuciones de los procesos, sus versiones de entrada y de salida y las aristas de ejecución' },
   contributions: { label: 'Contribuciones', hint: 'Una celda de Gold o de un indicador y las filas de origen que la forman' },
 } as const satisfies Record<string, StageMeta>;
 

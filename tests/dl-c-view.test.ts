@@ -3,9 +3,10 @@ import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
 import { queryLineage, type NodeId } from '../src/simulations/data-lineage/domain';
 import { buildView, type ViewSelection } from '../src/simulations/data-lineage/state/view';
 import { lineage, traceRunFor } from '../src/simulations/data-lineage/state/runs';
-import { consumerNodes } from '../src/simulations/data-lineage/state/model';
+import { consumerNodes, cellChoices, columnChoices, runChoices } from '../src/simulations/data-lineage/state/model';
+import { nameLines } from '../src/simulations/data-lineage/components/graph/LineageCanvas';
 
-const selOf = (v: (typeof CHAPTERS)[number]['variants'][number], role: ViewSelection['role'] = 'analista'): ViewSelection => ({ role, graph: v.graph, record: v.record, cell: v.cell, edge: null });
+const selOf = (v: (typeof CHAPTERS)[number]['variants'][number], role: ViewSelection['role'] = 'analista'): ViewSelection => ({ role, graph: v.graph, record: v.record, cell: v.cell, edge: null, column: v.column, run: v.run });
 const plain = (x: unknown) => JSON.stringify(x, (_k, val) => (val instanceof Map ? [...val] : val instanceof Set ? [...val] : val));
 
 describe('dl-c: modelo de vista (I9, I15)', () => {
@@ -148,4 +149,91 @@ describe('dl-c: modelo de vista (I9, I15)', () => {
     expect(rel('Medellín')).toEqual([]);
     const total = buildView(c.id, v.id, selOf(v), Number.MAX_SAFE_INTEGER).contributions!;
     expect(total.cell.rowKey).toBe('Bogotá');
+  });
+});
+
+
+describe('dl-c: capítulos 4 a 9 (modelos de columnas, ejecuciones y celdas)', () => {
+  const view = (cid: number, vid: string, pos = Number.MAX_SAFE_INTEGER) => {
+    const c = CHAPTERS.find((x) => x.id === cid)!;
+    const v = c.variants.find((x) => x.id === vid)!;
+    return buildView(c.id, v.id, selOf(v), pos);
+  };
+
+  it('I15: las aristas del explorador de columnas son las del resultado del dominio', () => {
+    const t = traceRunFor('S0');
+    const m = view(4, 'silver').columns!;
+    expect(m.status).toBe('ok');
+    const direct = queryLineage(t.run, { kind: 'upstream', from: 'col:silver.ventas.cliente_id' as NodeId, levels: ['column'], maxDepth: 1 }, { role: 'analista' });
+    expect(direct.status).toBe('ok');
+    if (direct.status !== 'ok') return;
+    expect(m.incoming.map((e) => e.id).sort()).toEqual(direct.data.edges.map((e) => e.id as string).sort());
+  });
+
+  it('el recorrido de total_cop de Gold llega a las columnas de origen y las claves de grupo no aportan valor', () => {
+    const m = view(4, 'gold').columns!;
+    expect(m.up.ends.length).toBeGreaterThan(0);
+    for (const h of m.up.hops) if (h.role === 'group-key' || h.kind === 'integration' || h.kind === 'filter') expect(h.bearsValue).toBe(false);
+  });
+
+  it('I9: avanzar paso a paso o saltar da el mismo modelo de columnas y de ejecuciones', () => {
+    for (const [cid, vid] of [[4, 'silver'], [6, 'validacion'], [8, 's0'], [9, 's0'], [9, 'e7'], [9, 'e6']] as const) {
+      const total = view(cid, vid, 0).total;
+      const walked: string[] = [];
+      for (let k = 0; k <= total; k++) { const v = view(cid, vid, k); walked.push(plain({ columns: v.columns, runs: v.runs, contributions: v.contributions })); }
+      for (const k of [total, Math.floor(total / 2), 0, Math.max(0, total - 1)]) {
+        const v = view(cid, vid, k);
+        expect(plain({ columns: v.columns, runs: v.runs, contributions: v.contributions }), `${cid}/${vid} paso ${k}`).toBe(walked[k]);
+      }
+    }
+  });
+
+  it('ejecuciones: las ejecuciones pasan de pendiente a terminada con la reproducción y E6 declara (no confirma) las aristas de la integración', () => {
+    const t0 = view(9, 's0', 0).runs!;
+    expect(t0.rows.every((r) => r.state === 'pendiente')).toBe(true);
+    const end = view(9, 's0').runs!;
+    expect(end.rows.every((r) => r.state === 'terminada')).toBe(true);
+    expect(end.edges.length).toBeGreaterThan(0);
+    const e6 = view(9, 'e6').runs!;
+    expect(e6.selected?.runId).toBe('R5');
+    expect(e6.edges).toHaveLength(3);
+    expect(e6.edges.every((e) => e.status === 'declared')).toBe(true);
+    const e7 = view(9, 'e7').runs!;
+    expect(e7.rows.find((r) => r.runId === 'R9')!.status).toBe('omitida');
+  });
+
+  it('cuenta de ventas: Gold ofrece celdas de n_ventas y su contribución por fila es la unidad', () => {
+    const t = traceRunFor('S0');
+    const cells = cellChoices(t);
+    const n = cells.filter((c) => c.column === 'n_ventas');
+    expect(n.length).toBeGreaterThan(0);
+    const c8 = CHAPTERS.find((x) => x.id === 8)!;
+    const v = c8.variants[0];
+    const m = buildView(8, v.id, { ...selOf(v), cell: { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'n_ventas' } }, Number.MAX_SAFE_INTEGER).contributions!;
+    expect(m.status).toBe('ok');
+    expect(m.items.every((i) => i.contribution === 1)).toBe(true);
+    expect(m.sum).toBe(m.items.reduce((s, i) => s + i.multiplicity, 0));
+  });
+
+  it('las opciones de columnas y ejecuciones de cada variante existen en su escenario', () => {
+    for (const c of CHAPTERS) for (const v of c.variants) {
+      const t = traceRunFor(v.scenario);
+      if (c.stages.includes('columns')) expect(columnChoices(t).some((x) => x.dataset === v.column!.dataset && x.columns.includes(v.column!.column))).toBe(true);
+      if (c.stages.includes('runs')) expect(runChoices(t)).toContain(v.run);
+    }
+  });
+
+  it('G1: ningún nombre de nodo del grafo necesita más de dos líneas en el ancho mínimo (11 caracteres)', () => {
+    const names = new Set<string>();
+    for (const c of CHAPTERS) for (const v of c.variants) {
+      if (!c.stages.includes('graph')) continue;
+      const g = buildView(c.id, v.id, { ...selOf(v), graph: { ...v.graph, depth: null } }, Number.MAX_SAFE_INTEGER).graph!;
+      for (const n of [...g.nodes, ...g.ghostNodes]) names.add(n.name);
+    }
+    expect(names.size).toBeGreaterThan(5);
+    for (const name of names) {
+      const lines = nameLines(name, 11);
+      expect(lines.length, `${name} → ${lines.join(' | ')}`).toBeLessThanOrEqual(2);
+      for (const l of lines) expect(l.length, `${name} → ${l}`).toBeLessThanOrEqual(11);
+    }
   });});

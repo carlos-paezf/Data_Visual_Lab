@@ -1,8 +1,8 @@
 import type { QuestionContent } from '../../../../shared/evaluation/contracts';
-import type { ScenarioId } from '../../domain';
 import type { ExperienceId } from '../../state/experiences';
+import type { TraceKey } from '../../state/runs';
 import type { TraceFacts } from '../../state/facts';
-import type { CellSelection, GraphSelection, RecordSelection } from '../../state/model';
+import type { CellSelection, ColumnSelection, GraphSelection, RecordSelection } from '../../state/model';
 import type { StageId } from '../stages';
 
 /** Vista del escenario: cada capítulo ofrece una o varias (pestañas). El tipo se deriva del registro `content/stages.ts`. */
@@ -14,10 +14,14 @@ export interface Variant {
   readonly label: string;
   /** Justificación: qué enseña esta variante que otra no enseña. */
   readonly note: string;
-  readonly scenario: ScenarioId;
+  readonly scenario: TraceKey;
   readonly graph: GraphSelection;
   readonly record: RecordSelection;
   readonly cell: CellSelection;
+  /** Columna con la que abre el explorador de columnas (por omisión, DEFAULT_COLUMN). */
+  readonly column?: ColumnSelection;
+  /** Ejecución con la que abre la línea de tiempo (por omisión, DEFAULT_RUN). */
+  readonly run?: string;
 }
 
 /** Cifras del motor para la variante activa (ejecuciones reales; nunca escritas a mano en la prosa). */
@@ -92,8 +96,26 @@ export const list = (items: readonly string[]): string => (items.length <= 1 ? (
 
 /** Selecciones por defecto de las vistas que un capítulo no personaliza. */
 export const DEFAULT_RECORD: RecordSelection = { dataset: 'ventas.transacciones', ordinal: 1 };
+export const DEFAULT_COLUMN: ColumnSelection = { dataset: 'silver.ventas', column: 'cliente_id' };
+export const DEFAULT_RUN = 'R5';
 export const DEFAULT_CELL: CellSelection = { dataset: 'gold.ventas_ciudad', rowKey: 'Bogotá', column: 'total_cop' };
 
 export const SYNTHETIC_LIMIT = 'Los datos son sintéticos (ventas en COP) y el pipeline es una simulación: no ejecuta SQL ni se conecta a ningún sistema, catálogo o producto de linaje real.';
 export const CONSTRUCTION_LIMIT = 'El linaje se emite por construcción, operación por operación: el simulador no analiza SQL ni código para descubrirlo, que es lo difícil en un sistema real.';
 export const REDACTION_LIMIT = 'La redacción por rol es pedagógica, no una medida de seguridad: los datos sintéticos viajan en el paquete de la aplicación.';
+
+/** Elementos de la vista de columnas y de la línea de tiempo (los comparten varios capítulos). */
+export const COLUMN_KEYS: Readonly<Record<string, string>> = {
+  'columns:overview': 'Evidencia · cómo se obtiene cada columna del dataset: columnas de entrada, transformación y estado',
+  'columns:chain': 'Evidencia · recorridos de la columna hacia las fuentes y hacia los consumidores',
+  'columns:roles': 'Conclusión · dependencias de tabla del dataset y si cada una aporta valor',
+  'columns:summary': 'Conclusión · recuento de columnas alcanzadas y de aristas aún no emitidas',
+};
+export const RUN_KEYS: Readonly<Record<string, string>> = {
+  'runs:timeline': 'Evidencia · ejecuciones con su proceso, situación, estado final y versiones leídas y producidas',
+  'runs:edges': 'Evidencia · aristas de ejecución (consumida y producida) de la ejecución elegida',
+  'runs:detail': 'Conclusión · operaciones de la ejecución y si dejó evidencia',
+  'runs:summary': 'Conclusión · recuento de ejecuciones iniciadas y terminadas',
+};
+/** Texto de un identificador de fila sin la aparición cuando la clave es única (`T003#1` → `T003`). */
+export const rowName = (identity: string): string => identity.replace(/#1$/, '');

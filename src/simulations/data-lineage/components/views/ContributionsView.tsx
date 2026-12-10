@@ -1,5 +1,6 @@
 import { fmtInt, plural } from '../../content/format';
 import type { Reconstruction } from '../../domain';
+import { COUNT_COLUMN } from '../../state/model';
 import { useDl } from '../../state/store';
 import { Masked, StatusBadge } from '../bits';
 import type { StageViewProps } from './types';
@@ -17,6 +18,7 @@ export function ContributionsView({ view, hidden }: StageViewProps) {
   const sel = useDl((s) => s.cell);
   const setCell = useDl((s) => s.setCell);
   if (!m) return null;
+  const isCount = sel.column === COUNT_COLUMN;
   const key = `${sel.dataset}|${sel.rowKey}|${sel.column}`;
   const value = m.value && m.value.kind === 'value' ? fmtInt(m.value.value) : m.value ? 'sin valor' : '—';
   return (
@@ -30,14 +32,14 @@ export function ContributionsView({ view, hidden }: StageViewProps) {
       </div>
       {m.status !== 'ok' ? <p className="muted" data-testid="contrib-pending">{m.reason ?? 'Todavía no hay valor para esta celda en este paso.'}</p> : (
         <>
-          <p className="dl-summary" data-testid="contrib-summary"><b>Valor de la celda:</b> {value} COP.{' '}
+          <p className="dl-summary" data-testid="contrib-summary"><b>Valor de la celda:</b> {value} {isCount ? 'ventas' : 'COP'}.{' '}
             {hidden.has('contrib:list') ? <Masked what="Aportes" /> : <>Tiene <b>{plural(m.distinct, 'contribuyente distinto', 'contribuyentes distintos')}</b> y <b>{plural(m.contributions, 'aporte', 'aportes')}</b>; suman {m.sum === null ? '—' : fmtInt(m.sum)}.</>}
           </p>
           <section className="dl-box" aria-label="Contribuyentes de la celda" data-testid="contrib-list">
             <h4>Contribuyentes</h4>
             {hidden.has('contrib:list') ? <Masked what="Contribuyentes" /> : (
               <table className="dl-table">
-                <thead><tr><th scope="col">Fila de origen</th><th scope="col">Importe</th><th scope="col">Multiplicidad</th><th scope="col">Aporte</th><th scope="col">Estado</th></tr></thead>
+                <thead><tr><th scope="col">Fila de origen</th><th scope="col">{isCount ? 'Cuenta' : 'Importe'}</th><th scope="col">Multiplicidad</th><th scope="col">Aporte</th><th scope="col">Estado</th></tr></thead>
                 <tbody>{m.items.map((i) => (
                   <tr key={`${i.dataset}-${i.ordinal}`}><th scope="row">{i.dataset} #{i.ordinal} ({i.identity})</th><td>{fmtInt(i.amount)}</td><td>×{i.multiplicity}</td><td>{fmtInt(i.contribution)}</td><td><StatusBadge status={i.status} /></td></tr>
                 ))}</tbody>

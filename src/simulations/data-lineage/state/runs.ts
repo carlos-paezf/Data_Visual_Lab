@@ -4,9 +4,21 @@
  * escenario; las consultas de linaje se memorizan por (escenario, consulta, rol) y salen ya redactadas por el dominio.
  */
 import {
-  DATASET_KIND_OF, getGraphIndex, layoutLayers, queryLineage, replayAll, runPipeline, scenarioConfig, buildSteps,
-  type DatasetKind, type LineageEdge, type LineageQuery, type LineageResult, type PipelineRun, type ReplayState, type ResultOf, type Role, type ScenarioId, type Step,
+  DATASET_KIND_OF, getGraphIndex, layoutLayers, queryLineage, replayAll, runPipeline, scenarioConfig, buildSteps, SCENARIO_IDS,
+  INCIDENT4_CONFLICTING, INCIDENT4_JOIN_DUPLICATION, INCIDENT4_RECOVERED,
+  type DatasetKind, type LineageEdge, type LineageQuery, type LineageResult, type PipelineConfig, type PipelineRun, type ReplayState, type ResultOf, type Role, type Step,
 } from '../domain';
+
+/**
+ * Ejecuciones que el módulo sabe construir: los escenarios S0 y E1–E8 y las tres configuraciones del incidente 4 (dimensión de CRM con la clave C01 repetida):
+ * I4 la inflada por el join, I4R la recuperada con dimensionDedupe y I4C la contradictoria (la fila repetida trae otra ciudad).
+ */
+export const TRACE_KEYS = [...SCENARIO_IDS, 'I4', 'I4R', 'I4C'] as const;
+export type TraceKey = (typeof TRACE_KEYS)[number];
+export const TRACE_TITLES: Readonly<Record<'I4' | 'I4R' | 'I4C', string>> = {
+  I4: 'Incidente 4 · C01 repetido en CRM', I4R: 'Incidente 4 · recuperación con dimensionDedupe', I4C: 'Incidente 4 · fila repetida contradictoria',
+};
+const configOf = (key: TraceKey): PipelineConfig => (key === 'I4' ? INCIDENT4_JOIN_DUPLICATION : key === 'I4R' ? INCIDENT4_RECOVERED : key === 'I4C' ? INCIDENT4_CONFLICTING : scenarioConfig(key));
 
 /** Disposición estable del grafo de tablas: no cambia con la selección, así que los nodos no saltan al ampliar el recorrido. */
 export interface GraphLayout {
@@ -20,7 +32,7 @@ export interface GraphLayout {
 }
 
 export interface TraceRun {
-  readonly scenario: ScenarioId;
+  readonly scenario: TraceKey;
   readonly run: PipelineRun;
   /** Un paso por evento de la traza (A10). */
   readonly steps: readonly Step[];
@@ -31,7 +43,7 @@ export interface TraceRun {
   readonly layout: GraphLayout;
 }
 
-const cache = new Map<ScenarioId, TraceRun>();
+const cache = new Map<TraceKey, TraceRun>();
 
 const toneOf = (id: string): DatasetKind | 'rule' => {
   if (id.startsWith('rule:')) return 'rule';
@@ -62,10 +74,10 @@ function layoutOf(run: PipelineRun): GraphLayout {
 }
 
 /** Ejecución del escenario (memorizada). Los escenarios de `domain` son fijos y válidos: un rechazo sería un defecto, no un dato. */
-export function traceRunFor(scenario: ScenarioId): TraceRun {
+export function traceRunFor(scenario: TraceKey): TraceRun {
   const hit = cache.get(scenario);
   if (hit) return hit;
-  const result = runPipeline(scenarioConfig(scenario));
+  const result = runPipeline(configOf(scenario));
   if (result.status !== 'ok') throw new Error(`el escenario ${scenario} fue rechazado por el motor`);
   const run = result.run;
   const opSeq = new Map<string, number>();

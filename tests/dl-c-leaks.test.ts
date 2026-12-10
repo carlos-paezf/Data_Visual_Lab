@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { RecordInspector } from '../src/simulations/data-lineage/components/views/RecordInspector';
 import { ContributionsView } from '../src/simulations/data-lineage/components/views/ContributionsView';
 import { GraphView } from '../src/simulations/data-lineage/components/views/GraphView';
+import { ColumnsView } from '../src/simulations/data-lineage/components/views/ColumnsView';
+import { RunsView } from '../src/simulations/data-lineage/components/views/RunsView';
 import { SidePanel } from '../src/simulations/data-lineage/components/SidePanel';
 import { NarrativeCard } from '../src/simulations/data-lineage/components/NarrativeCard';
 import { CHAPTERS } from '../src/simulations/data-lineage/content/chapters';
@@ -21,12 +23,12 @@ function render(role: (typeof ROLES)[number], chapterId: number, position = Numb
   if (record) useDl.getState().setRecord(record);
   const st = useDl.getState();
   const variant = CHAPTERS.find((c) => c.id === chapterId)!.variants[0];
-  const sel = { role, graph: st.graph, record: st.record, cell: st.cell, edge: null };
+  const sel = { role, graph: st.graph, record: st.record, cell: st.cell, edge: null, column: variant.column, run: variant.run };
   const view = buildView(chapterId, variant.id, sel, position);
   const props = { view, hidden: new Set<string>(), locked: false, reducedMotion: true };
   return {
     view,
-    html: [RecordInspector, ContributionsView, GraphView].map((C) => renderToStaticMarkup(createElement(C, props))).join('\n')
+    html: [RecordInspector, ContributionsView, GraphView, ColumnsView, RunsView].map((C) => renderToStaticMarkup(createElement(C, props))).join('\n')
       + renderToStaticMarkup(createElement(NarrativeCard, { view, hidden: new Set<string>(), locked: false }))
       + renderToStaticMarkup(createElement(SidePanel, { view, hidden: new Set<string>(), locked: false })),
   };
@@ -52,7 +54,7 @@ describe('dl-c: filtraciones por rol (redacción del dominio)', () => {
   });
 
   it('el analista nunca recibe un valor restringido en el DOM serializado, en ningún paso de ningún capítulo', () => {
-    for (const chapterId of [1, 2, 3]) {
+    for (const chapterId of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       const total = buildView(chapterId, CHAPTERS.find((c) => c.id === chapterId)!.variants[0].id, { role: 'analista', graph: useDl.getState().graph, record: useDl.getState().record, cell: useDl.getState().cell, edge: null }, 0).total;
       for (const k of [0, 1, Math.floor(total / 2), total - 1, total]) {
         const { html } = render('analista', chapterId, k);

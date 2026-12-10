@@ -1,12 +1,18 @@
 import { ch01 } from './chapters/ch01';
 import { ch02 } from './chapters/ch02';
 import { ch03 } from './chapters/ch03';
+import { ch04 } from './chapters/ch04';
+import { ch05 } from './chapters/ch05';
+import { ch06 } from './chapters/ch06';
+import { ch07 } from './chapters/ch07';
+import { ch08 } from './chapters/ch08';
+import { ch09 } from './chapters/ch09';
 import type { Chapter, ChapterModule, Variant } from './chapters/common';
 
 export type { Chapter, ChapterFacts, DlQuestion, StageId, TeacherGuide, Variant } from './chapters/common';
 
 /**
- * CÓMO AÑADIR UN CAPÍTULO (capítulos 4 a 16)
+ * CÓMO AÑADIR UN CAPÍTULO (capítulos 10 a 16)
  *  1. Escenario: los escenarios S0 y E1–E8 y los incidentes ya son configuraciones del dominio (`domain/data/scenario.ts`, `domain/incidents.ts`).
  *     Una variante elige uno (`scenario`) y la selección con la que se abre cada vista; nunca cifras escritas a mano.
  *  2. Contenido: `content/chapters/chNN.ts` exporta un `ChapterModule` (capítulo, variantes justificadas, ≤ 2 conceptos núcleo, guía docente,
@@ -21,13 +27,11 @@ export type { Chapter, ChapterFacts, DlQuestion, StageId, TeacherGuide, Variant 
  *  3. Estilos bajo `.dl` en `styles/` (el módulo importa cada archivo desde `app/App.tsx`).
  *  4. Listar el id en `Chapter.stages` del capítulo que la ofrece (varias vistas → pestañas).
  */
-export const CHAPTER_MODULES: readonly ChapterModule[] = [ch01, ch02, ch03];
+export const CHAPTER_MODULES: readonly ChapterModule[] = [ch01, ch02, ch03, ch04, ch05, ch06, ch07, ch08, ch09];
 export const CHAPTERS: readonly Chapter[] = CHAPTER_MODULES.map((m) => m.chapter);
 
 /** Capítulos de la especificación (§1) todavía sin implementar. */
 export const PENDING_CHAPTERS: readonly { readonly id: number; readonly title: string }[] = [
-  { id: 4, title: 'Linaje de columnas' }, { id: 5, title: 'Linaje de registros y celdas' }, { id: 6, title: 'Transformaciones y dependencias' },
-  { id: 7, title: 'Joins y cardinalidad' }, { id: 8, title: 'Agregaciones e indicadores' }, { id: 9, title: 'Linaje de procesos y ejecuciones' },
   { id: 10, title: 'Versionado y linaje temporal' }, { id: 11, title: 'Análisis de impacto' }, { id: 12, title: 'Causa raíz y propagación de errores' },
   { id: 13, title: 'Linaje incompleto e incertidumbre' }, { id: 14, title: 'Gobernanza, privacidad y auditoría' },
   { id: 15, title: 'Linaje automatizado y estándares' }, { id: 16, title: 'Laboratorio experimental' },

@@ -4,9 +4,11 @@ import { ROLE_HINT, ROLE_LABEL } from '../content/format';
 import { STAGE_IDS, STAGE_REGISTRY } from '../content/stages';
 import { ROLES, type Role } from '../domain';
 import { useDl } from '../state/store';
+import { ColumnsView } from './views/ColumnsView';
 import { ContributionsView } from './views/ContributionsView';
 import { GraphView } from './views/GraphView';
 import { RecordInspector } from './views/RecordInspector';
+import { RunsView } from './views/RunsView';
 import type { StageViewProps } from './views/types';
 
 type StageComponent = (p: StageViewProps) => React.ReactNode;
@@ -19,6 +21,8 @@ const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
   graph: GraphView,
   records: RecordInspector,
   contributions: ContributionsView,
+  columns: ColumnsView,
+  runs: RunsView,
 };
 
 interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }

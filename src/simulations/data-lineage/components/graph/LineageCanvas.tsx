@@ -1,39 +1,49 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
 import { FitSvg } from '../../../../shared/ui/FitSvg';
 import { EDGE_KIND_LABEL, NODE_TONE_GLYPH, NODE_TONE_LABEL, qual, STATUS_LABEL } from '../../content/format';
 import { layerLabel, type GraphModel, type ViewEdge, type ViewNode } from '../../state/model';
 
-const NODE_W = 124;
-const NODE_H = 56;
-const COL = 144;
+/** Ancho de la caja: crece con el espacio disponible entre MIN_W y MAX_W; la columna mínima (COL) fija el ancho mínimo del lienzo. */
+const MIN_W = 92;
+const MAX_W = 124;
+const GAP = 12;
+const COL = MIN_W + GAP;
+const NODE_H = 58;
 const ROW = 64;
 const TOP = 34;
 const PAD = 10;
-const LINE_CHARS = 14;
+/** Ancho de un carácter monoespaciado a 12 px (la mayor fuente que usa el nombre). */
+const CHAR_W = 7.2;
+const nodeW = (slot: number): number => Math.min(MAX_W, Math.max(MIN_W, Math.floor(slot) - GAP));
+const charsFor = (w: number): number => Math.max(8, Math.floor((w - 10) / CHAR_W));
 const DASH: Readonly<Record<ViewEdge['status'], string | undefined>> = { confirmed: undefined, declared: '10 6', inferred: '2 5', unknown: undefined };
 /** «Pendiente en este paso»: trazo fino de raya y punto, distinto del largo de «Declarado» y del punteado de «Inferido». */
 export const GHOST_DASH = '7 3 1 3';
 
 /**
- * Nombre en dos líneas como máximo, cortando tras `_`, `-` o `.`: el nombre completo nunca se trunca (va también en `title` y `aria-label`).
- * Si una sola pieza excediera el ancho, se deja entera: la caja la admite recortada por el borde antes que cambiar el nombre.
+ * Nombre en dos líneas como máximo, cortando tras `_`, `-` o `.`. Una pieza más larga que la línea se parte en dos con un guion
+ * (`transac-` / `ciones`). El nombre completo no se trunca nunca: va también en `title` y `aria-label`.
  */
-export function nameLines(name: string): string[] {
-  const pieces = name.split(/(?<=[_\-.])/);
+export function nameLines(name: string, maxChars: number): string[] {
+  const pieces = name.split(/(?<=[_\-. ])/).flatMap((p) => {
+    if (p.length <= maxChars) return [p];
+    const parts = Math.ceil(p.length / (maxChars - 1));
+    const size = Math.ceil(p.length / parts);
+    return Array.from({ length: parts }, (_, i) => { const s = p.slice(i * size, (i + 1) * size); return i < parts - 1 ? `${s}-` : s; });
+  });
   const lines: string[] = [];
   let cur = '';
   for (const p of pieces) {
-    if (cur !== '' && (cur + p).length > LINE_CHARS) { lines.push(cur); cur = p; } else cur += p;
+    if (cur !== '' && (cur + p).trimEnd().length > maxChars) { lines.push(cur.trimEnd()); cur = p; } else cur += p;
   }
-  if (cur !== '') lines.push(cur);
+  if (cur !== '') lines.push(cur.trimEnd());
   return lines;
 }
 
 const nodeX = (n: ViewNode, vw: number, layers: number): number => {
   const slot = Math.max(COL, (vw - PAD * 2) / Math.max(1, layers));
-  return PAD + n.layer * slot + (slot - NODE_W) / 2;
+  return PAD + n.layer * slot + (slot - nodeW(slot)) / 2;
 };
-
 /** Mueve el foco entre nodos: izquierda/derecha cambia de capa (al nodo de fila más cercana); arriba/abajo recorre la capa. */
 function neighbour(nodes: readonly ViewNode[], from: ViewNode, key: string): ViewNode | null {
   const sameLayer = nodes.filter((n) => n.layer === from.layer).sort((a, b) => a.row - b.row);
@@ -50,16 +60,34 @@ function neighbour(nodes: readonly ViewNode[], from: ViewNode, key: string): Vie
   return null;
 }
 
-function NodeText({ n }: { n: ViewNode }) {
-  const lines = nameLines(n.name);
+/**
+ * Líneas del nombre con el guion de corte APARTE: el guion que se inserta al partir una palabra se dibuja como una marca (no como texto) para
+ * que el texto visible del nodo siga siendo el nombre exacto y coincida con su nombre accesible (axe: label-content-name-mismatch).
+ */
+export function nameLineParts(name: string, maxChars: number): { text: string; hyphen: boolean }[] {
+  let pos = 0;
+  return nameLines(name, maxChars).map((l) => {
+    const inserted = l.endsWith('-') && name.slice(pos, pos + l.length) !== l;
+    let text = inserted ? l.slice(0, -1) : l;
+    pos += text.length;
+    if (name[pos] === ' ') { text += ' '; pos += 1; }
+    return { text, hyphen: inserted };
+  });
+}
+
+function NodeText({ n, w }: { n: ViewNode; w: number }) {
+  const lines = nameLineParts(n.name, charsFor(w));
   return (
     <text aria-hidden="true">
-      <tspan className="tag" x={9} y={15}>{NODE_TONE_GLYPH[n.tone]} {NODE_TONE_LABEL[n.tone]}</tspan>
-      {lines.map((l, i) => <tspan key={i}>{' '}<tspan className="name" x={9} y={31 + i * 13}>{l}</tspan></tspan>)}
+      <tspan className="tag" x={9} y={16}>{NODE_TONE_GLYPH[n.tone]} {NODE_TONE_LABEL[n.tone]}{' '}</tspan>
+      {lines.map((l, i) => <tspan key={i}><tspan className="name" x={9} y={32 + i * 13}>{l.text}</tspan></tspan>)}
     </text>
   );
 }
-
+/** Marcas de guion de las palabras partidas (fuera del `<text>`: no son texto). */
+function NodeHyphens({ n, w }: { n: ViewNode; w: number }) {
+  return <>{nameLineParts(n.name, charsFor(w)).map((l, i) => l.hyphen ? <rect key={i} className="hy" x={9 + l.text.length * 7} y={32 + i * 13 - 4} width={4} height={1.4} aria-hidden="true" /> : null)}</>;
+}
 export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: {
   model: GraphModel; edgeId: string | null; onNode: (id: string) => void; onEdge: (id: string | null) => void; reducedMotion: boolean;
 }) {
@@ -89,6 +117,7 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
       {(vw, vh) => {
         const slot = Math.max(COL, (vw - PAD * 2) / Math.max(1, model.layers));
         const rowH = Math.max(ROW, (vh - TOP - 8) / Math.max(1, model.rows));
+        const W = nodeW(slot);
         const pos = (n: ViewNode) => ({ x: nodeX(n, vw, model.layers), y: TOP + n.row * rowH + (rowH - NODE_H) / 2 });
         const pathOf = (e: ViewEdge): string | null => {
           const a = byId.get(e.from);
@@ -96,7 +125,7 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
           if (!a || !b) return null;
           const pa = pos(a);
           const pb = pos(b);
-          const x1 = pa.x + NODE_W;
+          const x1 = pa.x + W;
           const y1 = pa.y + NODE_H / 2;
           const x2 = pb.x;
           const y2 = pb.y + NODE_H / 2;
@@ -120,8 +149,8 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
                 const p = pos(n);
                 return (
                   <g key={n.id} className={`dl-node ghost t-${n.tone}`} data-ghost-node={n.id} transform={`translate(${p.x} ${p.y})`}>
-                    <rect width={NODE_W} height={NODE_H} rx={7} />
-                    <NodeText n={n} />
+                    <rect width={W} height={NODE_H} rx={7} />
+                    <NodeText n={n} w={W} /><NodeHyphens n={n} w={W} />
                   </g>
                 );
               })}
@@ -133,7 +162,7 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
                 const a = byId.get(e.from)!;
                 const b = byId.get(e.to)!;
                 const on = e.id === edgeId;
-                const x1 = pos(a).x + NODE_W;
+                const x1 = pos(a).x + W;
                 const x2 = pos(b).x;
                 const my = (pos(a).y + pos(b).y) / 2 + NODE_H / 2;
                 return (
@@ -151,17 +180,18 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
               {nodes.map((n) => {
                 const p = pos(n);
                 return (
-                  <g key={n.id} className={`dl-node t-${n.tone} ${n.selected ? 'selected' : ''}`} data-node={n.id} transform={`translate(${p.x} ${p.y})`}
+                  <Fragment key={n.id}><g className={`dl-node t-${n.tone} ${n.selected ? 'selected' : ''}`} data-node={n.id} transform={`translate(${p.x} ${p.y})`}
                     role="button" tabIndex={n.id === roving ? 0 : -1} aria-pressed={n.selected}
-                    aria-label={`${NODE_TONE_GLYPH[n.tone]} ${NODE_TONE_LABEL[n.tone]} ${nameLines(n.name).join(' ')}: ${qual(n.id)}${n.selected ? ', nodo de partida' : ''}${n.hiddenBeyond > 0 ? `, ${n.hiddenBeyond} ocultos más allá` : ''}`}
+                    aria-label={`${NODE_TONE_GLYPH[n.tone]} ${NODE_TONE_LABEL[n.tone]} ${n.name}: ${qual(n.id)}${n.selected ? ', nodo de partida' : ''}${n.hiddenBeyond > 0 ? `, +${n.hiddenBeyond} ocultos más allá` : ''}`}
                     onClick={() => onNode(n.id)} onKeyDown={(e) => onKey(e, n)} onFocus={() => setFocus(n.id)}>
-                    <rect width={NODE_W} height={NODE_H} rx={7} />
-                    <NodeText n={n} />
-                    {n.hiddenBeyond > 0 && (
-                      <g className="more" aria-hidden="true" transform={`translate(${NODE_W - 4} 0)`}><rect x={-26} y={-9} width={30} height={16} rx={8} /><text x={-11} y={3} textAnchor="middle">+{n.hiddenBeyond}</text><title>{`${n.hiddenBeyond} ocultos más allá de este nodo`}</title></g>
-                    )}
+                    <rect width={W} height={NODE_H} rx={7} />
                     <title>{qual(n.id)}</title>
                   </g>
+                  <g className="dl-node-text" aria-hidden="true" pointerEvents="none" transform={`translate(${p.x} ${p.y})`}><NodeText n={n} w={W} /><NodeHyphens n={n} w={W} /></g>
+                  {n.hiddenBeyond > 0 && (
+                    <g className="dl-more" aria-hidden="true" pointerEvents="none" transform={`translate(${p.x + W - 4} ${p.y})`}><rect x={-26} y={-9} width={30} height={16} rx={8} /><text x={-11} y={3} textAnchor="middle">+{n.hiddenBeyond}</text></g>
+)}
+                  </Fragment>
                 );
               })}
             </g>

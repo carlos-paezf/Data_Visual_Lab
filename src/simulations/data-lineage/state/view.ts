@@ -4,11 +4,12 @@ import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import type { ReplayState, Role, Step } from '../domain';
 import type { Chapter, ChapterFacts, Variant } from '../content/chapters';
 import { chapterById, variantOf } from '../content/chapters';
+import { DEFAULT_COLUMN, DEFAULT_RUN } from '../content/chapters/common';
 import { stepLine } from '../content/present';
 import { experienceOf } from './experiences';
 import {
-  contributionsModel, graphModel, nodeMetadata, recordModel, wholeTableEdges,
-  type CellSelection, type ContributionsModel, type GraphModel, type GraphSelection, type NodeMetadata, type RecordModel, type RecordSelection, type ViewEdge,
+  columnsModel, contributionsModel, graphModel, nodeMetadata, recordModel, runsModel, wholeTableEdges,
+  type CellSelection, type ColumnSelection, type ColumnsModel, type ContributionsModel, type GraphModel, type GraphSelection, type NodeMetadata, type RecordModel, type RecordSelection, type RunsModel, type ViewEdge,
 } from './model';
 import { edgeSeq, type TraceRun } from './runs';
 import { modes, playback, useDl } from './store';
@@ -31,6 +32,9 @@ export interface ViewSelection {
   readonly record: RecordSelection;
   readonly cell: CellSelection;
   readonly edge: string | null;
+  /** Columna del explorador y ejecución de la línea de tiempo; si faltan, las de la variante. */
+  readonly column?: ColumnSelection;
+  readonly run?: string;
 }
 
 /** Aristas de tabla que emite el paso activo y cuántas hay visibles hasta él. */
@@ -56,6 +60,8 @@ export interface DlView {
   readonly graph: GraphModel | null;
   readonly records: RecordModel | null;
   readonly contributions: ContributionsModel | null;
+  readonly columns: ColumnsModel | null;
+  readonly runs: RunsModel | null;
   /** Metadatos del nodo seleccionado (solo si el capítulo ofrece el grafo). */
   readonly metadata: NodeMetadata | null;
   /** Arista elegida (si sigue visible en la posición actual). */
@@ -84,6 +90,8 @@ export function buildView(chapterId: number, variantId: string, sel: ViewSelecti
     graph,
     records: chapter.stages.includes('records') ? recordModel(trace, sel.record, sel.role, at) : null,
     contributions: chapter.stages.includes('contributions') ? contributionsModel(trace, sel.cell, sel.role, at) : null,
+    columns: chapter.stages.includes('columns') ? columnsModel(trace, sel.column ?? variant.column ?? DEFAULT_COLUMN, sel.role, at) : null,
+    runs: chapter.stages.includes('runs') ? runsModel(trace, { runId: sel.run ?? variant.run ?? DEFAULT_RUN }, sel.role, at) : null,
     metadata: graph ? nodeMetadata(trace, sel.graph.node, at) : null,
     edge: sel.edge === null ? null : (graph?.edges.find((e) => e.id === sel.edge) ?? null),
     facts: exp.facts(ctx),
@@ -97,9 +105,11 @@ export function useView(): DlView {
   const graph = useDl((s) => s.graph);
   const record = useDl((s) => s.record);
   const cell = useDl((s) => s.cell);
+  const column = useDl((s) => s.column);
+  const run = useDl((s) => s.run);
   const edge = useDl((s) => s.edge);
   const snapshot = usePlaybackSnapshot(playback);
-  return useMemo(() => buildView(chapterId, variantId, { role, graph, record, cell, edge }, snapshot.position), [chapterId, variantId, role, graph, record, cell, edge, snapshot.position]);
+  return useMemo(() => buildView(chapterId, variantId, { role, graph, record, cell, edge, column, run }, snapshot.position), [chapterId, variantId, role, graph, record, cell, edge, column, run, snapshot.position]);
 }
 
 /** Texto para el anuncio y la línea de progreso. */

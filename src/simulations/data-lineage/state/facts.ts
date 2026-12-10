@@ -2,8 +2,8 @@
  * Cifras derivadas del motor para los textos de los capítulos (estándar §13: ninguna cifra escrita a mano). Todo sale de la ejecución del
  * escenario y de consultas de linaje de tabla, que no tocan valores de celda: es seguro para cualquier rol.
  */
-import { DATASET_KIND_OF, formatTableId, readCell, type DatasetId, type LinkStatus, type ScenarioId } from '../domain';
-import { lineage, traceRunFor, type TraceRun } from './runs';
+import { DATASET_KIND_OF, formatTableId, readCell, type DatasetId, type LinkStatus } from '../domain';
+import { lineage, traceRunFor, type TraceKey, type TraceRun } from './runs';
 import { consumerNodes, tableNodes } from './model';
 
 export const TOTAL_NODE = formatTableId('ind.total_ventas') as string;
@@ -13,7 +13,7 @@ export const SILVER_NODE = formatTableId('silver.ventas') as string;
 export interface EdgeFact { readonly from: string; readonly to: string; readonly status: LinkStatus; readonly reason: string }
 
 export interface TraceFacts {
-  readonly scenario: ScenarioId;
+  readonly scenario: TraceKey;
   /** Tablas del grafo (sin contar la regla). */
   readonly tables: number;
   readonly sources: readonly DatasetId[];
@@ -52,7 +52,7 @@ export interface TraceFacts {
 const datasetOf = (id: string): DatasetId | null => (id.startsWith('tbl:') ? (id.slice(4) as DatasetId) : null);
 const datasets = (ids: readonly string[]): DatasetId[] => ids.flatMap((id) => { const d = datasetOf(id); return d === null ? [] : [d]; });
 
-const cache = new Map<ScenarioId, TraceFacts>();
+const cache = new Map<TraceKey, TraceFacts>();
 
 function compute(t: TraceRun): TraceFacts {
   const { run } = t;
@@ -97,7 +97,7 @@ function compute(t: TraceRun): TraceFacts {
 }
 
 /** Cifras del escenario (memorizadas). */
-export function traceFacts(scenario: ScenarioId): TraceFacts {
+export function traceFacts(scenario: TraceKey): TraceFacts {
   const hit = cache.get(scenario);
   if (hit) return hit;
   const f = compute(traceRunFor(scenario));

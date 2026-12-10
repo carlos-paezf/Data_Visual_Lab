@@ -29,7 +29,7 @@ export function Legend({ counts, kinds, pending }: { counts: Readonly<Record<str
           Pendiente en este paso <span className="count">({pending})</span>
         </li>
       </ul>
-      <p className="dl-legend-note">«Pendiente» no es un estado del linaje: indica en qué punto de la reproducción está el grafo. Al avanzar, la ejecución confirma cada arista pendiente; el estado de confirmación (arriba) es otra cosa.</p>
+      <p className="dl-legend-note">«Pendiente» es la posición de la reproducción, no un estado del linaje: al avanzar, cada arista pendiente se emite con su estado.</p>
       {shown.length > 0 && (
         <ul className="dl-legend-group" aria-label="Tipos de arista">
           <li className="muted">Tipo de arista:</li>

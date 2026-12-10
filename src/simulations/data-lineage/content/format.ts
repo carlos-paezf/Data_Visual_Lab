@@ -64,7 +64,19 @@ export const MASKED_TEXT = 'Oculto en evaluación';
 export const RESTRICTED_TEXT = 'restringido';
 export const NOT_AVAILABLE = 'no disponible';
 
-/** `ind.total_ventas` → `total_ventas`. */
+const VALUE_TRANSFORMATION: Readonly<Partial<Record<EdgeRole, string>>> = { copy: 'copia', rename: 'renombre', compute: 'cálculo', aggregate: 'agregado' };
+
+/** Transformación que expresa una arista de columna: el rol dentro del tipo (copia, renombre, cálculo, agregado, clave, clave de grupo, filtro, control). */
+export function transformationLabel(kind: EdgeKind, role: EdgeRole): string {
+  if (kind === 'value') return VALUE_TRANSFORMATION[role] ?? EDGE_ROLE_LABEL[role];
+  if (kind === 'integration') return role === 'join-key' ? 'clave' : 'clave de grupo';
+  if (kind === 'filter') return 'filtro';
+  if (kind === 'control') return role === 'rule' ? 'control (regla)' : 'control (parámetro)';
+  return EDGE_ROLE_LABEL[role];
+}
+/** Solo las aristas `value` transportan el valor de la entrada a la salida; las demás deciden, filtran o asocian sin aportarlo. */
+export const bearsValue = (kind: EdgeKind): boolean => kind === 'value';
+
 export const DISCREPANCY_LABEL: Readonly<Record<string, string>> = {
   'not-in-catalog': 'la ejecución la emitió pero el catálogo no la declara',
   'contradicted-by-run': 'el catálogo la afirma y la ejecución la contradice',
