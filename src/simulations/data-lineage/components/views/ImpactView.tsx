@@ -27,7 +27,7 @@ export function ImpactView({ view, hidden }: StageViewProps) {
   const falseHidden = hidden.has('impact:false');
   return (
     <div className="dl-an dl-impact" data-testid="impact-view">
-      <p className="dl-summary" data-testid="impact-change"><b>Cambio hipotético.</b> {m.changeText}{m.restrictedToGold && ' En esta ejecución Gold proyecta el atributo restringido (restrictedToGold).'}</p>
+      <p className="dl-summary" data-testid="impact-change"><b>Cambio hipotético.</b> {m.changeText}</p>
       {hidden.has('impact:summary') ? <p className="dl-summary" data-testid="impact-summary"><Masked what="Resumen del impacto" /></p> : (
         <p className="dl-summary" data-testid="impact-summary">
           El linaje alcanza <b>{plural(m.potential, 'nodo', 'nodos')}</b> (potencial); al reejecutar el pipeline cambian <b>{fmtInt(m.effective)}</b> (efectivo).

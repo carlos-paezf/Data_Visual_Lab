@@ -7,7 +7,7 @@ import { Masked } from '../bits';
 import type { StageViewProps } from './types';
 
 const OPEN: readonly (readonly [string, string])[] = [['graph', 'Grafo'], ['columns', 'Columnas'], ['records', 'Registro'], ['impact', 'Impacto'], ['rootcause', 'Causa raíz']];
-const PREDICT_TEXT: Readonly<Record<string, string>> = { changes: 'Cambia', unchanged: 'No cambia', disappears: 'Desaparece' };
+const PREDICT_TEXT: Readonly<Record<string, string>> = { changes: 'Cambia', unchanged: 'No cambia', disappears: 'Desaparece', blocked: 'Se bloquea o falla' };
 
 /**
  * Laboratorio: el estudiante recibe un caso sin nombre, lo investiga con las demás vistas y envía su diagnóstico. Antes del envío no hay en el DOM

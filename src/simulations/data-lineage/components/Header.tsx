@@ -28,7 +28,7 @@ export function Header({ libraryHref, term, locked }: { libraryHref: string; ter
     <ShellHeader libraryHref={libraryHref} term={term} logo={LOGO}
       chapters={CHAPTER_OPTIONS} chapterId={String(chapterId)} onChapter={(id) => { setChapter(Number(id)); }}
       variants={chapter.variants.length > 1 ? chapter.variants.map((v) => ({ id: v.id, label: variantOptionLabel(chapter, v.id, locked) })) : undefined}
-      variantId={variantId} onVariant={setVariant}
+      variantId={variantId} onVariant={setVariant} labelsAreNeutral
       objective={chapter.objective} locked={locked} glossaryModuleId={MODULE_ID} playback={snapshot}
       statusLabels={{ idle: 'SIN EJECUTAR', ended: 'FIN DE LA EJECUCIÓN' }} />
   );

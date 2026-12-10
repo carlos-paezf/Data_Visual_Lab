@@ -90,7 +90,7 @@ export const ch04: ChapterModule = {
       'El recorrido llega a dos columnas de fuentes distintas: una aporta el importe y la otra solo decide el grupo. Quien cambie cualquiera de las dos afecta a la cifra, por razones diferentes.',
       ['Creer que el recorrido termina en Silver.', 'Creer que toda columna de origen aporta su valor a la suma.'],
       ['columns:chain'], ['columns:summary', 'columns:roles', 'narrative:result', 'narrative:explanation', 'history:results'],
-      goldTrail.upEnds.slice(0, 1)),
+      ['decide en qué fila de Gold cae cada venta']),
   ],
   elementKeys: COLUMN_KEYS,
 };

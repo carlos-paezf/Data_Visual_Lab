@@ -84,7 +84,7 @@ export const ch12: ChapterModule = {
       ['Creer que la venta tiene un importe equivocado.', 'Buscar la causa solo en las tablas de Ventas.'],
       ['rootcause:ascent'], ['rootcause:candidates', 'rootcause:summary', 'rootcause:propagation', 'narrative:result', 'narrative:explanation', 'history:results'],
       ['aporta dos veces']),
-    q('q12-3', 12, 'En {{v:e7}}, el total cambió tras un reprocesamiento legítimo. Con el valor observado y el esperado (la versión 1), ¿cuánto subió y a cuántos pasos arriba del total está el ascenso hasta las fuentes? ¿Por qué sirve la versión anterior como referencia?',
+    q('q12-3', 12, 'En {{v:e7}}, el total difiere de su versión 1. Con el valor observado y el esperado (la versión 1), ¿cuánto subió y a cuántos pasos arriba del total está el ascenso hasta las fuentes? ¿Por qué sirve la versión anterior como referencia?',
       'Razonar sobre la diferencia de una celda con su versión anterior y leer la profundidad del ascenso.', 'La versión anterior del propio indicador sirve de referencia cuando no hay otro valor esperado: la diferencia con ella acota qué cambió.',
       'En {{v:e7}}: lea el valor observado, el esperado y el recorrido ascendente hasta las fuentes.',
       `Subió ${e7.delta === null ? '—' : fmtInt(e7.delta)} (de ${e7.expected} a ${e7.observed}) y el ascenso llega a ${e7.ascent.length - 1} pasos arriba de la celda. La versión 1 es la referencia porque es lo que se informó antes con los mismos procesos: si el valor cambia, lo que cambió fue una entrada, no la lógica.`,

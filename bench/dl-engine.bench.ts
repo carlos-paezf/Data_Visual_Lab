@@ -3,7 +3,7 @@ import { it } from 'vitest';
 import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { queryLineage } from '../src/simulations/data-lineage/domain/query';
 import { formatRecordId, formatTableId } from '../src/simulations/data-lineage/domain/ids';
-import type { Change, LineageQuery, PipelineRun, QueryContext } from '../src/simulations/data-lineage/domain';
+import type { Change, LineageQuery, PipelineConfig, PipelineRun, QueryContext } from '../src/simulations/data-lineage/domain';
 import { genConfig } from '../tests/dl-b1-gen';
 
 /**
@@ -49,6 +49,12 @@ it('benchmark del motor de Data Lineage', () => {
       add('impacto efectivo', time(() => q(run, { kind: 'impact', change: set(124), mode: 'effective' }))[1]);
       add('rootCause con línea base', time(() => q(run, { kind: 'rootCause', cell: total, baseline: { kind: 'version', dataset: 'ind.total_ventas', version: 1 } }))[1]);
       add('contributions (celda de Gold)', time(() => q(run, { kind: 'contributions', cell: cityTotal }))[1]);
+      // Caso difícil: una época con una regla más estricta (miles de filas rechazadas) y el desvío del total frente a la v1.
+      const cfgRule: PipelineConfig = { ...cfg, epochs: [{ label: 'regla', at: 100_000, changes: [{ kind: 'set-rule', rule: { id: 'importe-positivo', version: 2, column: 'importe_cop', min: 95_000, inclusive: false } }], reprocess: true }] };
+      const resRule = runPipeline(cfgRule);
+      if (resRule.status !== 'ok') throw new Error('configuración con regla rechazada');
+      add('rootCause con filas retiradas (regla min = 95 000)', time(() => q(resRule.run, { kind: 'rootCause', cell: total, baseline: { kind: 'version', dataset: 'ind.total_ventas', version: 1 } }))[1]);
+      add('contributions tras la época de regla', time(() => q(resRule.run, { kind: 'contributions', cell: cityTotal }))[1]);
     }
     for (const [k, v] of Object.entries(acc)) rows.push(`N=${n} | ${k} | mediana ${median(v).toFixed(1)} ms | mín ${Math.min(...v).toFixed(1)} | máx ${Math.max(...v).toFixed(1)}`);
   }

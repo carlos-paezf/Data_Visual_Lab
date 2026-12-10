@@ -380,3 +380,21 @@ La evaluación de una hipótesis es el término dominante y es superlineal en la
 - `MAX_SOURCE_ROWS_OFFICIAL = 1 000` sigue siendo un marcador de validación: no se midió la interfaz de producción en este cierre.
 
 **Alcance y límites.** Solo se midió el dominio en Node; no se midió la interfaz (React, Chromium) ni otros navegadores. Cinco repeticiones dan medianas estables, pero el máximo puede duplicar a la mediana por el recolector de basura (p. ej. upstream de un registro con N = 10 000: 551–1 162 ms). `tests/dl-b1-perf.test.ts` conserva una cota holgada (≈ 25 × la mediana) solo para detectar regresiones de orden de magnitud.
+
+
+### Ronda 2 del cierre E: filas retiradas y calibración repetida
+
+El caso anterior de `rootCause` era trivial (sin desvío). El banco incluye ahora una época con `set-rule` `min = 95 000` (miles de filas rechazadas, desvío distinto de 0 frente a la v1) y `contributions` sobre esa ejecución. Con N = 10 000 la consulta tardaba ≈ 14-17 s: cada candidata retirada reconstruía su `forwardMap` (que no se memorizaba con `valueOnly`) y `propagate` construía la capa completa de registros (≈ 1,1 × 10⁵ aristas). Ahora la disposición se resuelve solo para las candidatas ya recortadas, `forwardMap(valueOnly)` se memoriza y la propagación se calcula desde el índice de procedencia. Medianas de 5 repeticiones (semilla nueva), misma máquina, equipo en reposo:
+
+| Operación | N = 1 000 | N = 5 000 | N = 10 000 |
+|---|---|---|---|
+| `rootCause` con filas retiradas (regla min = 95 000) | 20,3 ms | 63,4 ms | 176,8 ms |
+| `rootCause` con línea base (sin retiradas) | 19,1 ms | 83,6 ms | 226,4 ms |
+| `contributions` tras la época de regla | — | — | 42,6 ms |
+| `runPipeline` | — | — | 376,1 ms |
+| Impacto efectivo | — | — | 720,3 ms |
+| Upstream de un registro | — | — | 658,6 ms |
+
+El caso de filas retiradas crece de forma ≈ lineal (×3,1 de 1 000 a 5 000 filas y ×2,8 de 5 000 a 10 000). Con la máquina cargada por otros procesos las mismas consultas tardaron ≈ 2,7 veces más (528 ms para ese caso con N = 10 000), así que las cifras de la tabla son de una medición en reposo; la salida completa está en `bench-results/dl-engine.txt`.
+
+**Suite completa.** `vite.config.ts` fija `maxWorkers: 4` y `testTimeout` y `hookTimeout` de 60 s. Dos ejecuciones completas seguidas: 158 archivos y 3 803 pruebas, sin fallos, en 432 s y 469 s (con 6 procesos y plazo de 15 s la suite tardaba ≈ 250 s pero fallaba bajo carga en Medallion y CDC; con 4 procesos tarda más y es estable).

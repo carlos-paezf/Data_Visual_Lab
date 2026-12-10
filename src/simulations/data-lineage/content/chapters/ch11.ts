@@ -17,7 +17,7 @@ export const CH11_VARIANTS: readonly Variant[] = [
   { id: 'doc', label: 'S0 · se cambia el documento de C01', scenario: 'S0', ...base, analysis: { change: DOCUMENTO },
     note: 'Un atributo restringido que no se usa en las agregaciones: el impacto potencial lo alcanza, pero casi nada cambia al reejecutar.' },
   { id: 'doc-rg', label: 'RG · el mismo cambio con Gold proyectando el documento', scenario: 'RG', ...base, analysis: { change: DOCUMENTO },
-    note: 'Con la opción restrictedToGold el pipeline proyecta el documento hasta Gold: el mismo cambio ahora sí cambia una fila de Gold, y por eso el impacto efectivo crece.' },
+    note: 'Con la opción de proyectar el atributo restringido hasta Gold el pipeline proyecta el documento hasta Gold: el mismo cambio ahora sí cambia una fila de Gold, y por eso el impacto efectivo crece.' },
   { id: 'inc11', label: 'Incidente 11 · dependencia oculta', scenario: 'INC11', ...base, analysis: { change: E2_CHANGE },
     note: 'El mismo cambio de C02, pero la integración y la agregación no emiten sus aristas: el efectivo contiene celdas que el potencial no alcanzó (falsos negativos, linaje incompleto).' },
 ];
@@ -51,7 +51,7 @@ export const ch11: ChapterModule = {
     conclusion: ({ variant }) => {
       if (variant.id === 'rule') return `La nueva regla alcanza ${plural(rule.potential, 'nodo', 'nodos')} (potencial) pero cambian ${rule.effective} (efectivo): ${plural(rule.falsePositives, 'falso positivo', 'falsos positivos')} y ${plural(rule.falseNegatives, 'falso negativo', 'falsos negativos')}. Habría que reprocesar ${rule.rowsToReprocess} de ${rule.rowsTotal} filas.`;
       if (variant.id === 'doc') return `Cambiar el documento de C01 alcanza ${plural(doc.potential, 'nodo', 'nodos')}, pero cambian ${doc.effective}: ${plural(doc.falsePositives, 'falso positivo', 'falsos positivos')} (${fpDatasets(doc)}). El documento no entra en ninguna agregación, así que Gold no cambia; en la vista, ${narrowingOf(doc)}.`;
-      if (variant.id === 'doc-rg') return `Con restrictedToGold el mismo cambio alcanza ${plural(docRg.potential, 'nodo', 'nodos')} y cambian ${docRg.effective}: ahora cambia también la fila de Gold que proyecta el documento. Quedan ${plural(docRg.falsePositives, 'falso positivo', 'falsos positivos')} y ${plural(docRg.falseNegatives, 'falso negativo', 'falsos negativos')}.`;
+      if (variant.id === 'doc-rg') return `Cuando Gold proyecta el documento el mismo cambio alcanza ${plural(docRg.potential, 'nodo', 'nodos')} y cambian ${docRg.effective}: ahora cambia también la fila de Gold que proyecta el documento. Quedan ${plural(docRg.falsePositives, 'falso positivo', 'falsos positivos')} y ${plural(docRg.falseNegatives, 'falso negativo', 'falsos negativos')}.`;
       if (variant.id === 'inc11') return `El potencial alcanza ${plural(inc11.potential, 'nodo', 'nodos')} pero cambian ${inc11.effective}: hay ${plural(inc11.falseNegatives, 'falso negativo', 'falsos negativos')} (${fnDatasets(inc11)}). Que el efectivo contenga celdas que el potencial no alcanzó indica linaje incompleto: una dependencia que nadie emitió ni declaró.`;
       return `El cambio de C02 alcanza ${plural(c02.potential, 'nodo', 'nodos')} (potencial) y cambian ${c02.effective} (efectivo): ${plural(c02.falsePositives, 'falso positivo', 'falsos positivos')} (${fpDatasets(c02)}) y ${plural(c02.falseNegatives, 'falso negativo', 'falsos negativos')}. El potencial es una cota segura: contiene todo lo que cambia${fpTotal ? ' y también el total, que no cambia' : ''}.`;
     },
@@ -65,7 +65,7 @@ export const ch11: ChapterModule = {
     notes: [
       'Abra el cambio de C02: lea, por dataset, cuántos nodos alcanza el linaje y cuántos cambian.',
       'Compare el cambio de regla con el de una celda: el potencial es mucho más amplio.',
-      'Cambie del documento de S0 al de RG: con restrictedToGold el cambio llega a Gold.',
+      'Pase a la variante en la que Gold proyecta el documento: el cambio llega a Gold.',
       'Abra el incidente 11: el aviso de linaje incompleto aparece cuando hay falsos negativos.',
     ],
   },
@@ -83,7 +83,7 @@ export const ch11: ChapterModule = {
     assess: ['Distingue impacto potencial y efectivo con cifras de la variante.', 'Explica qué indica un falso negativo.'],
   },
   questions: [
-    q('q11-1', 11, 'Si C02 cambia de ciudad, ¿cuántos nodos alcanza el linaje (impacto potencial) y cuántos cambian al reejecutar (impacto efectivo)?',
+    q('q11-1', 11, 'En {{v:c02}}, si C02 cambia de ciudad, ¿cuántos nodos alcanza el linaje (impacto potencial) y cuántos cambian al reejecutar (impacto efectivo)?',
       'Leer el impacto potencial y el efectivo de un mismo cambio.', 'El potencial sale del linaje; el efectivo, de reejecutar el pipeline.',
       'En {{v:c02}}: sume, en la tabla por dataset, las columnas Potencial y Efectivo.',
       `El linaje alcanza ${plural(c02.potential, 'nodo', 'nodos')} (potencial) y cambian ${c02.effective} (efectivo).`,

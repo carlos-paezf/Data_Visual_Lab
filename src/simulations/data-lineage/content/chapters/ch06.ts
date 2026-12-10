@@ -86,7 +86,7 @@ export const ch06: ChapterModule = {
       'Un cambio de regla no sustituye a la anterior en el linaje: ambas versiones siguen explicando las versiones de la tabla que controlaron.',
       ['Creer que el grafo solo muestra la regla vigente.', 'Creer que la versión 2 de la regla cambia el valor de las filas.'],
       ['graph:canvas'], ['graph:summary', 'graph:edge', 'narrative:result', 'narrative:explanation', 'history:results'],
-      controlE4.slice(-1).map((d) => d.from)),
+      ['Cada versión controló una versión distinta de val.transacciones']),
   ],
   elementKeys: COLUMN_KEYS,
 };

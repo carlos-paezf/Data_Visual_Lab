@@ -8,7 +8,7 @@ export interface ShellOption { id: string; label: string }
 const STATUS_LABEL: Record<PlaybackStatus, string> = { idle: 'EN PAUSA', playing: 'REPRODUCIENDO', paused: 'EN PAUSA', ended: 'FIN' };
 
 /** Región A del armazón: identidad, capítulo y variante, objetivo, glosario y estado de la reproducción. */
-export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onChapter, variants, variantId, onVariant, objective, locked = false, glossaryModuleId, playback, clock, statusLabels, children }: {
+export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onChapter, variants, variantId, onVariant, objective, locked = false, labelsAreNeutral = false, glossaryModuleId, playback, clock, statusLabels, children }: {
   libraryHref: string;
   /** Término técnico del módulo, junto al enlace a la biblioteca. */
   term: string;
@@ -23,6 +23,8 @@ export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onCh
   objective?: string;
   /** Candado de evaluación: el objetivo y el nombre de las variantes no adelantan respuestas. */
   locked?: boolean;
+  /** Con candado, usa los rótulos de ariants tal cual (el módulo ya los entrega neutros, p. ej. «Caso A»); por defecto se escribe «Variante A». */
+  labelsAreNeutral?: boolean;
   /** Si se indica, se ofrece el glosario limitado a los términos del módulo. */
   glossaryModuleId?: string;
   /** Estado de la reproducción; null si el módulo no reproduce. */
@@ -63,7 +65,7 @@ export function ShellHeader({ libraryHref, term, logo, chapters, chapterId, onCh
             <select id="variant-select"
               value={locked ? String(Math.max(0, variants.findIndex((v) => v.id === variantId))) : (variantId ?? '')}
               onChange={(e) => onVariant?.(locked ? (variants[Number(e.target.value)]?.id ?? variants[0].id) : e.target.value)}>
-              {variants.map((v, i) => <option key={v.id} value={locked ? String(i) : v.id}>{locked ? `Variante ${String.fromCharCode(65 + i)}` : v.label}</option>)}
+              {variants.map((v, i) => <option key={v.id} value={locked ? String(i) : v.id}>{locked && !labelsAreNeutral ? `Variante ${String.fromCharCode(65 + i)}` : v.label}</option>)}
             </select>
           </>
         )}

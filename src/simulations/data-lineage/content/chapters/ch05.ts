@@ -21,7 +21,6 @@ const totalE3 = cellFacts('E3', TOTAL_CELL);
 const contributors = (f: typeof bogota) => list(f.items.map((i) => `${rowName(i.identity)} (${fmtInt(i.contribution)})`));
 const relatedText = (f: typeof bogota) => list(f.related.map((r) => `${r.identity}: ${r.headline.toLowerCase()}, ${r.reason}`));
 const rejected = bogota.related.find((r) => r.relation === 'rejected-by');
-const duplicate = bogota.related.find((r) => r.relation === 'duplicate-of');
 
 export const ch05: ChapterModule = {
   chapter: {
@@ -73,7 +72,7 @@ export const ch05: ChapterModule = {
       'La celda es la suma exacta de los aportes de sus contribuyentes; si falta o sobra una fila, la reconstrucción no coincide.',
       ['Incluir las filas rechazadas o duplicadas entre los contribuyentes.', 'Creer que la celda guarda las filas en lugar de poder reconstruirlas.'],
       ['contrib:list'], ['contrib:reconstruction', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [fmtInt(bogota.value ?? 0), `${rowName(bogota.items[0]?.identity ?? 'T001')} (`]),
+      [`; en total ${fmtInt(bogota.value ?? 0)}`]),
     q('q5-2', 5, 'Dos filas de Ventas están relacionadas con Bogotá pero no la forman. ¿Cuáles son y por qué queda cada una fuera?',
       'Separar la evidencia informativa de los contribuyentes.', 'Las filas rechazadas, duplicadas y huérfanas quedan como evidencia con su motivo; no aportan valor.',
       'En {{v:s0}}: en Contribuciones, lea la sección «Reconstrucción» y la lista de filas relacionadas que no aportan.',
@@ -81,7 +80,7 @@ export const ch05: ChapterModule = {
       'Una arista informativa dice «esta fila existió y se apartó por esta razón»; no transporta valor, pero es lo que permite explicar por qué un total no incluye todas las transacciones.',
       ['Creer que una fila apartada desapareció del linaje.', 'Creer que la fila duplicada se descarta sin dejar rastro.'],
       ['contrib:reconstruction'], ['narrative:result', 'narrative:explanation', 'history:results'],
-      [rejected?.reason ?? 'importe-positivo@1', duplicate?.reason ?? 'T001#1']),
+      [`${relatedText(bogota)}.`]),
     q('q5-3', 5, 'Abra T004 en el inspector de registros. ¿Qué le ocurrió y por qué no aparece como contribuyente de ninguna celda?',
       'Seguir una fila concreta y leer su disposición.', 'La disposición de una fila la registra la operación que la apartó.',
       'En {{v:s0}}: pestaña «Inspector de registros»; el dataset ventas.transacciones abre en T004 (fila 4).',
@@ -89,7 +88,7 @@ export const ch05: ChapterModule = {
       'El valor de la fila (un importe negativo) explica la decisión de la regla, pero lo que decide es la disposición registrada por la ejecución, no una interpretación del valor.',
       ['Creer que una fila rechazada llega a Silver y se filtra después.', 'Creer que la evidencia informativa cuenta en la suma.'],
       ['rec:values'], ['rec:disposition', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [rejected?.reason ?? 'importe-positivo@1']),
+      ['No llega a Silver, así que ninguna celda de Gold']),
   ],
   elementKeys: {},
 };

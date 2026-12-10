@@ -45,8 +45,12 @@ export function evaluateDiagnosis(actual: readonly number[], chosen: readonly nu
 export const LAB_CHOICES: readonly Pick<IncidentDefinition, 'id' | 'title'>[] = INCIDENTS.map((i) => ({ id: i.id, title: i.title }));
 
 /** Motivo por el que `id` no se puede añadir a la selección actual (pares incompatibles), o `null`. */
+/** Máximo de incidentes que puede marcar un diagnóstico: ningún caso del laboratorio activa más de dos. */
+export const MAX_DIAGNOSIS = 2;
+
 export function choiceProblem(draft: readonly number[], id: number): string | null {
   if (draft.includes(id)) return null;
+  if (draft.length >= MAX_DIAGNOSIS) return 'ya hay dos incidentes marcados: desmarque uno';
   const clash = draft.find((d) => comboProblem([d, id]) !== null);
   if (clash === undefined) return null;
   const p = INCOMPATIBLE_PAIRS.find((x) => (x.ids[0] === id && x.ids[1] === clash) || (x.ids[0] === clash && x.ids[1] === id));

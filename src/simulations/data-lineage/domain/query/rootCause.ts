@@ -7,19 +7,20 @@
  * multiplicidad, explica EXACTAMENTE el desvío. Solo con `expected`, un candidato explica el desvío si corregir su valor
  * lo dejaría en un entero ≥ 0.
  */
-import { DATASET_KIND_OF } from '../contract';
-import { formatRecordId, formatTableId } from '../ids';
+import { DATASET_KIND_OF, RECORD_VALUE_ROLE } from '../contract';
+import type { Scalar } from '../contract';
+import { formatRecordId, formatTableId, parseOpId } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
 import { nodeFor } from '../graph/nodes';
-import { forwardKey, forwardMap } from '../graph/records';
-import type { GraphResult, LineageNode, LineageQuery, LineageResult, NodeId, PipelineRun, RootCauseCandidate, RootCauseDisposition, RootCauseResult } from '../types';
+import { edgeOf, forwardKey, forwardMap } from '../graph/records';
+import type { DatasetVersion, GraphResult, LineageEdge, LineageNode, LineageQuery, LineageResult, NodeId, PipelineRun, RootCauseCandidate, RootCauseDisposition, RootCauseResult } from '../types';
 import { checkedMul } from '../../../../shared/numeric';
 import { buildChain, resolveCell, sourceValue } from './contributions';
 import type { Chain, SourceAgg } from './contributions';
-import { lookupOf, versionIdentities, versionKeys } from './datasets';
+import { KEY_COLUMNS, lookupOf, tableOf, versionIdentities, versionKeys } from './datasets';
 import type { VersionPlan } from './asOf';
 import { resolveAsOf } from './asOf';
-import { edgePredicate, invalid, truncationOf, walk } from './graphQueries';
+import { invalid, truncationOf } from './graphQueries';
 import type { ResolvedContext } from './policy';
 
 const MAX_CANDIDATES = 20;
@@ -36,6 +37,8 @@ interface Cand {
   readonly after: number;
   readonly explains: boolean;
   readonly disposition: RootCauseDisposition | undefined;
+  /** Fuente de la línea base que ya no contribuye: su disposición se resuelve después del recorte. */
+  readonly missing?: boolean;
   /** Magnitud del cambio de la fuente (para ordenar). */
   readonly delta: number;
 }
@@ -49,6 +52,22 @@ function ordinalOfIdentity(ids: readonly string[], identityKey: string): number 
     positions.set(ids, m);
   }
   return m.get(identityKey) ?? 0;
+}
+
+/** Ordinal (1-based) en `cur` de la fila `ordinal` de `old` si solo cambió su clave de negocio; 0 si no aparece (fue borrada). */
+function rowMovedTo(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion, ordinal: number): number {
+  const kc = KEY_COLUMNS[old.dataset];
+  const keyCol = kc === undefined ? -1 : old.schema.indexOf(kc);
+  if (keyCol < 0 || old.schema.join('|') !== cur.schema.join('|')) return 0;
+  const rowsOld = tableOf(run, old.dataset, old.version);
+  const rowsCur = tableOf(run, cur.dataset, cur.version);
+  const target = rowsOld?.[ordinal - 1];
+  if (!rowsCur || !target) return 0;
+  const same = (r: readonly Scalar[]): boolean => r.length === target.length && r.every((x, i) => i === keyCol || x === target[i]);
+  // Primero la misma posición (editar una clave no desplaza filas); después, la primera fila de igual contenido.
+  if (rowsCur[ordinal - 1] && same(rowsCur[ordinal - 1])) return ordinal;
+  for (let i = 0; i < rowsCur.length; i++) if (same(rowsCur[i])) return i + 1;
+  return 0;
 }
 
 const MAX_FORWARD_HOPS = 12;
@@ -65,7 +84,12 @@ function dispositionOf(run: PipelineRun, plan: VersionPlan, s: SourceAgg): RootC
   if (!old || !cur || curVersion === undefined) return { kind: 'unknown' };
   const idn = versionIdentities(run, old)[s.ordinal - 1];
   let o = idn === undefined ? 0 : ordinalOfIdentity(versionIdentities(run, cur), idn);
-  if (o === 0) return { kind: 'removed' };
+  if (o === 0) {
+    // La identidad (clave#ocurrencia) ya no existe: o la fila se borró, o cambió de clave (y quizá quedó duplicada de otra). Se la
+    // busca por contenido sin la clave en la versión actual; si aparece, se sigue su disposición real en vez de informarla como borrada.
+    o = rowMovedTo(run, old, cur, s.ordinal);
+    if (o === 0) return { kind: 'removed' };
+  }
   const idx = getGraphIndex(run);
   let ds = s.dataset;
   let v = curVersion;
@@ -96,38 +120,89 @@ function dispositionOf(run: PipelineRun, plan: VersionPlan, s: SourceAgg): RootC
   }
   return { kind: 'unknown' };
 }
+/**
+ * Propagación de una fila de origen: cierre HACIA ADELANTE por procedencia (solo el bit `VALUE`) y, desde cada dataset alcanzado,
+ * las tablas de consumo que lo leen. Se calcula desde el índice de procedencia (`forwardMap`), sin construir la capa completa de
+ * registros del grafo (≈ 10^5 aristas con 10 000 filas), que era lo que dominaba el costo de `rootCause`.
+ */
 function propagate(run: PipelineRun, rec: NodeId, ctx: ResolvedContext): GraphResult | null {
+  const m = /^rec:(.+)@(\d+)#(\d+)$/.exec(rec);
+  if (!m) return null;
   const idx = getGraphIndex(run);
-  const layer = idx.full();
-  const start = layer.nodeIndex.get(rec);
-  if (start === undefined) return null;
-  const base = walk({ layer, start, direction: 'out', maxDepth: ctx.limits.maxDepth, limits: ctx.limits, allowed: edgePredicate(layer, { kinds: new Set(['value']), levels: null, statuses: null, includeInformative: false }, null), unguarded: false });
+  const startVersion = lookupOf(run).versionByKey.get(`${m[1]}@${m[2]}`);
+  if (!startVersion || Number(m[3]) < 1 || Number(m[3]) > startVersion.rowCount) return null;
+  const startNode = nodeFor(rec);
+  if (!startNode) return null;
+  const { maxDepth, maxNodes, maxEdges } = ctx.limits;
+  const nodes: LineageNode[] = [startNode];
+  const edges: LineageEdge[] = [];
+  const reached: GraphResult['reached'][number][] = [];
+  const seen = new Set<string>([rec]);
+  const seenEdge = new Set<string>();
+  let frontier: { ds: string; v: number; o: number; id: NodeId }[] = [{ ds: m[1], v: Number(m[2]), o: Number(m[3]), id: rec }];
+  let hiddenNodes = 0;
+  let hiddenEdges = 0;
+  let atDepth: number | null = null;
+  for (let depth = 1; depth <= maxDepth && frontier.length > 0; depth++) {
+    const next: typeof frontier = [];
+    for (const f of frontier) {
+      for (const P of idx.prov.byInput.get(`${f.ds}@${f.v}`) ?? []) {
+        const role = RECORD_VALUE_ROLE[P.op];
+        if (role === null) continue;
+        const runId = parseOpId(P.opId)?.runId ?? '';
+        for (let slot = 0; slot < P.inputs.length; slot++) {
+          if (P.inputs[slot].dataset !== f.ds || P.inputs[slot].version !== f.v) continue;
+          for (const out of forwardMap(P, true).get(forwardKey(slot, f.o)) ?? []) {
+            const to = formatRecordId({ dataset: P.output.dataset, version: P.output.version, ordinal: out });
+            const e = edgeOf(f.id, to, 'value', role, [{ runId, opId: P.opId }], 'confirmed', 'run-evidence');
+            if (seenEdge.has(e.id)) continue;
+            seenEdge.add(e.id);
+            if (edges.length >= maxEdges) {
+              hiddenEdges++;
+              atDepth ??= depth;
+              continue;
+            }
+            edges.push(e);
+            if (seen.has(to)) continue;
+            seen.add(to);
+            const node = nodeFor(to);
+            if (!node) continue;
+            if (nodes.length >= maxNodes) {
+              hiddenNodes++;
+              atDepth ??= depth;
+              continue;
+            }
+            nodes.push(node);
+            reached.push({ node, depth, pathKinds: ['value'], weakestStatus: 'confirmed' });
+            next.push({ ds: P.output.dataset, v: P.output.version, o: out, id: to });
+          }
+        }
+      }
+    }
+    frontier = next;
+  }
   // Consumidores: tablas de consumo que leen un indicador alcanzado (aristas de valor de tabla).
   const s = idx.structural;
-  const nodes: LineageNode[] = [...base.nodes];
-  const edges = [...base.edges];
-  const reached = [...base.reached];
-  const have = new Set(nodes.map((n) => n.id as string));
-  for (const n of base.nodes) {
-    if (!n.dataset || n.id.startsWith('rec:') === false) continue;
+  const base = nodes.length;
+  for (let i = 1; i < base; i++) {
+    const n = nodes[i];
+    if (!n.dataset || !n.id.startsWith('rec:')) continue;
     const t = s.nodeIndex.get(formatTableId(n.dataset));
     if (t === undefined) continue;
-    const depth = base.reached.find((r) => r.node.id === n.id)?.depth ?? 0;
+    const depth = reached[i - 1].depth;
     for (let k = s.csr.outStart[t]; k < s.csr.outStart[t + 1]; k++) {
       const e = s.edges[s.csr.outEdges[k]];
       const target = s.nodes[s.csr.edgeTo[s.csr.outEdges[k]]];
       if (e.kind !== 'value' || e.level !== 'table' || !target.dataset || DATASET_KIND_OF[target.dataset] !== 'consumer') continue;
       if (!edges.some((x) => x.id === e.id)) edges.push(e);
-      if (!have.has(target.id)) {
-        have.add(target.id);
+      if (!seen.has(target.id)) {
+        seen.add(target.id);
         nodes.push(target);
         reached.push({ node: target, depth: depth + 1, pathKinds: ['value'], weakestStatus: e.status });
       }
     }
   }
-  const tr = base.truncation;
-  const added = nodes.length - base.nodes.length;
-  return { ...base, nodes, edges, reached, truncation: truncationOf({ totalNodes: tr.totalNodes + added, totalEdges: tr.totalEdges + (edges.length - base.edges.length), hiddenNodes: tr.hiddenNodes, hiddenEdges: tr.hiddenEdges, atDepth: tr.atDepth }) };
+  return { nodes, edges, reached, truncation: truncationOf({ totalNodes: nodes.length + hiddenNodes, totalEdges: edges.length + hiddenEdges, hiddenNodes, hiddenEdges, atDepth }), cycles: [] };
 }
 
 export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 'rootCause' }>, ctx: ResolvedContext): LineageResult<RootCauseResult> {
@@ -192,7 +267,7 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
     for (const [idn, { s, value }] of before) {
       if (present.has(idn)) continue;
       const p = checkedMul(0 - value, s.mult);
-      raw.push({ s, before: value, after: 0, explains: p.ok && p.value === delta, disposition: dispositionOf(run, cur.plan, s), delta: Math.abs(value) });
+      raw.push({ s, before: value, after: 0, explains: p.ok && p.value === delta, missing: true, disposition: undefined, delta: Math.abs(value) });
     }
   }
   if (raw.length === 0) return { status: 'not-evaluable', reason: 'el desvío no se debe a ninguna fila de origen identificable: ninguna fuente de la cadena actual ni de la línea base cambió' };
@@ -200,8 +275,11 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
   raw.sort((x, y) => Number(y.explains) - Number(x.explains) || y.delta - x.delta || x.s.ordinal - y.s.ordinal || (x.s.dataset < y.s.dataset ? -1 : x.s.dataset > y.s.dataset ? 1 : 0));
   const top: RootCauseCandidate[] = raw.slice(0, MAX_CANDIDATES).map((c) => {
     const v = lookupOf(run).versionByKey.get(`${c.s.dataset}@${c.s.version}`);
-    return { source: { dataset: c.s.dataset, version: c.s.version, ordinal: c.s.ordinal, key: v ? (versionKeys(run, v)[c.s.ordinal - 1] ?? '') : '' }, column: chain.srcColumn, before: c.before, after: c.after, explainsDelta: c.explains, propagatedTo: [], ...(c.disposition ? { disposition: c.disposition } : {}) };
-  });  let propagation: GraphResult = emptyProp;
+    // La disposición (avance por la procedencia) solo se resuelve para las candidatas que se informan, no para todas las retiradas.
+    const disposition = c.missing ? dispositionOf(run, cur.plan, c.s) : c.disposition;
+    return { source: { dataset: c.s.dataset, version: c.s.version, ordinal: c.s.ordinal, key: v ? (versionKeys(run, v)[c.s.ordinal - 1] ?? '') : '' }, column: chain.srcColumn, before: c.before, after: c.after, explainsDelta: c.explains, propagatedTo: [], ...(disposition ? { disposition } : {}) };
+  });
+  let propagation: GraphResult = emptyProp;
   const withProp = top.map((c, i) => {
     if (i >= PROPAGATE_TOP) return c;
     const g = propagate(run, formatRecordId(c.source), ctx);

@@ -137,6 +137,7 @@ export const rowName = (identity: string): string => identity.replace(/#1$/, '')
 
 /** Elementos de las vistas de análisis de los capítulos 10 a 13 (el candado oculta los que declare `reveals`). */
 export const VERSION_KEYS: Readonly<Record<string, string>> = {
+  'versions:verdict': 'Conclusión · si la reconstrucción de cada lado de la consulta histórica es exacta o no coincide',
   'versions:meta': 'Evidencia · las dos versiones comparadas con su huella, sus filas y la ejecución que las produjo',
   'versions:rows': 'Evidencia · filas y celdas que cambian entre las dos versiones',
   'versions:edges': 'Evidencia · aristas de ejecución de cada versión y cuáles se reutilizan',
@@ -159,7 +160,8 @@ export const ROOTCAUSE_KEYS: Readonly<Record<string, string>> = {
 export const CATALOG_KEYS: Readonly<Record<string, string>> = {
   'catalog:matrix': 'Evidencia · aristas del grafo por nivel y estado de confirmación',
   'catalog:edges': 'Conclusión · aristas sin confirmar o con discrepancia, con su motivo',
-  'catalog:record': 'Conclusión · ejecuciones sin evidencia, lecturas no declaradas y falsos negativos',
+  'catalog:record': 'Evidencia · fila desconocida y falsos negativos del impacto efectivo',
+  'catalog:reads': 'Conclusión · ejecuciones sin evidencia, lecturas no declaradas y marca de linaje incompleto',
   'catalog:summary': 'Conclusión · aristas declaradas por el catálogo, confirmadas y discrepancias',
 };
 

@@ -69,7 +69,7 @@ export const ch16: ChapterModule = {
       'Cada incidente deja una firma observable en el linaje; el diagnóstico es leerla, no adivinarla.',
       ['Marcar varios incidentes por si acaso.', 'Diagnosticar por el síntoma sin comprobar la causa.'],
       ['lab:case', 'lab:choices'], ['lab:result', 'lab:experiment', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [incident(truthA[0]).title]),
+      [incident(truthA[0]).cause]),
     q('q16-2', 16, '¿Se pueden marcar a la vez los incidentes 11 y 12 en el diagnóstico? ¿Por qué?',
       'Reconocer que algunos incidentes no se pueden combinar.', 'Dos incidentes pueden anularse o enmascararse: un caso con ambos no tendría una sola lectura.',
       'Marque el incidente 11 en el formulario y observe el 12.',

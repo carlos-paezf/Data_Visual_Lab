@@ -52,12 +52,12 @@ export function CatalogDiscrepancyView({ view, hidden }: StageViewProps) {
         </section>
         <section className="dl-box" aria-label="Completitud del linaje" data-testid="catalog-complete">
           <h4>Completitud</h4>
-          {hidden.has('catalog:record') ? <Masked what="Completitud" /> : (
+          {hidden.has('catalog:record') && hidden.has('catalog:reads') ? <Masked what="Completitud" /> : (
             <ul className="dl-evidence">
-              <li data-testid="catalog-noevidence">Ejecuciones sin evidencia: {m.runsWithoutEvidence.length === 0 ? 'ninguna' : m.runsWithoutEvidence.join(', ')}.</li>
-              <li data-testid="catalog-incomplete">Ejecuciones con lecturas no declaradas: {m.runsWithIncompleteReads.length === 0 ? 'ninguna' : m.runsWithIncompleteReads.join(', ')}.</li>
-              {m.unknownRecord && <li data-testid="catalog-record">Fila {m.unknownRecord.node}: {plural(m.unknownRecord.unknownEdges, 'arista desconocida', 'aristas desconocidas')}{m.unknownRecord.unknownNodes.length > 0 && <> hacia <code>{m.unknownRecord.unknownNodes.join(', ')}</code></>}.</li>}
-              <li data-testid="catalog-fn">Falsos negativos del impacto efectivo de cambiar C02 a Bogotá: <b>{m.falseNegatives === null ? '—' : fmtInt(m.falseNegatives)}</b>{m.falseNegatives ? ' (linaje incompleto).' : '.'}</li>
+              {!hidden.has('catalog:reads') && <li data-testid="catalog-noevidence">Ejecuciones sin evidencia: {m.runsWithoutEvidence.length === 0 ? 'ninguna' : m.runsWithoutEvidence.join(', ')}.</li>}
+              {!hidden.has('catalog:reads') && <li data-testid="catalog-incomplete">Ejecuciones con lecturas no declaradas: {m.runsWithIncompleteReads.length === 0 ? 'ninguna' : m.runsWithIncompleteReads.join(', ')}.</li>}
+              {!hidden.has('catalog:record') && m.unknownRecord && <li data-testid="catalog-record">Fila {m.unknownRecord.node}: {plural(m.unknownRecord.unknownEdges, 'arista desconocida', 'aristas desconocidas')}{m.unknownRecord.unknownNodes.length > 0 && <> hacia <code>{m.unknownRecord.unknownNodes.join(', ')}</code></>}.</li>}
+              {!hidden.has('catalog:record') && <li data-testid="catalog-fn">Falsos negativos del impacto efectivo de cambiar C02 a Bogotá: <b>{m.falseNegatives === null ? '—' : fmtInt(m.falseNegatives)}</b>{m.falseNegatives && !hidden.has('catalog:reads') ? ' (linaje incompleto).' : '.'}</li>}
             </ul>
           )}
         </section>

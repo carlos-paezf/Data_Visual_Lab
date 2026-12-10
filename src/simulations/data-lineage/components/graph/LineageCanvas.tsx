@@ -100,7 +100,7 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
   const minH = TOP + model.rows * ROW + 8;
 
   const onKey = (e: KeyboardEvent, n: ViewNode) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNode(n.id); return; }
+    if (e.key === 'Enter') { e.preventDefault(); onNode(n.id); return; } // Espacio lo activa el atajo del armazón
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     const next = neighbour(nodes, n, e.key);
     e.preventDefault();
@@ -169,7 +169,7 @@ export function LineageCanvas({ model, edgeId, onNode, onEdge, reducedMotion }: 
                   <g key={e.id} className={`dl-edge s-${e.status} k-${e.kind} ${e.active ? 'active' : ''} ${on ? 'on' : ''} ${reducedMotion ? '' : 'anim'}`}
                     data-edge={e.id} data-status={e.status} data-active={e.active ? 'true' : 'false'}>
                     <path className="hit" d={d} role="button" tabIndex={0} aria-pressed={on} aria-label={`Arista ${qual(e.from)} a ${qual(e.to)}: ${EDGE_KIND_LABEL[e.kind]}, ${STATUS_LABEL[e.status]}`}
-                      onClick={() => onEdge(on ? null : e.id)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onEdge(on ? null : e.id); } }} />
+                      onClick={() => onEdge(on ? null : e.id)} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); onEdge(on ? null : e.id); } /* Espacio lo activa el atajo del armazón (un clic): atenderlo aquí alternaría dos veces. */ }} />
                     <path className="line" d={d} strokeDasharray={DASH[e.status]} markerEnd="url(#dl-arrow)" />
                     {e.status === 'unknown' && <text className="q" x={(x1 + x2) / 2} y={my - 4} textAnchor="middle">?</text>}
                     <title>{`${qual(e.from)} → ${qual(e.to)}: ${EDGE_KIND_LABEL[e.kind]}, ${STATUS_LABEL[e.status]}`}</title>

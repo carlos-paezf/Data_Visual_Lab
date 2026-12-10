@@ -8,7 +8,7 @@ import { runPipeline } from '../src/simulations/data-lineage/domain/engine';
 import { compareWithOracle } from '../src/simulations/data-lineage/domain/reference';
 import type { PipelineConfig, Scalar, SourceRow } from '../src/simulations/data-lineage/domain/contract';
 import { createRng, deriveSeed } from '../src/shared/random/rng';
-import { labExecute } from '../src/simulations/data-lineage/domain/lab';
+import { LAB_PREDICTIONS, labExecute } from '../src/simulations/data-lineage/domain/lab';
 import { genConfig } from './dl-b1-gen';
 import { realQueryLineage } from './dl-bint-deps';
 
@@ -128,5 +128,16 @@ describe('oráculo frente a motor · generador ampliado', () => {
     expect(r.hypothesis.oracle.actual).toBe('blocked');
     expect(r.hypothesis.prediction).toBe('incorrect');
     expect(r.hypothesis.verdict).toEqual({ kind: 'equivalent' });
+  });
+  it('laboratorio: con resultado «blocked» la predicción «blocked» (se bloquea o falla) es la única correcta', () => {
+    const mk = (predict: string) => ({ change: { kind: 'rename-column', source: 'clientes', from: 'documento', to: 'doc_x' }, cell: { dataset: 'ind.total_ventas', rowKey: '*', column: 'total_cop' }, predict });
+    const deps = { runPipeline, queryLineage: realQueryLineage };
+    const outcomes = Object.fromEntries(LAB_PREDICTIONS.map((p) => [p, labExecute({ hypothesis: mk(p) }, deps)]));
+    for (const p of LAB_PREDICTIONS) {
+      const r = outcomes[p];
+      if (r.status !== 'ok' || !r.hypothesis) throw new Error('el laboratorio no ejecutó la hipótesis ' + p);
+      expect(r.hypothesis.prediction, p).toBe(p === 'blocked' ? 'correct' : 'incorrect');
+    }
+    expect(LAB_PREDICTIONS).toContain('blocked');
   });
 });

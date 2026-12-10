@@ -262,6 +262,18 @@ export function reconstructSum(run: PipelineRun, chain: Chain): number | null {
   return total;
 }
 
+/** Ciudad del PRIMER registro de CRM de cada cliente (la semántica de find), indexada una vez por tabla: antes era O(clientes) por fila relacionada. */
+const ownerIndex = new WeakMap<object, Map<unknown, unknown>>();
+function cityOwners(rows: readonly (readonly unknown[])[], kc: number, cc: number): Map<unknown, unknown> {
+  let m = ownerIndex.get(rows);
+  if (!m) {
+    m = new Map();
+    for (const r of rows) if (!m.has(r[kc])) m.set(r[kc], r[cc]);
+    ownerIndex.set(rows, m);
+  }
+  return m;
+}
+
 /**
  * ¿Esta fila apartada (rechazada, duplicada u huérfana) estaría en el grupo de la celda si hubiera continuado? Las celdas por ciudad
  * (`gold.ventas_ciudad`, `ind.ventas_por_ciudad`) solo se relacionan con filas cuyo cliente es de esa ciudad; una huérfana no tiene
@@ -286,8 +298,8 @@ function relatesToCell(run: PipelineRun, cell: { dataset: DatasetId; rowKey: str
   const kc = crm.schema.indexOf('cliente');
   const cc = crm.schema.indexOf('ciudad');
   if (kc < 0 || cc < 0) return true;
-  const owner = crmRows.find((r) => r[kc] === client);
-  return owner !== undefined && owner[cc] === cell.rowKey;
+  const owner = cityOwners(crmRows, kc, cc);
+  return client !== undefined && owner.has(client) && owner.get(client) === cell.rowKey;
 }
 
 export const MAX_PAGE_SIZE = 10_000;

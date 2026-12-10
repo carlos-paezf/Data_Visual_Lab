@@ -101,9 +101,10 @@ export const LAB_NUM_SPECS: readonly LabNumSpec[] = deepFreeze([
 /** Las tres filas de excluidas suman como máximo esto (O15): si se pasa, se ajusta en el estado efectivo. */
 export const LAB_EXCLUDED_MAX_PCT = 90;
 
-export const LAB_PREDICTIONS = ['changes', 'unchanged', 'disappears'] as const;
+/** Predicciones admitidas. locked: «el pipeline se bloquea o falla» (la celda no se puede evaluar): sin ella ninguna predicción era correcta cuando el resultado real es locked. */
+export const LAB_PREDICTIONS = ['changes', 'unchanged', 'disappears', 'blocked'] as const;
 export type LabPrediction = (typeof LAB_PREDICTIONS)[number];
-export type LabActual = LabPrediction | 'blocked';
+export type LabActual = LabPrediction;
 
 export interface LabCell {
   readonly dataset: 'gold.ventas_ciudad' | 'ind.total_ventas' | 'ind.ventas_por_ciudad';

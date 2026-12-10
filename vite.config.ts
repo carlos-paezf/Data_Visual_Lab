@@ -21,7 +21,10 @@ export default defineConfig({
     environment: 'node',
     // Fiabilidad bajo carga: con tantos procesos como núcleos los tiempos se disparan y algunas pruebas pesadas fallan por plazo.
     // La mitad de los núcleos y un plazo realista (las pruebas más lentas de la suite tardan pocos segundos en solitario).
-    maxWorkers: '50%',
-    testTimeout: 15_000,
+    maxWorkers: 4,
+    // Plazos pensados para la suite completa bajo carga (otras pruebas y procesos compiten por la CPU): las pruebas pesadas de
+    // Medallion y CDC tardan 2-3 s solas pero 15-35 s con la máquina saturada. Aislar un fallo: ejecutar el archivo en solitario.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

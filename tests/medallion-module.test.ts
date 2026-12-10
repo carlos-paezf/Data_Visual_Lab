@@ -266,7 +266,7 @@ describe('Medallion: preguntas y candado de evaluación', () => {
 
   // Calentamiento fuera del tiempo de los casos: el primero pagaba la compilación y el JIT de React, del panel lateral y de las
   // vistas (0,8 s con la máquina libre; más de 3,5 s con toda la suite en paralelo).
-  beforeAll(() => { checkLock(1, 'strict'); }, 30_000);
+  beforeAll(() => { checkLock(1, 'strict'); }, 120_000);
 
   it.each(LOCK_CASES)('capítulo %i, variante %s: bajo el candado no se filtran reglas, motivos ni respuestas en la interfaz (todas las posiciones y vistas)', checkLock);
 

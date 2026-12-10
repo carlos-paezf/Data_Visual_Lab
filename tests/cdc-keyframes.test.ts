@@ -85,7 +85,7 @@ describe('F8-G04b: keyframes adaptativos', () => {
       // avanzar y retroceder da el mismo estado (stateAt es función pura de (run, k) y no muta los keyframes)
       for (const k of [...order].reverse()) expect(digest(stateAt(run, k))).toBe(digests.get(k));
       for (const k of order) expect(digest(stateAt(run, k))).toBe(digests.get(k));
-    }, 120_000);
+    }, 600_000); // el plazo explícito anula el global; 120 s no bastaba con la suite completa bajo carga (solo tarda segundos)
   }
 
   it('fuera de rango y valores no finitos se acotan igual que antes', () => {

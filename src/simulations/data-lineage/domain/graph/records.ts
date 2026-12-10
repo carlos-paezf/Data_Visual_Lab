@@ -84,12 +84,12 @@ export function buildProvIndex(run: PipelineRun): ProvIndex {
 
 const FORWARD_BASE = 16;
 const forwardCache = new WeakMap<RowProvenance, ReadonlyMap<number, readonly number[]>>();
+const forwardValueCache = new WeakMap<RowProvenance, ReadonlyMap<number, readonly number[]>>();
 /** Mapa entrada → filas de salida de una procedencia (clave `ordinal·16 + slot`), solo con el bit `VALUE` si `valueOnly`. */
 export function forwardMap(p: RowProvenance, valueOnly: boolean): ReadonlyMap<number, readonly number[]> {
-  if (!valueOnly) {
-    const hit = forwardCache.get(p);
-    if (hit) return hit;
-  }
+  const cache = valueOnly ? forwardValueCache : forwardCache;
+  const hit = cache.get(p);
+  if (hit) return hit;
   const m = new Map<number, number[]>();
   for (let i = 0; i + 1 < p.offsets.length; i++) {
     for (let j = p.offsets[i]; j < p.offsets[i + 1]; j++) {
@@ -100,7 +100,7 @@ export function forwardMap(p: RowProvenance, valueOnly: boolean): ReadonlyMap<nu
       else m.set(key, [i + 1]);
     }
   }
-  if (!valueOnly) forwardCache.set(p, m);
+  cache.set(p, m);
   return m;
 }
 export const forwardKey = (slot: number, ordinal: number): number => ordinal * FORWARD_BASE + slot;
@@ -112,7 +112,7 @@ export interface RecordLayer {
   readonly duplicates: number;
 }
 
-const edgeOf = (from: NodeId, to: NodeId, kind: EdgeKind, role: EdgeRole, ev: readonly EvidenceRef[], status: LineageEdge['status'], reason: LineageEdge['reason'], extra: Partial<LineageEdge> = {}): LineageEdge => ({
+export const edgeOf = (from: NodeId, to: NodeId, kind: EdgeKind, role: EdgeRole, ev: readonly EvidenceRef[], status: LineageEdge['status'], reason: LineageEdge['reason'], extra: Partial<LineageEdge> = {}): LineageEdge => ({
   id: formatEdgeId({ from, kind, role, to }),
   from,
   to,

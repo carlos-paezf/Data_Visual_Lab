@@ -10,7 +10,7 @@ import { isStageId } from '../content/stages';
 import { experienceOf } from './experiences';
 import { cellChoices, columnChoices, DEPTHS, isGraphNode, recordChoices, runChoices, type CellSelection, type ColumnSelection, type Direction, type GraphSelection, type RecordSelection } from './model';
 import { traceRunFor } from './runs';
-import { HYPOTHESIS_PRESETS, choiceProblem, evaluateDiagnosis, labTruth, type Diagnosis } from './lab';
+import { HYPOTHESIS_PRESETS, MAX_DIAGNOSIS, choiceProblem, evaluateDiagnosis, labTruth, type Diagnosis } from './lab';
 import { INCIDENT_IDS, LAB_PREDICTIONS, comboProblem, type LabPrediction } from '../domain';
 
 export const MODULE_ID = 'data-lineage';
@@ -236,6 +236,8 @@ export const useDl = create<DlState>((set, get) => ({
     const d = s.lab.draft;
     if (s.lab.submitted !== null || d.length === 0) return false;
     // Se revalida el borrador entero (no solo lo que labToggle dejó pasar): ids del catálogo, sin repetidos y sin pares incompatibles.
+    // Un diagnóstico nunca tiene más de dos incidentes (ningún caso del laboratorio activa más de dos).
+    if (d.length > MAX_DIAGNOSIS) return false;
     if (!d.every((x) => Number.isInteger(x) && INCIDENT_IDS.includes(x)) || new Set(d).size !== d.length || comboProblem([...d]) !== null) return false;
     const v = variantOf(chapterById(s.chapterId), s.variantId);
     set({ lab: { ...s.lab, submitted: evaluateDiagnosis(labTruth(v.scenario), d) }, labAttempts: { ...s.labAttempts, [v.id]: (s.labAttempts[v.id] ?? 0) + 1 } });
@@ -261,6 +263,17 @@ export const useDl = create<DlState>((set, get) => ({
 {
   const s = useDl.getState();
   resync(s.chapterId, s.variantId);
+}
+
+// Los intentos del laboratorio se cuentan por modo: al cambiar de modo (por ejemplo, al entrar en Evaluación) el contador y el diagnóstico en curso vuelven a cero.
+{
+  let lastMode = modes.getState().mode;
+  modes.subscribe(() => {
+    const mode = modes.getState().mode;
+    if (mode === lastMode) return;
+    lastMode = mode;
+    useDl.setState({ labAttempts: {}, lab: LAB_INITIAL });
+  });
 }
 
 // Acceso para las pruebas E2E, solo en desarrollo o en la compilación de medición: la de producción no lo incluye.

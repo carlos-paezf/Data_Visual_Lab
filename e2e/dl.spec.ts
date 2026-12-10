@@ -409,7 +409,7 @@ test.describe('DL: capítulos 10 a 13', () => {
     await toTop(page);
     await saveDocShot(page, browserName, `${SHOTS}/dl-d-cap11-c02.png`);
     await open(page, `${chapterSetup(11, END)}; ${variant('doc-rg')}`);
-    expect(await text(page, 'impact-change')).toContain('restrictedToGold');
+    expect(await text(page, 'impact-change'), 'la vista no nombra el mecanismo').not.toContain('restrictedToGold');
     expect(await text(page, 'impact-change')).not.toContain('documento nuevo');
     expect(await page.locator('#root').innerHTML()).not.toMatch(/(?<![\d.])9\d{8}(?!\d)/);
     await open(page, `${chapterSetup(11, END)}; ${variant('inc11')}`);
@@ -652,6 +652,11 @@ test.describe('DL: capítulos 14 a 16', () => {
     await edge.focus();
     await expect(edge).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(page.locator('.dl-edge .hit[aria-pressed="true"]')).toHaveCount(1);
+    // Espacio alterna una sola vez (el atajo del armazón dispara el clic; la arista no debe atenderlo además).
+    await page.keyboard.press('Space');
+    await expect(page.locator('.dl-edge .hit[aria-pressed="true"]')).toHaveCount(0);
+    await page.keyboard.press('Space');
     await expect(page.locator('.dl-edge .hit[aria-pressed="true"]')).toHaveCount(1);
     await page.getByTestId('role-analista').focus();
     await page.keyboard.press('ArrowRight');

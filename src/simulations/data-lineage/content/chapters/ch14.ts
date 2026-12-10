@@ -9,7 +9,7 @@ export const CH14_VARIANTS: readonly Variant[] = [
   { id: 's0', label: 'S0 · una fila de clientes con su documento', scenario: 'S0', graph: NODE, record: { dataset: 'crm.clientes', ordinal: 1 }, cell: DEFAULT_CELL,
     note: 'El caso base: «documento» es restringido y el pipeline no lo proyecta a Gold, así que la restricción se queda aguas arriba.' },
   { id: 'inc10', label: 'Incidente 10 · Gold proyecta el documento', scenario: 'INC10', graph: NODE, record: { dataset: 'gold.ventas_ciudad', ordinal: 1 }, cell: DEFAULT_CELL,
-    note: 'Con la opción restrictedToGold el atributo restringido llega a una tabla de consumo: la fila de Gold hereda la restricción y cada rol la ve distinta.' },
+    note: 'Cuando Gold proyecta el documento, el atributo restringido llega a una tabla de consumo: la fila de Gold hereda la restricción y cada rol la ve distinta.' },
 ];
 
 const byId = (id: string): Variant => CH14_VARIANTS.find((v) => v.id === id)!;
@@ -76,7 +76,7 @@ export const ch14: ChapterModule = {
       'Publicar Gold sin revisar su linaje de columna expondría el atributo que se protegió en el origen.',
       ['Creer que la restricción termina en la tabla de origen.', 'Creer que Gold solo contiene agregados y no puede llevar el atributo.'],
       ['governance:propagation'], ['governance:summary', 'governance:echo', 'governance:record', 'narrative:result', 'narrative:explanation', 'history:results'],
-      [goldNodes[0] ?? 'gold.']),
+      [`de Gold ${inc10.restrictedInGold === 1 ? 'hereda' : 'heredan'} la clasificación restringida`]),
     q('q14-3', 14, 'Una consulta de impacto repite el documento de C01 en su pregunta. Con la matriz de roles, ¿quién recibiría el valor tal cual en el eco, quién una máscara y quién nada, y por qué el eco sigue la misma regla que las celdas?',
       'Reconocer que la redacción también barre el eco de la consulta, con la misma regla que las celdas.', 'El valor protegido puede colarse en un mensaje o en el eco de la pregunta, no solo en una celda.',
       'En {{v:s0}}: lea la matriz «Qué recibe cada rol» y aplique esa misma regla al eco de la consulta.',

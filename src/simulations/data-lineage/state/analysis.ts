@@ -348,7 +348,7 @@ export function rootCauseModel(t: TraceRun, variant: Variant, role: Role): RootC
   const prop = r.data.propagation.reached;
   return {
     status: 'ok', reason: null, cell, observed: cellText(observed),
-    reference: { kind: reference, text: reference === 'clean' ? 'el valor de la ejecución limpia (escenario S0)' : `la versión 1 de ${cell.dataset}` },
+    reference: { kind: reference, text: reference === 'clean' ? 'el valor de la ejecución limpia' : `la versión 1 de ${cell.dataset}` },
     expected: cellText(expectedCell), delta: observed.value - expectedCell.value,
     candidates: r.data.candidates.map((c) => ({
       identity: c.source.key, where: `${c.source.dataset} v${c.source.version}, fila ${c.source.ordinal}`, column: c.column,

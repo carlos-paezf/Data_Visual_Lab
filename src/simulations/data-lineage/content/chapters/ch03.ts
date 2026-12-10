@@ -73,7 +73,7 @@ export const ch03: ChapterModule = {
       ['graph:canvas'], ['graph:edge', 'graph:summary', 'narrative:result', 'narrative:explanation', 'history:results'],
       [`proceso ${S0.silver.process} (ejecución ${S0.silver.runId})`, `${S0.silver.runId}/join`, S0.silver.process]),
     q('q3-2', 3, 'En {{v:e6}}, ¿qué estado tienen las aristas que entran a silver.ventas y por qué?',
-      'Distinguir una arista confirmada de una declarada y explicar el motivo.', 'En esa variante la ejecución de la integración pierde su registro; el catálogo conserva la declaración.',
+      'Distinguir una arista confirmada de una declarada y explicar el motivo.', 'Cada arista lleva un estado y un motivo que se leen en el lienzo.',
       'En {{v:e6}}: seleccione cada arista que entra a silver.ventas y lea su estado y su motivo; compárelas con las demás.',
       `${list(e6Status.map((s) => STATUS_LABEL[s].toLowerCase()))}: ${list(e6Reason.map((r) => REASON_LABEL[r as StatusReason]))}. El catálogo las afirma, pero ninguna ejecución las respalda.`,
       'Una dependencia sin evidencia no desaparece: se degrada y se muestra con su motivo, sin presentarla como confirmada.',

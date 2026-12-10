@@ -249,6 +249,10 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
             if (addTo(rowsByKey, p.output.dataset, p.output.version, out)) work.push({ ds: p.output.dataset, v: p.output.version, o: out });
           }
           for (const dup of duplicatesOf(p, s).get(o) ?? []) addTo(informative, ds, v, dup);
+          // Con keep-last (o cualquier política donde la fila cambiada es la duplicada) el superviviente es otra fila: si esta cambia,
+          // el superviviente puede cambiar de identidad o de contenido, así que también entra (relación `duplicate-of` hacia delante).
+          const own = p.dispositions[s]?.[o - 1];
+          if (own !== undefined && own.kind === 'duplicate') addTo(informative, ds, v, own.ofOrdinal);
         }
       }
     }
@@ -332,10 +336,50 @@ export function runImpact(run: PipelineRun, q: Extract<LineageQuery, { kind: 'im
       if (node.level !== 'column') continue;
       potential.set(node.id, { key: node.id, item: mkItem(node, r.mask, r.nl ? 'column-wide' : 'record'), dataset: node.dataset ?? null, row: false });
     }
+    // Criterio de coherencia entre niveles (cierre E, ronda 2):
+    //  (1) La FUENTE cambiada pertenece al potencial: las columnas de origen tocadas (todas, si se borra o duplica una fila o se
+    //      retira una fuente; la columna editada, o la renombrada con su destino) son impacto potencial por definición, igual que
+    //      en el nivel registro la fila semilla.
+    //  (2) Una fila que entra o sale de un dataset (regla, filtro, deduplicación, integración, fila nueva o retirada) cambia TODAS
+    //      sus columnas en el diff efectivo: si el dataset se alcanza por una arista filter/control/integration, o el cambio altera
+    //      la pertenencia de filas, el potencial ensancha a todas sus columnas (`column-wide`).
+    const seedCols = new Set<string>(seeds.nodes.filter((id) => id.startsWith('col:')));
+    if (change.kind === 'rename-column' && srcDs) {
+      // El nombre nuevo se propaga por las copias: cada dataset alcanzado que tenía la columna vieja pasa a tener la nueva.
+      seedCols.add(`col:${srcDs}.${change.to}`);
+      for (const ds of datasetReach.keys()) if (reach.has(layer.nodeIndex.get(`col:${ds}.${change.from}`) ?? -1)) seedCols.add(`col:${ds}.${change.to}`);
+    }
+    for (const id of seedCols) {
+      if (potential.has(id)) continue;
+      const node = nodeFor(id);
+      if (node) potential.set(id, { key: id, item: mkItem(node, 0, 'record'), dataset: node.dataset ?? null, row: false });
+    }
+    const widenMask = bit('filter') | bit('control') | bit('integration');
+    // Editar la clave de negocio mueve la fila de grupo y desplaza identidades (clave#ocurrencia): en el diff es retirar y añadir filas.
+    const keyEdit = change.kind === 'set-cell' && srcDs !== null && change.column === KEY_COLUMNS[srcDs];
+    const membership = keyEdit || change.kind === 'delete-row' || change.kind === 'duplicate-row' || change.kind === 'set-rule' || change.kind === 'drop-source';
+    if (srcDs && membership) {
+      for (const i of idx.columnsOf.get(srcDs) ?? []) {
+        const node = layer.nodes[i];
+        if (!potential.has(node.id)) potential.set(node.id, { key: node.id, item: mkItem(node, 0, 'column-wide'), dataset: srcDs, row: false });
+      }
+    }
+    for (const [ds, info] of datasetReach) {
+      if (DATASET_KIND_OF[ds] === 'consumer' || !(info.nl || membership || (info.mask & widenMask) !== 0)) continue;
+      for (const i of idx.columnsOf.get(ds) ?? []) {
+        const node = layer.nodes[i];
+        if (!potential.has(node.id)) potential.set(node.id, { key: node.id, item: mkItem(node, info.mask, 'column-wide'), dataset: ds, row: false });
+      }
+    }
   } else {
     for (const [ds, info] of datasetReach) {
       const node = nodeFor(formatTableId(ds)) as LineageNode;
       potential.set(node.id, { key: node.id, item: mkItem(node, info.mask, info.nl ? 'column-wide' : 'record'), dataset: ds, row: false });
+    }
+    // La fuente cambiada es impacto potencial (coherente con el nivel registro, donde la fila semilla está en el potencial).
+    if (srcDs && !potential.has(formatTableId(srcDs))) {
+      const node = nodeFor(formatTableId(srcDs)) as LineageNode;
+      potential.set(node.id, { key: node.id, item: mkItem(node, 0, 'record'), dataset: srcDs, row: false });
     }
   }
 

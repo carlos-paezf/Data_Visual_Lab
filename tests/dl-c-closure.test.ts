@@ -12,7 +12,7 @@ import { GENERAL_NOTES } from '../src/simulations/data-lineage/content/teacherGu
 import { fmtInt } from '../src/simulations/data-lineage/content/format';
 import { INCIDENT_IDS, queryLineage, runPipeline, scenarioConfig, stateAt, type ScenarioId } from '../src/simulations/data-lineage/domain';
 import { buildView, type ViewSelection } from '../src/simulations/data-lineage/state/view';
-import { LAB_INITIAL, playback, useDl } from '../src/simulations/data-lineage/state/store';
+import { LAB_INITIAL, modes, playback, useDl } from '../src/simulations/data-lineage/state/store';
 import { exportModel } from '../src/simulations/data-lineage/state/lineageExport';
 import { traceRunFor } from '../src/simulations/data-lineage/state/runs';
 import { versionsFacts } from '../src/simulations/data-lineage/state/chapterFacts';
@@ -24,6 +24,10 @@ import { RunsView } from '../src/simulations/data-lineage/components/views/RunsV
 import { VersionComparator } from '../src/simulations/data-lineage/components/views/VersionComparator';
 import { RoleSelector } from '../src/simulations/data-lineage/components/Stage';
 import { SidePanel } from '../src/simulations/data-lineage/components/SidePanel';
+import { STAGE_VIEWS } from '../src/simulations/data-lineage/components/Stage';
+import { Header } from '../src/simulations/data-lineage/components/Header';
+import { RootCauseView } from '../src/simulations/data-lineage/components/views/RootCauseView';
+import { CatalogDiscrepancyView } from '../src/simulations/data-lineage/components/views/CatalogDiscrepancyView';
 import { renderLive } from './dl-c-render';
 
 const selOf = (v: (typeof CHAPTERS)[number]['variants'][number], role: ViewSelection['role'] = 'analista'): ViewSelection => ({ role, graph: v.graph, record: v.record, cell: v.cell, edge: null, column: v.column, run: v.run });
@@ -688,5 +692,139 @@ describe('Erratas, formato y metadatos (R3-BAJO)', () => {
 
   it('las aristas con foco tienen un indicador visible', () => {
     expect(readFileSync('src/simulations/data-lineage/styles/dl.css', 'utf8')).toMatch(/\.dl-edge \.hit:focus-visible/);
+  });
+});
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
+  const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+  /** Variantes que muestra el estudiante al responder: las que la pregunta nombra (o todas si no nombra ninguna). */
+  const variantsOf = (q: ReturnType<typeof question>) => {
+    const c = chapter(q.chapter);
+    const ids = new Set([...[q.prompt, q.demo].join('\n').matchAll(new RegExp(VARIANT_REF.source, 'g'))].map((m) => m[1]));
+    return c.variants.filter((v) => ids.size === 0 || ids.has(v.id));
+  };
+
+  it('ninguna vista del capítulo, renderizada bajo el candado, contiene un fragmento `leaks` de sus preguntas', () => {
+    const found: string[] = [];
+    let checked = 0;
+    for (const c of CHAPTERS) {
+      const hidden = concealedKeys(c.id, true);
+      for (const q of questionsOf(c.id)) for (const v of variantsOf(q)) for (const stage of c.stages) {
+        const def = STAGE_VIEWS.find((s) => s.id === stage)!;
+        useDl.getState().setChapter(c.id);
+        useDl.getState().setVariant(v.id);
+        const view = buildView(c.id, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+        const text = textOf(renderLive(createElement(def.Component, { view, hidden, locked: true, reducedMotion: true })));
+        checked += 1;
+        for (const leak of q.leaks) if (text.includes(leak)) found.push(`${q.id} · ${v.id} · ${stage}: «${leak}»`);
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+    expect(found).toEqual([]);
+  });
+
+  it('item 4: ninguna vista de investigación del laboratorio nombra el mecanismo de un incidente, en los 14 casos, abierta o con candado', () => {
+    const MECHANISM = /restrictedToGold|dimensionDedupe|ignoreRecordedVersions|dedupePolicy|evidenceLoss|emissionGaps|Gold proyecta|proyecta el atributo|INC\d|[Ii]ncidentes? \d|escenario [SE]\d|\b(?:S0|E[1-8]|RG)\b/;
+    const c = chapter(16);
+    expect(c.variants.length).toBe(14);
+    const views = ['graph', 'columns', 'records', 'impact', 'rootcause'] as const;
+    const found: string[] = [];
+    for (const v of c.variants) for (const locked of [false, true]) for (const id of views) {
+      const def = STAGE_VIEWS.find((s) => s.id === id)!;
+      useDl.getState().setChapter(16);
+      useDl.getState().setVariant(v.id);
+      const view = buildView(16, v.id, selOf(v), Number.MAX_SAFE_INTEGER);
+      const html = renderLive(createElement(def.Component, { view, hidden: locked ? concealedKeys(16, true) : new Set<string>(), locked, reducedMotion: true }));
+      const hit = MECHANISM.exec(textOf(html)) ?? MECHANISM.exec(html.replace(/data-testid="[^"]*"/g, ''));
+      if (hit) found.push(`${v.id} · ${id} · locked=${locked}: «${hit[0]}»`);
+    }
+    expect(found).toEqual([]);
+  });
+
+  it('item 1: la cabecera del capítulo 16 bajo candado rotula el selector «Caso A…» igual que la pregunta y el panel', () => {
+    useDl.getState().setChapter(16);
+    useDl.getState().setVariant(chapter(16).variants[0].id);
+    const html = renderLive(createElement(Header, { libraryHref: '#/', term: 'Linaje', locked: true }));
+    const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
+    const cases = options.filter((o) => /^(Caso|Variante) [A-Z]$/.test(o));
+    expect(cases).toEqual(chapter(16).variants.map((_, i) => `Caso ${String.fromCharCode(65 + i)}`));
+    expect(html).not.toContain('Variante A');
+    // En el capítulo 3 sigue siendo «Variante X» y las opciones no exponen el id.
+    useDl.getState().setChapter(3);
+    const h3 = renderLive(createElement(Header, { libraryHref: '#/', term: 'Linaje', locked: true }));
+    expect([...h3.matchAll(/<option[^>]*>(Variante [A-Z])<\/option>/g)].length).toBe(chapter(3).variants.length);
+    expect(h3).not.toMatch(/value="e6"/);
+  });
+
+  it('item 2: ninguna pregunta nombra bajo candado un mecanismo, un valor del cambio ni una causa en su enunciado, contexto o demostración', () => {
+    const SPOILERS = /dimensionDedupe|reprocesamiento legítimo|pasa a 550\.000|pierde su registro|restrictedToGold|La recuperación añade|se omite/;
+    for (const q of QUESTIONS) expect(visibleText(resolveQuestion(q, true)), q.id).not.toMatch(SPOILERS);
+    for (const id of ['q7-2', 'q11-1', 'q12-3', 'q8-3']) expect(question(id).prompt, id).toContain('{{v:');
+  });
+
+  it('item 2: las vistas no imprimen identificadores internos ni paréntesis anidados', () => {
+    const view = viewOf(12, 'inc5');
+    const html = textOf(renderLive(createElement(RootCauseView, { view, hidden: new Set<string>(), locked: false, reducedMotion: true })));
+    expect(html).not.toMatch(/escenario S0|restrictedToGold/);
+    const impact = textOf(renderLive(createElement(ImpactView, { view: viewOf(11, 'doc-rg'), hidden: new Set<string>(), locked: false, reducedMotion: true })));
+    expect(impact).not.toContain('restrictedToGold');
+    const nested = (s: string) => /\([^()]*\([^()]*\)/.test(s);
+    expect(nested(html)).toBe(false);
+  });
+
+  it('item 3: el veredicto de la consulta histórica se oculta bajo el candado y las cifras siguen visibles', () => {
+    const view = viewOf(10, 'e7-asof');
+    const locked = textOf(renderLive(createElement(VersionComparator, { view, hidden: concealedKeys(10, true), locked: true, reducedMotion: true })));
+    expect(locked).not.toMatch(/no coincide|Reconstrucción exacta/);
+    expect(locked).toContain('280.000');
+    expect(locked).toContain('295.000');
+    expect(concealedKeys(10, true).has('versions:verdict')).toBe(true);
+    const open = textOf(renderLive(createElement(VersionComparator, { view, hidden: new Set<string>(), locked: false, reducedMotion: true })));
+    expect(open).toMatch(/no coincide/);
+  });
+
+  it('item 3: la completitud del catálogo oculta lecturas no declaradas y la marca de linaje incompleto, y deja los falsos negativos', () => {
+    const view = viewOf(13, 'inc11');
+    const hidden = concealedKeys(13, true);
+    expect(hidden.has('catalog:reads')).toBe(true);
+    expect(hidden.has('catalog:record')).toBe(false);
+    const t = textOf(renderLive(createElement(CatalogDiscrepancyView, { view, hidden, locked: true, reducedMotion: true })));
+    expect(t).not.toMatch(/lecturas no declaradas|linaje incompleto|Ejecuciones sin evidencia/);
+    expect(t).toContain('Falsos negativos');
+  });
+
+  it('item 5: un diagnóstico no admite más de dos incidentes (ni por la interfaz ni forzando el borrador)', () => {
+    useDl.getState().setChapter(16);
+    expect(useDl.getState().labToggle(1)).toBe(true);
+    expect(useDl.getState().labToggle(3)).toBe(true);
+    expect(useDl.getState().labToggle(5), 'un tercero se rechaza').toBe(false);
+    expect(useDl.getState().lab.draft).toEqual([1, 3]);
+    useDl.setState({ lab: { ...LAB_INITIAL, draft: [1, 3, 5] } });
+    expect(useDl.getState().labSubmit()).toBe(false);
+    expect(useDl.getState().lab.submitted).toBeNull();
+    useDl.setState({ lab: { ...LAB_INITIAL, draft: [1, 3] } });
+    expect(useDl.getState().labSubmit()).toBe(true);
+  });
+
+  it('item 5: los intentos del laboratorio se reinician al cambiar de modo (entrar en Evaluación)', () => {
+    useDl.getState().setChapter(16);
+    useDl.setState({ labAttempts: {} });
+    useDl.getState().labToggle(9); useDl.getState().labSubmit();
+    expect(Object.values(useDl.getState().labAttempts)).toEqual([1]);
+    modes.setMode('evaluation', 'clave-7');
+    try {
+      expect(useDl.getState().labAttempts).toEqual({});
+      expect(useDl.getState().lab).toEqual(LAB_INITIAL);
+    } finally {
+      modes.setMode('exploration', 'clave-7');
+    }
+  });
+
+  it('el laboratorio ofrece una opción rotulada por cada predicción del dominio (también «se bloquea»)', async () => {
+    const { LAB_PREDICTIONS } = await import('../src/simulations/data-lineage/domain');
+    const html = renderLive(createElement(LabWorkspace, { view: viewOf(16, chapter(16).variants[0].id), hidden: new Set<string>(), locked: false, reducedMotion: true }));
+    for (const p of LAB_PREDICTIONS) expect(html, p).toMatch(new RegExp(`data-testid="lab-predict-${p}"[^>]*/> [A-ZÁ][^<]+</label>`));
+    expect(html).not.toContain('undefined');
   });
 });

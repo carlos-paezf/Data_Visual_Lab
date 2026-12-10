@@ -100,9 +100,10 @@ export function VersionComparator({ view, hidden }: StageViewProps) {
               {([['recorded', 'Con las versiones que registró la ejecución', m.asOf.recorded], ['latest', 'Con la última versión de cada dato', m.asOf.latest]] as const).map(([k, title, side]) => (
                 <div key={k} data-asof={k} data-kind={side.kind}>
                   <h5>{title}</h5>
-                  <p>{side.kind === 'exact' ? <>Reconstrucción <b>exacta</b>: los aportes suman {fmtInt(side.sum ?? 0)}.</>
+                  {hidden.has('versions:verdict') ? <p>Los aportes suman {fmtInt(side.sum ?? 0)}; el valor registrado es {fmtInt(side.expected ?? 0)}. <Masked what="Veredicto de la reconstrucción" /></p>
+                  : <p>{side.kind === 'exact' ? <>Reconstrucción <b>exacta</b>: los aportes suman {fmtInt(side.sum ?? 0)}.</>
                     : side.kind === 'mismatch' ? <>Reconstrucción <b>no coincide</b>: los aportes suman {fmtInt(side.sum ?? 0)} y el valor registrado es {fmtInt(side.expected ?? 0)}.</>
-                    : <>No evaluable: {side.reason ?? 'sin motivo'}.</>}</p>
+                    : <>No evaluable: {side.reason ?? 'sin motivo'}.</>}</p>}
                   <ul className="dl-evidence">{side.contributors.map((c) => <li key={c.label}>{c.label}: {fmtInt(c.value)}</li>)}</ul>
                 </div>
               ))}
