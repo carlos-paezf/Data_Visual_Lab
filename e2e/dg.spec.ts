@@ -139,8 +139,8 @@ test.describe('DG: enlace profundo', () => {
     await expect(page.getByTestId('request-card')).toContainText('M21');
   });
 
-  test('un capítulo pendiente o una variante inexistente se rechazan sin romper la vista', async ({ page }) => {
-    await open(page, `${ROUTE}?chapter=7&variant=zz`);
+  test('un capítulo inexistente o una variante inexistente se rechazan sin romper la vista', async ({ page }) => {
+    await open(page, `${ROUTE}?chapter=99&variant=zz`);
     expect(await page.evaluate('window.__dvl_dg.store.getState().chapterId')).toBe(1);
     expect(await page.evaluate('window.__dvl_dg.store.getState().variantId')).toBe('m01');
     await expect(page.getByTestId('request-card')).toContainText('M01');

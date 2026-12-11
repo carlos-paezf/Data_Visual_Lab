@@ -1,1 +1,20 @@
 /* Estilos de la vista `contract` (agente D2). Todo bajo `.dg` y con los tokens de estado existentes. */
+.dg {
+  .dg-ct { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dg-ct-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .dg-ct-head h3 { margin: 0; }
+  .dg-ct-sec { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-ct-sec h4 { margin: 0 0 4px; }
+  .dg-ct-sec p { margin: 2px 0; }
+  .dg-ct-dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 4px 14px; }
+  .dg-ct-dl dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .dg-ct-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .dg-ct-checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .dg-ct-checks li { overflow-wrap: anywhere; }
+  .dg-ct-checks li[data-violated='true'] { border-left: 4px double var(--error); padding-left: 8px; }
+  .dg-ct-note { font-size: max(0.9em, 12px); }
+
+  .dg-ct-grid th, .dg-ct-grid td { overflow-wrap: anywhere; }
+  .dg-ct-grid [data-r][data-c]:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; background: var(--panel-2); }
+  .dg-ct-grid tr[data-problem]:not([data-problem='ok']) th { box-shadow: inset 4px 0 0 var(--error); }
+}

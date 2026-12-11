@@ -1,1 +1,47 @@
-/* Estilos de la vista `catalog` (agente D1). Todo bajo `.dg` y con los tokens de estado existentes. */
+/* Estilos de la vista `catalog` (agente D1): ficha del activo y retícula de clasificación. Todo bajo `.dg`. */
+.dg {
+  .dg-cat-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .dg-cat-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .dg-cat-ficha, .dg-cat-lattice { display: flex; flex-direction: column; gap: 8px; min-width: 0; animation: dg-rise 0.25s ease-out; }
+  .dg-cat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .dg-cat-head h3 { margin: 0; }
+
+  .dg-cat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+  .dg-cat-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-cat-card h4 { margin: 0 0 2px; }
+  .dg-cat-card dl { margin: 0; display: grid; gap: 3px; }
+  .dg-cat-card dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .dg-cat-card dd { margin: 0; overflow-wrap: anywhere; }
+  .dg-cat-card:nth-child(1) { border-top: 4px solid var(--source); }
+  .dg-cat-card:nth-child(2) { border-top: 4px solid var(--transform); }
+  .dg-cat-card:nth-child(3) { border-top: 4px solid var(--micro); }
+
+  .dg-cat-columns th, .dg-cat-columns td { font-size: max(0.92em, 13px); }
+  .dg-cat-level { display: inline-block; padding: 0 6px; border: 1.5px solid var(--border-strong); border-radius: 5px; white-space: nowrap; }
+  .dg-cat-level.l-interno { border-style: dashed; }
+  .dg-cat-level.l-confidencial { border-style: solid; border-width: 2px; border-color: var(--batch); }
+  .dg-cat-level.l-restringido { border-style: double; border-width: 3px; border-color: var(--error); }
+  .dg-cat-reveals, .dg-cat-block { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-cat-reveals h4, .dg-cat-block h4 { margin: 0 0 3px; }
+  .dg-cat-reveals ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+  .dg-lattice { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: max(0.92em, 13px); }
+  .dg-lattice th, .dg-lattice td { padding: 2px 4px; vertical-align: top; text-align: left; border-bottom: 1px solid var(--border); }
+  .dg-lattice thead th { border-bottom: 2px solid var(--border-strong); }
+  .dg-lattice tbody th { width: 24%; font-weight: 600; }
+  .dg-lat-tags { display: block; font-weight: 400; font-size: max(0.85em, 12px); overflow-wrap: anywhere; }
+  .dg-lat-gate { display: block; font-weight: 400; font-size: max(0.85em, 12px); color: var(--batch); }
+  .dg-lat-cell { display: flex; flex-direction: column; justify-content: center; gap: 1px; width: 100%; min-height: 40px; padding: 2px 6px; text-align: left; background: var(--panel-2); border: 1.5px solid var(--border); border-radius: 6px; color: var(--text); }
+  .dg-lat-cell:hover { background: var(--panel); }
+  .dg-lat-cell.now { border: 2px solid var(--text); background: var(--panel); }
+  .dg-lat-cell.base { border: 2px dashed var(--border-strong); }
+  .dg-lat-cell.drift { border-color: var(--transform); }
+  .dg-lat-cell[aria-pressed='true'] { outline: 2px solid var(--micro); outline-offset: 1px; }
+  .dg-lat-cell:focus-visible { outline: 3px solid var(--source); outline-offset: 1px; }
+  .dg-cat-pred { margin: 0; }
+
+  .dg-cat-view[data-reduced='true'] *, .dg-cat-view[data-reduced='true'] { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .dg-cat-ficha, .dg-cat-lattice { animation: none; }
+  }
+}

@@ -7,7 +7,7 @@ export const GENERAL_NOTES: readonly string[] = [
   'Gobernanza decide, gestión ejecuta: las fases de objetivo, condición y combinación son de gobernanza; las de obligaciones y entrega, de gestión.',
   'Los estados de tres valores se muestran siempre con un símbolo y un texto, nunca solo con color.',
   'Evaluación: el candado oculta la decisión, las razones, las obligaciones y lo entregado de las solicitudes preguntadas; la solicitud, la política y los datos siguen visibles. Es un control de aula, no de seguridad.',
-  'Esta versión incluye el capítulo 1. Los capítulos 2 a 16 de la especificación aparecen como pendientes en el panel de explicación.',
+  'Los 16 capítulos siguen el orden de la especificación; el 16 es el laboratorio, donde la predicción del estudiante se contrasta con el motor y con un oráculo independiente.',
 ];
 
 export const SHORTCUTS: readonly (readonly [string, string])[] = [

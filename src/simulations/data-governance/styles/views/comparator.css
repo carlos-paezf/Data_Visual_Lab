@@ -1,1 +1,26 @@
 /* Estilos de la vista `comparator` (agente D2). Todo bajo `.dg` y con los tokens de estado existentes. */
+.dg {
+  .dg-cmp { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dg-cmp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .dg-cmp-head h3 { margin: 0; }
+  /* Rótulo de la lente: borde doble y glifo, no solo color. */
+  .dg-lens { border: 3px double var(--transform); border-radius: 6px; padding: 0 8px; font-weight: 700; background: var(--panel); white-space: nowrap; }
+  .dg-cmp-warn { margin: 0; border: 1.5px dashed var(--batch); border-radius: 8px; padding: 4px 10px; background: color-mix(in srgb, var(--batch) 10%, var(--panel)); }
+  .dg-cmp-sec { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-cmp-sec h4 { margin: 0 0 4px; }
+  .dg-cmp-denied { margin: 0; border: 1.5px solid var(--error); border-style: double; border-width: 3px; border-radius: 8px; padding: 4px 10px; background: var(--panel); }
+  .dg-cmp-note { margin: 6px 0 0; font-size: max(0.9em, 12px); }
+  .dg-legend { margin: 0 0 4px; }
+
+  /* Matrices navegables con flechas: el foco de la celda activa es visible. */
+  .dg-cmp-grid th, .dg-cmp-grid td { min-width: 0; overflow-wrap: anywhere; }
+  .dg-cmp-grid [data-r][data-c]:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; background: var(--panel-2); }
+  .dg-cmp-cells td { vertical-align: top; }
+  .dg-cmp-cells .dg-o { display: block; color: var(--text-2); font-family: var(--mono); font-size: max(0.9em, 12px); }
+  .dg-cmp-cells .dg-p { display: block; font-family: var(--mono); font-size: max(0.95em, 13px); }
+  .dg-cmp-cells td[data-changed='true'] { background: color-mix(in srgb, var(--micro) 9%, transparent); }
+  .dg-cmp-grid tr[data-delivered='false'] td, .dg-cmp-grid tr[data-delivered='false'] th { border-bottom-style: dashed; }
+
+  .dg-limits { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .dg-limits li { border-left: 4px solid var(--batch); padding-left: 8px; overflow-wrap: anywhere; }
+}

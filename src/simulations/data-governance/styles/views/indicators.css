@@ -1,1 +1,18 @@
-/* Estilos de la vista `indicators` (agente D3). Todo bajo `.dg` y con los tokens de estado existentes. */
+/* Estilos de la vista `indicators` (agente D3). Todo bajo `.dg`. La matriz con teclado (`.dg-grid`) se define en `audit.css`. */
+.dg {
+  .dg-indicators .dg-sec h4 { margin: 8px 0 2px; }
+  .dg-indicators .dg-sec > p { margin: 4px 0; }
+  .dg-limits { margin: 2px 0 4px; padding-left: 18px; display: grid; gap: 2px; }
+  .dg-metrics { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+  .dg-metric { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; background: var(--panel-2); min-width: 0; overflow-wrap: anywhere; }
+  .dg-metric[data-null='true'] { border-style: dashed; }
+  .dg-metric h5 { margin: 2px 0; font-size: max(1em, 14px); }
+  .dg-metric p { margin: 3px 0; }
+  .dg-metric-value { font-size: 1.25em; font-weight: 700; }
+  .dg-metric-value output { font-variant-numeric: tabular-nums; }
+  .dg-null { border-left: 3px dotted var(--transform); padding-left: 8px; }
+  .dg-quality .dg-grid td { white-space: nowrap; }
+  .dg-quality .dg-grid td:first-child { white-space: normal; }
+  .dg-quality h4 { margin: 8px 0 2px; }
+  .dg-chip.dg-pick { border-width: 3px; }
+}

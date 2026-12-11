@@ -1,1 +1,23 @@
 /* Estilos de la vista `grants` (agente D2). Todo bajo `.dg` y con los tokens de estado existentes. */
+.dg {
+  .dg-gr { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dg-gr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .dg-gr-head h3 { margin: 0; }
+  .dg-gr-sec { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-gr-sec h4 { margin: 0 0 4px; }
+  .dg-gr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
+  .dg-gr-card { border: 1px solid var(--border-strong); border-radius: 8px; padding: 4px 10px; min-width: 0; background: var(--panel-2); }
+  .dg-gr-card h5 { margin: 0 0 2px; font-size: max(1em, 14px); }
+  .dg-gr-dl { margin: 0; display: grid; gap: 2px; }
+  .dg-gr-dl dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .dg-gr-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .dg-gr-dl [data-k='purposes'] dd { font-weight: 700; }
+
+  .dg-gr-grid th, .dg-gr-grid td { overflow-wrap: anywhere; }
+  .dg-gr-grid [data-r][data-c]:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; background: var(--panel-2); }
+  .dg-gr-grid td[data-state='active'] { box-shadow: inset 4px 0 0 var(--done); }
+  .dg-gr-grid td[data-state='revoked'] { box-shadow: inset 4px 0 0 var(--error); }
+  .dg-gr-grid td[data-state='expired'] { box-shadow: inset 4px 0 0 var(--batch); }
+  .dg-gr-grid td[data-state='not-yet-valid'], .dg-gr-grid td[data-state='not-approved'] { color: var(--text-2); }
+  .dg-gr tr[data-focus='true'] th, .dg-gr tr[data-focus='true'] td { background: color-mix(in srgb, var(--micro) 12%, transparent); }
+}

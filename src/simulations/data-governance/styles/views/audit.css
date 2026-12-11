@@ -1,1 +1,48 @@
-/* Estilos de la vista `audit` (agente D3). Todo bajo `.dg` y con los tokens de estado existentes. */
+/* Estilos de la vista `audit` (agente D3). Todo bajo `.dg` y con los tokens de estado existentes.
+   También definen la matriz con teclado (`.dg-grid`) que comparten `impact` e `indicators`. */
+.dg {
+  .dg-audit, .dg-impact, .dg-indicators { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .dg-view-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .dg-view-head h2 { margin: 0; font-size: 1.05em; }
+  .dg-sec { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-sec h3 { margin: 0 0 2px; }
+  .dg-sec > p { margin: 2px 0 4px; }
+  .dg-foot { margin: 0; font-size: max(0.88em, 12px); }
+
+  /* Matriz con teclado */
+  .dg-grid-wrap { max-width: 100%; }
+  .dg-grid td, .dg-grid th { overflow-wrap: anywhere; }
+  .dg-grid td.wrap { min-width: 14em; }
+  .dg-grid td:focus-visible { outline: 2px solid var(--source); outline-offset: -2px; background: color-mix(in srgb, var(--source) 14%, transparent); }
+  .dg-grid tr.is-current > td:first-child { border-left: 4px solid var(--text); }
+  .dg-grid tr.is-current td { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .dg-grid tr.is-reprocessed > td:first-child { border-left: 4px dashed var(--transform); }
+  .dg-grid ul { margin: 0; padding-left: 16px; }
+  .dg-shape { font-family: var(--mono); font-size: max(0.88em, 12px); }
+  .dg-flag { display: inline-block; font-size: max(0.88em, 12px); border: 1px solid var(--border-strong); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+  .dg-flag-now { border-width: 2px; }
+
+  /* Estado al detectar y tras recuperar */
+  .dg-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+  .dg-state { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; min-width: 0; background: var(--panel-2); }
+  .dg-state[data-state='detected'] { border-style: dashed; border-color: var(--batch); }
+  .dg-state h4 { margin: 2px 0; }
+  .dg-state p { margin: 3px 0; }
+
+  /* Incidentes y clasificación */
+  .dg-incidents { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .dg-incidents li { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; background: var(--panel-2); }
+  .dg-incidents li[data-state='activo'] { border-color: var(--batch); border-style: dashed; }
+  .dg-incidents header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .dg-incidents dl { margin: 2px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 2px 14px; }
+  .dg-incidents dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .dg-incidents dd { margin: 0; overflow-wrap: anywhere; }
+  .dg-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
+  .dg-kinds article { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; background: var(--panel-2); min-width: 0; }
+  .dg-kinds article[data-kind='exception'] { border-left: 4px solid var(--done); }
+  .dg-kinds article[data-kind='breach'] { border-left: 4px double var(--error); }
+  .dg-kinds article[data-kind='incident'] { border-left: 4px dashed var(--batch); }
+  .dg-kinds h4 { margin: 2px 0; }
+  .dg-kinds ul { margin: 2px 0; padding-left: 16px; }
+  .dg-kinds li { overflow-wrap: anywhere; }
+}

@@ -1,1 +1,7 @@
-/* Estilos de la vista `impact` (agente D3). Todo bajo `.dg` y con los tokens de estado existentes. */
+/* Estilos de la vista `impact` (agente D3). Todo bajo `.dg`. La matriz con teclado (`.dg-grid`) se define en `audit.css`. */
+.dg {
+  .dg-impact .dg-sec h4 { margin: 8px 0 2px; }
+  .dg-impact .dg-sec > p { margin: 4px 0; }
+  .dg-impact .dg-grid tr.is-changed > td:first-child { border-left: 4px solid var(--batch); }
+  .dg-impact .dg-grid tr.is-changed td:nth-child(3) { font-weight: 700; }
+}

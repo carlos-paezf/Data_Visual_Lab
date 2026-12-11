@@ -1,0 +1,7 @@
+pequeño | titulares 50 | solicitudes 200 | reglas 24 | motor mediana 287 ms (mín 225, máx 336, n=3) | por solicitud 1.44 ms | oráculo mediana 109 ms | {"PERMIT":21,"PERMIT+O":132,"DENY":47}
+medio | titulares 200 | solicitudes 500 | reglas 24 | motor mediana 843 ms (mín 784, máx 972, n=3) | por solicitud 1.69 ms | oráculo mediana 934 ms | {"PERMIT":61,"PERMIT+O":311,"DENY":128}
+medio-largo | titulares 200 | solicitudes 2000 | reglas 24 | motor mediana 3177 ms (mín 2912, máx 3376, n=3) | por solicitud 1.59 ms | oráculo mediana 3541 ms | {"PERMIT":183,"PERMIT+O":1255,"DENY":562}
+oficial (1000 titulares, 50 reglas), 1000 solicitudes | titulares 1000 | solicitudes 1000 | reglas 50 | motor mediana 4658 ms (mín 4486, máx 4941, n=3) | por solicitud 4.66 ms | oráculo no medido | {"PERMIT":101,"PERMIT+O":614,"DENY":285}
+OFICIAL §18 (1000 titulares, 50 reglas, 5000 solicitudes) | titulares 1000 | solicitudes 5000 | reglas 50 | motor mediana 23553 ms (mín 23553, máx 23553, n=1) | por solicitud 4.71 ms | oráculo no medido | {"PERMIT":442,"PERMIT+O":3129,"DENY":1429} | objetivo < 1000 ms: NO CUMPLE
+sonda experimental (2000 titulares) | titulares 2000 | solicitudes 500 | reglas 50 | motor mediana 4809 ms (mín 4750, máx 5682, n=3) | por solicitud 9.62 ms | oráculo no medido | {"PERMIT":61,"PERMIT+O":311,"DENY":128}
+sonda EXPERIMENTAL (10 000 titulares, solo 100 solicitudes) | titulares 10000 | solicitudes 100 | reglas 50 | motor mediana 7048 ms (mín 6824, máx 8653, n=3) | por solicitud 70.48 ms | oráculo no medido | {"PERMIT":7,"PERMIT+O":69,"DENY":24}

@@ -300,7 +300,9 @@ export const INCIDENTS: readonly IncidentDefinition[] = [
     detect: (r) =>
       found([
         ...r.audit.gaps.map((g) => `${g.pep}:${g.missing.join('+')}`),
-        ...r.reconciliation.filter((f) => f.kind === 'no-decision' && f.pep === INCIDENT_PEPS.missingAudit).map((f) => `${f.requestId}@${f.t}`),
+        // Sin ningún registro que respalde el acceso. Una entrega desde la caché (incidente 5) conserva el `auditSeq` de la
+        // decisión cacheada: no es evidencia perdida y no debe atribuirse a este incidente.
+        ...r.reconciliation.filter((f) => f.kind === 'no-decision' && f.pep === INCIDENT_PEPS.missingAudit && f.auditSeq === undefined).map((f) => `${f.requestId}@${f.t}`),
       ]),
   },
 ];

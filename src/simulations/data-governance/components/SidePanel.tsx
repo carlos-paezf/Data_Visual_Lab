@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { OperationLog } from '../../../shared/inspectors/OperationLog';
 import { Tabs } from '../../../shared/ui/Tabs';
+import { PENDING_CHAPTERS } from '../content/chapters';
 import { MASKED_TEXT, phaseWhat, presentPhase } from '../content/present';
 import { PHASES } from '../state/model';
 import { playback, useDg, type SideTab } from '../state/store';
@@ -58,10 +59,10 @@ export function Explain({ view, hidden, locked }: { view: DgView; hidden: Readon
           <dl className="eos eos-terms">{terms.support.map((t) => <div key={t.id}><dt>{t.name}</dt><dd>{t.definition}</dd></div>)}</dl>
         </details>
       )}
-      {!locked && (
+      {!locked && PENDING_CHAPTERS.length > 0 && (
         <details className="explain-block" data-testid="explain-pending">
           <summary>Capítulos pendientes</summary>
-          <p className="muted">Los capítulos 2 a 16 de la especificación se incorporan en una entrega posterior; hoy el simulador ofrece solo el capítulo 1.</p>
+          <p className="muted">{`Aún sin contenido: ${PENDING_CHAPTERS.map((c) => `${c.id}. ${c.title}`).join('; ')}.`}</p>
         </details>
       )}
     </div>

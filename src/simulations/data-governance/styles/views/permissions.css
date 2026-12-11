@@ -1,1 +1,50 @@
-/* Estilos de la vista `permissions` (agente D1). Todo bajo `.dg` y con los tokens de estado existentes. */
+/* Estilos de la vista `permissions` (agente D1): matriz sujeto × recurso × finalidad y lectura de la política. Todo bajo `.dg`. */
+.dg {
+  .dg-perm-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .dg-perm-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .dg-perm-matrix, .dg-pol { display: flex; flex-direction: column; gap: 8px; min-width: 0; animation: dg-rise 0.25s ease-out; }
+  .dg-perm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .dg-perm-lens { display: inline-flex; border: 1.5px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+  .dg-perm-lens button { background: var(--panel-2); border: 0; padding: 4px 10px; min-height: 32px; color: var(--text); }
+  .dg-perm-lens button + button { border-left: 1.5px solid var(--border-strong); }
+  .dg-perm-lens button[aria-pressed='true'] { background: var(--panel); font-weight: 700; box-shadow: inset 0 -3px 0 var(--micro); }
+  .dg-perm-lens button[aria-pressed='true']::before { content: '● '; }
+  .dg-perm-lens button:focus-visible { outline: 3px solid var(--source); outline-offset: -3px; }
+
+  .dg-perm { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: max(0.92em, 13px); }
+  .dg-perm th, .dg-perm td { padding: 3px 5px; vertical-align: top; text-align: left; border-bottom: 1px solid var(--border); }
+  .dg-perm thead th { border-bottom: 2px solid var(--border-strong); overflow-wrap: anywhere; }
+  .dg-perm tbody th { width: 24%; font-weight: 400; }
+  .dg-perm-purpose { display: block; color: var(--text-2); font-weight: 400; font-size: max(0.88em, 12px); }
+  .dg-perm-attrs { display: flex; flex-direction: column; font-size: max(0.85em, 12px); color: var(--text-2); }
+  .dg-perm-attrs .missing { color: var(--batch); font-weight: 600; }
+  .dg-perm-attrs .missing::before { content: '? '; }
+  .dg-perm-cell { display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 48px; padding: 3px 6px; text-align: left; background: var(--panel-2); border: 1.5px solid var(--border-strong); border-radius: 6px; color: var(--text); }
+  .dg-perm-cell:hover { background: var(--panel); }
+  .dg-perm-cell.empty { border-style: dashed; border-color: var(--border); cursor: default; }
+  .dg-perm-cell[aria-pressed='true'] { border-color: var(--text); border-width: 2px; }
+  .dg-perm-cell:focus-visible { outline: 3px solid var(--source); outline-offset: 1px; }
+  .dg-perm-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+  .dg-perm-v { font-family: var(--mono); font-size: max(0.85em, 12px); border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 4px; }
+  .dg-perm-cond { display: inline-flex; flex-wrap: wrap; gap: 2px 4px; }
+  .dg-perm-detail ul { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+  .dg-perm-detail p { margin: 2px 0; }
+
+  .dg-pol-only { display: inline-flex; align-items: center; gap: 6px; }
+  .dg-pol-rule, .dg-pol-default { margin: 0; }
+  .dg-pol-level { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-pol-level h4 { margin: 0 0 3px; }
+  .dg-pol-level[data-level='structural'] { border-left: 4px double var(--error); }
+  .dg-pol-level[data-level='deny'] { border-left: 4px solid var(--batch); }
+  .dg-pol-level[data-level='permit'] { border-left: 4px dashed var(--done); }
+  .dg-pol-table th, .dg-pol-table td { font-size: max(0.92em, 13px); }
+  .dg-pol-changed { display: block; font-weight: 400; font-size: max(0.85em, 12px); color: var(--batch); }
+  .dg-pol-changes { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
+  .dg-pol-changes h4 { margin: 0 0 3px; }
+  .dg-pol-changes ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+  .dg-perm-view[data-reduced='true'] *, .dg-perm-view[data-reduced='true'] { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .dg-perm-matrix, .dg-pol { animation: none; }
+  }
+}
