@@ -13,6 +13,7 @@ import { WLL_E14_TERMS } from './wll-e/ch14';
 import { WLL_E15_TERMS } from './wll-e/ch15';
 import { WLL_E16_TERMS } from './wll-e/ch16';
 import { DL_TERMS } from './dl';
+import { DG_TERMS } from './dg';
 export interface GlossaryTerm {
   id: string;
   /** Término en español. */
@@ -723,6 +724,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   ...WLL_E15_TERMS,
   ...WLL_E16_TERMS,
   ...DL_TERMS,
+  ...DG_TERMS,
 ];
 
 export const termById = (id: string): GlossaryTerm | undefined => GLOSSARY.find((t) => t.id === id);

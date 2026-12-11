@@ -1,5 +1,6 @@
 import { batchVsStreaming } from '../simulations/batch-vs-streaming';
 import { changeDataCapture } from '../simulations/change-data-capture';
+import { dataGovernance } from '../simulations/data-governance';
 import { dataLineage } from '../simulations/data-lineage';
 import { dataQuality } from '../simulations/data-quality';
 import { etlVsElt } from '../simulations/etl-vs-elt';
@@ -13,6 +14,7 @@ const planned = (id: string, title: string, term: string, summary: string, topic
 
 /**
  * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture`, `warehouse-lake-lakehouse` y `data-lineage` (capítulos 1 a 16 de la Fase 9) están implementados.
+ * `data-governance` está disponible con el capítulo 1 (Incremento C): sin la entrada `available` el shell no abre su ruta; su publicación definitiva se decide en el Incremento E.
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [
@@ -24,9 +26,7 @@ export const CATALOG: CatalogEntry[] = [
   { status: 'available', module: changeDataCapture },
   { status: 'available', module: warehouseLakeLakehouse },
   { status: 'available', module: dataLineage },
-  planned('data-governance', 'Gobernanza de datos', 'Data Governance',
-    'Roles, políticas y controles aplicados a lo largo del ciclo de vida del dato.',
-    ['Roles', 'Políticas', 'Clasificación', 'Retención']),
+  { status: 'available', module: dataGovernance },
   planned('mdm', 'Gestión de datos maestros', 'Master Data Management (MDM)',
     'Emparejamiento, fusión y supervivencia de registros para obtener una versión única de una entidad.',
     ['Emparejamiento', 'Registro dorado', 'Supervivencia']),

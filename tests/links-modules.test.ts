@@ -54,6 +54,12 @@ import { QUESTIONS as DL_QUESTIONS } from '../src/simulations/data-lineage/conte
 import { linkBinding as dlBinding } from '../src/simulations/data-lineage/state/linkBinding';
 import { modes as dlModes, useDl } from '../src/simulations/data-lineage/state/store';
 
+import { dataGovernance } from '../src/simulations/data-governance';
+import { CHAPTERS as DG_CHAPTERS, variantsOf as dgVariants } from '../src/simulations/data-governance/content/chapters';
+import { QUESTIONS as DG_QUESTIONS } from '../src/simulations/data-governance/content/questions';
+import { linkBinding as dgBinding } from '../src/simulations/data-governance/state/linkBinding';
+import { modes as dgModes, useDg } from '../src/simulations/data-governance/state/store';
+
 interface CanonChapter { id: number; title: string; objective: string; variants: readonly { id: string; label: string }[] }
 
 interface Case {
@@ -142,6 +148,15 @@ const CASES: Case[] = [
     offered: dlModes.modes.map((m) => m.id),
     raw: () => dlModes.getState(), setMode: (m, c) => dlModes.setMode(m, c),
     reset: () => { dlModes.setMode('exploration', 'abc'); useDl.getState().setChapter(1); },
+  },
+  {
+    // Un solo capítulo con contenido (Incremento C); los pendientes no son destinos de enlace.
+    name: 'data-governance', module: dataGovernance, binding: dgBinding,
+    canon: DG_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(dgVariants(c)) })),
+    answers: DG_QUESTIONS.map((q) => q.answer),
+    offered: dgModes.modes.map((m) => m.id),
+    raw: () => dgModes.getState(), setMode: (m, c) => dgModes.setMode(m, c),
+    reset: () => { dgModes.setMode('exploration', 'abc'); useDg.getState().setChapter(1); },
   },
 ];
 
@@ -296,6 +311,15 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
         tried++;
       }
     }
+    if (m.chapters.length < 2) {
+      // Con un solo capítulo no hay variante ajena: se comprueba que una variante desconocida se rechaza sin mover el estado.
+      const only = m.chapters[0];
+      applyLink(c.binding, { chapter: only.id });
+      const before = c.binding.read();
+      expect(applyLink(c.binding, { variant: 'no-existe' }).length).toBe(1);
+      expect(c.binding.read()).toEqual(before);
+      return;
+    }
     expect(tried).toBeGreaterThan(0);
   });
 
@@ -343,7 +367,10 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
     const m = await manifest();
     let calls = 0;
     const off = c.binding.subscribe(() => { calls++; });
-    applyLink(c.binding, { chapter: m.chapters[m.chapters.length - 1].id });
+    const last = m.chapters[m.chapters.length - 1];
+    applyLink(c.binding, { chapter: last.id });
+    // Con un solo capítulo, abrirlo de nuevo no cambia nada: el cambio de estado lo da una variante distinta de la inicial.
+    if (calls === 0 && last.variants.length > 1) applyLink(c.binding, { variant: last.variants[1].id });
     const afterChapter = calls;
     expect(afterChapter).toBeGreaterThan(0);
     applyLink(c.binding, { mode: 'presentation' });

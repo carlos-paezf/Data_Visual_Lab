@@ -1,0 +1,115 @@
+/* Gobernanza de datos: estilos propios del módulo, todos bajo su clase raíz. */
+.dg {
+  .muted { color: var(--text-2); }
+  small { font-size: max(0.85em, 12px); }
+  h3 { font-size: max(1em, 14px); margin: 4px 0; }
+  h4 { font-size: max(0.95em, 14px); margin: 4px 0; }
+  code { font-size: max(0.92em, 12px); overflow-wrap: anywhere; }
+  .chapter select { max-width: min(30em, 100%); width: auto; text-overflow: ellipsis; }
+  .chapter { flex-basis: 22em; }
+  .objective { font-size: max(1em, 14px); }
+  .timeline-info { font-size: max(0.86em, 12px); align-items: flex-start; }
+  .timeline-info > span:first-child { white-space: nowrap; flex: none; }
+  .timeline-info > span:has(> .dg-progress-detail) { flex: 1 1 0; min-width: 0; }
+  .dg-progress-detail { display: block; min-width: 0; max-height: calc(2 * 1.35em + 2px); line-height: 1.35; overflow-y: auto; text-align: right; overflow-wrap: break-word; }
+  .segmented button, .btn.toggle { font-size: max(0.86em, 12px); }
+  .log-row { font-size: max(1em, 14px); }
+
+  &.compact .main > .side-col { width: min(360px, 36vw); }
+  &.compact:has(.main > .side-col) .stage-col { padding-right: min(360px, 36vw); }
+
+  /* Presupuesto de altura: la vista conserva un mínimo; la narrativa cede con desplazamiento propio. */
+  --dg-view-min: clamp(240px, 38vh, 460px);
+  --dg-narr-min: calc(5.4em + 14px);
+  .stage { flex: 1 1 auto; min-height: calc(var(--dg-view-min) + 14px); }
+  .stage:has(.dg-narr) { min-height: calc(var(--dg-view-min) + var(--dg-narr-min) + 20px); }
+  .dg-stage { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 6px 10px 8px; overflow: hidden; }
+  .dg-scroll { flex: 1 0 var(--dg-view-min); min-height: var(--dg-view-min); overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .dg-narr-slot { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .dg-narr-slot:has(.dg-narr) { min-height: var(--dg-narr-min); }
+  .dg-narr-slot:not(:empty) { margin-top: 6px; }
+  .dg-notice { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1.5px solid var(--batch); border-radius: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--batch) 12%, var(--panel)); }
+  .dg-notice-close { background: transparent; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text); padding: 2px 8px; min-height: 24px; font: inherit; font-size: max(0.85em, 12px); cursor: pointer; }
+  .dg-notice-close:hover { background: var(--panel-2); }
+
+  .dg-views { flex: 1 0 auto; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+  .dg-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 2px 8px 0; }
+  .dg-view-body { flex: 1 0 auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+
+  /* Narrativa y cierre */
+  .dg-narr, .dg-closing { flex: none; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; }
+  .dg-narr { flex: 0 1 auto; min-height: 0; max-height: 26vh; overflow: auto; }
+  .dg-narr header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  .dg-narr h2 { margin: 0; font-size: 1.05em; }
+  .dg-op-tag { font-family: var(--mono); color: var(--text); font-weight: 700; }
+  .dg-op-actor { color: var(--text-2); font-size: max(0.88em, 12px); }
+  .dg-narr p, .dg-closing p { margin: 2px 0; }
+  .n-grid { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 14px; }
+  .n-f dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .n-f dd { margin: 0; overflow-wrap: anywhere; }
+  .n-f { min-width: 0; }
+  .dg-closing ul { margin: 2px 0 0 18px; padding: 0; }
+  .dg-masked { font-style: italic; }
+
+  /* Estados de tres valores: siempre glifo y texto; el color solo refuerza. */
+  .dg-chip { display: inline-flex; gap: 4px; align-items: baseline; border: 1.5px solid var(--border-strong); border-radius: 6px; padding: 0 7px; white-space: nowrap; font-size: max(0.92em, 12px); background: var(--panel); }
+  .dg-chip b { font-weight: 800; }
+  .dg-chip.s-aplica, .dg-chip.t-verdadera, .dg-chip.o-permit { border-color: var(--done); border-style: solid; }
+  .dg-chip.o-permit-o { border-color: var(--micro); border-style: solid; }
+  .dg-chip.s-condicion-falsa, .dg-chip.t-falsa { border-color: var(--batch); border-style: dashed; }
+  .dg-chip.s-indeterminada, .dg-chip.t-indeterminada { border-color: var(--transform); border-style: dotted; border-width: 2px; }
+  .dg-chip.s-no-aplica, .dg-chip.s-pending { border-color: var(--pending); border-style: solid; color: var(--text-2); }
+  .dg-chip.o-deny { border-color: var(--error); border-style: double; border-width: 3px; }
+
+  /* Tarjeta de solicitud */
+  .dg-engine { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dg-card { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+  .dg-card header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .dg-card h2 { margin: 0; font-size: 1.05em; }
+  .dg-fict { font-size: max(0.85em, 12px); color: var(--text-2); border: 1px dashed var(--border-strong); border-radius: 5px; padding: 0 6px; }
+  .dg-card-grid { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 6px 14px; }
+  .dg-card-grid > div { min-width: 0; }
+  .dg-card-grid > .wide { grid-column: 1 / -1; }
+  .dg-card-grid dt { color: var(--text-2); font-size: max(0.85em, 12px); }
+  .dg-card-grid dd { margin: 0; overflow-wrap: anywhere; }
+  .dg-policies { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .dg-policies li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .dg-count { margin: 2px 0 0; font-size: max(0.88em, 12px); }
+  .dg-none { margin: 0; }
+  .dg-why { color: var(--text-2); }
+  .dg-reasons { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+
+  /* Fases */
+  .dg-phases { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px; }
+  .dg-phase { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 10px; min-width: 0; animation: dg-rise 0.25s ease-out; }
+  .dg-phase header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .dg-phase h3 { margin: 0; font-size: 1em; }
+  .dg-phase-n { font-family: var(--mono); font-weight: 700; border: 1.5px solid var(--border-strong); border-radius: 50%; min-width: 1.6em; text-align: center; }
+  .dg-phase[data-state='active'] { border: 2px solid var(--text); }
+  .dg-phase[data-state='pending'] { border-style: dashed; animation: none; }
+  .dg-phase.a-governance { border-left: 4px solid var(--transform); }
+  .dg-phase.a-management { border-left: 4px solid var(--micro); }
+  .dg-phase.a-both { border-left: 4px solid var(--done); }
+  .dg-actor { font-size: max(0.82em, 12px); color: var(--text-2); }
+  .dg-q { margin: 2px 0; font-size: max(0.88em, 12px); }
+  .dg-phase-body { min-width: 0; }
+  .dg-phase-body p { margin: 2px 0; }
+  .dg-big { font-size: 1.2em; font-weight: 700; }
+  .dg-id { margin-right: 6px; }
+  .dg-conds { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .explain-block summary, .dg-closing summary { min-height: 28px; padding: 3px 0; cursor: pointer; }
+  &.reduced .dg-phase { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .dg-phase { animation: none; } }
+
+  /* Resultado entregado */
+  .dg-table-wrap { overflow: auto; max-width: 100%; }
+  .dg-table { width: 100%; border-collapse: collapse; font-size: max(0.95em, 13px); }
+  .dg-table th, .dg-table td { padding: 2px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .dg-table thead th { color: var(--text-2); font-size: max(0.85em, 12px); font-weight: 600; white-space: nowrap; }
+
+  /* Cierre */
+  .dg-closing { display: block; }
+}
+
+/* Aparición de una fase: animación finita, desactivada con movimiento reducido. */
+@keyframes dg-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

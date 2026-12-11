@@ -1,0 +1,39 @@
+import { CHAPTER_MODULES, chapterById } from './chapters';
+import type { DgQuestion } from './chapters/common';
+import { resolveVariantRefs } from './variants';
+
+export type { DgQuestion } from './chapters/common';
+
+/** Elementos de la interfaz que una pregunta puede declarar: evidencia (la solicitud, la política, los datos) o conclusión (lo que ya los interpreta). */
+export const COMMON_ELEMENT_KEYS: Readonly<Record<string, string>> = {
+  'narrative:result': 'Conclusión · lo que ocurrió en la fase activa',
+  'narrative:explanation': 'Conclusión · por qué ocurre así la fase activa',
+  'history:results': 'Conclusión · resultado de cada fase del historial',
+  'chapter:conclusion': 'Conclusión · conclusión del capítulo, que se muestra al final',
+  'chapter:limitations': 'Conclusión · limitaciones y decisiones del escenario del capítulo',
+};
+
+/** Claves de elementos: las comunes más las de cada capítulo. */
+export const ELEMENT_KEYS: Readonly<Record<string, string>> = Object.freeze(Object.assign({}, ...CHAPTER_MODULES.map((m) => m.elementKeys ?? {}), COMMON_ELEMENT_KEYS));
+
+export const QUESTIONS: readonly DgQuestion[] = CHAPTER_MODULES.flatMap((m) => m.questions);
+
+/** Pregunta con las referencias a variantes resueltas según el modo (con el candado, los rótulos neutros del selector). */
+export function resolveQuestion(question: DgQuestion, locked: boolean): DgQuestion {
+  const chapter = chapterById(question.chapter);
+  const r = (s: string): string => resolveVariantRefs(s, chapter, locked);
+  return { ...question, prompt: r(question.prompt), objective: r(question.objective), context: r(question.context), demo: r(question.demo), answer: r(question.answer), why: r(question.why), misconceptions: question.misconceptions.map(r) };
+}
+export const questionsOf = (chapter: number): readonly DgQuestion[] => QUESTIONS.filter((x) => x.chapter === chapter);
+export const questionById = (id: string): DgQuestion | undefined => QUESTIONS.find((x) => x.id === id);
+
+/**
+ * Claves de elementos que el candado oculta en un capítulo: las `reveals` de sus preguntas, salvo las que otra pregunta del
+ * mismo capítulo necesita como `evidence` (la evidencia gana). Fuera de la evaluación bloqueada no se oculta nada.
+ */
+export function concealedKeys(chapterId: number, locked: boolean, questions: readonly DgQuestion[] = QUESTIONS): ReadonlySet<string> {
+  if (!locked) return new Set();
+  const own = questions.filter((x) => x.chapter === chapterId);
+  const evidence = new Set(own.flatMap((x) => x.evidence));
+  return new Set(own.flatMap((x) => x.reveals).filter((k) => !evidence.has(k)));
+}

@@ -335,7 +335,8 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
       const order = ['presentation', 'exploration', 'laboratory', 'evaluation'];
       expect(s.modes).toEqual(order.filter((m) => s.modes.includes(m)));
       expect(s.modes).toEqual(expect.arrayContaining(['exploration', 'evaluation']));
-      expect(s.modes).toEqual(s.id === 'data-lineage' ? ['presentation', 'exploration', 'evaluation'] : order);
+      // Data Governance también ofrece tres modos (el cierre completo de esta comprobación para el módulo es del Incremento E, A.8).
+      expect(s.modes).toEqual(s.id === 'data-lineage' || s.id === 'data-governance' ? ['presentation', 'exploration', 'evaluation'] : order);
     }
     for (const s of catalog.simulations.filter((x) => x.status === 'planned')) {
       expect(s.href).toBeUndefined();
