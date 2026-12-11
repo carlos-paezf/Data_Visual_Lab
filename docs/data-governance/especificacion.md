@@ -678,6 +678,19 @@ B1 a B4 trabajan sobre archivos disjuntos. Las dependencias se inyectan con el p
 - **Contexto compartido:** `DecisionContext` (en `types.ts`) y `shape.ts` (`usesOf`, `requestedColumns`, `measuredColumns`) los comparten el PDP y el PEP. El oráculo no importa `shape.ts`.
 - **Mantenimiento:** la matriz codificada (`domain/data/matrix.ts`) es la fuente de verdad. Esta tabla §4.3 la resume.
 
+**A.14 Resoluciones de Increment B**
+
+B1 y el oráculo B3 detectaron cada uno por su cuenta la incoherencia de M09 y M11a. Opus resuelve:
+- **Comodín y D-FINALIDAD.** Con una proyección `*`, D-FINALIDAD no deniega. Las columnas vetadas por finalidad salen de la vista efectiva: el PDP emite un `project-only` sintético con `ruleId: D-FINALIDAD`, salvo que ya exista una proyección equivalente. Con columnas explícitas, D-FINALIDAD sí deniega (M03, M13c). Así se cumple S-09: las columnas efectivas son las permitidas.
+- **Supresión sin unidades ejecutables.** Si todas las unidades se difieren, el resultado es DENY con la razón principal `legal-hold`, y `units` se conserva para programar lo diferido. Si alguna unidad se ejecuta, el resultado es PERMIT+O (A.13).
+- **Ventana de diferenciación.** Es semiabierta, igual que la vigencia: un registro `Q` está en la ventana si `0 ≤ t − t_Q < DIFF_WINDOW`.
+- **`mask(total)`.** Devuelve la cadena fija `'████'`.
+- **Finalidades vacías.** Una columna ≥ confidencial con `purposes` vacío no admite ninguna finalidad: falla cerrado.
+- **Columna explícita fuera de `project-only`.** La razón es `obligation-unfulfillable`.
+- **Supresión parcial que se hace total.** Si un titular difiere todas sus unidades de un activo de clientes, se difieren también `contacto` y `resto`.
+- **`population`.** Es evidencia interna para la diferenciación y la auditoría. La interfaz no la muestra al solicitante (I3). B5 la separa del resultado entregado.
+- **`clearColumnsFor(subject, asset, ctx, t)`.** Con el tick, solo cuentan las autorizaciones y las excepciones vigentes.
+
 **A.12 Riesgos aceptados.** Son los de la tabla §6 de la revisión, cada uno con su mitigación. Entre ellos:
 - la carga pedagógica de los capítulos 5 y 9;
 - que una excepción sobre D-FINALIDAD equivale a cambiar la finalidad (se enseña en el capítulo 14);

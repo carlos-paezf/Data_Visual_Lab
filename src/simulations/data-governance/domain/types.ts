@@ -60,7 +60,7 @@ export interface ColumnSpec {
   readonly type: 'string' | 'integer' | 'boolean' | 'date';
   readonly classification: Classification;
   readonly tags: readonly Tag[];
-  /** Finalidades admitidas para exponer la columna (D-FINALIDAD). Vacío: la columna no restringe por finalidad. */
+  /** Finalidades admitidas para exponer la columna (D-FINALIDAD). Si la columna es ≥ confidencial, una lista vacía no admite ninguna finalidad (falla cerrado, A.14). */
   readonly purposes: readonly Purpose[];
 }
 

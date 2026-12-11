@@ -94,7 +94,7 @@ describe('importaciones de data-governance', () => {
     if (!existsSync(file)) return; // B3 lo entrega
     const src = stripComments(readFileSync(file, 'utf8'));
     for (const s of specifiers(file)) expect(['./types', './contract'], s).toContain(s);
-    for (const line of src.split('\n').filter((l) => /^\s*(import|export)\b.*\bfrom\b/.test(l))) expect(line).toMatch(/^\s*(import|export) type\b/);
+    for (const line of src.split('\n').filter((l) => /^\s*(import|export)\b.*\bfrom\s*['"]/.test(l))) expect(line).toMatch(/^\s*(import|export) type\b/);
   });
 
   it('PDP, PEP y consultas no se importan entre sí (dependencias inyectadas)', () => {
