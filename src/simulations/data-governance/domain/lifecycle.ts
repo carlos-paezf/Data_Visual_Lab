@@ -17,11 +17,10 @@
 import { deepFreeze } from './util/freeze';
 import { matchesAny } from './ids';
 import { CONTACT_COLUMNS, HOLDS, RETENTION } from './data/scenario';
-import type { Asset, AssetId, AssetPattern, ColumnId, DataSubjectId, Decision, DeletionUnit, HoldId, LegalHold, LifecycleRecord, RequestId, RetentionRule, Row, Table } from './types';
+import type { Asset, AssetId, AssetPattern, ColumnId, DataSubjectId, Decision, DeletionUnit, HoldId, LegalHold, LifecycleAction, LifecycleCause, LifecycleEvent, LifecycleRecord, RequestId, RetentionRule, Row, Table, UnitKind } from './types';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type UnitKind = 'contacto' | 'resto' | 'fila';
 /** `programada`: planificada y aún sin ejecutar ni diferir (estado transitorio); `diferida`: espera una conservación. */
 export type UnitStatus = 'programada' | 'diferida' | 'ejecutada';
 export type UnitOrigin = 'solicitud' | 'retencion';
@@ -62,25 +61,8 @@ export interface LifecycleState {
   readonly quarantined: readonly DataSubjectId[];
 }
 
-export type LifecycleAction = 'executed' | 'deferred' | 'scheduled' | 'subject-exit' | 'hold-lifted';
-export type LifecycleCause = 'delete-request' | 'hold-lifted' | 'retention' | 'subject-exit';
-
-/** Evento de ciclo de vida para la auditoría `lifecycle` (I6). Propuesta: moverlo a `types.ts`. */
-export interface LifecycleEvent {
-  readonly t: number;
-  readonly action: LifecycleAction;
-  readonly cause: LifecycleCause;
-  /** Clave de la unidad (`asset:dataSubject:kind`); ausente en `hold-lifted`. */
-  readonly unit?: string;
-  readonly asset?: AssetId;
-  readonly dataSubject?: DataSubjectId;
-  readonly kind?: UnitKind;
-  readonly columns?: readonly ColumnId[] | 'row';
-  readonly holdId?: HoldId;
-  readonly requestId?: RequestId;
-  /** Incidente 8: la unidad estaba diferida por una conservación y se ejecutó ignorándola. */
-  readonly ignoredHold?: boolean;
-}
+/** Estos tipos viven en 	ypes.ts (propuesta de contrato aceptada en B5); se re-exportan aquí. */
+export type { LifecycleAction, LifecycleCause, LifecycleEvent, UnitKind };
 
 export interface LifecycleResult {
   readonly state: LifecycleState;
@@ -359,6 +341,52 @@ export function runLifecycle(state: LifecycleState, t: number, opts: { readonly 
   return finish(settle({ ...state, tables, units, records }, t), events);
 }
 
+// ── Restauración (recuperación del incidente 8) ─────────────────────────────────────────────────────────────────────
+
+/** Copia de conservación de una unidad: las filas del activo justo ANTES de que la unidad se ejecutara ignorando la conservación. */
+export interface SavedUnit {
+  readonly key: string;
+  readonly rows: readonly Row[];
+}
+
+/** Devuelve las filas del titular desde la copia, en su posición original, y deja las de los demás titulares como están. */
+function mergeHolder(snapshot: readonly Row[], current: readonly Row[], column: ColumnId, holder: DataSubjectId): readonly Row[] {
+  const out: Row[] = [];
+  let ci = 0;
+  for (const original of snapshot) {
+    const id = String(original[column]);
+    if (id === holder) {
+      out.push(original);
+      continue;
+    }
+    while (ci < current.length && String(current[ci][column]) === holder) ci++;
+    if (ci < current.length && String(current[ci][column]) === id) out.push(current[ci++]);
+  }
+  return out;
+}
+
+/**
+ * Restaura desde la copia de conservación las unidades que se ejecutaron mientras una conservación en vigor las cubría (incidente 8).
+ * Cada unidad vuelve a `diferida` con su `holdId` (I9) y el titular vuelve a la cuarentena. No toca las unidades que se ejecutaron
+ * legítimamente ni las que la copia no conoce. Genera un evento `deferred` por unidad restaurada.
+ */
+export function restoreUnits(state: LifecycleState, saved: readonly SavedUnit[], t: number): LifecycleResult {
+  let tables = state.tables;
+  const units = state.units.slice();
+  const events: LifecycleEvent[] = [];
+  for (const s of saved) {
+    const idx = units.findIndex((x) => x.key === s.key);
+    if (idx < 0 || units[idx].status !== 'ejecutada') continue;
+    const u = units[idx];
+    const block = blockers(state.holds, u, u.executedAt ?? u.since);
+    const column = state.assets.find((a) => a.id === u.asset)?.dataSubjectColumn;
+    if (block.length === 0 || !column) continue;
+    tables = tables.map((tb) => (tb.asset === u.asset ? { asset: tb.asset, rows: mergeHolder(s.rows, tb.rows, column, u.dataSubject) } : tb));
+    units[idx] = clean({ ...u, status: 'diferida' as const, since: t, holdId: block[0].id, executedAt: undefined });
+    events.push(clean({ t, action: 'deferred' as const, cause: 'delete-request' as const, unit: u.key, asset: u.asset, dataSubject: u.dataSubject, kind: u.kind, columns: u.columns, holdId: block[0].id, requestId: u.requestId }));
+  }
+  return finish(settle({ ...state, tables, units }, t), events);
+}
 // ── Consultas ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Claves de las unidades con un estado dado, en el orden de registro (catálogo de activos). */

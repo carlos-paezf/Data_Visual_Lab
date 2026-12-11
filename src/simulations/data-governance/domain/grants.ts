@@ -49,7 +49,7 @@ export function isRevokeFailure(r: readonly Grant[] | RevokeFailure): r is Revok
  * - Un id desconocido, o `t` anterior a la aprobación, es un fallo con motivo.
  * `by` no tiene dónde guardarse en `Grant` (ver «Propuestas de contrato»: `revokedBy`); se acepta para que la firma sea estable.
  */
-export function revoke(grants: readonly Grant[], grantId: GrantId, t: number, _by: SubjectId): readonly Grant[] | RevokeFailure {
+export function revoke(grants: readonly Grant[], grantId: GrantId, t: number, by: SubjectId): readonly Grant[] | RevokeFailure {
   const target = grants.find((g) => g.id === grantId);
   if (!target) return deepFreeze({ ok: false, reason: `autorización desconocida: ${grantId}` } as const);
   if (!Number.isFinite(t)) return deepFreeze({ ok: false, reason: 'tick de revocación no finito' } as const);
@@ -57,7 +57,7 @@ export function revoke(grants: readonly Grant[], grantId: GrantId, t: number, _b
     return deepFreeze({ ok: false, reason: `la revocación (t=${t}) es anterior a la aprobación (t=${target.approvedAt})` } as const);
   }
   const unchanged = target.revokedAt !== undefined || t >= target.validity.to;
-  const next = unchanged ? grants.slice() : grants.map((g) => (g.id === grantId ? { ...g, revokedAt: t } : g));
+  const next = unchanged ? grants.slice() : grants.map((g) => (g.id === grantId ? { ...g, revokedAt: t, revokedBy: by } : g));
   return deepFreeze(next);
 }
 

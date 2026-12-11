@@ -13,6 +13,7 @@ import type {
   Layer,
   LifecycleState,
   MaskMethod,
+  ObligationKind,
   Operation,
   Outcome,
   PseudonymMode,
@@ -200,6 +201,8 @@ export interface Grant extends GrantDraft {
   readonly approvedBy: SubjectId;
   readonly approvedAt: number;
   readonly revokedAt?: number;
+  /** Quién revocó la autorización (propuesta de contrato aceptada en B5). */
+  readonly revokedBy?: SubjectId;
 }
 
 /** Estado de una autorización en un tick (§5.5). */
@@ -218,6 +221,50 @@ export interface LifecycleRecord {
   /** Titular excluido de lecturas analíticas mientras su supresión está pendiente (A.3). */
   readonly quarantined: boolean;
   readonly holdId?: HoldId;
+}
+
+/** Tipo de unidad de supresión (A.13): `contacto` (nombre, documento, correo), `resto` (las demás columnas) o `fila` (ventas). */
+export type UnitKind = 'contacto' | 'resto' | 'fila';
+export type LifecycleAction = 'executed' | 'deferred' | 'scheduled' | 'subject-exit' | 'hold-lifted';
+export type LifecycleCause = 'delete-request' | 'hold-lifted' | 'retention' | 'subject-exit';
+
+/** Evento de ciclo de vida para la auditoría `lifecycle` (I6). Movido desde `lifecycle.ts` (propuesta de contrato aceptada). */
+export interface LifecycleEvent {
+  readonly t: number;
+  readonly action: LifecycleAction;
+  readonly cause: LifecycleCause;
+  /** Clave de la unidad (`asset:dataSubject:kind`); ausente en `hold-lifted`. */
+  readonly unit?: string;
+  readonly asset?: AssetId;
+  readonly dataSubject?: DataSubjectId;
+  readonly kind?: UnitKind;
+  readonly columns?: readonly ColumnId[] | 'row';
+  readonly holdId?: HoldId;
+  readonly requestId?: RequestId;
+  /** Incidente 8: la unidad estaba diferida por una conservación y se ejecutó ignorándola. */
+  readonly ignoredHold?: boolean;
+}
+
+/** Ganchos de mutación del PDP (§6): SOLO pruebas. Movido desde `policy/hooks.ts`. */
+export type EngineHooks = {
+  /** Mutante: gana cualquier permiso (`P ∨ E`), sin respetar denegaciones ni prohibiciones estructurales. */
+  combine?: 'permit-overrides';
+  /** Mutante: sin permiso ni excepción tampoco se deniega (se apaga la denegación por defecto). */
+  disableDefaultDeny?: boolean;
+  /** Mutante: la revocación de una autorización no cuenta (§5.5). */
+  ignoreRevocation?: boolean;
+  /** Mutante: un permiso indeterminado se trata como aplicable y una denegación indeterminada como no aplicable. */
+  indeterminateAsPermit?: boolean;
+};
+
+/** Ganchos de mutación del PEP (§6): SOLO pruebas. Movido desde `enforce/hooks.ts`. */
+export interface EnforceHooks {
+  /** Ignora todas las obligaciones de este tipo (como si el PEP no las aplicara). */
+  readonly skipObligation?: ObligationKind;
+  /** Ordena por el valor ORIGINAL de la columna en lugar del protegido (defecto de WLL, I19). */
+  readonly sortOriginal?: boolean;
+  /** La traza deja pasar los literales de predicado y los valores protegidos (I8). */
+  readonly leakTrace?: boolean;
 }
 
 export interface ExceptionDraft {
