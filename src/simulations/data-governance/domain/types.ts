@@ -314,6 +314,36 @@ export interface CatalogViewRequest extends RequestBase {
 
 export type Request = QueryRequest | PublishRequest | DeleteRequest | ApproveRequest | CatalogViewRequest;
 
+// ── Contexto de decisión ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Respuesta agregada ya entregada, para la diferenciación (§5.4). */
+export interface AnsweredPopulation {
+  readonly requestId: RequestId;
+  readonly subject: SubjectId;
+  readonly purpose: Purpose | null;
+  readonly t: number;
+  readonly seq: number;
+  readonly population: readonly DataSubjectId[];
+}
+
+/** Todo lo que lee una decisión: nada oculto (I7). El motor calcula `policyHash` y `contextDigest` a partir de esto. */
+export interface DecisionContext {
+  readonly policy: PolicySet;
+  readonly subjects: readonly Subject[];
+  readonly assets: readonly Asset[];
+  readonly grants: readonly Grant[];
+  readonly exceptions: readonly PolicyException[];
+  readonly holds: readonly LegalHold[];
+  /** Reglas desactivadas por un incidente (p. ej. D-USO-INDIRECTO en el incidente 9). */
+  readonly disabledRules: readonly RuleId[];
+  /** Decisiones previas, para `derivedFrom` (§5.3). */
+  readonly decisions: Readonly<Record<RequestId, Decision>>;
+  /** Respuestas entregadas con la diferenciación activa en la versión vigente (A.13). */
+  readonly history: readonly AnsweredPopulation[];
+  /** Titulares en cuarentena (A.3). */
+  readonly quarantined: readonly DataSubjectId[];
+}
+
 // ── Decisión, aplicación y evidencia ─────────────────────────────────────────────────────────────────────────────────
 
 export interface Reason {

@@ -272,11 +272,11 @@ export const MATRIX: readonly MatrixCase[] = deepFreeze<MatrixCase[]>([
         kind: 'decision', request: 'M14', outcome: 'PERMIT+O', reasons: ['legal-hold'],
         facts: {
           executedUnits: ['crm.clientes:C05:contacto', 'bronze.clientes:C05:contacto', 'silver.clientes:C05:contacto'],
-          deferredUnits: ['ventas.transacciones:C05:fila', 'bronze.ventas:C05:fila', 'silver.ventas:C05:fila'],
+          deferredUnits: ['crm.clientes:C05:resto', 'ventas.transacciones:C05:fila', 'bronze.clientes:C05:resto', 'bronze.ventas:C05:fila', 'silver.clientes:C05:resto', 'silver.ventas:C05:fila'],
           quarantined: ['C05'],
         },
       },
-      { kind: 'lifecycle', at: 30, facts: { executedUnits: ['ventas.transacciones:C05:fila', 'bronze.ventas:C05:fila', 'silver.ventas:C05:fila'], deferredUnits: [] } },
+      { kind: 'lifecycle', at: 30, facts: { executedUnits: ['crm.clientes:C05:resto', 'ventas.transacciones:C05:fila', 'bronze.clientes:C05:resto', 'bronze.ventas:C05:fila', 'silver.clientes:C05:resto', 'silver.ventas:C05:fila'], deferredUnits: [], quarantined: [] } },
     ],
   },
   {

@@ -669,6 +669,13 @@ B1 a B4 trabajan sobre archivos disjuntos. Las dependencias se inyectan con el p
 - **Orden con empates:** al ordenar por un valor protegido (M25), los empates se resuelven por el orden de las filas en el origen.
 - **Aprobador no autorizado:** en `grant-approve`, si ningún permiso aplica por rol o porque el aprobador no es el Owner, la razón es `unauthorized-approver` (M08 y M27).
 - **Autorización ausente:** en P-ENG-TEMP, la condición `grant-active` falla con una razón específica: `missing-grant`, `grant-expired`, `grant-revoked` o `grant-not-yet-valid`.
+- **Unidades de supresión** (M14). Hay tres tipos:
+  - `contacto`: `nombre`, `documento` y `correo` de cada activo de clientes. Se ejecuta de inmediato.
+  - `resto`: las demás columnas del titular en cada activo de clientes.
+  - `fila`: cada activo de ventas.
+
+  Si una conservación justificada cubre a un titular, se difieren sus unidades `fila` en los activos retenidos y sus unidades `resto`, porque los agregados de las ventas retenidas dependen de ellas. El titular queda en cuarentena hasta que se ejecutan. El orden de las unidades es el del catálogo de activos.
+- **Contexto compartido:** `DecisionContext` (en `types.ts`) y `shape.ts` (`usesOf`, `requestedColumns`, `measuredColumns`) los comparten el PDP y el PEP. El oráculo no importa `shape.ts`.
 - **Mantenimiento:** la matriz codificada (`domain/data/matrix.ts`) es la fuente de verdad. Esta tabla §4.3 la resume.
 
 **A.12 Riesgos aceptados.** Son los de la tabla §6 de la revisión, cada uno con su mitigación. Entre ellos:
