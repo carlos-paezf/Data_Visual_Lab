@@ -13,15 +13,36 @@ function digestOf(value: unknown): string {
   return fingerprintOf(c.ok ? c.text : `no-canonico:${c.path}`);
 }
 
-/** `fingerprintOf(canonicalStringify(policy))`. Se memoiza solo para políticas congeladas (no pueden cambiar). */
+/**
+ * Memoria de `policyHashOf` para políticas SIN congelar, válida solo mientras dura una ejecución síncrona (`runScenario`): durante ella
+ * nadie puede cambiar la política (el motor solo la lee), y fuera de ella se vuelve a calcular siempre, como antes (§18, A.17).
+ */
+let runScope: Map<object, string> | null = null;
+
+/** Ejecuta `fn` con la memoria de `policyHashOf` activa para las políticas sin congelar. Se anida sin problema. */
+export function withPolicyHashScope<T>(fn: () => T): T {
+  const outer = runScope;
+  runScope = new Map();
+  try {
+    return fn();
+  } finally {
+    runScope = outer;
+  }
+}
+
+/** `fingerprintOf(canonicalStringify(policy))`. Se memoiza para políticas congeladas (no pueden cambiar) y, dentro de una ejecución, para las demás. */
 export function policyHashOf(policy: PolicySet): string {
   const frozen = Object.isFrozen(policy);
   if (frozen) {
     const hit = memo.get(policy);
     if (hit !== undefined) return hit;
+  } else if (runScope !== null) {
+    const hit = runScope.get(policy);
+    if (hit !== undefined) return hit;
   }
   const h = digestOf(policy);
   if (frozen) memo.set(policy, h);
+  else if (runScope !== null) runScope.set(policy, h);
   return h;
 }
 

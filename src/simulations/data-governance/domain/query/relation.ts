@@ -59,6 +59,16 @@ export function filterRel(rel: Rel, key: string, op: Predicate['op'], value: Pre
   return { keys: rel.keys, rows: rel.rows.filter((r) => matchesPredicate(op, r.cells[key] ?? null, value)) };
 }
 
+/** Unión ordenada y sin repetidos de dos listas de titulares (el caso de una fila de cada lado no necesita conjunto ni ordenación). */
+function unionTwo(a: readonly string[], b: readonly string[]): string[] {
+  if (a.length === 1 && b.length === 1) {
+    const x = a[0];
+    const y = b[0];
+    return x === y ? [x] : x < y ? [x, y] : [y, x];
+  }
+  return unionHolders([a, b]);
+}
+
 /** Unión interna por igualdad con hash; el orden de salida es el de `left`, y dentro de cada fila el de `right`. */
 export function joinRel(left: Rel, right: Rel, leftKey: string, rightKey: string): Rel {
   const index = new Map<string, number[]>();
@@ -76,7 +86,7 @@ export function joinRel(left: Rel, right: Rel, leftKey: string, rightKey: string
     if (v === null || v === undefined) continue;
     for (const i of index.get(hashKey(v)) ?? []) {
       const r = right.rows[i];
-      rows.push({ cells: { ...l.cells, ...r.cells }, holders: unionHolders([l.holders, r.holders]), ...(l.raw && r.raw ? { raw: { ...l.raw, ...r.raw } } : {}) });
+      rows.push({ cells: { ...l.cells, ...r.cells }, holders: unionTwo(l.holders, r.holders), ...(l.raw && r.raw ? { raw: { ...l.raw, ...r.raw } } : {}) });
     }
   }
   return { keys: [...left.keys, ...right.keys], rows };
@@ -126,9 +136,16 @@ export function aggregateRel(rel: Rel, groupKeys: readonly string[], measures: r
   };
   if (groupKeys.length === 0) ensure('', {});
   for (const row of rel.rows) {
-    const cells: Record<string, Scalar> = {};
-    for (const k of groupKeys) cells[k] = row.cells[k] ?? null;
-    ensure(groupKeys.map((k) => hashKey(cells[k])).join('\u0001'), cells).rows.push(row);
+    let id = '';
+    if (groupKeys.length === 1) id = hashKey(row.cells[groupKeys[0]] ?? null);
+    else if (groupKeys.length > 1) id = groupKeys.map((k) => hashKey(row.cells[k] ?? null)).join('\u0001');
+    let b = buckets.get(id);
+    if (!b) {
+      const cells: Record<string, Scalar> = {};
+      for (const k of groupKeys) cells[k] = row.cells[k] ?? null;
+      b = ensure(id, cells);
+    }
+    b.rows.push(row);
   }
   const groups: AggGroup[] = [];
   for (const b of buckets.values()) {

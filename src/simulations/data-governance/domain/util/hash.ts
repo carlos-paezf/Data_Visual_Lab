@@ -59,11 +59,52 @@ export function hash32(text: string): number {
   return fold(text, BASIS_A);
 }
 
-/** Hash de 53 bits (entero seguro, ≥ 0). Véase el encabezado del módulo. */
+/**
+ * Hash de 53 bits (entero seguro, ≥ 0). Véase el encabezado del módulo.
+ *
+ * Los dos carriles se calculan en UNA sola pasada (decodificando cada carácter una vez): el resultado es idéntico a
+ * `fold(text, BASIS_A)` y `fold(text, BASIS_B)` por separado, pero la cadena se recorre la mitad de veces (§18).
+ */
 export function hash53(text: string): number {
-  const lo = fold(text, BASIS_A);
-  const hi = fold(text, BASIS_B) & 0x1fffff;
-  return hi * 4294967296 + lo;
+  let a = BASIS_A | 0;
+  let b = BASIS_B | 0;
+  const n = text.length;
+  for (let i = 0; i < n; i++) {
+    let c = text.charCodeAt(i);
+    if (c < 0x80) {
+      a = Math.imul(a ^ c, PRIME);
+      b = Math.imul(b ^ c, PRIME);
+      continue;
+    }
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < n) {
+      const d = text.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+        i++;
+      }
+    }
+    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd; // sustituto aislado
+    if (c < 0x800) {
+      const b1 = 0xc0 | (c >> 6);
+      const b2 = 0x80 | (c & 0x3f);
+      a = Math.imul(Math.imul(a ^ b1, PRIME) ^ b2, PRIME);
+      b = Math.imul(Math.imul(b ^ b1, PRIME) ^ b2, PRIME);
+    } else if (c < 0x10000) {
+      const b1 = 0xe0 | (c >> 12);
+      const b2 = 0x80 | ((c >> 6) & 0x3f);
+      const b3 = 0x80 | (c & 0x3f);
+      a = Math.imul(Math.imul(Math.imul(a ^ b1, PRIME) ^ b2, PRIME) ^ b3, PRIME);
+      b = Math.imul(Math.imul(Math.imul(b ^ b1, PRIME) ^ b2, PRIME) ^ b3, PRIME);
+    } else {
+      const b1 = 0xf0 | (c >> 18);
+      const b2 = 0x80 | ((c >> 12) & 0x3f);
+      const b3 = 0x80 | ((c >> 6) & 0x3f);
+      const b4 = 0x80 | (c & 0x3f);
+      a = Math.imul(Math.imul(Math.imul(Math.imul(a ^ b1, PRIME) ^ b2, PRIME) ^ b3, PRIME) ^ b4, PRIME);
+      b = Math.imul(Math.imul(Math.imul(Math.imul(b ^ b1, PRIME) ^ b2, PRIME) ^ b3, PRIME) ^ b4, PRIME);
+    }
+  }
+  return (b & 0x1fffff) * 4294967296 + (a >>> 0);
 }
 
 /** Huella legible: `hash53` en 14 dígitos hexadecimales en minúscula. */

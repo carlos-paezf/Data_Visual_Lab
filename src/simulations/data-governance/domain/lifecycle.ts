@@ -14,7 +14,7 @@
  *   existiendo hasta que su unidad `resto` se ejecute.
  * - `resto` y `fila`: eliminan la fila del titular.
  */
-import { deepFreeze } from './util/freeze';
+import { deepFreeze, freezeAssembled, isSettled } from './util/freeze';
 import { matchesAny } from './ids';
 import { CONTACT_COLUMNS, HOLDS, RETENTION } from './data/scenario';
 import type { Asset, AssetId, AssetPattern, ColumnId, DataSubjectId, Decision, DeletionUnit, HoldId, LegalHold, LifecycleAction, LifecycleCause, LifecycleEvent, LifecycleRecord, RequestId, RetentionRule, Row, Table, UnitKind } from './types';
@@ -155,28 +155,74 @@ function execute(tables: readonly Table[], assets: readonly Asset[], u: Pick<Uni
   });
 }
 
+/** Mismo contenido y mismas claves en el mismo orden (por eso reutilizar el objeto anterior no cambia ninguna serialización). */
+function sameRecord(a: LifecycleRecord, b: LifecycleRecord): boolean {
+  if (a.asset !== b.asset || a.dataSubject !== b.dataSubject || a.state !== b.state || a.since !== b.since || a.quarantined !== b.quarantined || a.holdId !== b.holdId) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+}
+
 /** Recalcula los registros y la cuarentena a partir de las unidades. `t` fecha los cambios de estado. */
 function settle(s: Omit<LifecycleState, 'records' | 'quarantined'> & { records: readonly LifecycleRecord[] }, t: number): LifecycleState {
   const pending = new Set(s.units.filter((u) => u.status !== 'ejecutada').map((u) => u.dataSubject));
   const exited = new Set(s.exits.map((e) => e.dataSubject));
-  const records = s.records.map((r): LifecycleRecord => {
-    const us = s.units.filter((u) => u.asset === r.asset && u.dataSubject === r.dataSubject);
+  // Unidades por (activo, titular), en el orden de `units` (antes se filtraban todas por cada registro: O(registros × unidades)).
+  const unitsOf = new Map<AssetId, Map<DataSubjectId, UnitRecord[]>>();
+  for (const u of s.units) {
+    let bySubject = unitsOf.get(u.asset);
+    if (!bySubject) {
+      bySubject = new Map();
+      unitsOf.set(u.asset, bySubject);
+    }
+    const list = bySubject.get(u.dataSubject);
+    if (list) list.push(u);
+    else bySubject.set(u.dataSubject, [u]);
+  }
+  const noUnits: UnitRecord[] = [];
+  const withUnits = new Set<DataSubjectId>(); // titulares con alguna unidad
+  for (const u of s.units) withUnits.add(u.dataSubject);
+  let changed = false;
+  const fresh: LifecycleRecord[] = [];
+  const mapped = s.records.map((r): LifecycleRecord => {
+    // Sin ninguna unidad del titular, ni estado conservado, ni cuarentena que quitar: el registro no cambia (el caso de casi todos).
+    if (!withUnits.has(r.dataSubject) && r.state !== 'conservado' && !r.quarantined && !('holdId' in r)) return r;
+    const us = unitsOf.get(r.asset)?.get(r.dataSubject) ?? noUnits;
     const quarantined = pending.has(r.dataSubject);
+    // Sin unidades y sin estado `conservado`, el registro solo cambia si cambia su cuarentena: el caso común (miles de registros).
+    if (us === noUnits && r.state !== 'conservado' && r.quarantined === quarantined && !('holdId' in r)) return r;
     const deferred = us.find((u) => u.status === 'diferida');
+    let next: LifecycleRecord;
     if (deferred) {
       const same = r.state === 'conservado' && r.holdId === deferred.holdId;
-      return clean({ asset: r.asset, dataSubject: r.dataSubject, state: 'conservado' as const, since: same ? r.since : t, quarantined, holdId: deferred.holdId });
+      next = clean({ asset: r.asset, dataSubject: r.dataSubject, state: 'conservado' as const, since: same ? r.since : t, quarantined, holdId: deferred.holdId });
+    } else {
+      const done = us.filter((u) => u.status === 'ejecutada' && u.kind !== 'contacto');
+      if (done.length > 0) {
+        const at = Math.max(...done.map((u) => u.executedAt ?? t));
+        next = { asset: r.asset, dataSubject: r.dataSubject, state: 'suprimido', since: r.state === 'suprimido' ? r.since : at, quarantined };
+      } else {
+        const state = r.state === 'conservado' ? (exited.has(r.dataSubject) ? 'baja' : 'activo') : r.state;
+        next = { asset: r.asset, dataSubject: r.dataSubject, state, since: r.state === state ? r.since : t, quarantined };
+      }
     }
-    const done = us.filter((u) => u.status === 'ejecutada' && u.kind !== 'contacto');
-    if (done.length > 0) {
-      const at = Math.max(...done.map((u) => u.executedAt ?? t));
-      return { asset: r.asset, dataSubject: r.dataSubject, state: 'suprimido', since: r.state === 'suprimido' ? r.since : at, quarantined };
-    }
-    const state = r.state === 'conservado' ? (exited.has(r.dataSubject) ? 'baja' : 'activo') : r.state;
-    return { asset: r.asset, dataSubject: r.dataSubject, state, since: r.state === state ? r.since : t, quarantined };
+    // Un registro sin cambios se reutiliza (ya está congelado): el contenido y el orden de las claves son los mismos.
+    if (sameRecord(r, next)) return r;
+    changed = true;
+    fresh.push(next);
+    return next;
   });
+  // Si ningún registro cambió se conserva el mismo arreglo (ya congelado): la congelación no vuelve a recorrerlo.
+  // Con cambios, solo los registros nuevos se congelan: los demás vienen de un arreglo que ya estaba congelado a fondo.
+  const records = changed ? (isSettled(s.records) ? freezeAssembled(mapped, fresh) : mapped) : s.records;
   const quarantined: DataSubjectId[] = [];
-  for (const r of records) if (r.quarantined && !quarantined.includes(r.dataSubject)) quarantined.push(r.dataSubject);
+  const quarantinedSeen = new Set<DataSubjectId>();
+  for (const r of records) {
+    if (r.quarantined && !quarantinedSeen.has(r.dataSubject)) {
+      quarantinedSeen.add(r.dataSubject);
+      quarantined.push(r.dataSubject);
+    }
+  }
   return deepFreeze({ ...s, records, quarantined });
 }
 
@@ -193,11 +239,8 @@ export function initialLifecycle(tables: readonly Table[], assets: readonly Asse
   for (const a of assets) {
     if (!a.dataSubjectColumn) continue;
     const tb = tables.find((x) => x.asset === a.id);
-    const seen: DataSubjectId[] = [];
-    for (const r of tb?.rows ?? []) {
-      const id = String(r[a.dataSubjectColumn]);
-      if (!seen.includes(id)) seen.push(id);
-    }
+    const seen = new Set<DataSubjectId>(); // conserva el orden de primera aparición
+    for (const r of tb?.rows ?? []) seen.add(String(r[a.dataSubjectColumn]));
     for (const id of seen) records.push({ asset: a.id, dataSubject: id, state: 'activo', since: 0, quarantined: false });
   }
   return deepFreeze({ tables: tables.slice(), assets: assets.slice(), holds: (config.holds ?? HOLDS).slice(), retention: (config.retention ?? RETENTION).slice(), exits: [], units: [], records, quarantined: [] });

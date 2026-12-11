@@ -106,8 +106,96 @@ function write(value: unknown, out: string[], segs: Seg[], ancestors: object[]):
   ancestors.pop();
 }
 
+// ── Camino rápido (§18) ───────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// Mismas reglas y mismo texto que `write`, sin llevar la ruta ni acumular fragmentos. Ante CUALQUIER defecto no informa nada: lanza
+// `BAIL` y quien llama repite la serialización con `write`, que produce el motivo y la ruta exactos. Así el resultado, bueno o
+// defectuoso, es siempre el de `write`.
+
+const BAIL: unique symbol = Symbol('canonical-bail');
+const keyText = new Map<string, string>();
+
+function quotedKey(k: string): string {
+  let t = keyText.get(k);
+  if (t === undefined) {
+    if (keyText.size >= 4096) keyText.clear();
+    t = `${JSON.stringify(k)}:`;
+    keyText.set(k, t);
+  }
+  return t;
+}
+
+/** Object.keys(obj).sort(): mismo orden (unidad de código UTF-16); los objetos con pocas claves se ordenan por inserción, sin llamar a sort. */
+function sortedKeys(obj: object): string[] {
+  const keys = Object.keys(obj);
+  const n = keys.length;
+  if (n > 8) return keys.sort();
+  for (let i = 1; i < n; i++) {
+    const k = keys[i];
+    let j = i - 1;
+    while (j >= 0 && keys[j] > k) {
+      keys[j + 1] = keys[j];
+      j--;
+    }
+    keys[j + 1] = k;
+  }
+  return keys;
+}
+
+function fast(value: unknown, ancestors: object[]): string {
+  switch (typeof value) {
+    case 'string':
+      return JSON.stringify(value);
+    case 'boolean':
+      return value ? 'true' : 'false';
+    case 'number':
+      if (!Number.isSafeInteger(value) || Object.is(value, -0)) throw BAIL;
+      return String(value);
+    case 'object':
+      break;
+    default:
+      throw BAIL;
+  }
+  if (value === null) return 'null';
+  const obj = value as object;
+  if (ancestors.length >= MAX_CANONICAL_DEPTH || ancestors.includes(obj)) throw BAIL;
+  ancestors.push(obj);
+  let text: string;
+  if (Array.isArray(obj)) {
+    text = '[';
+    for (let i = 0; i < obj.length; i++) {
+      if (!(i in obj)) throw BAIL;
+      text += (i > 0 ? ',' : '') + fast(obj[i], ancestors);
+    }
+    text += ']';
+  } else {
+    if (!isPlainObject(obj)) throw BAIL;
+    const keys = sortedKeys(obj);
+    text = '{';
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      text += (i > 0 ? ',' : '') + quotedKey(k) + fast((obj as Record<string, unknown>)[k], ancestors);
+    }
+    text += '}';
+  }
+  ancestors.pop();
+  return text;
+}
+
+/** `undefined` si el camino rápido encontró un defecto (hay que repetir con `write`). */
+function tryFast(value: unknown): string | undefined {
+  try {
+    return fast(value, []);
+  } catch (e) {
+    if (e === BAIL) return undefined;
+    throw e;
+  }
+}
+
 /** Serializa sin lanzar: devuelve el motivo y la ruta del primer defecto. */
 export function canonicalize(value: unknown): CanonicalResult {
+  const quick = tryFast(value);
+  if (quick !== undefined) return { ok: true, text: quick };
   const out: string[] = [];
   try {
     write(value, out, [], []);
@@ -120,6 +208,8 @@ export function canonicalize(value: unknown): CanonicalResult {
 
 /** Serializa o lanza `CanonicalError` (para uso interno donde un defecto es un error de programación). */
 export function canonicalStringify(value: unknown): string {
+  const quick = tryFast(value);
+  if (quick !== undefined) return quick;
   const out: string[] = [];
   write(value, out, [], []);
   return out.join('');

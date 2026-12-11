@@ -248,10 +248,11 @@ export function labEvents(p: LabParams): ScenarioEvent[] {
       };
     } else if (roll < 88 && decided.length > 0) {
       request = { ...base, subject: SUBJECTS.analyst, purpose: 'analisis-comercial', operation: 'export', derivedFrom: rng.pick(decided), shape: { source: [ASSETS.goldVentasCiudad], projection: 'all', predicates: [] } };
-    } else if (roll < 91 && p.legalHold) {
-      // Solo se pide suprimir al titular bajo conservación: la supresión se difiere en parte (M14). Suprimir a otros titulares deja a Gold
-      // desactualizado en el motor y recalculado en el oráculo (hallazgo documentado en el informe de D4), así que no entra en el lote.
-      request = { ...base, pep: PEPS.lifecycle, subject: SUBJECTS.steward, purpose: 'atencion-titular', operation: 'delete', dataSubject: labSubjectId(1), assets: ['crm.*', 'ventas.*', 'bronze.*', 'silver.*'] };
+    } else if (roll < 91) {
+      // Supresiones: del titular bajo conservación (se difiere en parte, M14) o de otro titular sin conservación (se ejecuta entera). Desde
+      // A.17 el motor recalcula Gold desde las tablas vigentes, igual que el oráculo, así que ambos casos entran en el lote.
+      const target = p.legalHold && rng.int(0, 2) === 0 ? labSubjectId(1) : labSubjectId(rng.int(1, p.dataSubjects));
+      request = { ...base, pep: PEPS.lifecycle, subject: SUBJECTS.steward, purpose: 'atencion-titular', operation: 'delete', dataSubject: target, assets: ['crm.*', 'ventas.*', 'bronze.*', 'silver.*'] };
     } else if (roll < 95) {
       request = { ...base, subject: SUBJECTS.analyst, purpose: 'analisis-comercial', operation: 'read-aggregate', shape: silverAggregate([ref(SC, 'ciudad')], [{ col: ref(SC, 'documento'), op: 'eq', value: labDocument(rng.int(1, p.dataSubjects)) }], rng.int(0, 3) === 0) };
     } else {

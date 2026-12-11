@@ -13,7 +13,7 @@ import type { Hooks, ImpactRecord } from './impact';
 import { MATRIX } from './data/matrix';
 import { detectContradictions, overdueRetention, type Contradiction, type LifecycleState, type OverdueEntry, type UnitRecord } from './lifecycle';
 import { computeMetrics } from './metrics';
-import { policyHashOf } from './policy';
+import { policyHashOf, withPolicyHashScope } from './policy';
 import { canonicalStringify } from './util/canonical';
 import { deepFreeze } from './util/freeze';
 import { fingerprintOf } from './util/hash';
@@ -114,6 +114,10 @@ export function orderEvents(events: readonly ScenarioEvent[]): ScenarioEvent[] {
 }
 
 export function runScenario(input: RunInput): RunResult {
+  return withPolicyHashScope(() => runScenarioScoped(input));
+}
+
+function runScenarioScoped(input: RunInput): RunResult {
   const ordered = orderEvents(input.events);
   const engine = createEngine({ base: input.base, hooks: input.hooks, incidents: input.incidents }, ordered.length > 0 ? ordered[0].t : 0);
   for (const ev of ordered) engine.step(ev);

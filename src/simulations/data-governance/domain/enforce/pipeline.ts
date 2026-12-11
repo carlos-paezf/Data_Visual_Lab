@@ -12,11 +12,11 @@
  */
 import { classificationRank, type Purpose, type ReasonCode } from '../contract';
 import { measuredColumns, usesOf } from '../shape';
-import { deepFreeze } from '../util/freeze';
+import { deepFreeze, freezeFlat } from '../util/freeze';
 import { fingerprintOf } from '../util/hash';
 import { isBlockedByDifferencing } from '../query/differencing';
 import { lineageOf, unionHolders } from '../query/population';
-import { aggregateRel, colKey, filterRel, joinRel, sortRel, type Cells, type Rel } from '../query/relation';
+import { aggregateRel, colKey, filterRel, joinRel, matchesPredicate, sortRel, type Cells, type Rel, type RelRow } from '../query/relation';
 import type {
   Asset,
   AssetId,
@@ -41,7 +41,7 @@ import { maskCompatible, maskValue } from './mask';
 import { catalogView } from './metadata';
 import { resolvePlan, winningK, type Plan } from './obligations';
 import { pseudonymize } from './pseudonym';
-import { createRedactor, type Redactor } from './redact';
+import { createRedactor, secretBookOf, type Redactor, type SecretBook } from './redact';
 import { stageIndex } from './strength';
 import { suppressSmallGroups } from './suppress';
 import type { EnforceHooks } from './hooks';
@@ -108,21 +108,45 @@ function shapeLines(shape: QueryShape, R: Redactor): string[] {
 
 const effectText = (e: ObligationEffect): string => `${e.kind}${e.column !== undefined ? `(${e.column})` : ''}: ${e.count}${e.subsumed ? ' [subsumida]' : ''}`;
 
+/**
+ * Libros de secretos por columna sensible de cada fuente: se construyen una vez por arreglo de filas (las filas vigentes no cambian
+ * mientras no haya una supresión, que crea un arreglo nuevo) y se reutilizan en todas las solicitudes (§18).
+ */
+const sensibleBooks = new WeakMap<readonly Row[], Map<string, SecretBook>>();
+
+function sensibleBook(rows: readonly Row[], columns: readonly ColumnId[]): SecretBook {
+  let byColumns = sensibleBooks.get(rows);
+  if (!byColumns) {
+    byColumns = new Map();
+    sensibleBooks.set(rows, byColumns);
+  }
+  const key = columns.join('\u0000');
+  let book = byColumns.get(key);
+  if (!book) {
+    book = secretBookOf(columns.flatMap((c) => rows.map((r) => r[c] ?? null)));
+    byColumns.set(key, book);
+  }
+  return book;
+}
+
+const isSensible = (c: { readonly classification: Asset['columns'][number]['classification'] }): boolean => classificationRank(c.classification) >= classificationRank('confidencial');
+
 /** Valores que no deben salir en ningún texto aunque un descuido los interpolara (defensa en profundidad). */
-function initialSecrets(req: Request, tables: readonly Table[], ctx: DecisionContext): Scalar[] {
-  const out: Scalar[] = [];
+function protectInitial(R: Redactor, req: Request, tables: readonly Table[], ctx: DecisionContext): void {
+  const literals: Scalar[] = [];
   const assets = new Set<AssetId>();
   if (isQuery(req)) {
     for (const id of req.shape.source) assets.add(id);
-    for (const p of req.shape.predicates) out.push(...(Array.isArray(p.value) ? (p.value as readonly Scalar[]) : [p.value as Scalar]));
+    for (const p of req.shape.predicates) literals.push(...(Array.isArray(p.value) ? (p.value as readonly Scalar[]) : [p.value as Scalar]));
   } else if (req.operation === 'catalog-view') assets.add(req.asset);
   else if (req.operation === 'publish') assets.add(req.from);
+  R.protect(literals);
   for (const id of assets) {
     const spec = ctx.assets.find((a) => a.id === id);
     const rows = tables.find((t) => t.asset === id)?.rows ?? [];
-    for (const c of spec?.columns ?? []) if (classificationRank(c.classification) >= classificationRank('confidencial')) for (const r of rows) out.push(r[c.id] ?? null);
+    const columns = (spec?.columns ?? []).filter(isSensible).map((c) => c.id);
+    if (columns.length > 0) R.protectBook(sensibleBook(rows, columns));
   }
-  return out;
 }
 
 // ── Consultas ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -215,6 +239,7 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
     const all = tables.find((t) => t.asset === src.id)?.rows ?? [];
     const subjectColumn = src.dataSubjectColumn;
     let entries: { row: Row; holders: readonly string[] }[];
+    let derivedRows = false; // filas recalculadas por linaje (no son filas de la tabla)
     if (subjectColumn !== null) {
       entries = [];
       for (const row of all) {
@@ -223,6 +248,7 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
       }
     } else {
       const lineage = lineageOf(src, all, ctx.assets, tables, excluded);
+      derivedRows = lineage !== null;
       entries = lineage ? lineage.rows.map((row, i) => ({ row, holders: lineage.holders[i] })) : all.map((row) => ({ row, holders: [] }));
     }
     for (const rf of plan.rowFilters) {
@@ -232,23 +258,47 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
       filterCounts.set(rf.index, (filterCounts.get(rf.index) ?? 0) + before - entries.length);
     }
     const columns = needed.filter((r) => r.asset === src.id);
-    R.protect(columns.flatMap((ref) => (apply.has(colKey(ref)) ? entries.map((e) => e.row[ref.column] ?? null) : [])));
-    const rows = entries.map(({ row, holders }) => {
+    // Las columnas sensibles de filas de la tabla ya están protegidas por protectInitial (todas sus filas): no se vuelven a recorrer.
+    R.protect(columns.flatMap((ref) => (apply.has(colKey(ref)) && (derivedRows || !isSensible(specOf(ref) ?? { classification: 'publico' as const })) ? entries.map((e) => e.row[ref.column] ?? null) : [])));
+    // Por columna, una sola vez: su clave cualificada y su transformación (antes se recalculaban por cada celda).
+    const colInfo = columns.map((ref) => {
+      const key = colKey(ref);
+      return { column: ref.column, key, p: apply.get(key) };
+    });
+    // Las celdas transformadas se cuentan sobre TODAS las filas (también las que un filtro del usuario descartará después).
+    for (const ci of colInfo) {
+      if (!ci.p) continue;
+      let done = 0;
+      for (const e of entries) if ((e.row[ci.column] ?? null) !== null) done += 1;
+      if (done > 0) counts.set(ci.p.index, (counts.get(ci.p.index) ?? 0) + done);
+    }
+    // Los filtros del usuario sobre esta fuente se evalúan sobre el valor ya protegido de SU columna antes de armar las demás celdas: solo
+    // las filas que pasan llegan a la relación (el paso 6 aplicaría el mismo filtro sobre ellas sin cambiar nada).
+    const pushed = shape.predicates
+      .filter((pr) => pr.col.asset === src.id)
+      .map((pr) => ({ ci: colInfo.find((c) => c.key === colKey(pr.col)), op: pr.op, value: pr.value }));
+    const keepRaw = hooks?.sortOriginal === true;
+    const rows: RelRow[] = [];
+    for (const { row, holders } of entries) {
+      let pass = true;
+      for (const pr of pushed) {
+        if (pr.ci === undefined) continue;
+        const v = row[pr.ci.column] ?? null;
+        if (!matchesPredicate(pr.op, (pr.ci.p && v !== null ? pr.ci.p.fn(v) : v) ?? null, pr.value)) {
+          pass = false;
+          break;
+        }
+      }
+      if (!pass) continue;
       const cells: Record<string, Scalar> = {};
       const raw: Record<string, Scalar> = {};
-      for (const ref of columns) {
-        const key = colKey(ref);
-        const value = row[ref.column] ?? null;
-        const p = apply.get(key);
-        if (p && value !== null) {
-          cells[key] = p.fn(value);
-          counts.set(p.index, (counts.get(p.index) ?? 0) + 1);
-        } else cells[key] = value;
-        raw[key] = value;
+      for (const ci of colInfo) {
+        const value = row[ci.column] ?? null;
+        cells[ci.key] = ci.p && value !== null ? ci.p.fn(value) : value;
+        if (keepRaw) raw[ci.key] = value;
       }
-      return { cells, holders, ...(hooks?.sortOriginal ? { raw } : {}) };
-    });
-    rels.set(src.id, { keys: columns.map(colKey), rows });
+      rows.push(keepRaw ? { cells, holders, raw } : { cells, holders });
+    }    rels.set(src.id, { keys: columns.map(colKey), rows });
   }
 
   // 6. Filtro, unión y orden del usuario: sobre el valor ya protegido (S-11, I19)
@@ -269,7 +319,7 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
     groups = agg.groups;
   }
   const { kept, suppressed } = plan.k !== null ? suppressSmallGroups(groups, plan.k) : { kept: groups, suppressed: 0 };
-  const population = unionHolders(kept.map((g) => g.holders));
+  const population = freezeFlat(unionHolders(kept.map((g) => g.holders))); // identificadores: sin hijos que congelar
 
   // 8. Diferenciación (v2)
   const diff = ctx.policy.differencing;
@@ -359,7 +409,7 @@ function seal(decision: Decision, result: EnforcedResult | null, trace: string[]
  */
 export function enforce(decision: Decision, req: Request, tables: readonly Table[], ctx: DecisionContext, deps: EnforceDeps, hooks?: EnforceHooks): EnforceOutcome {
   const R = createRedactor({ leak: hooks?.leakTrace === true });
-  R.protect(initialSecrets(req, tables, ctx));
+  protectInitial(R, req, tables, ctx);
   const trace: string[] = [];
   const say = (text: string): void => {
     trace.push(R.line(text));

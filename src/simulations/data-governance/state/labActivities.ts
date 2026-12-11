@@ -12,7 +12,7 @@
  * Los textos no llevan cifras escritas a mano: salen de lo que devuelve la ejecución (I16).
  */
 import {
-  ASSETS, ASSET_LIST, CONSUMERS, EX01, EX_GOLD, G1, HOLDS, PEPS, POLICIES, POLICY_V1, SUBJECTS, SUBJECT_LIST, TABLES, activation, runScenario,
+  ASSETS, ASSET_LIST, CONSUMERS, EX01, EX_GOLD, G1, HOLDS, PEPS, POLICIES, POLICY_V1, SUBJECTS, SUBJECT_LIST, TABLES, activation, detectAll, runScenario,
   type ApproveRequest, type ExceptionDraft, type GrantDraft, type IncidentId, type Obligation, type Outcome, type Purpose, type QueryShape, type RunResult, type ScenarioEvent,
 } from '../domain';
 import { RETENTION } from '../domain/data/scenario';
@@ -397,7 +397,7 @@ export interface AuditFileResult {
   readonly findings: readonly AuditFinding[];
   readonly pepSeqGaps: number;
   readonly chainValid: boolean;
-  /** Incidentes que el detector confirma (solo se consulta al corregir). */
+  /** Incidentes que informa el detector real (detectAll) sobre la ejecución del expediente: la actividad prueba el detector, no el expediente. */
   readonly detected: readonly string[];
   readonly hidden: HiddenIncident;
 }
@@ -410,7 +410,7 @@ export function runAuditFile(fileId: string): AuditFileResult {
     const findings = run.reconciliation.map((f) => ({ kind: f.kind, pep: f.pep, t: f.t, requestId: f.requestId }));
     return {
       id: file.id, accesses: run.accessLog.length, delivered: run.accessLog.filter((a) => a.delivered).length, decisions: run.audit.records.filter((r) => r.kind === 'decision').length,
-      findings, pepSeqGaps: run.audit.gaps.length, chainValid: run.audit.verification.ok, detected: file.hidden === null ? [] : [file.hidden], hidden: file.hidden,
+      findings, pepSeqGaps: run.audit.gaps.length, chainValid: run.audit.verification.ok, detected: detectAll(run), hidden: file.hidden,
     };
   });
 }

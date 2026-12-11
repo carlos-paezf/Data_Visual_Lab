@@ -17,6 +17,6 @@ export { combine } from './combine';
 export { evalCondition } from './condition';
 export { canonicalObligations } from './obligations';
 export { orderReasons, LEVEL } from './reasons';
-export { policyHashOf, contextDigestOf } from './digest';
+export { policyHashOf, contextDigestOf, withPolicyHashScope } from './digest';
 export { projectionOf, neutralizedColumns, effectiveView, purposeViolations } from './exposure';
 export { buildProfile, fitTarget, fitScope, fitResources, scopeOf, inScope } from './target';

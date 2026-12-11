@@ -92,6 +92,9 @@ export interface ChainVerification {
   readonly reason?: 'seq' | 'prevHash' | 'hash';
 }
 
+/** Registros que createAuditLog selló con su hash (objetos congelados a fondo: no cambian). */
+const sealed = new WeakSet<object>();
+
 /** Recorre la cadena y comprueba `seq`, el enlace con el registro previo y el hash de cada registro. */
 export function verifyChain(records: readonly AuditRecord[]): ChainVerification {
   let prev = GENESIS_HASH;
@@ -99,6 +102,12 @@ export function verifyChain(records: readonly AuditRecord[]): ChainVerification 
     const r = records[i];
     if (r.seq !== i) return { ok: false, length: records.length, brokenAt: i, reason: 'seq' };
     if (r.prevHash !== prev) return { ok: false, length: records.length, brokenAt: i, reason: 'prevHash' };
+    // Un registro que ppend selló (congelado a fondo) ya tiene hash = hashRecord(prevHash, cuerpo) y no puede haber cambiado: se
+    // comprobó arriba que su prevHash es el previo. Cualquier otro objeto (una copia alterada) se recalcula como siempre.
+    if (sealed.has(r)) {
+      prev = r.hash;
+      continue;
+    }
     const { hash, ...rest } = r;
     let expected: string;
     try {
@@ -180,6 +189,7 @@ export function createAuditLog(): AuditLog {
     const prevHash = records.length === 0 ? GENESIS_HASH : records[records.length - 1].hash;
     const body = clean({ ...draft, seq: records.length, pepSeq, prevHash });
     const record = deepFreeze({ ...body, hash: hashRecord(prevHash, body) });
+    sealed.add(record);
     records.push(record);
     return record;
   };
