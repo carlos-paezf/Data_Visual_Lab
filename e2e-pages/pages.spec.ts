@@ -346,13 +346,18 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     // Consulta desde otro origen: una página de otro origen local pide el JSON con fetch (un dominio público simulado
     // lo bloquearía Private Network Access de Chromium hacia 127.0.0.1). Si CORS lo impidiera, fetch fallaría.
     // `Access-Control-Allow-Origin` no es legible desde JS: se comprueba arriba.
-    const catalogUrl = `http://127.0.0.1:4180${BASE_PATH}catalog.json`;
-    // `localhost` y `127.0.0.1` son orígenes distintos; la página (un 404 fuera del prefijo) no tiene la CSP del sitio.
-    await page.goto('http://localhost:4180/curso/');
+    const live = process.env.DVL_PAGES_URL;
+    const catalogUrl = live ? new URL('catalog.json', live).href : `http://127.0.0.1:4180${BASE_PATH}catalog.json`;
+    // Local: `localhost` y `127.0.0.1` son orígenes distintos; la página (un 404 fuera del prefijo) no tiene la CSP
+    // del sitio. Despliegue real: una página de un curso ficticio servida por la propia prueba (route) pide el JSON
+    // publicado; la petición al catálogo sí sale a la red y la CORS es la real de GitHub Pages.
+    const host = live ? 'https://curso.example.test' : 'http://localhost:4180';
+    if (live) await page.route(`${host}/**`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Curso</title>' }));
+    await page.goto(`${host}/curso/`);
     const fetched = await page.evaluate(async (u) => {
       const r = await fetch(u, { mode: 'cors' });
       return { ok: r.ok, origin: location.origin, schema: (await r.json()).schemaVersion };
     }, catalogUrl);
-    expect(fetched).toEqual({ ok: true, origin: 'http://localhost:4180', schema: 1 });
+    expect(fetched).toEqual({ ok: true, origin: host, schema: 1 });
   });
 });

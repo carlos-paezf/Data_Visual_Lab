@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const viewport = { width: 1920, height: 1080 };
 const PORT = 4180;
+/** Con `DVL_PAGES_URL` (p. ej. https://carlos-paezf.github.io/Data_Visual_Lab/) se prueba el despliegue real, sin servidor local. */
+const LIVE = process.env.DVL_PAGES_URL;
 
 export default defineConfig({
   // Carpeta propia: estos specs necesitan el build (no el servidor de desarrollo de playwright.config.ts) y quedan
@@ -15,12 +17,12 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: true,
   reporter: [['list']],
-  use: { baseURL: `http://127.0.0.1:${PORT}/Data_Visual_Lab/` },
+  use: { baseURL: LIVE ?? `http://127.0.0.1:${PORT}/Data_Visual_Lab/` },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport } },
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport } },
   ],
-  webServer: {
+  webServer: LIVE ? undefined : {
     command: `node scripts/serve-pages.mjs --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/Data_Visual_Lab/`,
     reuseExistingServer: false,

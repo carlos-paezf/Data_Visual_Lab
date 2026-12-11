@@ -42,7 +42,12 @@ rama no cancela un despliegue de `main` pendiente.
 2. `git push origin main` (requiere autorización del director del proyecto) o, en GitHub, *Actions → Publicar en
    GitHub Pages → Run workflow* sobre `main`.
 3. Comprobar en *Actions* que `build` y `deploy` terminan en verde y abrir la URL del entorno `github-pages`.
-4. Verificación posterior: abrir la biblioteca, un simulador por enlace directo y `catalog.json` en la URL publicada.
+4. Verificación posterior: la misma suite de publicación contra la URL real (sin servidor local; la consulta CORS
+   sale desde una página de un origen ficticio servida por la propia prueba):
+
+   ```powershell
+   $env:DVL_PAGES_URL = 'https://carlos-paezf.github.io/Data_Visual_Lab/'; npm run e2e:pages; Remove-Item Env:DVL_PAGES_URL
+   ```
 
 Verificación local equivalente:
 
@@ -249,3 +254,6 @@ Pruebas:
 | N5 (Chromium + WebKit) | `6f157d6` | Vitest 3160/3239: 79 fallos por carga (78 timeouts y 1 umbral de rendimiento), repetidos aislados en verde. Playwright 4091 aprobadas y 10 fallidas: a11y por `aria-controls` → corregido en `ffc5d22` |
 | Suite de Pages ×3 (Chromium + WebKit) | `ffc5d22` | 66/66 |
 | N4 (todos los grupos por cambio compartido) | `ffc5d22` | Vitest 3241/3241; Playwright 4101 aprobadas, 3 omitidas, 0 fallidas, 0 flaky |
+| Despliegue real (`dd76520`, workflow «Publicar en GitHub Pages» run 48685459062: `build` y `deploy` en verde) | `dd76520` | Suite de publicación contra https://carlos-paezf.github.io/Data_Visual_Lab/ en Chromium + WebKit: 22/22. `catalog.json` publicado con `commit` `dd76520…`, `Access-Control-Allow-Origin: *` y `max-age=600` |
+
+Pendiente tras la primera publicación: la fuente de Pages seguía en «Deploy from a branch» y el despliegue heredado se ejecutó en el mismo push (terminó antes que el del workflow, por eso el sitio quedó bien). Hasta cambiar la fuente a «GitHub Actions» (§2, paso 0) cada push corre los dos y el orden no está garantizado.
