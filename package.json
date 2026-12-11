@@ -6,8 +6,10 @@
   "description": "Biblioteca de simulaciones visuales e interactivas de ingeniería y gobernanza de datos para docencia de posgrado",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-catalog.mjs",
     "preview": "vite preview",
+    "pages:check": "node scripts/pages-check.mjs",
+    "pages:serve": "node scripts/serve-pages.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -17,7 +19,8 @@
     "bench": "vitest run --config vitest.bench.config.ts",
     "e2e:chromium": "playwright test --project=chromium",
     "e2e:firefox": "playwright test --project=firefox",
-    "e2e:webkit": "playwright test --project=webkit"
+    "e2e:webkit": "playwright test --project=webkit",
+    "e2e:pages": "playwright test --config playwright.pages.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

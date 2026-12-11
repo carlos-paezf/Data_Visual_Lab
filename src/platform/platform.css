@@ -37,3 +37,13 @@
 .lib-footer { padding: 12px clamp(20px, 4vw, 72px); border-top: 1px solid var(--border-soft); color: var(--text-2); font-size: 0.82em; }
 
 @media (prefers-reduced-motion: reduce) { .lib-card.available { transition: none; } }
+
+/* Aviso de un enlace profundo aplicado solo en parte (Shell.tsx). */
+.shell-link-notice {
+  position: fixed; z-index: 60; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(40em, calc(100vw - 32px));
+  padding: 10px 14px; border: 1px solid var(--error); border-radius: 8px; background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); font-size: 0.92rem;
+}
+.shell-link-notice p { margin: 0; }
+.shell-link-notice p + p { margin-top: 8px; display: flex; gap: 8px; }
+.shell-link-notice a.btn { text-decoration: none; }

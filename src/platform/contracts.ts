@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { LinkManifest } from '../shared/links/links';
 
 /**
  * Contratos entre el Application Shell y los módulos de simulación.
@@ -35,6 +36,11 @@ export interface SimulationModule {
   meta: SimulationMeta;
   /** Carga diferida del componente raíz: la biblioteca no descarga el código de la simulación. */
   load: () => Promise<{ default: ComponentType<SimulationProps> }>;
+  /**
+   * Manifiesto de enlaces (capítulos, objetivos, variantes y modos) derivado del contenido canónico del módulo.
+   * Diferido como `load`: la biblioteca no lo descarga. Lo usan el generador de `catalog.json` y las pruebas.
+   */
+  manifest?: () => Promise<LinkManifest>;
 }
 
 /**

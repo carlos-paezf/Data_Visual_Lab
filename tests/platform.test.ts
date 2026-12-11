@@ -44,9 +44,10 @@ describe('plataforma: catálogo y rutas', () => {
   it('las rutas se interpretan sin ambigüedad', () => {
     expect(parseRoute('')).toEqual({ name: 'library' });
     expect(parseRoute('#/')).toEqual({ name: 'library' });
-    expect(parseRoute(simulationHref('batch-vs-streaming'))).toEqual({ name: 'simulation', id: 'batch-vs-streaming' });
-    expect(parseRoute('#/sim/../../etc')).toEqual({ name: 'library' });
-    expect(parseRoute('#/sim/<script>')).toEqual({ name: 'library' });
+    expect(parseRoute(simulationHref('batch-vs-streaming'))).toEqual({ name: 'simulation', id: 'batch-vs-streaming', params: {}, rejected: [] });
+    // Rutas mal formadas: ya no se confunden con la biblioteca; se informan como dirección inválida.
+    expect(parseRoute('#/sim/../../etc')).toEqual({ name: 'invalid', hash: '#/sim/../../etc' });
+    expect(parseRoute('#/sim/<script>')).toEqual({ name: 'invalid', hash: '#/sim/<script>' });
   });
 });
 

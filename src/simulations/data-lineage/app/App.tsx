@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SimulationProps } from '../../../platform/contracts';
 import { QuestionCard } from '../../../shared/evaluation/QuestionCard';
+import { useDeepLink } from '../../../shared/links/deepLink';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
 import { SimulationShell } from '../../../shared/simulation-shell/SimulationShell';
 import type { ShellShortcuts } from '../../../shared/simulation-shell/useShortcuts';
@@ -14,6 +15,7 @@ import { SidePanel } from '../components/SidePanel';
 import { Stage } from '../components/Stage';
 import { TeacherDrawer } from '../components/TeacherDrawer';
 import { concealedKeys, questionsOf, QUESTIONS, resolveQuestion } from '../content/questions';
+import { linkBinding } from '../state/linkBinding';
 import { modes, MODULE_ID, playback, useDl } from '../state/store';
 import { describe, useMode, useView } from '../state/view';
 import '../styles/dl.css';
@@ -44,6 +46,7 @@ const setPanels = (patch: { side?: boolean; metrics?: boolean; drawer?: boolean 
 });
 
 export function App({ libraryHref, meta }: SimulationProps) {
+  useDeepLink(linkBinding);
   const [narrativeSlot, setNarrativeSlot] = useState<HTMLElement | null>(null);
   const view = useView();
   const mode = useMode();

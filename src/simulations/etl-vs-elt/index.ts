@@ -10,4 +10,5 @@ export const etlVsElt: SimulationModule = {
     topics: ['Extracción', 'Transformación', 'Carga', 'Calidad', 'Linaje', 'Reproceso'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

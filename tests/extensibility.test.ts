@@ -31,7 +31,7 @@ describe('extensibilidad: un segundo módulo solo necesita el contrato de la pla
     expect(findModule(catalog, 'medallion')?.meta.id).toBe('medallion');
     expect(findModule(catalog, 'change-data-capture')?.meta.id).toBe('change-data-capture');
     expect(findModule(catalog, 'cdc')).toBeUndefined();
-    expect(parseRoute(simulationHref('fixture-cola'))).toEqual({ name: 'simulation', id: 'fixture-cola' });
+    expect(parseRoute(simulationHref('fixture-cola'))).toEqual({ name: 'simulation', id: 'fixture-cola', params: {}, rejected: [] });
   });
 
   it('la carga diferida entrega un componente que se dibuja con las propiedades del shell', async () => {

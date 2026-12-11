@@ -10,4 +10,5 @@ export const dataQuality: SimulationModule = {
     topics: ['Completitud', 'Validez', 'Unicidad', 'Integridad referencial', 'Exactitud', 'Cobertura'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

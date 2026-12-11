@@ -1,5 +1,9 @@
 # Data Visual Lab
 
+**Aplicación publicada: [carlos-paezf.github.io/Data_Visual_Lab](https://carlos-paezf.github.io/Data_Visual_Lab/)**.
+Enlaces directos a simuladores, capítulos, variantes y modos, catálogo público `catalog.json` y procedimiento de
+publicación en [docs/github-pages.md](docs/github-pages.md).
+
 Plataforma de simulaciones visuales e interactivas para la asignatura *Adquisición, Gestión y Gobernanza de Datos*
 (Especialización en Ciencia de Datos). La pantalla inicial es una **biblioteca de simulaciones**.
 

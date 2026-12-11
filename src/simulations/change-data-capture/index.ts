@@ -10,4 +10,5 @@ export const changeDataCapture: SimulationModule = {
     topics: ['Carga completa', 'Carga incremental y watermark', 'Log de transacciones', 'Reconciliación'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

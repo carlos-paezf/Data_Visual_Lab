@@ -10,4 +10,5 @@ export const dataLineage: SimulationModule = {
     topics: ['Linaje ascendente y descendente', 'Metadatos y procedencia', 'Grafo de linaje', 'Estado de confirmación'],
   },
   load: () => import('./app/App').then((m) => ({ default: m.App })),
+  manifest: () => import('./links').then((m) => m.linkManifest),
 };

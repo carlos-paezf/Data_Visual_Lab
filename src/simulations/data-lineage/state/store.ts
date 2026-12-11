@@ -4,6 +4,7 @@ import { createStepPlayback } from '../../../shared/playback/stepPlayback';
 import { sanitizeMotion, type MotionPref } from '../../../shared/ui/motion';
 import { ROLES, type Role } from '../domain';
 import { DEFAULT_COLUMN, DEFAULT_RUN } from '../content/chapters/common';
+import { DL_MODES } from '../links';
 import { chapterById, CHAPTERS, isAvailableChapter, variantOf, variantsOf, type StageId } from '../content/chapters';
 import { QUESTIONS } from '../content/questions';
 import { isStageId } from '../content/stages';
@@ -78,7 +79,7 @@ export interface DlState {
 export const playback = createStepPlayback({
   steps: 0, intervalMs: 1100, capabilities: { speeds: SPEEDS }, unit: { singular: 'paso', plural: 'pasos' },
 });
-export const modes = createModeSession(MODULE_ID, { modes: ['presentation', 'exploration', 'evaluation'] });
+export const modes = createModeSession(MODULE_ID, { modes: DL_MODES });
 
 /** Número de pasos de la ejecución de una variante (un paso por evento del motor). */
 export function stepsFor(chapterId: number, variantId: string): number {
