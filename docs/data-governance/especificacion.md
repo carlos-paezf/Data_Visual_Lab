@@ -309,7 +309,7 @@ Un atributo con valor `false` da `condicion-falsa`, no `indeterminada`. Un atrib
 - La primera es la **principal**.
 - Si no hay permisos aplicables pero alguno es `indeterminado`, la razón principal es `indeterminate(attr)`, no `default-deny`.
 
-**PERMIT+O frente a PERMIT.** Depende solo de la lista de obligaciones: `PERMIT+O` si no está vacía, `PERMIT` si lo está. No depende de si las obligaciones llegan a transformar el dato.
+**PERMIT+O frente a PERMIT.** Depende solo de la lista de obligaciones: `PERMIT+O` si no está vacía, `PERMIT` si lo está. No depende de si las obligaciones llegan a transformar el dato. Una unidad de supresión diferida cuenta como obligación pendiente (`units` con `deferred`), así que una supresión parcial es `PERMIT+O` (A.13).
 
 **Columnas de la solicitud**
 - Columnas explícitas fuera del alcance o de la proyección: `DENY (out-of-scope)`. No hay concesión parcial de columnas.
@@ -367,6 +367,7 @@ Un atributo con valor `false` da `condicion-falsa`, no `indeterminada`. Un atrib
 - **Población:** titulares que contribuyen a alguna celda entregada.
 - **Regla:** se deniega una respuesta con población `P'` si, para una población `Q` ya respondida al mismo sujeto y finalidad, se cumple (`P' ⊂ Q` o `Q ⊂ P'`) y `1 ≤ |P' △ Q| ≤ k − 1`.
 - **Ventana:** `DIFF_WINDOW = 30` ticks, con un máximo de `DIFF_HISTORY = 64` respuestas, recorridas en orden `(t, seq)`.
+- **Historial:** solo contiene respuestas entregadas con el control activo. Cuando una versión de política lo activa, el historial empieza vacío. Así, las respuestas de v1 no bloquean las de v2 (A.13).
 - **Trazabilidad:** el historial forma parte del contexto (`contextDigest` en la auditoría), por lo que I7 se mantiene.
 - **Limitación declarada:** no detecta cadenas de más de dos consultas ni colusión entre sujetos.
 
@@ -661,6 +662,14 @@ Revisión crítica de Sonnet sobre el borrador; resolución de Opus. **Lo acepta
 | B-int | Al final | Integración |
 
 B1 a B4 trabajan sobre archivos disjuntos. Las dependencias se inyectan con el patrón `rerun` de Data Lineage.
+
+**A.13 Precisiones al codificar la matriz en B0**
+- **Historial de diferenciación:** empieza vacío cuando una versión activa el control. Sin esta regla, las respuestas de v1 en t = 1, que siguen dentro de la ventana de 30 ticks, bloquearían M19-A-v2.
+- **Supresión parcial:** es `PERMIT+O` aunque P-SUPRESION no tenga obligaciones, porque la unidad diferida es una obligación pendiente.
+- **Orden con empates:** al ordenar por un valor protegido (M25), los empates se resuelven por el orden de las filas en el origen.
+- **Aprobador no autorizado:** en `grant-approve`, si ningún permiso aplica por rol o porque el aprobador no es el Owner, la razón es `unauthorized-approver` (M08 y M27).
+- **Autorización ausente:** en P-ENG-TEMP, la condición `grant-active` falla con una razón específica: `missing-grant`, `grant-expired`, `grant-revoked` o `grant-not-yet-valid`.
+- **Mantenimiento:** la matriz codificada (`domain/data/matrix.ts`) es la fuente de verdad. Esta tabla §4.3 la resume.
 
 **A.12 Riesgos aceptados.** Son los de la tabla §6 de la revisión, cada uno con su mitigación. Entre ellos:
 - la carga pedagógica de los capítulos 5 y 9;

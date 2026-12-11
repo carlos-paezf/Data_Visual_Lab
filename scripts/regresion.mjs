@@ -41,6 +41,7 @@ const GROUPS = [
   { id: 'change-data-capture', aliases: ['cdc'], dir: 'change-data-capture', e2e: { prefixes: ['cdc'] }, unit: { prefixes: ['cdc'] } },
   { id: 'warehouse-lake-lakehouse', aliases: ['wll'], dir: 'warehouse-lake-lakehouse', e2e: { prefixes: ['wll'] }, unit: { prefixes: ['wll'] } },
   { id: 'data-lineage', aliases: ['dl'], dir: 'data-lineage', e2e: { prefixes: ['dl'] }, unit: { prefixes: ['dl'] } },
+  { id: 'data-governance', aliases: ['dg'], dir: 'data-governance', e2e: { prefixes: ['dg'] }, unit: { prefixes: ['dg'] } },
 ];
 const PLATFORM = 'plataforma';
 

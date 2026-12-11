@@ -85,7 +85,7 @@ Este documento registra cada decisión, ejecución y revisión con su commit exa
 - **Coplanificación:** Sonnet hizo una revisión crítica y encontró 8 defectos de la matriz y de la política. Dos de ellos fueron:
   - M09 era imposible de cumplir.
   - M19 en v2 no ejercitaba la diferenciación.
-- **Resultado:** las resoluciones están en el Apéndice A de `especificacion.md`. La matriz queda en 33 filas y los invariantes en I1–I19.
+- **Resultado:** las resoluciones están en el Apéndice A de `especificacion.md`. La matriz queda en 32 casos (M01–M28, más M12b, M17a/b, M19c y M22b) y los invariantes en I1–I19.
 - **Decisión de Opus:** se modela la cuarentena del titular que tiene una supresión pendiente.
 - **Inventario de Haiku:** listas fijas que hay que actualizar, núcleo compartido, glosario y escenarios previos.
 - **Ley 1581 de 2012:** verificada en la fuente oficial del Senado; ver §21.
