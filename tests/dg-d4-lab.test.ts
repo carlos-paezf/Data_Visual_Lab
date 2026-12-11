@@ -1,6 +1,7 @@
 /**
  * Incremento D · D4: laboratorio (generador sintético, estimador, contraste con el oráculo) y las cinco actividades por rol.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAB_REJECT_MS, LAB_WARN_MS, OFFICIAL_MAX_RULES } from '../src/simulations/data-governance/domain';
 import {
@@ -54,6 +55,44 @@ describe('estimador de costo', () => {
   });
 });
 
+describe('capacidad del formulario frente a la medición de bench-dg-ui (§18: solo se ofrece lo medido)', () => {
+  interface Row { titulares: number; solicitudes: number; reglas: number; diferenciacion?: boolean; rechazado: boolean; resumen: null | { total_hasta_pintado_ms: { mediana: number }; estimado_ms: { mediana: number }; diferencias: { max: number } } }
+  const bench = JSON.parse(readFileSync('bench-results/dg-ui-produccion.json', 'utf8')) as { navegadores: Record<string, { lote_laboratorio: Row[] }> };
+  const browsers = ['chromium', 'webkit'];
+  const estimateOf = (r: Row) => estimateCost({ dataSubjects: r.titulares, requests: r.solicitudes, rules: r.reglas, differencing: r.diferenciacion ?? false });
+
+  it('los topes del formulario son los medidos tras la recalibración (400 titulares, 500 solicitudes, 50 reglas)', () => {
+    expect({ ...LAB_UI_CAPACITY }).toEqual({ dataSubjects: 400, requests: 500, rules: OFFICIAL_MAX_RULES });
+    // Con los demás campos al mínimo, el estimador acepta cada tope por sí solo: ninguno es un tope inalcanzable.
+    expect(estimateCost({ dataSubjects: LAB_UI_CAPACITY.dataSubjects, requests: 1, rules: LAB_RANGE.rules[0] }).level).not.toBe('reject');
+    expect(estimateCost({ dataSubjects: LAB_RANGE.dataSubjects[0], requests: LAB_UI_CAPACITY.requests, rules: LAB_RANGE.rules[0] }).level).not.toBe('reject');
+    expect(estimateCost({ dataSubjects: LAB_RANGE.dataSubjects[0], requests: 1, rules: LAB_UI_CAPACITY.rules }).level).not.toBe('reject');
+  });
+  it('la medición incluye Chromium y WebKit', () => { expect(Object.keys(bench.navegadores).sort()).toEqual(browsers); });
+  for (const b of browsers) {
+    const rows = (): Row[] => bench.navegadores[b].lote_laboratorio;
+    it(`${b}: cada lote medido coincide con el estimador vigente, tarda menos que el límite de rechazo y no tiene diferencias con el oráculo`, () => {
+      expect(rows().length).toBeGreaterThan(0);
+      for (const r of rows()) {
+        const label = `${r.titulares}x${r.solicitudes}x${r.reglas}${r.diferenciacion ? 'd' : ''}`;
+        const est = estimateOf(r);
+        if (r.rechazado) { expect(est.level, `${label} rechazado en la medición`).toBe('reject'); continue; }
+        expect(est.level, `${label} aceptado en la medición`).not.toBe('reject');
+        expect(r.resumen!.estimado_ms.mediana, `${label}: la medición se hizo con otro estimador; vuelva a ejecutar npm run bench:dg-ui`).toBe(est.ms);
+        expect(r.resumen!.total_hasta_pintado_ms.mediana, label).toBeLessThanOrEqual(LAB_REJECT_MS);
+        expect(r.resumen!.diferencias.max, label).toBe(0);
+      }
+    });
+    it(`${b}: cada tope de LAB_UI_CAPACITY lo alcanza al menos un lote aceptado y medido`, () => {
+      const accepted = rows().filter((r) => !r.rechazado);
+      expect(Math.max(...accepted.map((r) => r.titulares))).toBeGreaterThanOrEqual(LAB_UI_CAPACITY.dataSubjects);
+      expect(Math.max(...accepted.map((r) => r.solicitudes))).toBeGreaterThanOrEqual(LAB_UI_CAPACITY.requests);
+      expect(Math.max(...accepted.map((r) => r.reglas))).toBeGreaterThanOrEqual(LAB_UI_CAPACITY.rules);
+      expect(accepted.some((r) => r.diferenciacion), 'el control de diferenciación también se midió').toBe(true);
+      expect(rows().some((r) => r.rechazado), 'hay al menos un lote rechazado que muestra el borde').toBe(true);
+    });
+  }
+});
 describe('generador sintético', () => {
   it('es determinista por semilla y distinto con otra semilla; el tamaño respeta los parámetros', () => {
     const p = small();

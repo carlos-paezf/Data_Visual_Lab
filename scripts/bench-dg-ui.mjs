@@ -3,7 +3,7 @@
 // Autónomo: compila con VITE_DVL_BENCH=1 en un directorio temporal (nunca en dist), sirve con `vite preview` en un puerto libre y borra el
 // directorio al terminar. Con BENCH_URL usa un servidor ya activo y no compila.
 // Variables: BENCH_REPS=3, BENCH_CHAPTERS="1,…,16", BENCH_STEPS=30, BENCH_BROWSERS="chromium,webkit", BENCH_KEEP=1,
-//            BENCH_LAB_SIZES="50x100,100x150,100x300,150x300,200x500,300x500" (titulares x solicitudes del lote, con 24 reglas).
+//            BENCH_LAB_SIZES="50x100,100x150,100x300,150x300,200x500,300x500" (titulares x solicitudes del lote; opcional tercer factor = reglas, por omisión 24, y sufijo «d» = control de diferenciación: p. ej. 200x300x50d).
 // Mide el tiempo REAL de la aplicación (performance.now). «…_pintado» incluye dos requestAnimationFrame: su suelo es ≈ 33 ms a 60 Hz.
 // Gancho: window.__dvl_dg ({store, playback, modes}); solo existe en DEV o con VITE_DVL_BENCH=1.
 // Lote del laboratorio: se rellenan los campos reales del formulario y se pulsa «Ejecutar lote». Se registra el tiempo hasta el pintado, el
@@ -19,7 +19,14 @@ import { chromium, webkit } from '@playwright/test';
 const label = process.argv[2] ?? 'dg-ui-produccion';
 const list = (v, d) => (v ?? d).split(',').map((s) => s.trim()).filter(Boolean).map(Number);
 const CHAPTERS = list(process.env.BENCH_CHAPTERS, '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16');
-const SIZES = (process.env.BENCH_LAB_SIZES ?? '50x100,100x150,100x300,150x300,200x500,300x500').split(',').map((s) => s.trim().split('x').map(Number));
+// Cada tamaño es [titulares, solicitudes, reglas, diferenciación]: 200x300x50d; sin tercer factor son 24 reglas y sin diferenciación.
+const DEFAULT_SIZES = '50x100,100x300,100x500,200x300,200x500,300x250,400x150,200x300x50,400x150x50,200x300x24d,200x300x50d,100x500x24d,300x300';
+const SIZES = (process.env.BENCH_LAB_SIZES ?? DEFAULT_SIZES).split(',').map((s) => {
+  const m = /^(\d+)x(\d+)(?:x(\d+))?(d)?$/.exec(s.trim());
+  if (!m) throw new Error(`tamaño de lote no válido: ${s} (use SxR, SxRxU o SxRxUd)`);
+  return [Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : 24, Boolean(m[4])];
+});
+const sizeLabel = ([s, r, u, d]) => `${s}x${r}x${u}${d ? 'd' : ''}`;
 const STEPS = Number(process.env.BENCH_STEPS ?? 30);
 const REPS = Number(process.env.BENCH_REPS ?? 3);
 const BROWSERS = (process.env.BENCH_BROWSERS ?? 'chromium,webkit').split(',').map((s) => s.trim()).filter(Boolean);
@@ -115,10 +122,11 @@ async function modeIteration(page, c) {
 }
 
 let seedCounter = 0;
-// Lote del laboratorio: rellena subjects x requests con 24 reglas y pulsa «Ejecutar lote».
-async function batchIteration(page, [subjects, requests]) {
+// Lote del laboratorio: rellena titulares, solicitudes, reglas y diferenciación y pulsa «Ejecutar lote».
+async function batchIteration(page, [subjects, requests, rules, differencing]) {
   const setNum = async (id, v) => { await page.locator(`[data-testid="${id}"]`).fill(String(v)); };
-  await setNum('lab-dataSubjects', subjects); await setNum('lab-requests', requests); await setNum('lab-rules', 24);
+  await setNum('lab-dataSubjects', subjects); await setNum('lab-requests', requests); await setNum('lab-rules', rules);
+  await page.locator('[data-testid="lab-differencing"]').setChecked(differencing);
   await setNum('lab-seed', 1000 + (seedCounter += 1)); // una semilla nueva por repetición: sin aciertos de memoria y el resultado anterior se descarta
   const btn = page.locator('[data-testid="lab-batch-run"]');
   const level = await page.locator('[data-testid="lab-cost"]').getAttribute('data-level');
@@ -175,10 +183,10 @@ async function runBrowser(name) {
             if (rep >= WARMUP) runs.push(r);
           } catch (e) { errors.push(`${name} lote ${size.join('x')}: ${e}`); break; }
         }
-        const fila = { titulares: size[0], solicitudes: size[1], reglas: 24, rechazado: rechazado !== null, resumen: runs.length ? summarize(runs) : null, rechazo: rechazado };
+        const fila = { titulares: size[0], solicitudes: size[1], reglas: size[2], diferenciacion: size[3], rechazado: rechazado !== null, resumen: runs.length ? summarize(runs) : null, rechazo: rechazado };
         filas.push(fila);
         const s = fila.resumen;
-        console.log(`${name} lote ${String(size[0]).padStart(4)} titulares x ${String(size[1]).padStart(4)} solicitudes: ${rechazado ? `rechazado por el estimador (${rechazado.nivel})` : s ? `hasta pintado ${s.total_hasta_pintado_ms.mediana} ms (p95 ${s.total_hasta_pintado_ms.p95}) | motor ${s.motor_ms.mediana} | oráculo ${s.oraculo_ms.mediana} | estimado ${s.estimado_ms.mediana} | dif. ${s.diferencias.max}` : 'sin datos'}`);
+        console.log(`${name} lote ${String(size[0]).padStart(4)} titulares x ${String(size[1]).padStart(4)} solicitudes, ${size[2]} reglas${size[3] ? ", diferenciación" : ""}: ${rechazado ? `rechazado por el estimador (${rechazado.nivel})` : s ? `hasta pintado ${s.total_hasta_pintado_ms.mediana} ms (p95 ${s.total_hasta_pintado_ms.p95}) | motor ${s.motor_ms.mediana} | oráculo ${s.oraculo_ms.mediana} | estimado ${s.estimado_ms.mediana} | dif. ${s.diferencias.max}` : 'sin datos'}`);
       }
       resultados[name].lote_laboratorio = filas;
       await ctx.close();
@@ -220,7 +228,7 @@ try {
     entorno: {
       fecha: new Date().toISOString(), url: URL, compilacion: 'producción con gancho (VITE_DVL_BENCH=1), directorio temporal', viewport: '1920x1080',
       equipo: { cpu: cpus()[0]?.model, hilos: cpus().length, memoria_gb: Math.round((totalmem() / 2 ** 30) * 10) / 10, so: `${platform()} ${release()}`, node: process.version },
-      metodo: { navegadores: BROWSERS, calentamiento: WARMUP, repeticiones: REPS, capitulos: CHAPTERS, tamanos_lote: SIZES.map((s) => `${s[0]}x${s[1]}`), nota: 'La interfaz del laboratorio solo ofrece lotes que el estimador acepta; los tamaños oficial y experimental se miden en Node (bench/dg-engine.bench.ts).' },
+      metodo: { navegadores: BROWSERS, calentamiento: WARMUP, repeticiones: REPS, capitulos: CHAPTERS, tamanos_lote: SIZES.map(sizeLabel), nota: 'La interfaz del laboratorio solo ofrece lotes que el estimador acepta; los tamaños oficial y experimental se miden en Node (bench/dg-engine.bench.ts).' },
     },
     navegadores: resultados, errores_consola: errors, advertencias_consola: warnings,
   }, null, 2));

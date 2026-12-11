@@ -98,6 +98,26 @@ test.describe('DG D4: capítulo 16', () => {
     await expect(page.getByTestId('lab-batch-run')).toBeDisabled();
   });
 
+  test('el formulario solo ofrece la capacidad medida por bench-dg-ui: 400 titulares, 500 solicitudes y 50 reglas (§18)', async ({ page }) => {
+    await open(page);
+    await tab(page, 'lote');
+    const run = page.getByTestId('lab-batch-run');
+    const cost = page.getByTestId('lab-cost');
+    await page.getByTestId('lab-dataSubjects').fill('400');
+    await page.getByTestId('lab-requests').fill('100');
+    await expect(run).toBeEnabled();
+    await expect(cost).not.toContainText('capacidad medida');
+    await page.getByTestId('lab-dataSubjects').fill('401');
+    await expect(cost).toContainText('capacidad medida');
+    await expect(run).toBeDisabled();
+    await page.getByTestId('lab-dataSubjects').fill('100');
+    await page.getByTestId('lab-requests').fill('501');
+    await expect(cost).toContainText('capacidad medida');
+    await expect(run).toBeDisabled();
+    await page.getByTestId('lab-requests').fill('100');
+    await expect(run).toBeEnabled();
+  });
+
   test('bajo el candado se ocultan el veredicto, los resultados de las actividades y del lote', async ({ page }) => {
     await open(page);
     await page.getByTestId('lab-outcome-DENY').check();

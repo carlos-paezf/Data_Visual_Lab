@@ -121,13 +121,19 @@ copiarla a mano. Las URL no contienen respuestas, códigos ni estado interno: so
 | Carga completa, incremental y CDC | `#/sim/change-data-capture` | `#/sim/change-data-capture?chapter=10&variant=reorder` |
 | Data Warehouse vs. Data Lake vs. Lakehouse | `#/sim/warehouse-lake-lakehouse` | `#/sim/warehouse-lake-lakehouse?chapter=16&mode=laboratory` |
 | Data Lineage | `#/sim/data-lineage` | `#/sim/data-lineage?chapter=2&mode=exploration` (sin `mode=laboratory`: no se ofrece) |
+| Data Governance (en el código; aún sin publicar) | `#/sim/data-governance` | `#/sim/data-governance?chapter=16&mode=exploration` (sin `mode=laboratory`: no se ofrece) |
 
 URL completa = `https://carlos-paezf.github.io/Data_Visual_Lab/` + fragmento, por ejemplo
 `https://carlos-paezf.github.io/Data_Visual_Lab/#/sim/etl-vs-elt?chapter=8`.
 
 Hay ocho simulaciones disponibles, con 125 capítulos (13 en Batch vs. Stream y 16 en cada uno de los otros siete).
-Las planificadas (Data Governance, MDM, DataOps) aparecen en la biblioteca y en `catalog.json` como `planned`, sin
-enlace ni capítulos. Data Governance está en desarrollo (Fase 10) y no figura como disponible.
+Las planificadas (MDM, DataOps) aparecen en la biblioteca y en `catalog.json` como `planned`, sin enlace ni capítulos.
+Data Governance (Fase 10) está `available` en el código con 16 capítulos y los modos `presentation`, `exploration` y
+`evaluation`, pero el despliegue verificado arriba (`b66b6c0`) es anterior: en ese catálogo en vivo figura `planned`, y
+publicarlo es decisión del propietario. En el Incremento E1 `e2e-pages/pages.spec.ts` dejó de enumerar identificadores
+(A.8): lo que espera de `modes` se deriva de lo que publica cada simulador. `npm run build`, `npm run pages:check` y
+`npm run e2e:pages` con la base `/Data_Visual_Lab/` y la CSP de producción pasan con los nueve simuladores (resultados en
+[data-governance/bitacora.md](data-governance/bitacora.md)).
 
 ## 5. Esquema de `catalog.json`
 

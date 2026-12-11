@@ -1,0 +1,1240 @@
+{
+  "entorno": {
+    "fecha": "2026-12-11T16:27:21.183Z",
+    "url": "http://127.0.0.1:57645/",
+    "compilacion": "producción con gancho (VITE_DVL_BENCH=1), directorio temporal",
+    "viewport": "1920x1080",
+    "equipo": {
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+      "hilos": 12,
+      "memoria_gb": 23.7,
+      "so": "win32 10.0.26300",
+      "node": "v22.15.0"
+    },
+    "metodo": {
+      "navegadores": [
+        "chromium",
+        "webkit"
+      ],
+      "calentamiento": 1,
+      "repeticiones": 3,
+      "capitulos": [
+        1
+      ],
+      "tamanos_lote": [
+        "200x300x8",
+        "200x300x24",
+        "200x300x50",
+        "200x500x50",
+        "200x300x24d",
+        "200x300x50d",
+        "100x500x24d"
+      ],
+      "nota": "La interfaz del laboratorio solo ofrece lotes que el estimador acepta; los tamaños oficial y experimental se miden en Node (bench/dg-engine.bench.ts)."
+    }
+  },
+  "navegadores": {
+    "chromium": {
+      "version": "159.0.8154.6",
+      "lote_laboratorio": [
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 8,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 103,
+              "p95": 107,
+              "min": 92.7,
+              "max": 107
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 49,
+              "p95": 52,
+              "min": 37,
+              "max": 52
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 15,
+              "p95": 16,
+              "min": 13,
+              "max": 16
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 24,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 592,
+              "p95": 735.7,
+              "min": 572.8,
+              "max": 735.7
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 95,
+              "p95": 123,
+              "min": 79,
+              "max": 123
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 469,
+              "p95": 567,
+              "min": 437,
+              "max": 567
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 50,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 743.4,
+              "p95": 903.2,
+              "min": 579.7,
+              "max": 903.2
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 125,
+              "p95": 157,
+              "min": 113,
+              "max": 157
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 585,
+              "p95": 679,
+              "min": 412,
+              "max": 679
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 500,
+          "reglas": 50,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 1043.6,
+              "p95": 1092.9,
+              "min": 915.6,
+              "max": 1092.9
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 205,
+              "p95": 216,
+              "min": 205,
+              "max": 216
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 792,
+              "p95": 848,
+              "min": 668,
+              "max": 848
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 24,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 771.2,
+              "p95": 807.5,
+              "min": 715.5,
+              "max": 807.5
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 221,
+              "p95": 314,
+              "min": 164,
+              "max": 314
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 511,
+              "p95": 546,
+              "min": 418,
+              "max": 546
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 50,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 859.9,
+              "p95": 998.3,
+              "min": 664.3,
+              "max": 998.3
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 310,
+              "p95": 356,
+              "min": 255,
+              "max": 356
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 471,
+              "p95": 649,
+              "min": 382,
+              "max": 649
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 100,
+          "solicitudes": 500,
+          "reglas": 24,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 644.1,
+              "p95": 651.3,
+              "min": 566.4,
+              "max": 651.3
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 315,
+              "p95": 420,
+              "min": 291,
+              "max": 420
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 222,
+              "p95": 314,
+              "min": 196,
+              "max": 314
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        }
+      ],
+      "capitulos": [
+        {
+          "capitulo": 1,
+          "resumen": {
+            "cambiar_capitulo_pintado_ms": {
+              "n": 3,
+              "mediana": 19.3,
+              "p95": 20,
+              "min": 19.1,
+              "max": 20
+            },
+            "cambiar_capitulo_sync_ms": {
+              "n": 3,
+              "mediana": 0.1,
+              "p95": 0.1,
+              "min": 0,
+              "max": 0.1
+            },
+            "variantes": {
+              "n": 3,
+              "mediana": 4,
+              "p95": 4,
+              "min": 4,
+              "max": 4
+            },
+            "cambiar_variante_pintado_ms": {
+              "n": 3,
+              "mediana": 18.9,
+              "p95": 19.2,
+              "min": 18.8,
+              "max": 19.2
+            },
+            "cambiar_variante_sync_ms": {
+              "n": 3,
+              "mediana": 0.1,
+              "p95": 0.1,
+              "min": 0.1,
+              "max": 0.1
+            },
+            "pasos": {
+              "n": 3,
+              "mediana": 6,
+              "p95": 6,
+              "min": 6,
+              "max": 6
+            },
+            "saltar_al_final_pintado_ms": {
+              "n": 3,
+              "mediana": 32.8,
+              "p95": 33.2,
+              "min": 32.7,
+              "max": 33.2
+            },
+            "saltar_al_final_sync_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "dom_final": {
+              "n": 3,
+              "mediana": 376,
+              "p95": 376,
+              "min": 376,
+              "max": 376
+            },
+            "paso_n": {
+              "n": 3,
+              "mediana": 6,
+              "p95": 6,
+              "min": 6,
+              "max": 6
+            },
+            "paso_mediana_ms": {
+              "n": 3,
+              "mediana": 33.6,
+              "p95": 33.6,
+              "min": 33.5,
+              "max": 33.6
+            },
+            "paso_max_ms": {
+              "n": 3,
+              "mediana": 34.1,
+              "p95": 34.2,
+              "min": 33.8,
+              "max": 34.2
+            }
+          },
+          "crudos": [
+            {
+              "cambiar_capitulo_pintado_ms": 19.1,
+              "cambiar_capitulo_sync_ms": 0.1,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 19.2,
+              "cambiar_variante_sync_ms": 0.1,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 33.2,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 376,
+              "paso_n": 6,
+              "paso_mediana_ms": 33.6,
+              "paso_max_ms": 34.2
+            },
+            {
+              "cambiar_capitulo_pintado_ms": 20,
+              "cambiar_capitulo_sync_ms": 0,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 18.9,
+              "cambiar_variante_sync_ms": 0.1,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 32.7,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 376,
+              "paso_n": 6,
+              "paso_mediana_ms": 33.5,
+              "paso_max_ms": 34.1
+            },
+            {
+              "cambiar_capitulo_pintado_ms": 19.3,
+              "cambiar_capitulo_sync_ms": 0.1,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 18.8,
+              "cambiar_variante_sync_ms": 0.1,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 32.8,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 376,
+              "paso_n": 6,
+              "paso_mediana_ms": 33.6,
+              "paso_max_ms": 33.8
+            }
+          ]
+        }
+      ],
+      "modos": [
+        {
+          "capitulo": 1,
+          "resumen": {
+            "modo_presentacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_presentacion_pintado_ms": {
+              "n": 3,
+              "mediana": 19.4,
+              "p95": 34.3,
+              "min": 18.6,
+              "max": 34.3
+            },
+            "modo_evaluacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_evaluacion_pintado_ms": {
+              "n": 3,
+              "mediana": 19.3,
+              "p95": 19.5,
+              "min": 19.2,
+              "max": 19.5
+            },
+            "modo_exploracion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_exploracion_pintado_ms": {
+              "n": 3,
+              "mediana": 18.8,
+              "p95": 18.9,
+              "min": 18.3,
+              "max": 18.9
+            }
+          }
+        },
+        {
+          "capitulo": 16,
+          "resumen": {
+            "modo_presentacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_presentacion_pintado_ms": {
+              "n": 3,
+              "mediana": 6.7,
+              "p95": 9,
+              "min": 6.2,
+              "max": 9
+            },
+            "modo_evaluacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_evaluacion_pintado_ms": {
+              "n": 3,
+              "mediana": 32,
+              "p95": 32.2,
+              "min": 13,
+              "max": 32.2
+            },
+            "modo_exploracion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_exploracion_pintado_ms": {
+              "n": 3,
+              "mediana": 5.1,
+              "p95": 5.6,
+              "min": 3.1,
+              "max": 5.6
+            }
+          }
+        }
+      ]
+    },
+    "webkit": {
+      "version": "27.2",
+      "lote_laboratorio": [
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 8,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 220,
+              "p95": 232,
+              "min": 198,
+              "max": 232
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 74,
+              "p95": 77,
+              "min": 68,
+              "max": 77
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 29,
+              "p95": 30,
+              "min": 23,
+              "max": 30
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 24,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 923,
+              "p95": 985,
+              "min": 826,
+              "max": 985
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 159,
+              "p95": 201,
+              "min": 156,
+              "max": 201
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 594,
+              "p95": 715,
+              "min": 560,
+              "max": 715
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 50,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 787,
+              "p95": 919,
+              "min": 777,
+              "max": 919
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 151,
+              "p95": 161,
+              "min": 142,
+              "max": 161
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 542,
+              "p95": 675,
+              "min": 531,
+              "max": 675
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 500,
+          "reglas": 50,
+          "diferenciacion": false,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 1550,
+              "p95": 1668,
+              "min": 1529,
+              "max": 1668
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 261,
+              "p95": 263,
+              "min": 235,
+              "max": 263
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 1202,
+              "p95": 1291,
+              "min": 1160,
+              "max": 1291
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 24,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 1573,
+              "p95": 1799,
+              "min": 1295,
+              "max": 1799
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 424,
+              "p95": 721,
+              "min": 399,
+              "max": 721
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 991,
+              "p95": 1066,
+              "min": 806,
+              "max": 1066
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 200,
+          "solicitudes": 300,
+          "reglas": 50,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 1336,
+              "p95": 1373,
+              "min": 1305,
+              "max": 1373
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 449,
+              "p95": 450,
+              "min": 356,
+              "max": 450
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 817,
+              "p95": 854,
+              "min": 788,
+              "max": 854
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        },
+        {
+          "titulares": 100,
+          "solicitudes": 500,
+          "reglas": 24,
+          "diferenciacion": true,
+          "rechazado": false,
+          "resumen": {
+            "rechazado": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "total_hasta_pintado_ms": {
+              "n": 3,
+              "mediana": 1080,
+              "p95": 1400,
+              "min": 1016,
+              "max": 1400
+            },
+            "motor_ms": {
+              "n": 3,
+              "mediana": 594,
+              "p95": 883,
+              "min": 514,
+              "max": 883
+            },
+            "oraculo_ms": {
+              "n": 3,
+              "mediana": 395,
+              "p95": 414,
+              "min": 387,
+              "max": 414
+            },
+            "estimado_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "diferencias": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            }
+          },
+          "rechazo": null
+        }
+      ],
+      "capitulos": [
+        {
+          "capitulo": 1,
+          "resumen": {
+            "cambiar_capitulo_pintado_ms": {
+              "n": 3,
+              "mediana": 59,
+              "p95": 60,
+              "min": 34,
+              "max": 60
+            },
+            "cambiar_capitulo_sync_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 1,
+              "min": 0,
+              "max": 1
+            },
+            "variantes": {
+              "n": 3,
+              "mediana": 4,
+              "p95": 4,
+              "min": 4,
+              "max": 4
+            },
+            "cambiar_variante_pintado_ms": {
+              "n": 3,
+              "mediana": 33,
+              "p95": 83,
+              "min": 31,
+              "max": 83
+            },
+            "cambiar_variante_sync_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 1,
+              "min": 0,
+              "max": 1
+            },
+            "pasos": {
+              "n": 3,
+              "mediana": 6,
+              "p95": 6,
+              "min": 6,
+              "max": 6
+            },
+            "saltar_al_final_pintado_ms": {
+              "n": 3,
+              "mediana": 31,
+              "p95": 55,
+              "min": 28,
+              "max": 55
+            },
+            "saltar_al_final_sync_ms": {
+              "n": 3,
+              "mediana": 0,
+              "p95": 0,
+              "min": 0,
+              "max": 0
+            },
+            "dom_final": {
+              "n": 3,
+              "mediana": 376,
+              "p95": 376,
+              "min": 375,
+              "max": 376
+            },
+            "paso_n": {
+              "n": 3,
+              "mediana": 6,
+              "p95": 6,
+              "min": 6,
+              "max": 6
+            },
+            "paso_mediana_ms": {
+              "n": 3,
+              "mediana": 50,
+              "p95": 55,
+              "min": 48,
+              "max": 55
+            },
+            "paso_max_ms": {
+              "n": 3,
+              "mediana": 61,
+              "p95": 69,
+              "min": 60,
+              "max": 69
+            }
+          },
+          "crudos": [
+            {
+              "cambiar_capitulo_pintado_ms": 60,
+              "cambiar_capitulo_sync_ms": 1,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 83,
+              "cambiar_variante_sync_ms": 0,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 55,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 375,
+              "paso_n": 6,
+              "paso_mediana_ms": 55,
+              "paso_max_ms": 69
+            },
+            {
+              "cambiar_capitulo_pintado_ms": 59,
+              "cambiar_capitulo_sync_ms": 0,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 33,
+              "cambiar_variante_sync_ms": 0,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 31,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 376,
+              "paso_n": 6,
+              "paso_mediana_ms": 50,
+              "paso_max_ms": 60
+            },
+            {
+              "cambiar_capitulo_pintado_ms": 34,
+              "cambiar_capitulo_sync_ms": 0,
+              "variantes": 4,
+              "cambiar_variante_pintado_ms": 31,
+              "cambiar_variante_sync_ms": 1,
+              "pasos": 6,
+              "saltar_al_final_pintado_ms": 28,
+              "saltar_al_final_sync_ms": 0,
+              "dom_final": 376,
+              "paso_n": 6,
+              "paso_mediana_ms": 48,
+              "paso_max_ms": 61
+            }
+          ]
+        }
+      ],
+      "modos": [
+        {
+          "capitulo": 1,
+          "resumen": {
+            "modo_presentacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_presentacion_pintado_ms": {
+              "n": 3,
+              "mediana": 31,
+              "p95": 32,
+              "min": 31,
+              "max": 32
+            },
+            "modo_evaluacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_evaluacion_pintado_ms": {
+              "n": 3,
+              "mediana": 33,
+              "p95": 59,
+              "min": 23,
+              "max": 59
+            },
+            "modo_exploracion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_exploracion_pintado_ms": {
+              "n": 3,
+              "mediana": 32,
+              "p95": 46,
+              "min": 32,
+              "max": 46
+            }
+          }
+        },
+        {
+          "capitulo": 16,
+          "resumen": {
+            "modo_presentacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_presentacion_pintado_ms": {
+              "n": 3,
+              "mediana": 31,
+              "p95": 36,
+              "min": 31,
+              "max": 36
+            },
+            "modo_evaluacion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_evaluacion_pintado_ms": {
+              "n": 3,
+              "mediana": 33,
+              "p95": 46,
+              "min": 32,
+              "max": 46
+            },
+            "modo_exploracion_aceptado": {
+              "n": 3,
+              "mediana": 1,
+              "p95": 1,
+              "min": 1,
+              "max": 1
+            },
+            "modo_exploracion_pintado_ms": {
+              "n": 3,
+              "mediana": 32,
+              "p95": 36,
+              "min": 30,
+              "max": 36
+            }
+          }
+        }
+      ]
+    }
+  },
+  "errores_consola": [],
+  "advertencias_consola": []
+}

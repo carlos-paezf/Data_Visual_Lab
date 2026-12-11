@@ -331,12 +331,20 @@ test.describe('publicación bajo /Data_Visual_Lab/', () => {
     for (const s of available()) {
       const chapterIds = s.chapters.map((c) => c.id);
       expect(new Set(chapterIds).size).toBe(chapterIds.length);
-      // Subconjunto ordenado de los cuatro modos; Data Lineage no ofrece «laboratorio» (su laboratorio es el capítulo 16).
+      // Subconjunto ordenado de los cuatro modos. Sin enumerar identificadores (A.8): lo que se espera de cada simulador se deriva de
+      // lo que publica. Un simulador que no ofrece el modo «laboratorio» tiene su laboratorio como capítulo final, así que ese
+      // capítulo se reconoce por su título (/laboratorio/i); si no lo es, el simulador debe ofrecer los cuatro modos. La regla no se
+      // puede aplicar a la inversa (laboratorio final ⇒ tres modos): siete de los nueve módulos publican un capítulo final
+      // «Laboratorio» Y el modo «laboratorio», y el catálogo (schemaVersion 1) no expone nada que los distinga por el capítulo.
       const order = ['presentation', 'exploration', 'laboratory', 'evaluation'];
       expect(s.modes).toEqual(order.filter((m) => s.modes.includes(m)));
       expect(s.modes).toEqual(expect.arrayContaining(['exploration', 'evaluation']));
-      // Data Governance también ofrece tres modos (el cierre completo de esta comprobación para el módulo es del Incremento E, A.8).
-      expect(s.modes).toEqual(s.id === 'data-lineage' || s.id === 'data-governance' ? ['presentation', 'exploration', 'evaluation'] : order);
+      const lastChapter = s.chapters[s.chapters.length - 1];
+      if (s.modes.includes('laboratory')) expect(s.modes, `${s.id}: con «laboratorio» ofrece los cuatro modos`).toEqual(order);
+      else {
+        expect(lastChapter.title, `${s.id}: sin el modo «laboratorio», su laboratorio es el capítulo final`).toMatch(/laboratorio/i);
+        expect(s.modes, `${s.id}: sin «laboratorio» ofrece presentación, exploración y evaluación`).toEqual(['presentation', 'exploration', 'evaluation']);
+      }
     }
     for (const s of catalog.simulations.filter((x) => x.status === 'planned')) {
       expect(s.href).toBeUndefined();

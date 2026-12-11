@@ -31,7 +31,7 @@ violaciones y sin dependencias circulares.
 | `main.tsx` | Arranque de React y carga de estilos |
 | `Shell.tsx` | Decide qué se muestra: biblioteca o un módulo. Fija `document.title` |
 | `router.ts` | Ruteo por fragmento: `#/` (biblioteca) y `#/sim/<id>`, con los parámetros opcionales `chapter`, `variant` y `mode` (contrato de URL y `catalog.json` en [github-pages.md](github-pages.md)). El id se valida con `/^[a-z0-9-]+$/` |
-| `catalog.ts` | Lista de simulaciones: 8 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC, Data Warehouse vs. Data Lake vs. Lakehouse, Fase 8, y Data Lineage, Fase 9) y 3 planificadas, sin código ni enlace (`data-governance`, `mdm`, `dataops`); suman 125 capítulos. `data-governance` (Fase 10) está en curso y no figura como disponible |
+| `catalog.ts` | Lista de simulaciones: 8 disponibles (Batch vs. Stream, ETL vs. ELT, Data Quality, Integración vs. Federación, Arquitectura Medallion, Carga completa/incremental y CDC, Data Warehouse vs. Data Lake vs. Lakehouse, Fase 8, y Data Lineage, Fase 9) y 3 planificadas, sin código ni enlace (`data-governance`, `mdm`, `dataops`); suman 125 capítulos publicados. `data-governance` (Fase 10) ya tiene su entrada `available` en el código (16 capítulos, tres modos), pero aún no se ha publicado en Pages: su arquitectura, en [data-governance/arquitectura.md](data-governance/arquitectura.md) |
 | `contracts.ts` | Contratos de extensión |
 | `Library.tsx` | Pantalla principal. Las planificadas se rotulan «Planificada · no disponible» |
 

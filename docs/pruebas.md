@@ -130,7 +130,7 @@ Cifras sobre `b66b6c0`, el commit desplegado por el workflow «Publicar en GitHu
 | Regresión dirigida tras la fusión: `dl`, `app`, `shell` y `smoke` (Chromium + WebKit) | 271 de 271 |
 | Firefox | Está en `playwright.config.ts`, pero no arranca en este equipo (`spawn UNKNOWN`): limitación aceptada |
 
-No se repitió una N5 integral tras integrar Pages: la última es la de la Fase 9 sobre `68fd498` (siguiente sección). Fase 10 (Data Governance) en curso: sus pruebas no forman parte de estas cifras.
+No se repitió una N5 integral tras integrar Pages: la última es la de la Fase 9 sobre `68fd498` (siguiente sección). Fase 10 (Data Governance) en curso: sus pruebas no forman parte de estas cifras; su estrategia (niveles, matriz de tres vías, mutantes, huellas e invariantes con su prueba) está en [data-governance/pruebas.md](data-governance/pruebas.md) y sus ejecuciones en [data-governance/bitacora.md](data-governance/bitacora.md).
 
 ## Fase 9 (Data Lineage): octavo simulador
 

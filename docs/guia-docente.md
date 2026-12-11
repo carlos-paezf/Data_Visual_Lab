@@ -13,8 +13,9 @@ Las guías de los otros siete simuladores disponibles (los ocho del catálogo ti
 - «Carga completa, carga incremental y CDC»: [change-data-capture/guia-docente.md](change-data-capture/guia-docente.md), con su [banco de preguntas](change-data-capture/preguntas.md).
 - «Data Warehouse vs. Data Lake vs. Lakehouse»: [warehouse-lake-lakehouse/guia-docente.md](warehouse-lake-lakehouse/guia-docente.md), con su [banco de preguntas](warehouse-lake-lakehouse/banco-preguntas.md).
 - «Data Lineage»: [data-lineage/guia-docente.md](data-lineage/guia-docente.md), con su [banco de preguntas](data-lineage/banco-preguntas.md). No ofrece el modo «laboratorio» (es su capítulo 16).
+- «Data Governance» (Fase 10, en el código y aún sin publicar en Pages): [data-governance/guia-docente.md](data-governance/guia-docente.md), con su [banco de preguntas](data-governance/banco-preguntas.md) y sus [incidentes](data-governance/incidentes.md). Tampoco ofrece el modo «laboratorio» (es su capítulo 16). Sus políticas y datos son ficticios.
 
-Común a los ocho: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
+Común a los ocho publicados (y a Data Governance): la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
 de visualización. La automática sigue la configuración del sistema operativo, y ninguna cambia cifras ni resultados.
 
 ## Antes de la clase

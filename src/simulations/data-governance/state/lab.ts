@@ -443,7 +443,9 @@ export function summarizeLab(run: RunResult, ruleCount: number): LabSummary {
  * Modelo de coste, en milisegundos estimados para motor + oráculo en un solo hilo:
  *   motor  ≈ R · (a + b · S) + c · R²          (a: trabajo fijo por solicitud, b: recorrido de las tablas, c: crecimiento con el número de solicitudes; 0 porque la medición no lo muestra)
  *   oráculo ≈ R · (d + e · S²)                 (el oráculo recalcula desde cero: crece con el cuadrado de los titulares)
- *   total  = (motor + oráculo) · (1 + r · reglas) / (1 + r · 24) · (1,5 si hay control de diferenciación) · browser (2,1: cubre el peor caso medido, WebKit con la máquina cargada)
+ *   total  = (motor + oráculo) · (1 + r · reglas) / (1 + r · 24) · (1,5 si hay control de diferenciación) · browser (1,5: margen para un equipo cargado o más lento)
+ * El factor `browser` (1,5) es margen para un equipo cargado o más lento, no un coste medido: con la máquina libre el modelo sin factor
+ * acertó entre 0,9 y 1,05 veces el tiempo hasta el pintado.
  * Los coeficientes se ajustaron con las mediciones de este equipo (`bench-results/dg-engine.txt` y la nota `source`); NO son teóricos y son una
  * estimación gruesa: el tiempo real se mide y se muestra al ejecutar.
  */
@@ -452,15 +454,19 @@ export interface CostCoefficients {
 }
 
 export const LAB_COST_COEFFICIENTS: CostCoefficients = Object.freeze({
-  a: 1.35, b: 0.0033, c: 0, d: 0.3, e: 0.000045, r: 0.008, diff: 1.5, browser: 2.1,
-  source: 'ajuste a bench/dg-engine.bench.ts en Node: motor 1,4 ms por solicitud con 50 titulares, 4,7 con 1000 y 9,6 con 2000; oráculo 0,5 con 50 titulares y 1,8 con 200; ×2,1: con bench-dg-ui, WebKit con la máquina cargada llegó a 1,7 veces el estimado de Node (200x500: 4003 ms medidos); sin carga midió 0,8 veces. Las mediciones varían mucho con la carga del equipo',
+  a: 0.4, b: 0.0005, c: 0, d: 0.6, e: 0.000063, r: 0.008, diff: 1.5, browser: 1.5,
+  source: 'recalibrado tras la optimización del motor (A.17, 627a486) con bench-results/dg-engine.txt y bench-results/dg-ui-calibracion*.json (bench-dg-ui con el estimador desactivado a propósito, Chromium y WebKit, 24 reglas salvo indicación): el motor pasó de 1,4 a 0,4 ms por solicitud con 50 titulares y de 4,7 a 0,5 con 200; el oráculo no cambió y domina (1,2 s en 200x500; 2,4 a 2,9 s en 400x300; e ≈ 6,3e-5 ms por titular al cuadrado y solicitud). Total medido hasta el pintado en el peor navegador: 1,0 s en 200x300, 1,6 s en 200x500, 2,0 s en 300x300, 2,8 s en 400x300 y 4,5 s en 400x500, es decir 0,9 a 1,05 veces el modelo sin factor; ×1,5 deja margen para un equipo cargado o más lento (con la máquina ocupada las mediciones de Node llegaron a triplicarse). Reglas: 8 cuesta mucho menos que 24 y 50 cuesta entre 0,85 y 1,25 veces 24; diferenciación: entre 1,3 y 1,7 veces. La caída del costo por solicitud con muchas solicitudes (200x1000 cuesta menos que el doble de 200x500) hace que el modelo sobrestime los lotes largos',
 });
 
 /**
- * Capacidad que ofrece el formulario: el máximo de cada campo para el que el estimador acepta al menos un lote. Los tamaños oficiales
- * (1000 titulares, 50 reglas, 5000 solicitudes) y los experimentales NO se ofrecen en la interfaz: se miden con el benchmark de Node.
+ * Capacidad que ofrece el formulario (§18: solo lo que `bench-dg-ui` midió). Cada tope es el mayor valor de ese campo con el que
+ * `scripts/bench-dg-ui.mjs` ejecutó un lote aceptado por el estimador, en Chromium y WebKit (`bench-results/dg-ui-produccion.json`):
+ * 400 titulares (400x150, con 24 y con 50 reglas), 500 solicitudes (200x500 y, con diferenciación, 100x500) y 50 reglas (200x300 y 400x150).
+ * El estimador sigue decidiendo qué combinaciones se aceptan dentro de esos topes. Los tamaños oficiales (1000 titulares, 50 reglas,
+ * 5000 solicitudes) y los experimentales NO se ofrecen en la interfaz: se miden con el benchmark de Node (`bench-results/dg-engine.txt`).
+ * `tests/dg-d4-lab.test.ts` comprueba que estos topes sigan cubiertos por la medición vigente.
  */
-export const LAB_UI_CAPACITY = Object.freeze({ dataSubjects: 200, requests: 500, rules: OFFICIAL_MAX_RULES });
+export const LAB_UI_CAPACITY = Object.freeze({ dataSubjects: 400, requests: 500, rules: OFFICIAL_MAX_RULES });
 
 export type CostLevel = 'ok' | 'warn' | 'reject';
 export interface CostEstimate { readonly ms: number; readonly level: CostLevel; readonly message: string }

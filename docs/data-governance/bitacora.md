@@ -91,6 +91,57 @@ Este documento registra cada decisión, ejecución y revisión con su commit exa
 - **Ley 1581 de 2012:** verificada en la fuente oficial del Senado; ver §21.
 - **Decreto 1377 de 2013:** no verificado (error TLS). No se cita.
 
+## Incremento B — Motor, PDP, PEP, oráculo, ciclo de vida y auditoría
+
+Todas las fechas son de 2026-12-10 y 2026-12-11. Los commits son los de la rama `main`.
+
+| Línea | Commit | Qué entregó |
+|---|---|---|
+| B0 | `16da000`, `42ab898` | Contratos y tipos, identificadores, límites, escenario sintético, políticas v1 y v2, la matriz normativa (32 casos) y las pruebas de importación. Después: `DecisionContext`, `shape.ts` (usos) y las unidades de supresión de M14 (A.13) |
+| B1 a B4 | `599dc1d` | PDP (`policy/`), PEP y consultas (`enforce/`, `query/`), oráculo independiente (`reference.ts`), autorizaciones, excepciones y ciclo de vida, en archivos disjuntos y con las dependencias inyectadas |
+| B5 y B-int | `5d29627` | `runScenario`, auditoría encadenada, impacto, 10 incidentes, métricas y la prueba tripartita matriz ↔ motor ↔ oráculo |
+| Resoluciones | `80b6746` | A.14 a A.16: razones de un DENY, alcance del uso indirecto, proyección sintética de D-FINALIDAD y prueba tripartita sin exclusiones |
+
+- B1 y el oráculo (B3) detectaron cada uno por su cuenta la incoherencia de M09 y M11a: se resolvió en A.14.
+- El mutante `sortOriginal` sobrevive a la matriz tripartita y lo mata la prueba metamórfica I19: riesgo aceptado (A.15).
+
+## Incremento C — Corte vertical
+
+`b219e4c`: capítulo 1, vista `engine`, tarjeta de solicitud, modos (`presentation`, `exploration`, `evaluation`), candado de evaluación y enlace profundo (`links.ts`, `state/linkBinding.ts`). Dejó establecido el patrón que D1 a D4 imitaron (`content/chapters/ch01.ts`, `components/views/EngineView.tsx`).
+
+## Incremento D — Capítulos, vistas y laboratorio
+
+| Línea | Commit | Qué entregó |
+|---|---|---|
+| D0 | `c69c533` | Andamiaje autoregistrado: capítulos, vistas, modelos, estilos y glosario se registran solos ([incremento-d.md](incremento-d.md)) |
+| D1 a D4 | `3943ae3` | Capítulos 2 a 16, 11 vistas, laboratorio con oráculo y cinco actividades por rol, incidentes en la interfaz y benchmarks (`bench/dg-engine.bench.ts`, `scripts/bench-dg-ui.mjs`) |
+| Integración (A.17) | `627a486` | El lote oficial pasó de 30,4 s a entre 4,0 y 4,3 s con huellas de ejecución idénticas; Gold se recalcula por linaje tras una supresión; el detector del incidente 10 ya no cuenta las entregas desde caché; el auditor del laboratorio usa el detector real |
+
+El objetivo de §18 (menos de 1 s para el lote oficial) **no se alcanzó** y se documenta como limitación con su causa ([limitaciones.md](limitaciones.md)).
+
+## Incremento E1 — Publicación, estimador y documentación
+
+Base `627a486`. Sin commits ni push; sin cambios en la configuración de GitHub.
+
+**1. Pages (A.8).**
+- `e2e-pages/pages.spec.ts` ya no enumera identificadores (`s.id === 'data-lineage'` y `s.id === 'data-governance'` eliminadas) y `catalog.json` mantiene `schemaVersion` 1 sin cambios en `build-catalog.mjs` ni en `public-catalog.ts`.
+- **La regla literal de A.8 no es sostenible.** «Si el último capítulo es un laboratorio, los modos son presentation, exploration y evaluation» falla para siete de los nueve módulos publicados: tienen un capítulo final «Laboratorio» y a la vez el modo `laboratory`, y el catálogo expone el título del capítulo pero nada que distinga ambos casos. Para no cambiar el contrato se aplicó la parte que sí se deduce: sin el modo `laboratory`, el último capítulo debe ser un laboratorio (`/laboratorio/i`) y los modos son los tres restantes; con él, los cuatro. Consecuencia: la prueba no detecta un módulo que pierda el modo `laboratory` por error. Registrado en [limitaciones.md](limitaciones.md). Si se quiere la derivación completa hay que ampliar el contrato público (por ejemplo, un campo por capítulo que lo marque como laboratorio), lo que queda fuera de la fase.
+
+**2. Estimador del laboratorio (§18).**
+- `LAB_COST_COEFFICIENTS` seguía calibrado con cifras anteriores a la optimización de `627a486`. Se midió con `bench-dg-ui` (Chromium y WebKit) y con Node, con el estimador desactivado a propósito para llegar a lotes que antes se rechazaban (`bench-results/dg-ui-calibracion.json` y `dg-ui-calibracion-reglas.json`).
+- Resultado: el motor bajó a 0,4 ms por solicitud con 50 titulares; el **oráculo no cambió y domina** el costo. Coeficientes nuevos: `a = 0,4`, `b = 0,0005`, `d = 0,6`, `e = 0,000063`, `r = 0,008`, `diff = 1,5` y `browser = 1,5` (antes `a = 1,35`, `b = 0,0033`, `d = 0,3`, `e = 0,000045` y `browser = 2,1`).
+- `LAB_UI_CAPACITY` pasa de 200 titulares, 500 solicitudes y 50 reglas a **400 titulares, 500 solicitudes y 50 reglas**. Cada tope está respaldado por un lote aceptado y medido en `bench-results/dg-ui-produccion.json`.
+- `scripts/bench-dg-ui.mjs` acepta ahora reglas y diferenciación por lote (`200x300x50d`) y su lista por omisión mide los bordes de la capacidad; antes solo medía 24 reglas sin diferenciación, así que el tope de 50 reglas no estaba medido.
+- `tests/dg-d4-lab.test.ts` comprueba que cada lote medido coincide con el estimador vigente (mismo costo estimado, aceptado o rechazado, tiempo real por debajo del límite de rechazo y cero diferencias con el oráculo) y que cada tope sigue cubierto. `e2e/dg-d4.spec.ts` comprueba el bloqueo en 401 titulares y en 501 solicitudes.
+
+**3. Documentación.** Nuevos en esta carpeta: `arquitectura.md`, `limitaciones.md`, `guia-docente.md`, `banco-preguntas.md`, `incidentes.md` y `pruebas.md`; los tres primeros de contenido y los demás generados o con zona generada desde el código. En los documentos generales (README, `docs/arquitectura.md`, `docs/guia-docente.md`, `docs/pruebas.md`, `docs/github-pages.md`) se añadió Data Governance con cambios mínimos.
+
+**4. `tests/dg-docs.test.ts`.** Regenerar con `UPDATE_DG_DOCS=1 npx vitest run tests/dg-docs.test.ts` (nunca en CI). Comprueba que los documentos generados están al día (preguntas, incidentes, glosario, matriz y rendimiento), que no hay afirmaciones prohibidas en forma afirmativa («cumple la ley», «certifica», «garantiza la privacidad», «anonimiza») ni en los documentos ni en los textos del simulador, y que las referencias a la Ley 1581 de 2012 coinciden con §21.
+
+**Hallazgos de la documentación** (sin corregir; fuera del alcance de E1):
+- El incidente 9 (`indirect-exposure`) no lo activa ninguna vista de la interfaz; solo lo ejercitan las pruebas del dominio.
+- `ImpactReport.exceptionsToReview` queda vacío con los datos canónicos en todos los capítulos y en el comité del laboratorio.
+
 ## Reparto efectivo de trabajo
 
 | Modelo | Trabajo |
