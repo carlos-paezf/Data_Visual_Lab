@@ -8,7 +8,7 @@ export const DG_C9_TERMS: GlossaryTerm[] = [
     definition: 'Transformación tras la cual ya no es razonablemente posible identificar a un titular, ni directamente ni combinando el dato con otra información.',
     note: 'Es un objetivo difícil de demostrar. Enmascarar o seudonimizar no es anonimizar, y el simulador no afirma lograrla.' },
   { id: 'k-anonymity', es: 'k-anonimato', en: 'k-Anonymity', modules: DG,
-    definition: 'Propiedad de un conjunto de datos en el que cada combinación de atributos indirectos describe al menos a k titulares.',
+    definition: 'Propiedad de un conjunto de datos en el que cada combinación de cuasi-identificadores describe al menos a k titulares.',
     note: 'El umbral k del simulador cuenta titulares por grupo en cada respuesta. No basta por sí solo: no impide inferir por diferencia entre dos respuestas ni por otros datos.' },
   { id: 'differencing-attack', es: 'Ataque por diferencia', en: 'Differencing Attack', modules: DG,
     definition: 'Reconstrucción de un valor individual restando dos resultados agregados que difieren en un solo titular.',

@@ -43,5 +43,7 @@
   .lab-cost[data-level='warn'] { border-left-color: var(--batch); border-left-style: dashed; }
   .lab-cost[data-level='reject'] { border-left-color: var(--error); border-left-style: double; }
   .lab-error { color: var(--error); font-weight: 700; }
+  .lab-field .lab-error { display: block; font-size: 0.9em; }
+  .lab-field input[aria-invalid='true'] { border: 2px solid var(--error); }
   .lab-batch-out p { margin: 3px 0; }
 }

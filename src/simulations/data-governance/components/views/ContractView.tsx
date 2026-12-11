@@ -20,7 +20,7 @@ function SchemaGrid({ model, hidden }: { model: ContractModel; hidden: ReadonlyS
   const nav = useGridNav();
   const verdictHidden = hidden.has('contract:verdict');
   return (
-    <div className="dg-table-wrap" role="region" aria-label="Esquema prometido frente a entregado" tabIndex={0}>
+    <div className="dg-table-wrap" role="region" aria-label="Esquema prometido frente a entregado" tabIndex={-1}>
       <table className="dg-table dg-ct-grid" role="grid" aria-label="Columnas prometidas y entregadas" data-testid="contract-schema" ref={nav.ref} onKeyDown={nav.onKeyDown}>
         <thead><tr><th scope="col">Columna</th><th scope="col">Prometido</th><th scope="col">Entregado</th><th scope="col">Clasificación entregada</th><th scope="col">Resultado</th></tr></thead>
         <tbody>

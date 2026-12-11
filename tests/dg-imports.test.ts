@@ -89,9 +89,10 @@ describe('importaciones de data-governance', () => {
     for (const f of walk(join(DOMAIN, 'util'))) expect(specifiers(f), relative(DOMAIN, f)).toEqual([]);
   });
 
-  it('oráculo (I10, A.6): domain/reference.ts, si existe, solo importa TIPOS de ./types y ./contract', () => {
+  it('oráculo (I10, A.6): domain/reference.ts EXISTE y solo importa TIPOS de ./types y ./contract', () => {
     const file = join(DOMAIN, 'reference.ts');
-    if (!existsSync(file)) return; // B3 lo entrega
+    // R1-11: antes la prueba pasaba en silencio si el archivo faltaba; ahora su ausencia la hace fallar.
+    expect(existsSync(file), 'falta domain/reference.ts (el oráculo independiente, I10)').toBe(true);
     const src = stripComments(readFileSync(file, 'utf8'));
     for (const s of specifiers(file)) expect(['./types', './contract'], s).toContain(s);
     for (const line of src.split('\n').filter((l) => /^\s*(import|export)\b.*\bfrom\s*['"]/.test(l))) expect(line).toMatch(/^\s*(import|export) type\b/);

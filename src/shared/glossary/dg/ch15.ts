@@ -7,8 +7,8 @@ const DG = ['data-governance'];
  * citan solo como conceptos: ninguna definición afirma alineación formal, cumplimiento legal ni seguridad real.
  */
 export const DG_C15_TERMS: GlossaryTerm[] = [
-  { id: 'governance-metric', es: 'Indicador de gobierno del dato', en: 'Governance Metric', modules: DG,
-    definition: 'Medida derivada de la operación del gobierno del dato (activos con Owner, decisiones por resultado, cobertura de auditoría) que se interpreta junto con su definición y sus límites.',
+  { id: 'governance-metric', es: 'Indicador de gobernanza de datos', en: 'Governance Metric', modules: DG,
+    definition: 'Medida derivada de la operación de la gobernanza de datos (activos con Owner, decisiones por resultado, cobertura de auditoría) que se interpreta junto con su definición y sus límites.',
     note: 'Es una señal para revisar, no un veredicto. Sin datos para calcularla, vale nulo y debe explicar por qué; un nulo no es un cero.' },
   { id: 'least-privilege', es: 'Mínimo privilegio', en: 'Least Privilege', modules: DG,
     definition: 'Principio según el cual cada persona o sistema debe poder hacer solo lo que necesita para su tarea, durante el tiempo que la necesita.',

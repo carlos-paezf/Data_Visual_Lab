@@ -13,7 +13,7 @@ const TABS = [
 ];
 
 /** Vista `lab` (agente D4): predicción y contraste con el oráculo, cinco actividades por rol y un lote sintético. */
-export function LabView({ view, hidden, reducedMotion }: StageViewProps) {
+export function LabView({ view, hidden, locked, reducedMotion }: StageViewProps) {
   const tab = useLab((s) => s.tab);
   const setTab = useLab((s) => s.setTab);
   return (
@@ -21,7 +21,7 @@ export function LabView({ view, hidden, reducedMotion }: StageViewProps) {
       <p className="muted lab-note">Laboratorio · políticas ficticias y datos sintéticos.</p>
       <Tabs<LabTab> items={TABS} value={tab} onChange={setTab} label="Secciones del laboratorio" panelId="lab-panel" className="tabs lab-tabs" />
       <div id="lab-panel" role="tabpanel" className="lab-panel">
-        {tab === 'casos' && <CasePanel view={view} hidden={hidden} />}
+        {tab === 'casos' && <CasePanel view={view} hidden={hidden} locked={locked} />}
         {tab === 'actividades' && <Activities hidden={hidden} />}
         {tab === 'lote' && <BatchPanel hidden={hidden} />}
       </div>

@@ -36,6 +36,12 @@ export interface DeepLinkBinding {
   setVariant(id: string): boolean | void;
   /** Cambio de modo SIN código: con una evaluación protegida el almacén lo rechaza. */
   setMode(mode: Mode): boolean | void;
+  /**
+   * Opcional (por omisión `false`: los módulos que no lo declaran no cambian). Con `true`, `applyLink` rechaza el parámetro `variant` cuando el
+   * candado está puesto o el mismo enlace entra en evaluación (`mode=evaluation`): el identificador de una variante puede nombrar la respuesta
+   * y, como la variante se aplica antes que el modo, el módulo no podría rechazarla por sí solo.
+   */
+  hideVariantWhenLocked?: boolean;
 }
 
 /** Aplica una petición. Devuelve los motivos de rechazo en lenguaje llano (vacío si se aplicó entera). */
@@ -48,8 +54,11 @@ export function applyLink(binding: DeepLinkBinding, params: LinkParams): string[
   }
   if (params.variant !== undefined) {
     const chapter = binding.read().chapter;
-    // El identificador pedido no se repite en el mensaje: con el candado puesto podría nombrar la respuesta.
-    if (!variantsOf(manifest, chapter).some((v) => v.id === params.variant)) rejected.push(`la variante indicada no existe en el capítulo ${chapter}`);
+    const entersEvaluation = params.mode !== undefined && manifest.modes.includes(params.mode) && toMode(params.mode) === 'evaluation';
+    // El identificador pedido no se repite en el mensaje: con el candado puesto podría nombrar la respuesta. Con el candado (o entrando en él en este
+    // mismo enlace) el motivo es neutro e igual exista o no la variante, para que el rechazo no sirva de oráculo.
+    if (binding.hideVariantWhenLocked === true && (binding.read().locked || entersEvaluation)) rejected.push('con la evaluación protegida el enlace no fija la variante');
+    else if (!variantsOf(manifest, chapter).some((v) => v.id === params.variant)) rejected.push(`la variante indicada no existe en el capítulo ${chapter}`);
     else if (binding.read().variant !== params.variant && binding.setVariant(params.variant) === false) rejected.push('no se pudo seleccionar la variante indicada');
   }
   if (params.mode !== undefined) {

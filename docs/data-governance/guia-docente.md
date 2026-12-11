@@ -8,7 +8,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 - Todo lo que se ve sale de una ejecución del motor de políticas: la interfaz lee la ejecución congelada y no recalcula nada.
 - Las políticas, los usuarios y los datos son sintéticos y ficticios. El simulador no certifica, no afirma cumplimiento legal y no ofrece seguridad real.
-- Gobernanza decide, gestión ejecuta: las fases de objetivo, condición y combinación son de gobernanza; las de obligaciones y entrega, de gestión.
+- La gobernanza define, aprueba, versiona y responde por la política; el motor (PDP) y el punto de aplicación (PEP) son gestión. Las fases de objetivo, condición y combinación son la decisión; las de obligaciones y entrega, la aplicación.
 - Los estados de tres valores se muestran siempre con un símbolo y un texto, nunca solo con color.
 - Evaluación: el candado oculta la decisión, las razones, las obligaciones y lo entregado de las solicitudes preguntadas; la solicitud, la política y los datos siguen visibles. Es un control de aula, no de seguridad.
 - Los 16 capítulos siguen el orden de la especificación; el 16 es el laboratorio, donde la predicción del estudiante se contrasta con el motor y con un oráculo independiente.
@@ -29,11 +29,11 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 ### Capítulo 1 · Fundamentos de gobernanza
 
-**Objetivo:** Separar la decisión (gobernanza: qué política aplica y qué se decide) de la ejecución (gestión: qué hace el punto de aplicación antes de entregar), siguiendo una solicitud de datos desde que llega hasta la evidencia que deja.
+**Objetivo:** Separar la gobernanza (quién define, aprueba, versiona y responde por la política) de la gestión (el motor que decide aplicando esa política y el punto de aplicación que ejecuta lo exigido), siguiendo una solicitud de datos desde que llega hasta la evidencia que deja.
 
 **Pregunta guía:** ¿Quién decidió lo que recibió el analista y quién hizo que lo recibiera así?
 
-**Introducción:** La gobernanza no es una lista de reglas: es una cadena que se puede verificar. Una persona pide un dato con una finalidad; el motor de políticas busca qué políticas apuntan a esa solicitud, evalúa sus condiciones con tres valores (verdadera, falsa, indeterminada) y combina el resultado en una decisión. Hasta aquí decide la gobernanza. Después, el punto de aplicación ejecuta lo que la política exigió antes de entregar, y el registro de auditoría deja la evidencia. Todo lo que ve en pantalla sale de una ejecución del motor. Avance fase a fase, o retroceda al inicio, y compare las cuatro solicitudes. Las políticas del simulador son ficticias.
+**Introducción:** La gobernanza no es una lista de reglas: es una cadena que se puede verificar. Una persona pide un dato con una finalidad; el motor de políticas busca qué políticas apuntan a esa solicitud, evalúa sus condiciones con tres valores (verdadera, falsa, indeterminada) y combina el resultado en una decisión. Ese motor (el punto de decisión) es gestión: aplica una política que la gobernanza definió, aprobó y versionó, y de la que responde. Después, el punto de aplicación ejecuta lo que la política exigió antes de entregar (otra tarea de gestión), y el registro de auditoría deja la evidencia. Todo lo que ve en pantalla sale de una ejecución del motor. Avance fase a fase, o retroceda al inicio, y compare las cuatro solicitudes. Las políticas del simulador son ficticias.
 
 **Prerrequisito:** Idea general de las capas Bronze, Silver y Gold (Medallion), de la adecuación de un dato a su propósito (Data Quality) y de la procedencia de un dato (Data Lineage); aquí solo se citan.
 
@@ -53,10 +53,10 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Guion sugerido**
 
 - Antes de abrir M01, pida predecir si el analista recibe el agregado completo.
-- M01: recorra las seis fases y marque en voz alta el paso de la gobernanza (decide) a la gestión (ejecuta).
+- M01: recorra las seis fases y marque en voz alta el paso de la decisión del motor a la aplicación por el punto de aplicación; ambas son gestión de una política que la gobernanza definió.
 - M02: la misma persona y la misma consulta con otra finalidad. Pregunte qué cambió en la solicitud antes de mirar la política.
 - M21: una condición indeterminada no es una condición falsa; ambas dejan sin acceso, por razones distintas.
-- Cierre: la gobernanza decide, la gestión ejecuta y la evidencia permite comprobarlo.
+- Cierre: la gobernanza define y responde por la política, la gestión la aplica y la evidencia permite comprobarlo.
 
 **Duración sugerida:** 15 min
 
@@ -68,7 +68,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Secuencia en el simulador**
 
 - Pregunta inicial: «si un analista pide ventas por ciudad, ¿quién decide que las reciba y quién las prepara?». Deje que el grupo la responda antes de abrir la cadena.
-- Recorra M01 fase a fase. Las tres primeras fases son de gobernanza (decide) y las dos siguientes de gestión (ejecuta); la última deja la evidencia.
+- Recorra M01 fase a fase. Las primeras fases son la decisión (el motor aplica la política) y las dos siguientes la aplicación (el punto de aplicación ejecuta la obligación); la última deja la evidencia. La gobernanza no aparece en la ejecución: está en la política que se aplica.
 - Cambie a M02: misma persona y misma consulta, otra finalidad. Pida predecir la decisión y luego compare.
 - Cierre con M21 (condición indeterminada) y M03 (denegación expresa): en ambas la política protege aunque nadie ejecute nada.
 
@@ -87,7 +87,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante nombra qué decidió la política y qué ejecutó el punto de aplicación en una solicitud.
 - Explica por qué la finalidad cambia la decisión y qué significa «indeterminada».
 
-**Conclusión del capítulo:** M01: 1 política apuntó a la solicitud (P-ANA-AGG); la gobernanza decidió «Permitir con obligaciones» (razón principal: rule-permit(P-ANA-AGG)). El punto de aplicación ejecutó 1 obligación antes de entregar (Suprimir grupos con menos de 3 titulares) y entregó 2 filas. El registro AUD-000 deja la evidencia. La política decide, el punto de aplicación ejecuta y el registro permite comprobar las dos cosas.
+**Conclusión del capítulo:** M01: 1 política apuntó a la solicitud (P-ANA-AGG); el motor, aplicando la política vigente, decidió «Permitir con obligaciones» (razón principal: rule-permit(P-ANA-AGG)). El punto de aplicación ejecutó 1 obligación antes de entregar (Suprimir grupos con menos de 3 titulares) y entregó 2 filas. El registro AUD-000 deja la evidencia. La gobernanza define la política, la gestión la aplica (decisión y aplicación) y el registro permite comprobar las dos cosas.
 
 **Limitaciones**
 
@@ -246,13 +246,13 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preguntas:** `q3-1`, `q3-2`, `q3-3`, `q3-4`
 
-### Capítulo 4 · Clasificación y deriva
+### Capítulo 4 · Clasificación de información
 
 **Objetivo:** Entender la retícula de clasificación, predecir qué cambia cuando una columna se reclasifica y reconocer la deriva de clasificación.
 
 **Pregunta guía:** ¿Qué cambia en las decisiones cuando una columna cambia de nivel, y cómo se detecta la deriva?
 
-**Introducción:** La clasificación ordena la sensibilidad de las columnas en una retícula: público, interno, confidencial y restringido. Algunas reglas se activan solo desde cierto nivel: aquí, la regla de finalidad vigila las columnas confidenciales o superiores. El incidente 4 simula una reclasificación indebida de la columna de correo, que pasa de confidencial a interno. La vista permite elegir un nivel, ver qué dejaría de vigilarse y comparar las clasificaciones de base con las vigentes (deriva). El motor sigue decidiendo cada solicitud con la clasificación que tiene en ese instante; una excepción aprobada por el Owner es la salida gobernada. Los activos y las políticas son ficticios.
+**Introducción:** La clasificación ordena la sensibilidad de las columnas en una retícula: público, interno, confidencial y restringido. Algunas reglas se activan solo desde cierto nivel: aquí, la regla de finalidad vigila las columnas confidenciales o superiores. El incidente 4 simula una reclasificación indebida de la columna de correo, que pasa de confidencial a interno. La vista permite elegir un nivel, ver qué dejaría de vigilarse y comparar las clasificaciones de base con las vigentes (deriva). El motor sigue decidiendo cada solicitud con la clasificación que tiene en ese instante; una excepción aprobada por el Owner puede dejar pasar la lectura, pero aquí solo funciona porque la clasificación está degradada: es una señal de alarma, no una solución. Los activos y las políticas son ficticios.
 
 **Prerrequisito:** Capítulo 3 (catálogo y metadatos) y Data Quality / Medallion para la noción de capas y de activos derivados.
 
@@ -265,7 +265,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - `m03` · M03 · Lectura de correo antes de la deriva (solicitud `M03`): Con la clasificación original, la lectura de la columna de correo choca con la regla de finalidad: es la línea de base, la que la reclasificación va a alterar.
 - `m03-reclasificado` · M03 · La misma lectura tras reclasificar (solicitud `M03-reclasificado`): La misma petición después de que el incidente rebaja la clasificación de la columna: enseña a predecir el efecto de una reclasificación y que cambia la razón, no necesariamente el resultado.
 - `m04` · M04 · Otra lectura del mismo activo (solicitud `M04`): Un contraste: una lectura que no depende de la regla de finalidad. Enseña que la reclasificación solo mueve las decisiones que dependen de esa clasificación.
-- `m03-excepcion` · M03 · Con una excepción aprobada por el Owner (solicitud `M03-excepcion`): La misma petición con una excepción acotada y con vigencia: enseña que las excepciones son el camino gobernado para abrir lo que la clasificación no abre.
+- `m03-excepcion` · M03 · Con una excepción aprobada por el Owner (solicitud `M03-excepcion`): La misma petición con una excepción acotada y con vigencia: enseña que esta excepción solo surte efecto porque el incidente 4 degradó la clasificación de la columna. Es una señal de alarma (la clasificación está mal), no un camino gobernado para abrir lo que la clasificación cierra.
 
 **Conceptos núcleo:** `classification-drift`, `data-classification` · **de apoyo:** `quasi-identifier`, `metadata-catalog`, `default-deny`
 
@@ -273,7 +273,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 - Antes de abrir la retícula, pida que predigan qué regla dejaría de vigilar la columna si bajara de nivel.
 - M03 frente a M03 reclasificado: mismo resultado, otra razón. Insista en que la protección anterior venía de la regla y la actual solo de la denegación por defecto.
-- La excepción: acotada a columnas, finalidad y vigencia, con obligaciones.
+- La excepción: acotada a columnas, finalidad y vigencia, con obligaciones. Pregunte por qué funciona: porque la clasificación quedó degradada; si la columna siguiera confidencial, D-FINALIDAD la seguiría vigilando y la excepción (que no cancela esa regla) no abriría nada.
 - Cierre: detectar la deriva exige una base contra la que comparar.
 
 **Duración sugerida:** 15 min
@@ -290,13 +290,13 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - En la retícula, elija con las flechas un nivel para la columna de correo y lea la predicción.
 - Abra M03 y luego su versión reclasificada: compare resultados y razones.
 - Lea el bloque de deriva: ¿qué columnas difieren de la base y en qué activos?
-- Abra la variante con la excepción y discuta por qué es el camino gobernado.
+- Abra la variante con la excepción y discuta por qué es una señal de alarma: solo funciona porque el incidente 4 degradó la clasificación, y lo correcto es corregir la clasificación, no tapar el síntoma.
 
 **Para discutir**
 
 - ¿Quién debería poder cambiar una clasificación y con qué aprobación?
 - ¿Qué señal temprana de deriva usaría en su organización?
-- ¿Cuándo es preferible una excepción a reclasificar?
+- Si una excepción solo funciona porque la clasificación está mal, ¿qué debería hacer el Owner primero?
 
 **Errores frecuentes**
 
@@ -332,11 +332,11 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Vistas:** Motor de políticas · Matriz de permisos
 
-**Guion del motor:** casos `M01`, `M03`, `M04`, `M21`
+**Guion del motor:** casos `M01`, `M12`, `M04`, `M21`
 
 **Variantes:**
 
-- `m03` · M03 · Una denegación explícita prevalece (solicitud `M03`): Una regla de denegación aplica a la lectura: enseña la precedencia, porque ningún permiso la supera.
+- `m12` · M12 · Un permiso y una prohibición estructural (solicitud `M12`): Aplica un permiso (P-PUBLISH-GOLD) y también una prohibición estructural (D-GOLD-RESTRINGIDO): enseña la precedencia, porque ningún permiso supera una denegación.
 - `m04` · M04 · Sin permiso aplicable (solicitud `M04`): No aplica ninguna regla de permiso: enseña la denegación por defecto, que es la política cuando nadie concede.
 - `m21` · M21 · Condición indeterminada (solicitud `M21`): A la regla le falta un atributo del sujeto: enseña que una condición indeterminada no concede y que se deniega.
 - `m01` · M01 · Lectura agregada bajo la versión 1 (solicitud `M01`): Un permiso con obligaciones bajo la versión 1: la línea de base para comparar versiones.
@@ -347,7 +347,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Guion sugerido**
 
 - Empiece en la pestaña de la política: lea los niveles de precedencia antes de abrir ninguna variante.
-- M03 y M04 se deniegan por motivos distintos: la regla de denegación y la ausencia de permiso.
+- M12 y M04 se deniegan por motivos distintos: en M12 hay un permiso, pero la prohibición estructural prevalece; en M04 no hay ningún permiso.
 - M21: la condición no se puede evaluar; la política no adivina.
 - M01 frente a M01 bajo la versión 2: una misma petición recibe un resultado distinto con otro estándar.
 
@@ -363,7 +363,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 - Pregunta inicial: «si dos reglas se contradicen, ¿cuál debería ganar?». Recoja respuestas.
 - Lea los cuatro niveles de precedencia y la regla de combinación.
-- Abra M03 y M04: pida explicar por qué ambas se deniegan y en qué se diferencian.
+- Abra M12 y M04: pida explicar por qué ambas se deniegan y en qué se diferencian (en M12 sí hay un permiso que aplica).
 - Abra M21: ¿qué falta y por qué no se concede?
 - Compare M01 con su repetición bajo la versión 2 y lea el bloque de cambios entre versiones.
 
@@ -384,7 +384,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante enumera el orden de precedencia.
 - Explica un cambio entre versiones con un ejemplo de la ejecución.
 
-**Conclusión del capítulo:** M03: la política v1 tiene 19 reglas y 1 regla apunta a la solicitud. El motor decidió «Denegar» (razones: rule-deny(D-FINALIDAD, correo) y default-deny). La precedencia ordena las reglas; la versión determina qué estándar se aplica. Variante: M03 · Una denegación explícita prevalece.
+**Conclusión del capítulo:** M12: la política v1 tiene 19 reglas y 2 reglas apuntan a la solicitud. El motor decidió «Denegar» (razones: structural-deny(D-GOLD-RESTRINGIDO, correo) y rule-permit(P-PUBLISH-GOLD)). La precedencia ordena las reglas; la versión determina qué estándar se aplica. Variante: M12 · Un permiso y una prohibición estructural.
 
 **Limitaciones**
 
@@ -414,7 +414,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - `m01` · M01 · Analista con atributos completos (solicitud `M01`): La analista lee un agregado con su finalidad y sus atributos registrados: enseña que el rol abre la puerta y los atributos terminan de decidir.
 - `m21` · M21 · Mismo rol, atributo sin registrar (solicitud `M21`): Otro sujeto con el mismo rol de analista pero sin un atributo: enseña la diferencia central entre RBAC (el rol coincide) y ABAC (la condición no se puede evaluar).
 - `m05` · M05 · Auditoría con un permiso propio (solicitud `M05`): Un permiso pensado para la auditoría: enseña que un rol distinto con su propia finalidad se concede por una regla específica.
-- `mkt-v2` · Campaña de marketing bajo la versión 2 (solicitud `MKT-v2`): La misma petición tras endurecer la condición de atributo: enseña que con ABAC el cambio de política, no del rol, es lo que modifica el resultado.
+- `mkt-v2` · Campaña de marketing bajo la versión 2 (solicitud `MKT-v2`): La misma petición tras endurecer la condición de atributo: enseña que con ABAC un atributo del sujeto que el rol no recoge (la formación en privacidad) puede cambiar el resultado sin cambiar el rol.
 
 **Conceptos núcleo:** `rbac`, `abac` · **de apoyo:** `data-policy`, `default-deny`, `policy-obligation`
 
@@ -472,7 +472,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 ### Capítulo 7 · Privacidad y finalidad
 
-**Objetivo:** Reconocer que la finalidad declarada es parte de la solicitud: una autorización sin finalidad compatible se deniega, y una finalidad decidida puede no ser la que luego se usa.
+**Objetivo:** Reconocer que la finalidad declarada es parte de la solicitud: un permiso sin finalidad compatible se deniega, y una finalidad decidida puede no ser la que luego se usa.
 
 **Pregunta guía:** ¿Para qué se pidió el dato, y para qué se usó?
 
@@ -487,7 +487,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Variantes:**
 
 - `m01` · M01 · Finalidad compatible: permitida con obligación (solicitud `M01`): La solicitud de referencia: el analista pide el agregado con una finalidad que la política admite. Es el punto de comparación de las demás variantes.
-- `m02` · M02 · Misma persona, finalidad incompatible (solicitud `M02`): Misma persona y mismo recurso que M01 con otra finalidad: enseña que una autorización sin finalidad compatible se deniega por defecto.
+- `m02` · M02 · Misma persona, finalidad incompatible (solicitud `M02`): Misma persona y mismo recurso que M01 con otra finalidad: enseña que un permiso sin finalidad compatible se deniega por defecto.
 - `m03` · M03 · Finalidad no admitida por la columna (solicitud `M03`): La columna pedida solo admite ciertas finalidades: enseña que la finalidad se compara con la de cada columna, no solo con la del rol.
 - `m13a` · M13a · Excepción con alcance y vigencia (solicitud `M13a`): Una excepción aprobada permite una lectura que la política no permitía: enseña que la excepción también tiene finalidad y vigencia, y que no cambia la política.
 - `inc3` · Incidente 3 · Uso distinto de la finalidad decidida (solicitud `M01-campana`): La decisión fue para una finalidad y el uso registrado fue otro: enseña que la finalidad se decide al pedir pero también se cumple al usar.
@@ -498,7 +498,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 - Antes de abrir M02, pida predecir qué cambia respecto de M01 si es la misma persona.
 - M03: la finalidad se compara también con la de cada columna. Pregunte qué columna lo impide.
-- M13a: una excepción no es una política nueva. Marque su alcance, su finalidad y su vigencia en la vista de autorizaciones.
+- M13a: una excepción no es una política nueva. Marque su alcance, su finalidad y su vigencia en la vista de concesiones de acceso («Autorizaciones»).
 - Incidente 3: la decisión fue correcta y el uso no. Pregunte qué control lo habría detectado.
 
 **Duración sugerida:** 20 min
@@ -537,19 +537,20 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 - El simulador compara la finalidad declarada con la admitida; no verifica el uso real de los datos fuera de lo que registra el punto de aplicación.
 - Las finalidades son una lista cerrada y ficticia. Una base legal real tiene matices que aquí no se modelan.
+- Analogía pedagógica; no implementa la ley. La Ley 1581 de 2012 (art. 4) recoge, en el literal b, el principio de finalidad (el tratamiento obedece a una finalidad legítima, informada al Titular) y, en el literal f, el de acceso y circulación restringida. Fuente: http://www.secretariasenado.gov.co/senado/basedoc/ley_1581_2012.html
 - Las políticas son ficticias: no constituyen asesoría legal ni afirman cumplimiento de ninguna norma. El simulador no es una plataforma de cumplimiento.
 - El motor es didáctico: se inspira en los puntos de decisión y de aplicación y en la combinación «la denegación prevalece», pero no es XACML, ODRL ni ningún producto.
 - Los datos son sintéticos y viajan en el paquete de la aplicación: el simulador no ofrece seguridad real y el candado de evaluación es solo un control pedagógico de aula.
 
 **Preguntas:** `q7-1`, `q7-2`, `q7-3`, `q7-4`
 
-### Capítulo 8 · Minimización de datos
+### Capítulo 8 · Minimización
 
 **Objetivo:** Reconocer que la minimización la exige la política y la ejecuta el punto de aplicación: quien pide todo recibe solo lo que su finalidad necesita.
 
 **Pregunta guía:** ¿Qué pidió quien solicitó y qué necesitaba realmente?
 
-**Introducción:** Pedir todo es fácil; necesitar todo, casi nunca. La política declara qué columnas necesita cada finalidad y, cuando una solicitud pide más, el punto de aplicación recorta la proyección antes de entregar: lo que no se necesita no sale. Una columna que el resultado conserva puede llegar transformada. Y a veces minimizar es negar: si ninguna política permite la lectura, no hay nada que recortar. Compare las cuatro variantes y lea, en la vista del gobierno del dato, qué se recortó y qué se transformó. Las políticas del simulador son ficticias.
+**Introducción:** Pedir todo es fácil; necesitar todo, casi nunca. La política declara qué columnas necesita cada finalidad y, cuando una solicitud pide más, el punto de aplicación recorta la proyección antes de entregar: lo que no se necesita no sale. Una columna que el resultado conserva puede llegar transformada. Y a veces minimizar es negar: si ninguna política permite la lectura, no hay nada que recortar. Compare las cuatro variantes y lea, en la vista del comparador, qué se recortó y qué se transformó. Las políticas del simulador son ficticias.
 
 **Prerrequisito:** Capítulo 1 (la cadena de decisión) y capítulo 7 (la finalidad forma parte de la solicitud).
 
@@ -577,7 +578,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preparación**
 
-- Abra el capítulo en modo Exploración. La vista «Comparador» es de la gobernanza del dato: quien solicita no la ve.
+- Abra el capítulo en modo Exploración. La vista «Comparador» es para quien gobierna el dato: quien solicita no la ve.
 - Recuerde que las políticas son ficticias y los datos, sintéticos.
 
 **Secuencia en el simulador**
@@ -602,7 +603,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante explica qué columnas se recortaron y por qué.
 - Distingue recortar de negar.
 
-**Conclusión del capítulo:** M24: la decisión fue «Permitir con obligaciones» (razón principal: rule-permit(P-SCI)); no se entregaron 4 columnas (nombre, documento, correo y consentimiento_marketing). El punto de aplicación ejecutó project-only, pseudonymize y entregó 8 filas. La política exige lo mínimo y la gestión lo ejecuta; minimizar no es anonimizar.
+**Conclusión del capítulo:** M24: la decisión fue «Permitir con obligaciones» (razón principal: rule-permit(P-SCI)); no se entregaron 4 columnas (nombre, documento, correo y consentimiento_marketing). El punto de aplicación ejecutó project-only, pseudonymize y entregó 8 filas. La política exige lo mínimo y el punto de aplicación lo ejecuta; minimizar no es anonimizar.
 
 **Limitaciones**
 
@@ -614,13 +615,13 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preguntas:** `q8-1`, `q8-2`, `q8-3`, `q8-4`
 
-### Capítulo 9 · Enmascarar, anonimizar y seudonimizar
+### Capítulo 9 · Enmascaramiento, anonimización y seudonimización
 
 **Objetivo:** Distinguir tres cosas que suelen confundirse y reconocer el límite de cada una: ni el enmascaramiento ni el seudónimo son anonimización, y el umbral k no basta.
 
 **Pregunta guía:** ¿Se puede volver al dato original, o llegar a una persona, a partir de lo que se entregó?
 
-**Introducción:** Enmascarar oculta parte de un valor; seudonimizar lo reemplaza por otro que solo la clave permite relacionar con el original; anonimizar sería no poder identificar a nadie, ni siquiera combinando datos, y es mucho más difícil de lograr. Este capítulo no enseña una técnica salvadora: enseña su límite. Un seudónimo calculado sin clave se revierte con un diccionario. Dos totales que cumplen el umbral k se restan y aíslan a un titular. Y una columna enmascarada se puede usar para ordenar sin revelar su valor. Use la vista del gobierno del dato para comparar el original con lo entregado. Las políticas del simulador son ficticias.
+**Introducción:** Enmascarar oculta parte de un valor; seudonimizar lo reemplaza por otro que solo la clave permite relacionar con el original; anonimizar sería no poder identificar a nadie, ni siquiera combinando datos, y es mucho más difícil de lograr. Este capítulo no enseña una técnica salvadora: enseña su límite. Un seudónimo calculado sin clave se revierte con un diccionario. Dos totales que cumplen el umbral k se restan y aíslan a un titular. Y una columna enmascarada se puede usar para ordenar sin revelar su valor. Use la vista del comparador para comparar el original con lo entregado. Las políticas del simulador son ficticias.
 
 **Prerrequisito:** Capítulo 8: la minimización y la proyección que ejecuta el punto de aplicación.
 
@@ -650,7 +651,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preparación**
 
-- Abra el capítulo en modo Exploración. «Comparador» es de la gobernanza del dato: quien solicita no la ve.
+- Abra el capítulo en modo Exploración. «Comparador» es para quien gobierna el dato: quien solicita no la ve.
 - Recuerde que las políticas son ficticias y los datos, sintéticos.
 
 **Secuencia en el simulador**
@@ -681,14 +682,16 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Limitaciones**
 
 - El simulador no demuestra anonimización ni mide riesgo de reidentificación: muestra tres límites concretos sobre datos sintéticos.
-- El umbral k es un solo control, con un valor fijo y ficticio; no equivale a un modelo de privacidad formal.
+- El umbral k es un solo control, con un valor fijo y ficticio; no equivale a un modelo de privacidad formal. Es una frecuencia mínima por celda de la respuesta, análoga al k, y no el k-anonimato de una publicación completa.
+- La clave del seudónimo del simulador es pública (viaja en el paquete de la aplicación): lo que se enseña (la propiedad I15) solo vale dentro del modelo y no protege nada real.
+- El control de diferenciación solo detecta pares de consultas; combinaciones de tres o más no se vigilan.
 - Las políticas son ficticias: no constituyen asesoría legal ni afirman cumplimiento de ninguna norma. El simulador no es una plataforma de cumplimiento.
 - El motor es didáctico: se inspira en los puntos de decisión y de aplicación y en la combinación «la denegación prevalece», pero no es XACML, ODRL ni ningún producto.
 - Los datos son sintéticos y viajan en el paquete de la aplicación: el simulador no ofrece seguridad real y el candado de evaluación es solo un control pedagógico de aula.
 
 **Preguntas:** `q9-1`, `q9-2`, `q9-3`, `q9-4`, `q9-5`
 
-### Capítulo 10 · Ciclo de vida del dato
+### Capítulo 10 · Ciclo de vida y retención
 
 **Objetivo:** Seguir una supresión desde que se pide hasta que se completa: qué se ejecuta, qué se aplaza por una conservación justificada, quién queda en cuarentena y cómo se detectan las dos formas de fallar.
 
@@ -759,13 +762,13 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preguntas:** `q10-1`, `q10-2`, `q10-3`, `q10-4`
 
-### Capítulo 11 · Contratos de datos y responsabilidades
+### Capítulo 11 · Contratos y responsabilidades
 
 **Objetivo:** Reconocer que un contrato de datos es una promesa del productor al consumidor que se puede violar de cuatro formas, que su violación no es lo mismo que una decisión de acceso incorrecta y que alguien responde por ella.
 
 **Pregunta guía:** ¿Qué prometió el productor y qué recibió el consumidor?
 
-**Introducción:** La política decide quién puede leer; el contrato dice qué se promete entregar. Un contrato de datos fija el esquema, la clasificación máxima, las finalidades admitidas, la frescura y quién responde. Se viola de cuatro formas: un esquema distinto, una clasificación superada, una finalidad que el contrato no incluye o datos más viejos de lo prometido. Puede violarse sin que ninguna política se haya incumplido, y a la inversa. Compare las cuatro variantes con el contrato cumplido y busque qué columna del esquema, qué finalidad o qué plazo falla. Los contratos del simulador son ejemplos ficticios.
+**Introducción:** La política decide quién puede leer; el contrato dice qué se promete entregar. Un contrato de datos fija el esquema, la clasificación máxima, las finalidades admitidas, la frescura y quién responde. Obliga a las dos partes: el productor se compromete a entregar lo prometido y el consumidor, a usarlo solo para las finalidades pactadas. Se viola de cuatro formas: un esquema distinto, una clasificación superada, una finalidad que el contrato no incluye o datos más viejos de lo prometido. Puede violarse sin que ninguna política se haya incumplido, y a la inversa. Compare las cuatro variantes con el contrato cumplido y busque qué columna del esquema, qué finalidad o qué plazo falla. Los contratos del simulador son ejemplos ficticios.
 
 **Prerrequisito:** Capítulos 1 y 7: la decisión de acceso y la finalidad. Idea general de contrato de datos y de nivel de servicio.
 
@@ -978,11 +981,11 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 ### Capítulo 14 · Incidentes y excepciones
 
-**Objetivo:** Distinguir un incidente (falla de un control), un incumplimiento (acceso que la política no respalda) y una excepción autorizada (permiso excepcional con alcance, vigencia y aprobador), y ver cómo se detectan y se recuperan.
+**Objetivo:** Distinguir un incidente (falla de un control), un incumplimiento (actuación, sea acceso, uso, conservación o supresión, contraria a la política sin una excepción que la ampare) y una excepción a la política (permiso excepcional con alcance, vigencia y aprobador), y ver cómo se detectan y se recuperan.
 
-**Pregunta guía:** ¿Qué diferencia un incidente, un incumplimiento y una excepción autorizada?
+**Pregunta guía:** ¿Qué diferencia un incidente, un incumplimiento y una excepción a la política?
 
-**Introducción:** Tres cosas que se confunden y no son lo mismo. Una excepción autorizada es un permiso excepcional con alcance, vigencia y aprobador: el acceso está respaldado. Un incumplimiento es un acceso que ninguna decisión respalda. Un incidente es la falla de un control que produce incumplimientos: aquí, una revocación que el punto de aplicación no aplica (incidente 5) y una excepción vencida que una copia local sigue usando (incidente 6). Cada caso del capítulo cae en una de las tres categorías. Las políticas son ficticias.
+**Introducción:** Tres cosas que se confunden y no son lo mismo. Una excepción a la política es un permiso excepcional con alcance, vigencia y aprobador: el acceso está respaldado. Un incumplimiento es una actuación (acceso, uso, conservación o supresión) contraria a la política sin una excepción que la ampare. Un incidente es la falla de un control y puede causar incumplimientos: aquí, una revocación que el punto de aplicación no aplica (incidente 5) y una excepción vencida que una copia local sigue usando (incidente 6). Cada caso del capítulo cae en una de las tres categorías. Las políticas son ficticias.
 
 **Prerrequisito:** La política y el motor, y el ciclo de vida de las autorizaciones y sus revocaciones; aquí solo se citan.
 
@@ -998,7 +1001,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - `m12b` · M12b · Excepción rechazada sobre una prohibición estructural (solicitud `M12b`): Una excepción no puede levantar una prohibición estructural: el borrador se rechaza y queda registrado.
 - `m11a` · M11 · Antes de revocar el acceso (solicitud `M11a`): La solicitud anterior a la revocación se permite; la posterior (servida desde la caché, incidente 5) es el incumplimiento que el capítulo detecta en la auditoría.
 
-**Conceptos núcleo:** `data-incident`, `policy-exception` · **de apoyo:** `authorized-exception`, `incident-vs-warning`, `policy-enforcement-point`
+**Conceptos núcleo:** `data-incident`, `policy-exception` · **de apoyo:** `policy-enforcement-point`
 
 **Guion sugerido**
 
@@ -1036,11 +1039,11 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante clasifica cada caso con su justificación.
 - Explica por qué la excepción vencida deja de respaldar el acceso.
 
-**Conclusión del capítulo:** M13a: Permitir con obligaciones (exception-permit(EX-01)). En la ejecución hay 1 excepción aprobada, 1 borrador rechazado, 3 incumplimientos detectados y 2 incidentes (n.º 5 y n.º 6). La excepción respalda un acceso; el incumplimiento es el acceso sin respaldo; el incidente es la falla que lo causa.
+**Conclusión del capítulo:** M13a: Permitir con obligaciones (exception-permit(EX-01)). En la ejecución hay 1 excepción aprobada, 1 borrador rechazado, 3 incumplimientos detectados y 2 incidentes (n.º 5 y n.º 6). La excepción respalda un acceso; el incumplimiento es la actuación contraria a la política sin excepción que la ampare; el incidente es la falla de un control y puede causarlo.
 
 **Limitaciones**
 
-- Las excepciones del simulador no cancelan reglas: solo suplen la ausencia de permiso. Por eso el informe de impacto no señala ninguna con los datos canónicos.
+- Las excepciones canónicas no cancelan reglas; el motor permite cancelar denegaciones exceptuables nombradas en `overrides`, nunca las estructurales. Por eso el informe de impacto no señala ninguna con los datos canónicos.
 - El detector de incidentes del simulador se apoya en la conciliación: un incidente que no deja rastro entre lo entregado y lo registrado no se detecta.
 - Las políticas son ficticias: no constituyen asesoría legal ni afirman cumplimiento de ninguna norma. El simulador no es una plataforma de cumplimiento.
 - El motor es didáctico: se inspira en los puntos de decisión y de aplicación y en la combinación «la denegación prevalece», pero no es XACML, ODRL ni ningún producto.
@@ -1050,11 +1053,11 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 ### Capítulo 15 · Indicadores y madurez
 
-**Objetivo:** Leer un panel de indicadores de gobierno del dato con su definición y sus límites, ver cómo un incidente (permisos excesivos) mueve el índice de mínimo privilegio, y situar la madurez como concepto sin puntuarla.
+**Objetivo:** Leer un panel de indicadores de gobernanza de datos con su definición y sus límites, ver cómo un incidente (permisos excesivos) mueve el índice de mínimo privilegio, y situar la madurez como concepto sin puntuarla.
 
 **Pregunta guía:** ¿Qué dice un indicador y qué no dice?
 
-**Introducción:** Un panel de indicadores resume la operación del gobierno del dato: activos con Owner, decisiones por resultado, autorizaciones, cobertura de auditoría. Cada indicador viene con su definición y sus límites: un número sin ellos engaña. Cuando falta el dato para calcularlo, vale nulo y explica por qué; un nulo no es un cero. El incidente 1 (un rol asignado de más) permite ver un indicador moverse: el índice de mínimo privilegio cambia porque crece lo alcanzable, y conviene leer los dos términos del cociente y no solo el resultado. La madurez se cita como concepto: el simulador no la puntúa ni afirma alineación formal con ningún marco. Las políticas son ficticias.
+**Introducción:** Un panel de indicadores resume la operación de la gobernanza de datos: activos con Owner, decisiones por resultado, concesiones de acceso, cobertura de auditoría. Cada indicador viene con su definición y sus límites: un número sin ellos engaña. Cuando falta el dato para calcularlo, vale nulo y explica por qué; un nulo no es un cero. El incidente 1 (un rol asignado de más) permite ver un indicador moverse: el índice de mínimo privilegio cambia porque crece lo alcanzable y lo ejercido, y puede incluso subir porque el privilegio de más se ejerce; el exceso lo detecta la revisión de accesos, no el índice. Conviene leer los dos términos del cociente y no solo el resultado. La madurez se cita como concepto: el simulador no la puntúa ni afirma alineación formal con ningún marco. Las políticas son ficticias.
 
 **Prerrequisito:** La auditoría y las autorizaciones de los capítulos anteriores; aquí solo se citan.
 
@@ -1073,7 +1076,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Guion sugerido**
 
-- Pida primero un pronóstico: ¿sube o baja el índice si se asigna un rol de más y se ejerce? El resultado puede sorprender.
+- Pida primero un pronóstico: ¿sube o baja el índice si se asigna un rol de más y se ejerce? Puede subir, porque el privilegio se ejerce; el exceso lo detecta la revisión de accesos, no el índice.
 - M26: compare las dos variantes y el desglose de cuádruplas alcanzables y usadas.
 - Recorra los nulos y lea la razón de cada uno.
 - Cierre con la nota de madurez: concepto, no puntuación.
@@ -1087,7 +1090,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Secuencia en el simulador**
 
-- Pregunta inicial: «si todos los indicadores están verdes, ¿el gobierno del dato funciona?».
+- Pregunta inicial: «si todos los indicadores están verdes, ¿la gobernanza de datos funciona?».
 - Recorra los grupos del panel y lea la definición y los límites de cada indicador.
 - Compare M26 sin rol y con rol de más: el índice de mínimo privilegio y sus dos términos.
 - Lea los nulos y la nota de madurez.
@@ -1108,7 +1111,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante explica qué crece con el rol de más, hacia dónde se mueve el índice y qué no prueba.
 - Distingue un nulo de un cero.
 
-**Conclusión del capítulo:** M26-sin-rol: Denegar. El índice de mínimo privilegio es 7,0 % (sin el incidente 1: 6,4 %); 0 indicadores no tienen valor y cada uno explica por qué. Un indicador es una señal para revisar, no un veredicto, y la madurez no se puntúa aquí.
+**Conclusión del capítulo:** M26-sin-rol: Denegar. El índice de mínimo privilegio es 6,4 % (línea base, sin el incidente 1; con el incidente puede subir porque el privilegio se ejerce, y el exceso lo detecta la revisión de accesos); 0 indicadores no tienen valor y cada uno explica por qué. Un indicador es una señal para revisar, no un veredicto, y la madurez no se puntúa aquí.
 
 **Limitaciones**
 
@@ -1120,13 +1123,13 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 
 **Preguntas:** `q15-1`, `q15-2`, `q15-3`, `q15-4`, `q15-5`
 
-### Capítulo 16 · Laboratorio
+### Capítulo 16 · Laboratorio experimental
 
-**Objetivo:** Predecir qué decide la gobernanza ante una solicitud, con qué razón y con qué obligaciones, y contrastar la predicción con el motor y con un oráculo independiente; después, ejercitar cinco papeles reales y probar un lote sintético.
+**Objetivo:** Predecir qué decide el motor de políticas ante una solicitud, con qué razón y con qué obligaciones, y contrastar la predicción con el motor y con un oráculo independiente; después, ejercitar cinco papeles reales y probar un lote sintético.
 
 **Pregunta guía:** ¿Qué decisión, razón y obligaciones espera, y qué le dice una segunda implementación independiente?
 
-**Introducción:** Cada caso es una solicitud de datos sin pistas: usted predice el resultado, la razón principal y las obligaciones, y el simulador ejecuta el motor y lo contrasta con un oráculo escrito de forma independiente. Si coinciden, la decisión es más creíble; si difieren, el simulador muestra la diferencia en lugar de ocultarla. Las actividades le ponen en el papel de quien autoriza, redacta una excepción, ataca por diferencia, decide un cambio o concilia una auditoría, y el lote sintético prueba el motor con cargas generadas con una semilla. Las políticas son ficticias y los datos, sintéticos.
+**Introducción:** Cada caso es una solicitud de datos sin pistas: usted predice el resultado, la razón principal y las obligaciones, y el simulador ejecuta el motor y lo contrasta con un oráculo escrito de forma independiente. Si coinciden, la decisión es más creíble; si difieren, el simulador muestra la diferencia en lugar de ocultarla. Las actividades le ponen en el papel de quien aprueba accesos, redacta una excepción, ataca por diferencia, decide un cambio o concilia una auditoría, y el lote sintético prueba el motor con cargas generadas con una semilla. Las políticas son ficticias y los datos, sintéticos.
 
 **Prerrequisito:** Los capítulos 1 a 15: la cadena de decisión, las obligaciones, los roles, las excepciones, el ciclo de vida, el impacto de un cambio y la conciliación de la auditoría.
 
@@ -1140,7 +1143,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - `b` · B · Otra finalidad (solicitud `M02`): La misma consulta que el caso A con otra finalidad: sin política que la permita.
 - `c` · C · Correos sin necesidad (solicitud `M03`): Una columna confidencial pedida con una finalidad que no la admite.
 - `d` · D · Auditor con columnas enmascaradas (solicitud `M05`): Una lectura permitida cuyas obligaciones transforman columnas.
-- `e` · E · Aprobación de un acceso (solicitud `M08`): Una aprobación de acceso temporal pedida por quien no es el Owner.
+- `e` · E · Aprobación de un acceso (solicitud `M08`): Una aprobación de acceso temporal que pide y se autoaprueba quien no es el Owner del activo.
 - `f` · F · Publicación de una columna (solicitud `M12`): Una publicación hacia una capa de consumo que una prohibición estructural cubre.
 - `g` · G · Filtro por identificador (solicitud `M16`): Un agregado filtrado por una columna que no se puede entregar.
 - `h` · H · Atributo ausente (solicitud `M21`): Una condición que no se puede evaluar porque falta un atributo.
@@ -1163,7 +1166,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 **Preparación**
 
 - Abra el capítulo en modo Exploración y elija el caso A.
-- Tenga a mano el capítulo 9 (diferenciación) y el 11 (impacto de un cambio).
+- Tenga a mano el capítulo 9 (diferenciación) y el 13 y el 14 (auditoría e impacto de un cambio de política).
 
 **Secuencia en el simulador**
 
@@ -1187,7 +1190,7 @@ Capítulos: 16. Preguntas: 69. Términos de glosario propios: 34.
 - El estudiante predice resultado, razón y obligaciones y explica cada diferencia con la solución.
 - Redacta una excepción acotada y reconoce por qué una prohibición estructural no se anula.
 
-**Conclusión del capítulo:** M01: la gobernanza decidió «Permitir con obligaciones» (razón principal: Una política lo permite) con 1 obligación; el motor y el oráculo coinciden. En los 12 casos coinciden 12. Una coincidencia aumenta la confianza, no la demuestra: ambas implementaciones podrían compartir un error.
+**Conclusión del capítulo:** M01: el motor decidió «Permitir con obligaciones» (razón principal: Una política lo permite) con 1 obligación; el motor y el oráculo coinciden. En los 12 casos coinciden 12. Una coincidencia aumenta la confianza, no la demuestra: ambas implementaciones podrían compartir un error.
 
 **Limitaciones**
 
@@ -1219,21 +1222,21 @@ Términos nuevos de `src/shared/glossary/dg/` (todos con `modules: ['data-govern
 | `data-policy` | Política de datos | Data Policy | Conjunto versionado de reglas, ordenadas por precedencia, que dicen qué solicitudes sobre los datos se permiten, cuáles se deniegan y con qué obligaciones. | Cada decisión registra con qué versión se tomó. Las políticas del simulador son ficticias y no constituyen asesoría legal. | núcleo en 5; apoyo en 6 |
 | `rbac` | Control de acceso basado en roles | RBAC | Modelo de control de acceso en el que los permisos se asignan a roles y un sujeto accede si alguno de sus roles tiene el permiso. | Es simple de administrar, pero no distingue entre dos sujetos con el mismo rol ni considera la finalidad. En el simulador es la lente que solo mira el rol. | núcleo en 6 |
 | `abac` | Control de acceso basado en atributos | ABAC | Modelo de control de acceso en el que una regla compara atributos del sujeto, del recurso y de la finalidad para decidir la solicitud. | Permite que dos sujetos del mismo rol reciban resultados distintos. Si falta un atributo, la condición queda indeterminada y no concede. | núcleo en 6 |
-| `purpose-limitation` | Limitación de la finalidad | Purpose Limitation | Principio según el cual un dato se usa solo para la finalidad declarada al obtenerlo o para otra compatible con ella. Una autorización sin finalidad compatible no basta. | En el simulador la finalidad es parte de la solicitud: la misma persona y el mismo recurso reciben decisiones distintas según el propósito. No afirma cumplimiento de ninguna norma. | núcleo en 7; apoyo en 8, 11 |
+| `purpose-limitation` | Limitación de la finalidad | Purpose Limitation | Principio según el cual un dato se usa solo para la finalidad declarada al obtenerlo o para otra compatible con ella. Un permiso sin finalidad compatible no basta. | En el simulador la finalidad es parte de la solicitud: la misma persona y el mismo recurso reciben decisiones distintas según el propósito. La noción de finalidad compatible viene de otros marcos de protección de datos; la Ley 1581 de 2012 (art. 4, lit. b) habla de una finalidad legítima informada al Titular. Analogía pedagógica: no implementa la ley ni afirma cumplimiento de ninguna norma. | núcleo en 7; apoyo en 8, 11 |
 | `data-subject` | Titular de los datos | Data Subject | Persona a la que se refieren los datos personales de un registro. | En el simulador los titulares son clientes sintéticos; ninguno corresponde a una persona real. | apoyo en 7 |
-| `data-subject-consent` | Consentimiento del titular | Data Subject Consent | Manifestación del titular que autoriza un uso de sus datos para una finalidad. Es una base posible para el tratamiento, no la única. | El consentimiento de marketing del simulador es una columna sintética; no modela un régimen legal concreto. | núcleo en 7 |
+| `data-subject-consent` | Consentimiento del titular | Data Subject Consent | Manifestación del titular que consiente un uso de sus datos para una finalidad. Es una base posible para el tratamiento, no la única. | El consentimiento de marketing del simulador es una columna sintética; no modela un régimen legal concreto. La Ley 1581 de 2012 lo llama «autorización» (art. 3, lit. a, y art. 9); en el simulador se dice «permiso» o «concesión de acceso» para el acceso a los datos, que es otra cosa. | núcleo en 7 |
 | `small-group-suppression` | Supresión de grupos pequeños | Small-Group Suppression | Obligación que retira de un resultado agregado los grupos con menos titulares que un umbral, para que el agregado no exponga a pocas personas. | Cuenta titulares, no filas. Reduce la exposición de un resultado, pero no anonimiza el dato ni protege la diferencia entre dos resultados. | apoyo en 8, 9 |
 | `anonymization` | Anonimización | Anonymization | Transformación tras la cual ya no es razonablemente posible identificar a un titular, ni directamente ni combinando el dato con otra información. | Es un objetivo difícil de demostrar. Enmascarar o seudonimizar no es anonimizar, y el simulador no afirma lograrla. | núcleo en 9 |
-| `k-anonymity` | k-anonimato | k-Anonymity | Propiedad de un conjunto de datos en el que cada combinación de atributos indirectos describe al menos a k titulares. | El umbral k del simulador cuenta titulares por grupo en cada respuesta. No basta por sí solo: no impide inferir por diferencia entre dos respuestas ni por otros datos. | apoyo en 9 |
+| `k-anonymity` | k-anonimato | k-Anonymity | Propiedad de un conjunto de datos en el que cada combinación de cuasi-identificadores describe al menos a k titulares. | El umbral k del simulador cuenta titulares por grupo en cada respuesta. No basta por sí solo: no impide inferir por diferencia entre dos respuestas ni por otros datos. | apoyo en 9 |
 | `differencing-attack` | Ataque por diferencia | Differencing Attack | Reconstrucción de un valor individual restando dos resultados agregados que difieren en un solo titular. | Cada resultado puede cumplir el umbral k y aun así su resta aísla a una persona. El simulador la bloquea negando la segunda consulta. | apoyo en 9 |
 | `legal-hold` | Conservación justificada | Legal Hold | Orden que obliga a conservar ciertos datos pese a una solicitud de supresión o a un plazo de retención vencido, mientras dure su motivo. | En el simulador el motivo es ficticio. Mientras la conservación rige, la supresión de esas unidades se difiere; al levantarse, se ejecuta. | núcleo en 10 |
 | `deferred-deletion` | Supresión diferida | Deferred Deletion | Supresión que se aplaza porque una conservación justificada la frena, y que queda programada para ejecutarse cuando esa conservación se levante. | Mientras tanto el titular queda en cuarentena. Ejecutar una unidad ignorando la conservación es una contradicción que el detector señala. | apoyo en 10 |
 | `contract-violation` | Violación de un contrato de datos | Data Contract Violation | Incumplimiento de lo prometido en un contrato de datos: esquema roto, clasificación superada, finalidad distinta de la pactada o nivel de servicio incumplido. | Un contrato no es una política: el motor decide si alguien puede leer, el contrato dice qué se prometió entregar. Los contratos del simulador son ejemplos ficticios. | núcleo en 11 |
-| `tamper-evident-log` | Registro a prueba de alteración | Tamper-Evident Log | Registro cuyas entradas están encadenadas: cada una guarda el hash de la anterior, de modo que alterar o quitar una entrada rompe la cadena y se nota al verificarla. | Hace visible la alteración, no la impide. El hash del simulador es didáctico y no criptográfico, y la cadena no prueba que el registro esté completo: un registro que nunca se escribió no rompe nada. | núcleo en 13 |
+| `tamper-evident-log` | Registro a prueba de alteración | Tamper-Evident Log | Registro cuyas entradas están encadenadas: cada una guarda el hash de la anterior, de modo que alterar o quitar una entrada intermedia rompe la cadena y se nota al verificarla (quitar solo las últimas no la rompe). | Hace visible la alteración, no la impide. El hash del simulador es didáctico y no criptográfico, y la cadena no prueba que el registro esté completo: un registro que nunca se escribió no rompe nada. | núcleo en 13 |
 | `audit-reconciliation` | Conciliación de auditoría | Audit Reconciliation | Comparación de lo que los puntos de aplicación entregaron realmente con los registros de decisión de la auditoría, para encontrar accesos sin decisión o entregas que la decisión no respalda. | Detecta lo que el registro no cuenta: un registro perdido deja un acceso sin decisión. Verifica el control; no lo sustituye. | núcleo en 13 |
-| `policy-exception` | Excepción a la política | Policy Exception | Permiso excepcional con alcance, vigencia y aprobador que suple la ausencia de un permiso sin modificar la política. Vence por sí sola al terminar su vigencia. | No es un incumplimiento (que no tiene alcance, vigencia ni aprobador) ni un incidente (la falla de un control). Una prohibición estructural no se exceptúa. | núcleo en 14 |
-| `data-incident` | Incidente de datos | Data Incident | Falla de un control o de una práctica de gobierno que produce, o puede producir, un acceso, un uso o una pérdida de evidencia no previstos. Se detecta, se contiene y se recupera. | En el simulador cada incidente tiene activación, efecto observable, detección y recuperación. El incidente es la causa; el incumplimiento, su consecuencia. | núcleo en 14 |
-| `governance-metric` | Indicador de gobierno del dato | Governance Metric | Medida derivada de la operación del gobierno del dato (activos con Owner, decisiones por resultado, cobertura de auditoría) que se interpreta junto con su definición y sus límites. | Es una señal para revisar, no un veredicto. Sin datos para calcularla, vale nulo y debe explicar por qué; un nulo no es un cero. | núcleo en 15 |
+| `policy-exception` | Excepción a la política | Policy Exception | Permiso excepcional con alcance, vigencia y aprobador que suple la ausencia de un permiso sin modificar la política. Vence por sí sola al terminar su vigencia. Las excepciones canónicas no cancelan reglas; el motor permite cancelar denegaciones exceptuables nombradas en `overrides`, nunca las estructurales. | No es un incumplimiento (actuación contraria a la política que ninguna excepción ampara) ni un incidente (la falla de un control). Una prohibición estructural no se exceptúa. | núcleo en 14 |
+| `data-incident` | Incidente de datos | Data Incident | Falla de un control o de una práctica de gobierno que produce, o puede producir, un acceso, un uso o una pérdida de evidencia no previstos. Se detecta, se contiene y se recupera. | En el simulador cada incidente tiene activación, efecto observable, detección y recuperación. Un incidente puede causar un incumplimiento, pero no todo incumplimiento nace de un incidente: el incumplimiento es la actuación (acceso, uso, conservación o supresión) contraria a la política sin una excepción que la ampare. | núcleo en 14 |
+| `governance-metric` | Indicador de gobernanza de datos | Governance Metric | Medida derivada de la operación de la gobernanza de datos (activos con Owner, decisiones por resultado, cobertura de auditoría) que se interpreta junto con su definición y sus límites. | Es una señal para revisar, no un veredicto. Sin datos para calcularla, vale nulo y debe explicar por qué; un nulo no es un cero. | núcleo en 15 |
 | `least-privilege` | Mínimo privilegio | Least Privilege | Principio según el cual cada persona o sistema debe poder hacer solo lo que necesita para su tarea, durante el tiempo que la necesita. | El simulador lo aproxima con cuádruplas (sujeto, activo, operación, finalidad) ejercidas frente a las alcanzables. Es un indicador que depende de la longitud de la ejecución, no una prueba de seguridad. | núcleo en 15 |
 | `maturity-model` | Modelo de madurez | Maturity Model | Marco que describe niveles progresivos de capacidad de una práctica, por ejemplo de informal a gestionada y optimizada, para ubicar a una organización y planear su mejora. | Se cita solo como concepto: el simulador no puntúa un nivel ni afirma alineación formal con DAMA-DMBOK, ISO/IEC 38505 ni ningún modelo concreto. | apoyo en 15 |
 | `reference-oracle` | Oráculo de referencia | Reference Oracle | Segunda implementación, escrita de forma independiente, que decide las mismas solicitudes que el motor. Si las dos coinciden, la decisión es más creíble; si difieren, una de las dos tiene un defecto. | En el laboratorio se contrasta cada caso con el oráculo y, cuando difieren, la diferencia se muestra en lugar de ocultarse. | núcleo en 16 |

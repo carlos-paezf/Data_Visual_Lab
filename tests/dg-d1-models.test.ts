@@ -35,11 +35,18 @@ describe('raci', () => {
 });
 
 describe('catalog', () => {
-  it('M22 oculta todas las estadísticas, M22b muestra algunas y M23 delata un grupo menor que el umbral', () => {
+  it('M22 oculta todas las estadísticas, M22b muestra algunas y M23 ya no delata un grupo menor que el umbral (A.18, R1-5)', () => {
     const run = runFor('ch3');
     expect(fichaModel(run, 'M22')!.columns.every((c) => c.stats === null)).toBe(true);
     expect(fichaModel(run, 'M22b')!.columns.some((c) => c.stats)).toBe(true);
-    expect(fichaModel(run, 'M23')!.reveals.some((r) => r.text.includes('umbral'))).toBe(true);
+    // Las estadísticas de un activo agregado solo usan grupos con al menos k titulares: el catálogo de Gold ya no delata un grupo pequeño.
+    const m23 = fichaModel(run, 'M23')!;
+    expect(m23.columns.some((c) => c.stats)).toBe(true);
+    expect(m23.reveals.some((r) => r.text.includes('menor que el umbral'))).toBe(false);
+    // El texto es honesto: dice que las estadísticas usan solo grupos de k o más y el mínimo mostrado nunca es menor que k.
+    const counts = m23.columns.filter((c) => c.id.startsWith('n_') && c.stats);
+    for (const c of counts) expect(c.stats!.minValue === null || c.stats!.minValue >= 3).toBe(true);
+    expect(m23.reveals.some((r) => r.text.includes('alcanzan el umbral'))).toBe(counts.length > 0);
   });
 
   it('PURPOSE_GATE es coherente con el motor: M03 se deniega por D-FINALIDAD antes de la deriva y ya no después', () => {

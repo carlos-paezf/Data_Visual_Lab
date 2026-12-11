@@ -10,17 +10,17 @@ Total: 69 preguntas (77 claves de elemento).
 
 ### q1-1
 
-**Objetivo:** Separar la decisión (gobernanza) de la ejecución (gestión) en una misma solicitud.
+**Objetivo:** Separar la decisión del motor de la aplicación de la obligación en una misma solicitud, ambas como gestión de una política definida por la gobernanza.
 
-**Contexto:** Un analista comercial pide el agregado de ventas por ciudad declarando su finalidad. Entre la solicitud y el resultado hay dos papeles distintos: quien decide y quien ejecuta.
+**Contexto:** Un analista comercial pide el agregado de ventas por ciudad declarando su finalidad. Entre la solicitud y el resultado hay dos papeles distintos: el motor que decide y el punto de aplicación que ejecuta.
 
 **Pregunta:** En «M01 · Agregado permitido, con supresión», ¿qué decidió la política y qué ejecutó el punto de aplicación antes de entregar?
 
 **Respuesta:** La política decidió «Permitir con obligaciones» (razón principal: rule-permit(P-ANA-AGG)) y declaró 1 obligación: Suprimir grupos con menos de 3 titulares. El punto de aplicación ejecutó suppress-small-groups y entregó 2 filas; 1 grupo no llegó al resultado. Quien decide no es quien ejecuta.
 
-**Por qué:** La gobernanza fija la regla y la gestión la cumple. Una política sin un punto de aplicación que la ejecute no protege nada, y un punto de aplicación sin política no sabe qué proteger.
+**Por qué:** La gobernanza define, aprueba y versiona la regla, y responde por ella; la gestión (el motor y el punto de aplicación) la cumple. Una política sin un punto de aplicación que la ejecute no protege nada, y un punto de aplicación sin política no sabe qué proteger.
 
-**Cómo comprobarlo:** Abra «M01 · Agregado permitido, con supresión» y recorra las fases: las tres primeras son de gobernanza y la cuarta y la quinta, de gestión. Anote qué produce cada una.
+**Cómo comprobarlo:** Abra «M01 · Agregado permitido, con supresión» y recorra las fases: las primeras son la decisión y la cuarta y la quinta, la aplicación. Anote qué produce cada una.
 
 **Errores frecuentes:**
 
@@ -141,7 +141,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Contexto:** El ingeniero pide una autorización y la aprueba él mismo. El motivo del acceso no cambia quién debe aprobarlo.
 
-**Pregunta:** ¿Por qué el motor deniega «M08 · Autoaprobación», si el ingeniero tiene un motivo legítimo para pedir el acceso?
+**Pregunta:** En «M08 · Autoaprobación» el ingeniero tiene un motivo legítimo para pedir el acceso. ¿Qué decide el motor y qué razón lo explica?
 
 **Respuesta:** Se deniega (razones: sod-violation(D-SOD) y unauthorized-approver). Pide y aprueba el mismo sujeto, U-ENG, y el Owner de los activos es U-OWN: se rompe la separación de funciones y además aprueba quien no es el Owner.
 
@@ -166,7 +166,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Contexto:** El Steward conoce el significado de los datos y no pidió el acceso. Aun así la política tiene un aprobador designado.
 
-**Pregunta:** En «M27 · Aprueba quien no es el Owner» aprueba el Steward, que no es quien pidió el acceso. ¿Por qué se deniega igualmente?
+**Pregunta:** En «M27 · Aprueba quien no es el Owner» aprueba el Steward, que no es quien pidió el acceso. ¿Qué decide el motor y por qué?
 
 **Respuesta:** Se deniega (razón principal: unauthorized-approver). Aprueba U-STW, que es el Steward y no el Owner (U-OWN). No se rompe la separación de funciones porque pide U-ENG; falla el papel de quien aprueba.
 
@@ -208,7 +208,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `raci:verdict`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `Enmascarar`, `PERMIT+O`
+**Fragmentos que no pueden filtrarse:** `correo (total)`, `PERMIT+O`
 
 ## Capítulo 3 · Catálogo y metadatos
 
@@ -233,7 +233,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `catalog:ficha`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:stats`, `catalog:reveals`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:stats`, `catalog:reveals`, `catalog:drift`, `catalog:predict`, `catalog:observed`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `PERMIT+O`, `columnas muestran`
 
@@ -245,9 +245,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M22b · Estadísticas de columnas poco sensibles» el catálogo sí muestra estadísticas. ¿De qué columnas y por qué es razonable publicarlas?
 
-**Respuesta:** Muestra estadísticas de 3 columnas: ciudad, rango_edad y segmento. El motor decidió «Permitir con obligaciones» (razón principal: rule-permit(P-CAT-REST)). Son columnas de baja clasificación que no identifican a una persona por sí solas.
+**Respuesta:** Muestra estadísticas de 3 columnas: ciudad, rango_edad y segmento. El motor decidió «Permitir con obligaciones» (razón principal: rule-permit(P-CAT-REST)). Son columnas de baja clasificación: no son identificadores directos, pero pueden ser cuasi-identificadores (véase la pregunta sobre cuasi-identificadores) y el riesgo de singularizar a un titular por combinación sigue ahí.
 
-**Por qué:** La política admite estadísticas de columnas de baja sensibilidad; el catálogo ayuda a descubrir datos sin exponer lo que identifica.
+**Por qué:** La política admite estadísticas de columnas de baja sensibilidad; el catálogo ayuda a descubrir datos sin exponer los identificadores directos. Que no identifiquen por sí solas no significa que no haya riesgo: combinadas con otras pueden singularizar a un titular.
 
 **Cómo comprobarlo:** Abra «M22b · Estadísticas de columnas poco sensibles» y lea la columna «Estadísticas» junto a la clasificación de cada columna.
 
@@ -255,6 +255,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 - Creer que cualquier estadística es igual de sensible.
 - Creer que publicar estadísticas siempre es un riesgo.
+- Creer que una columna que no es identificador directo no deja riesgo: puede ser cuasi-identificadora.
 
 **Evidencia:** `request:card`, `request:policies`, `catalog:ficha`
 
@@ -270,7 +271,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M23 · Estadísticas que delatan un grupo pequeño» no se lee ninguna fila, pero las estadísticas del catálogo delatan algo. ¿Qué delatan y por qué?
 
-**Respuesta:** Cuasi-identificador: el catálogo nombra 3 valores distintos (Bogotá, Medellín, Cali); combinado con otras columnas puede singularizar a un titular. El mínimo de n_clientes es 1, menor que el umbral de grupo pequeño (3 titulares): el catálogo delata un grupo que la lectura agregada suprime. El motor decidió «Permitir» (razón principal: rule-permit(P-CAT-GOLD)).
+**Respuesta:** Cuasi-identificador: el catálogo nombra 2 valores distintos (Bogotá, Medellín); combinado con otras columnas puede singularizar a un titular. Estadísticas calculadas solo con grupos que alcanzan el umbral de 3 titulares: el mínimo de n_clientes es 3, así que el catálogo no delata un grupo que la lectura agregada suprime. Estadísticas calculadas solo con grupos que alcanzan el umbral de 3 titulares: el mínimo de n_ventas es 3, así que el catálogo no delata un grupo que la lectura agregada suprime. El motor decidió «Permitir» (razón principal: rule-permit(P-CAT-GOLD)).
 
 **Por qué:** Los metadatos no son neutros: un mínimo o un rango puede singularizar a un grupo. Publicar estadísticas debe pasar por la misma cautela que publicar datos.
 
@@ -312,7 +313,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Fragmentos que no pueden filtrarse:** `combinadas con otras`, `identificadores directos son`
 
-## Capítulo 4 · Clasificación y deriva
+## Capítulo 4 · Clasificación de información
 
 ### q4-1
 
@@ -335,7 +336,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `catalog:ficha`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:observed`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:observed`, `catalog:stats`, `catalog:reveals`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `rule-deny`, `default-deny`
 
@@ -347,7 +348,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** Tras el incidente, la clasificación de correo baja. En «M03 · La misma lectura tras reclasificar», ¿cambia el resultado y qué cambia en la razón?
 
-**Respuesta:** El resultado pasa de «Denegar» a «Denegar». La razón principal pasa de rule-deny(D-FINALIDAD, correo) a default-deny: la regla de finalidad ya no vigila la columna y la solicitud se deniega porque ningún permiso la concede.
+**Respuesta:** El resultado se mantiene («Denegar»). La razón principal pasa de rule-deny(D-FINALIDAD, correo) a default-deny: la regla de finalidad ya no vigila la columna y la solicitud se deniega porque ningún permiso la concede.
 
 **Por qué:** Reclasificar quita la vigilancia de una regla, pero no concede nada: lo que antes bloqueaba una regla ahora lo bloquea la denegación por defecto. Un cambio de clasificación puede no verse en el resultado y aun así debilitar el control.
 
@@ -370,9 +371,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Contexto:** El incidente cambió la clasificación de una columna que existe en varios activos. La retícula guarda la base y la vigente.
 
-**Pregunta:** ¿Cómo se detecta la deriva de clasificación en «M04 · Otra lectura del mismo activo» y cuántas columnas difieren de la base?
+**Pregunta:** ¿Cómo se detecta la deriva de clasificación en «M04 · Otra lectura del mismo activo», cuántas columnas difieren de la base y en cuántos activos aparece cada una?
 
-**Respuesta:** Hay 3 coincidencias de deriva (crm.clientes.correo: Confidencial a Interno, bronze.clientes.correo: Confidencial a Interno y silver.clientes.correo: Confidencial a Interno). La deriva se calcula comparando la clasificación vigente con la de base.
+**Respuesta:** Difiere 1 columna de la base (correo), presente en 3 activos: (crm.clientes.correo: Confidencial a Interno, bronze.clientes.correo: Confidencial a Interno y silver.clientes.correo: Confidencial a Interno). La deriva se calcula comparando la clasificación vigente con la de base.
 
 **Por qué:** La deriva solo se ve si existe una base contra la que comparar. Si la columna aparece en varios activos, la deriva se propaga y debe revisarse en todos.
 
@@ -387,11 +388,11 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:drift`, `catalog:observed`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `confidencial a interno`, `coincidencias de deriva`
+**Fragmentos que no pueden filtrarse:** `confidencial a interno`, `presente en`
 
 ### q4-4
 
-**Objetivo:** Ver la excepción como el camino gobernado, acotado y con obligaciones.
+**Objetivo:** Ver que una excepción acotada solo surte efecto aquí porque la clasificación está degradada, y leerlo como señal de alarma.
 
 **Contexto:** El Owner aprobó una excepción con vigencia y alcance antes de repetir la petición. Una excepción no cambia la clasificación.
 
@@ -399,7 +400,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Respuesta:** El motor decidió «Permitir con obligaciones» (razón principal: exception-permit(EX-CORREO)) con 2 obligaciones: Entregar solo las columnas cliente, correo; Enmascarar correo (dominio).
 
-**Por qué:** La excepción abre lo estrictamente necesario, para una persona, una finalidad y una ventana, y con obligaciones. No modifica la clasificación: no la sustituye.
+**Por qué:** La excepción abre lo estrictamente necesario, para una persona, una finalidad y una ventana, y con obligaciones; no modifica la clasificación. Pero esta excepción no cancela ninguna regla (no declara denegaciones que cancelar): solo funciona porque el incidente 4 degradó la columna a «interno» y D-FINALIDAD ya no la vigila. Es una señal de alarma: lo correcto es restablecer la clasificación, no depender de la excepción.
 
 **Cómo comprobarlo:** Abra «M03 · Con una excepción aprobada por el Owner» y mire en el motor las razones y las obligaciones.
 
@@ -407,12 +408,13 @@ Total: 69 preguntas (77 claves de elemento).
 
 - Creer que una excepción reclasifica la columna.
 - Creer que una excepción no tiene límites.
+- Creer que la excepción es el camino gobernado para abrir lo que la clasificación cierra: aquí solo funciona porque la clasificación está mal.
 
 **Evidencia:** `request:card`, `request:policies`, `catalog:ficha`
 
 **Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `catalog:observed`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `exception-permit`, `Enmascarar`
+**Fragmentos que no pueden filtrarse:** `exception-permit`, `correo (dominio)`
 
 ## Capítulo 5 · Políticas y estándares
 
@@ -420,15 +422,15 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Objetivo:** Aplicar «la denegación prevalece».
 
-**Contexto:** La lectura cumple lo que pide un permiso, pero además aplica una regla de denegación. La política tiene un orden de precedencia.
+**Contexto:** La publicación cumple lo que pide un permiso, pero además aplica una prohibición estructural. La política tiene un orden de precedencia.
 
-**Pregunta:** En «M03 · Una denegación explícita prevalece» aplica una denegación. ¿Qué decide el motor y por qué un permiso no la supera?
+**Pregunta:** En «M12 · Un permiso y una prohibición estructural» aplican un permiso y una prohibición estructural. ¿Qué decide el motor y por qué el permiso no la supera?
 
-**Respuesta:** El motor decidió «Denegar» (razones: rule-deny(D-FINALIDAD, correo) y default-deny). La política v1 ordena 1 · Prohibiciones estructurales (no se exceptúan), 2 · Denegaciones (exceptuables), 3 · Permisos: la denegación se evalúa antes de cualquier permiso.
+**Respuesta:** El motor decidió «Denegar» (razones: structural-deny(D-GOLD-RESTRINGIDO, correo) y rule-permit(P-PUBLISH-GOLD)). La política v1 ordena 1 · Prohibiciones estructurales (no se exceptúan), 2 · Denegaciones (exceptuables), 3 · Permisos: la prohibición estructural (aquí D-GOLD-RESTRINGIDO) y las denegaciones se evalúan antes de cualquier permiso.
 
 **Por qué:** Cuando una denegación y un permiso aplican, gana la denegación. Es una decisión de seguridad por diseño.
 
-**Cómo comprobarlo:** Abra «M03 · Una denegación explícita prevalece» y compare las reglas que apuntan a la solicitud en la política.
+**Cómo comprobarlo:** Abra «M12 · Un permiso y una prohibición estructural» y compare las reglas que apuntan a la solicitud en la política.
 
 **Errores frecuentes:**
 
@@ -439,7 +441,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `perm:outcome`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `rule-deny`, `DENY`
+**Fragmentos que no pueden filtrarse:** `structural-deny`, `DENY`
 
 ### q5-2
 
@@ -595,22 +597,22 @@ Total: 69 preguntas (77 claves de elemento).
 
 ### q6-4
 
-**Objetivo:** Ver que con ABAC cambia el resultado al cambiar la política, no el rol.
+**Objetivo:** Ver que con ABAC decide un atributo del sujeto (aquí, la formación en privacidad) que el rol no recoge.
 
-**Contexto:** La misma petición se repite después de que cambia la versión de la política; el sujeto y su rol no cambian.
+**Contexto:** La misma petición se repite después de que cambia la versión de la política; el sujeto y su rol no cambian, pero la versión 2 exige un atributo de su ficha.
 
-**Pregunta:** En «Campaña de marketing bajo la versión 2» la campaña de marketing se repite bajo la versión 2, después de haber sido concedida bajo la 1. El rol del consumidor es el mismo. ¿Qué cambió y qué enseña?
+**Pregunta:** En «Campaña de marketing bajo la versión 2» la campaña de marketing se repite bajo la versión 2, después de haber sido concedida bajo la 1. El rol del consumidor es el mismo. ¿Qué atributo del sujeto decide el resultado y qué enseña?
 
-**Respuesta:** Con la versión v1 el motor decidió «Permitir con obligaciones» (razón principal: rule-permit(P-MKT)); con la v2, «Denegar» (razón principal: condition-false(P-MKT, formacion_privacidad)). El rol es el mismo.
+**Respuesta:** Con la versión v1 el motor decidió «Permitir con obligaciones» (razón principal: rule-permit(P-MKT)); con la v2, «Denegar» (razón principal: condition-false(P-MKT, formacion_privacidad)). El rol es el mismo: lo que cambia el resultado es la condición sobre el atributo del sujeto «formación en privacidad», que la versión 2 exige y que el rol de marketing no garantiza (el sujeto no la tiene).
 
-**Por qué:** Con atributos, el resultado depende de la condición vigente: endurecerla cambia lo concedido sin tocar el rol del sujeto.
+**Por qué:** El rol agrupa permisos, pero no recoge atributos individuales como la formación en privacidad. ABAC evalúa ese atributo del sujeto además del rol: al exigirlo la política, quien no lo tiene queda fuera aunque conserve el rol.
 
-**Cómo comprobarlo:** Abra «Campaña de marketing bajo la versión 2», mire en la matriz las dos versiones de la misma celda y lea la condición de la regla de marketing en la política.
+**Cómo comprobarlo:** Abra «Campaña de marketing bajo la versión 2», mire en la matriz las dos versiones de la misma celda y lea la condición de la regla de marketing y el atributo del sujeto.
 
 **Errores frecuentes:**
 
 - Creer que solo cambiar el rol cambia el acceso.
-- Creer que la política es inmutable.
+- Creer que el rol recoge todo lo que la política necesita saber del sujeto.
 
 **Evidencia:** `request:card`, `request:policies`, `perm:matrix`
 
@@ -622,13 +624,13 @@ Total: 69 preguntas (77 claves de elemento).
 
 ### q7-1
 
-**Objetivo:** Reconocer que una autorización sin finalidad compatible se deniega.
+**Objetivo:** Reconocer que un permiso sin finalidad compatible se deniega.
 
 **Contexto:** Dos solicitudes de la misma persona sobre el mismo recurso reciben decisiones opuestas. Cambia un solo dato de la solicitud.
 
 **Pregunta:** ¿Por qué «M02 · Misma persona, finalidad incompatible» se deniega si lo pide la misma persona que en «M01 · Finalidad compatible: permitida con obligación» y sobre el mismo recurso?
 
-**Respuesta:** Cambió la finalidad (marketing-directo, frente a analisis-comercial). Ninguna de las 19 políticas admite esa finalidad para ese analista y, sin una autorización con finalidad compatible, el motor deniega por defecto (razón principal: default-deny).
+**Respuesta:** Cambió la finalidad (marketing-directo, frente a analisis-comercial). Ninguna de las 19 políticas admite esa finalidad para ese analista y, sin un permiso con finalidad compatible, el motor deniega por defecto (razón principal: default-deny).
 
 **Por qué:** La finalidad es parte de la solicitud: el permiso se concede para un propósito, no para una persona en abstracto.
 
@@ -641,7 +643,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:evaluations`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:scope`, `grants:evaluations`, `grants:states`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `default-deny`, `denegación por defecto`
 
@@ -649,11 +651,11 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Objetivo:** Entender que la finalidad se compara con la de cada columna pedida.
 
-**Contexto:** La solicitud incluye una columna sensible entre las pedidas. El resto de las columnas sí estaría permitido.
+**Contexto:** La solicitud incluye una columna sensible entre las pedidas. Ningún permiso aplica a esta lectura con esa finalidad.
 
-**Pregunta:** En «M03 · Finalidad no admitida por la columna» el analista tiene permiso sobre la tabla, pero se le deniega. ¿Qué compara el motor además de la persona y la tabla?
+**Pregunta:** En «M03 · Finalidad no admitida por la columna» el analista pide columnas de la tabla de clientes con una finalidad comercial. ¿Qué compara el motor además de la persona y la tabla?
 
-**Respuesta:** Decide D-FINALIDAD: la columna pedida solo admite ciertas finalidades y analisis-comercial no figura entre ellas. La denegación prevalece (razón principal: rule-deny(D-FINALIDAD, correo)) y no se entrega nada.
+**Respuesta:** Decide D-FINALIDAD: la columna pedida solo admite ciertas finalidades y analisis-comercial no figura entre ellas. Ningún permiso aplica a la tabla con esta finalidad (el motor también deniega por defecto) y, aunque existiera uno, D-FINALIDAD prevalecería (razón principal: rule-deny(D-FINALIDAD, correo)). No se entrega nada.
 
 **Por qué:** La finalidad se compara con la de cada columna. Una columna que no admite la finalidad de la solicitud basta para negar toda la lectura.
 
@@ -661,12 +663,12 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Errores frecuentes:**
 
-- Creer que el permiso sobre la tabla cubre todas sus columnas.
+- Creer que un permiso sobre la tabla cubriría todas sus columnas.
 - Creer que se entregan las columnas permitidas y se omite la otra.
 
 **Evidencia:** `request:card`, `request:policies`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:evaluations`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:scope`, `grants:evaluations`, `grants:states`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `rule-deny`
 
@@ -689,9 +691,9 @@ Total: 69 preguntas (77 claves de elemento).
 - Creer que una excepción reescribe la política.
 - Creer que una excepción no caduca.
 
-**Evidencia:** `request:card`, `request:policies`, `grants:scope`
+**Evidencia:** `request:card`, `request:policies`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:evaluations`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:scope`, `grants:evaluations`, `grants:states`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `exception-permit`
 
@@ -716,11 +718,11 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:evaluations`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `grants:scope`, `grants:evaluations`, `grants:states`, `comparator:view`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `uso registrado`
 
-## Capítulo 8 · Minimización de datos
+## Capítulo 8 · Minimización
 
 ### q8-1
 
@@ -730,9 +732,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M24 · Pedir todo y recibir lo necesario» el científico de datos pide todas las columnas de clientes. ¿Cuántas recibe y qué columnas quedan fuera?
 
-**Respuesta:** Recibe 8 columnas; quedan fuera 4 columnas (nombre, documento, correo y consentimiento_marketing). La decisión fue «Permitir con obligaciones» (razón principal: rule-permit(P-SCI)) y la proyección la ejecutó el punto de aplicación.
+**Respuesta:** Recibe 4 columnas (cliente, ciudad, rango_edad y segmento); quedan fuera 4 columnas (nombre, documento, correo y consentimiento_marketing). La decisión fue «Permitir con obligaciones» (razón principal: rule-permit(P-SCI)) y la proyección la ejecutó el punto de aplicación.
 
-**Por qué:** Quien pide todo recibe solo lo que su finalidad necesita: la política declara el mínimo y la gestión lo cumple antes de entregar.
+**Por qué:** Quien pide todo recibe solo lo que su finalidad necesita: la política declara el mínimo y el punto de aplicación lo cumple antes de entregar.
 
 **Cómo comprobarlo:** Abra «M24 · Pedir todo y recibir lo necesario» y compare, en «Comparador», las columnas pedidas con las entregadas.
 
@@ -755,7 +757,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M24 · Pedir todo y recibir lo necesario», de las columnas que sí llegan, ¿alguna llega transformada en lugar de en claro?
 
-**Respuesta:** Sí: cliente (seudonimo-con-clave). Se transformaron 8 celdas con seudónimo; el resto de las columnas entregadas llegan en claro.
+**Respuesta:** Sí: cliente (seudónimo con clave). Se transformaron 8 celdas con seudónimo; el resto de las columnas entregadas llegan en claro.
 
 **Por qué:** Minimizar combina dos gestos: recortar lo que no se necesita y transformar lo que se necesita pero no hace falta identificar.
 
@@ -822,7 +824,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Fragmentos que no pueden filtrarse:** `default-deny`, `denegación por defecto`
 
-## Capítulo 9 · Enmascarar, anonimizar y seudonimizar
+## Capítulo 9 · Enmascaramiento, anonimización y seudonimización
 
 ### q9-1
 
@@ -832,7 +834,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M05 · Enmascarar para auditoría» el auditor recibe documento y correo enmascarados. ¿Se puede distinguir a un titular de otro solo con lo que recibe?
 
-**Respuesta:** Sí: «documento» pasa de 8 valores originales a 8 protegidos distintos y «correo» pasa de 8 valores originales a 1 protegidos distintos; además cliente y ciudad siguen en claro. La máscara oculta parte del valor, pero cada titular sigue siendo distinguible.
+**Respuesta:** Sí: «documento» pasa de 8 valores originales a 8 valores protegidos distintos y «correo» pasa de 8 valores originales a 1 valor protegido distinto; además cliente y ciudad siguen en claro. La máscara oculta parte del valor, pero cada titular sigue siendo distinguible.
 
 **Por qué:** Enmascarar reduce lo que se ve de un campo, no el vínculo entre filas y personas. Anonimizar exigiría que nadie pudiera ser reidentificado.
 
@@ -857,7 +859,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M24 · Seudónimo en lugar del identificador» el identificador del cliente llega como seudónimo. ¿Qué lo protege y qué pasaría si se calculara sin clave?
 
-**Respuesta:** Lo protege la clave: un diccionario de 8 candidatos revierte 0 de 8 seudónimos con ella; sin clave revertiría 8. Y aun con clave, quien la tenga vuelve al titular: seudonimizar no es anonimizar.
+**Respuesta:** Lo protege la clave: un diccionario de 8 candidatos revierte, sin conocer la clave, 0 de 8 seudónimos; si el seudónimo se calculara sin clave revertiría 8. Y aun con clave, quien la tenga vuelve al titular: seudonimizar no es anonimizar.
 
 **Por qué:** Un seudónimo solo es tan fuerte como la clave que lo genera. Sin clave, un diccionario de identificadores posibles lo revierte.
 
@@ -949,7 +951,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Fragmentos que no pueden filtrarse:** `***@correo.test`
 
-## Capítulo 10 · Ciclo de vida del dato
+## Capítulo 10 · Ciclo de vida y retención
 
 ### q10-1
 
@@ -959,7 +961,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M14 · Supresión frenada por una conservación» la supresión del titular se pide en un instante y se completa en otro. ¿Qué se ejecuta de inmediato y qué se aplaza?
 
-**Respuesta:** En el primer instante se ejecutan 3 unidades y se difieren 6 unidades, que la conservación H-01 frena. Al levantarse en t = 30, el ciclo de vida ejecuta las 9 unidades.
+**Respuesta:** En el primer instante se ejecutan 3 unidades y se difieren 6 unidades, que la conservación H-01 frena. Al levantarse en t = 30, el ciclo de vida ejecuta las 6 diferidas (9 en total).
 
 **Por qué:** Suprimir se divide en unidades. Lo que una conservación cubre se difiere hasta que ella se levante; lo demás se ejecuta.
 
@@ -1009,7 +1011,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «Incidente 7 · Retención excedida» un titular se da de baja y el ciclo de vida no se ejecuta a tiempo. ¿Cuántos registros incumplen el plazo y con cuánto retraso?
 
-**Respuesta:** 3 registros (C08 en crm.clientes, C08 en bronze.clientes y C08 en silver.clientes), con 1 tick de retraso. El detector marca 3 registros fuera de retención.
+**Respuesta:** 3 registros (C08 en crm.clientes, C08 en bronze.clientes y C08 en silver.clientes), con 1 instante de retraso. El detector marca 3 registros fuera de retención.
 
 **Por qué:** La retención es un plazo que corre desde la baja. Si el ciclo de vida se ejecuta después, los datos se conservaron más de lo debido, y eso también es un incidente.
 
@@ -1036,7 +1038,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Respuesta:** 6 contradicciones: unidades suprimidas y conservadas a la vez (se ejecutaron en t = 20, 6 eventos con la conservación ignorada). En M14 sano, 0 contradicciones.
 
-**Por qué:** Una unidad no puede estar suprimida y conservada a la vez. El detector contrasta lo ejecutado con lo conservado, pero lo suprimido no se recupera.
+**Por qué:** Una unidad no puede estar suprimida y conservada a la vez. El detector contrasta lo ejecutado con lo conservado, pero no deshace la supresión: lo suprimido se recupera restaurándolo desde la copia de conservación.
 
 **Cómo comprobarlo:** Abra «Incidente 8 · Eliminación indebida» y compare, en «Ciclo de vida», sus unidades con las de «M14 · Supresión frenada por una conservación».
 
@@ -1051,7 +1053,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Fragmentos que no pueden filtrarse:** `IGNORANDO`
 
-## Capítulo 11 · Contratos de datos y responsabilidades
+## Capítulo 11 · Contratos y responsabilidades
 
 ### q11-1
 
@@ -1086,16 +1088,16 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «Finalidad distinta de la pactada» la lectura se decidió con una finalidad y el contrato se entregó para otra. ¿Qué dimensión se viola y quién responde?
 
-**Respuesta:** Se viola finalidad: la entrega se usa para marketing-directo, que no figura entre analisis-comercial. Responde U-OWN. La decisión de acceso fue «Permitir con obligaciones» y nada la contradijo: el contrato y la política son controles distintos.
+**Respuesta:** Se viola finalidad: la entrega se usa para marketing-directo, que no figura entre analisis-comercial. El responsable del contrato es U-OWN, pero la desviación de finalidad es del consumidor (campana-marketing). La decisión de acceso fue «Permitir con obligaciones» y nada la contradijo: el contrato y la política son controles distintos.
 
-**Por qué:** El contrato compromete el uso, no solo la lectura. Quien responde es quien lo firmó como responsable.
+**Por qué:** El contrato obliga a las dos partes y compromete el uso, no solo la lectura. La desviación de finalidad es del consumidor, que usó la entrega para otra finalidad; el contrato tiene además un responsable asignado.
 
 **Cómo comprobarlo:** Abra «Finalidad distinta de la pactada» y compare, en «Contrato», las finalidades pactadas con la de la entrega.
 
 **Errores frecuentes:**
 
 - Creer que una decisión de acceso correcta implica una entrega conforme.
-- Creer que el consumidor responde por lo que el productor entrega.
+- Creer que el contrato solo obliga al productor: el consumidor también se obliga a respetar las finalidades pactadas.
 
 **Evidencia:** `request:card`, `contract:terms`, `contract:delivery`
 
@@ -1136,7 +1138,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «Nivel de servicio incumplido» los datos llegan, pero el contrato falla. ¿Cuánto se pasó la edad de lo prometido?
 
-**Respuesta:** La edad es 9 y el máximo prometido, 1: se pasó por 8 ticks. Responde U-STW.
+**Respuesta:** La edad es 9 y el máximo prometido, 1: se pasó por 8 instantes. Responde U-STW.
 
 **Por qué:** El nivel de servicio también es una promesa: un dato viejo entregado a tiempo sigue incumpliendo el contrato.
 
@@ -1226,7 +1228,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `quality:assets`
 
-**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `indicators:requests`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `indicators:requests`, `indicators:catalog`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `structural-deny`, `DENY`
 
@@ -1384,7 +1386,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 ### q14-1
 
-**Objetivo:** Reconocer la excepción autorizada como respaldo de un acceso.
+**Objetivo:** Reconocer la excepción a la política como respaldo de un acceso.
 
 **Contexto:** No hay un permiso general para este acceso, pero hay una excepción aprobada.
 
@@ -1392,7 +1394,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Respuesta:** El motor decide «Permitir con obligaciones» (exception-permit(EX-01)). Lo respalda EX-01 (aprobada por U-OWN, vigencia [10, 15)): tiene alcance, vigencia y aprobador, y el acceso queda dentro de ellos.
 
-**Por qué:** Una excepción autorizada es un permiso excepcional y explícito: el acceso está respaldado, así que no es un incumplimiento.
+**Por qué:** Una excepción a la política es un permiso excepcional y explícito: el acceso está respaldado, así que no es un incumplimiento.
 
 **Cómo comprobarlo:** Abra «M13 · Excepción vigente y dentro de su alcance» y mire la excepción aprobada: aprobador, alcance y vigencia.
 
@@ -1404,7 +1406,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Oculta bajo el candado:** `audit:outcome`, `audit:integrity`, `audit:gaps`, `audit:reconciliation`, `audit:incidents`, `audit:findings`, `audit:kinds`, `audit:reevaluation`, `impact:entries`, `impact:review`, `impact:past`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `rule-permit`
+**Fragmentos que no pueden filtrarse:** `exception-permit`
 
 ### q14-2
 
@@ -1432,15 +1434,15 @@ Total: 69 preguntas (77 claves de elemento).
 
 ### q14-3
 
-**Objetivo:** Separar la causa (incidente) de su efecto (incumplimiento) y de la excepción.
+**Objetivo:** Separar la falla del control (incidente) de su efecto posible (incumplimiento) y de la excepción.
 
 **Contexto:** La excepción venció antes de la solicitud, y un PEP conservaba una copia local desactualizada.
 
 **Pregunta:** En «M13 · Excepción vencida con una copia local (incidente 6)» el motor deniega y, sin embargo, el PEP entregó. ¿Es una excepción, un incumplimiento o un incidente?
 
-**Respuesta:** Es un incumplimiento (entrega tras una decisión registrada como denegación) causado por el incidente n.º 6, excepción vencida. No es una excepción: ya no hay vigencia. El motor decidió «Denegar»; el PEP no lo aplicó.
+**Respuesta:** Es un incumplimiento (entrega tras una decisión registrada como denegación) causado en este caso por el incidente n.º 6, excepción vencida. No es una excepción: ya no hay vigencia. El motor decidió «Denegar»; el PEP no lo aplicó.
 
-**Por qué:** El incidente es la falla del control, el incumplimiento es el acceso sin respaldo y la excepción vencida deja de respaldar.
+**Por qué:** El incidente es la falla del control y puede causar el incumplimiento, que es la actuación contraria a la política sin excepción que la ampare; la excepción vencida deja de respaldar.
 
 **Cómo comprobarlo:** Abra «M13 · Excepción vencida con una copia local (incidente 6)» y mire la conciliación y el registro de incidentes.
 
@@ -1458,9 +1460,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Objetivo:** Reconocer que una prohibición estructural no se exceptúa.
 
-**Contexto:** La regla que prohíbe publicar o leer esas columnas es estructural.
+**Contexto:** La regla D-GOLD-RESTRINGIDO, que prohíbe publicar esas columnas en Gold, es estructural.
 
-**Pregunta:** En «M12b · Excepción rechazada sobre una prohibición estructural» se intenta una excepción sobre un activo prohibido. ¿Qué ocurre con el borrador?
+**Pregunta:** En «M12b · Excepción rechazada sobre una prohibición estructural» se intenta una excepción sobre la publicación de columnas prohibidas en Gold. ¿Qué ocurre con el borrador?
 
 **Respuesta:** El motor decide «Denegar» (exception-rejected(D-GOLD-RESTRINGIDO)). Se rechazó EX-GOLD (regla D-GOLD-RESTRINGIDO).
 
@@ -1512,7 +1514,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «M26 · Sin el rol de más» aún no se asignó el rol de más. ¿Cuál es el índice de mínimo privilegio y qué significa?
 
-**Respuesta:** En la ejecución de referencia (sin el incidente 1) hay 110 cuádruplas alcanzables y 7 usadas: índice 6,4 %. Dice cuánto de lo posible se usa; un valor bajo pide revisar, no prueba una falla.
+**Respuesta:** El valor actual en esta solicitud, antes del incidente 1 (línea base), es 6,4 %, con 110 cuádruplas alcanzables y 7 usadas. Dice cuánto de lo posible se usa; un valor bajo pide revisar, no prueba una falla.
 
 **Por qué:** El índice es un cociente: depende de lo alcanzable y de lo ejercido.
 
@@ -1524,9 +1526,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`
 
-**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `quality:gate`, `quality:fitness`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `sin el incidente 1`
+**Fragmentos que no pueden filtrarse:** `línea base`
 
 ### q15-2
 
@@ -1538,7 +1540,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Respuesta:** El índice pasa de 6,4 % a 7,0 %: el incidente añade 5 cuádruplas alcanzables y 1 usada. La revisión de accesos señala U-ANA con custodian. El motor decide «Permitir con obligaciones» (rule-permit(P-CUS)).
 
-**Por qué:** El indicador cambia porque crece lo alcanzable y lo ejercido; no dice si hubo un uso indebido.
+**Por qué:** El indicador cambia porque crece lo alcanzable y lo ejercido, y puede subir porque el privilegio se ejerce; no dice si hubo un uso indebido. El exceso lo detecta la revisión de accesos.
 
 **Cómo comprobarlo:** Abra «M26 · Con el rol de más (incidente 1)» y compare el bloque de mínimo privilegio con y sin el incidente.
 
@@ -1549,7 +1551,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`
 
-**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `quality:gate`, `quality:fitness`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `custodian`
 
@@ -1573,7 +1575,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`
 
-**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `quality:gate`, `quality:fitness`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `desconocido`
 
@@ -1593,11 +1595,11 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Errores frecuentes:**
 
-- Creer que menos denegaciones es mejor gobierno.
+- Creer que menos denegaciones es mejor gobernanza.
 
 **Evidencia:** `request:card`
 
-**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `quality:gate`, `quality:fitness`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `sin veredicto`, `rule-deny`
 
@@ -1621,11 +1623,11 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`
 
-**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `indicators:catalog`, `indicators:requests`, `indicators:authorizations`, `indicators:lifecycle`, `indicators:privilege`, `indicators:maturity`, `quality:gate`, `quality:fitness`, `card:decision`, `card:reasons`, `card:obligations`, `engine:combine`, `engine:obligations`, `engine:delivery`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `sin alineación formal`, `no puntúa`
 
-## Capítulo 16 · Laboratorio
+## Capítulo 16 · Laboratorio experimental
 
 ### q16-1
 
@@ -1635,7 +1637,7 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Pregunta:** En «A · Agregado con supresión», ¿cuál es el resultado, la razón principal y qué obligaciones exige la política?
 
-**Respuesta:** Resultado «Permitir con obligaciones», razón principal: Una política lo permite. Obligaciones: Suprimir grupos pequeños. El oráculo coincide con el motor.
+**Respuesta:** Resultado «Permitir con obligaciones», razón principal: Una política lo permite. Obligaciones: Suprimir grupos pequeños. El oráculo coincide con el motor. Acertar exige las tres cosas a la vez.
 
 **Por qué:** Decidir exige tres cosas a la vez: el resultado, la razón y lo que se debe cumplir antes de entregar.
 
@@ -1648,9 +1650,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `lab:case`
 
-**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `engine:combine`, `engine:obligations`, `engine:delivery`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `rule-permit`, `suppress-small-groups`
+**Fragmentos que no pueden filtrarse:** `Acertar exige`, `oráculo coincide`
 
 ### q16-2
 
@@ -1672,9 +1674,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `lab:case`
 
-**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `engine:combine`, `engine:obligations`, `engine:delivery`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `sod-violation`, `unauthorized-approver`
+**Fragmentos que no pueden filtrarse:** `no es el Owner del activo`, `solo el Owner`
 
 ### q16-3
 
@@ -1696,9 +1698,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `lab:case`
 
-**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `engine:combine`, `engine:obligations`, `engine:delivery`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `indirect-use`
+**Fragmentos que no pueden filtrarse:** `averiguar su valor`, `revela su contenido`
 
 ### q16-4
 
@@ -1720,9 +1722,9 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `lab:case`
 
-**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `engine:combine`, `engine:obligations`, `engine:delivery`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
-**Fragmentos que no pueden filtrarse:** `project-only`
+**Fragmentos que no pueden filtrarse:** `recorta el resto`, `columnas entregadas`
 
 ### q16-5
 
@@ -1744,6 +1746,6 @@ Total: 69 preguntas (77 claves de elemento).
 
 **Evidencia:** `request:card`, `request:policies`, `lab:case`
 
-**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `lab:verdict`, `lab:engine`, `lab:oracle`, `lab:batch`, `lab:activity-queue`, `lab:activity-exception`, `lab:activity-attacker`, `lab:activity-committee`, `lab:activity-auditor`, `card:decision`, `card:reasons`, `card:obligations`, `audit:record`, `engine:combine`, `engine:obligations`, `engine:delivery`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 **Fragmentos que no pueden filtrarse:** `no la demuestra`

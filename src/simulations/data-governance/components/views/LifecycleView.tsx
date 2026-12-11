@@ -47,7 +47,7 @@ function UnitGrid({ model }: { model: LifecycleModel }) {
   return (
     <>
       <p className="muted dg-legend">Contacto: {list(CONTACT_COLUMNS)} · resto: las demás columnas del titular · fila: las ventas del titular. Cada fila es una unidad de supresión; cada columna, un instante.</p>
-      <div className="dg-table-wrap" role="region" aria-label="Unidades de supresión por instante" tabIndex={0}>
+      <div className="dg-table-wrap" role="region" aria-label="Unidades de supresión por instante" tabIndex={-1}>
         <table className="dg-table dg-lc-grid" role="grid" aria-label="Estado de cada unidad de supresión en cada tick" data-testid="lifecycle-units" ref={nav.ref} onKeyDown={nav.onKeyDown}>
           <thead><tr><th scope="col">Unidad</th>{model.ticks.map((t) => <th key={t} scope="col">t = {fmtInt(t)}</th>)}</tr></thead>
           <tbody>

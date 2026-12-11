@@ -14,7 +14,7 @@ const planned = (id: string, title: string, term: string, summary: string, topic
 
 /**
  * Catálogo de la biblioteca. `batch-vs-streaming`, `etl-vs-elt`, `data-quality` e `integration-vs-federation`, `medallion`, `change-data-capture`, `warehouse-lake-lakehouse` y `data-lineage` (capítulos 1 a 16 de la Fase 9) están implementados.
- * `data-governance` está disponible con el capítulo 1 (Incremento C): sin la entrada `available` el shell no abre su ruta; su publicación definitiva se decide en el Incremento E.
+ * `data-governance` está disponible con sus 16 capítulos; su publicación definitiva se decide en el Incremento E (revisiones R1 a R4, docs/data-governance/especificacion.md A.18).
  * Las entradas `planned` reservan el tema y su alcance previsto; no tienen código.
  */
 export const CATALOG: CatalogEntry[] = [

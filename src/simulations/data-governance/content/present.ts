@@ -74,9 +74,9 @@ export function phaseWhy(m: EngineModel, id: PhaseId): string {
         : 'La condición se evalúa con tres valores: verdadera, falsa o indeterminada. Solo una condición verdadera deja que la política aplique.';
     }
     case 'combine':
-      return 'Esta fase es de gobernanza: decide. Si una política de denegación aplica, prevalece; si ninguna política concede la solicitud, se deniega por defecto. Nadie ejecuta nada todavía.';
+      return 'Esta fase es la decisión: el motor aplica la política que la gobernanza definió y aprobó (el motor es gestión, no gobernanza). Si una política de denegación aplica, prevalece; si ninguna política concede la solicitud, se deniega por defecto. Nadie ejecuta nada todavía.';
     case 'obligations':
-      return 'Esta fase es de gestión: ejecuta. La política declara qué hay que hacer con el dato; el punto de aplicación lo hace antes de entregar, no después.';
+      return 'Esta fase es la aplicación (gestión): se ejecuta lo que la política exige. La política declara qué hay que hacer con el dato; el punto de aplicación lo hace antes de entregar, no después.';
     case 'delivery':
       return m.delivery.delivered
         ? 'El punto de aplicación entrega solo lo que queda tras aplicar las obligaciones. Lo que se muestra aquí es lo entregado; el dato original protegido no sale por esta vía.'

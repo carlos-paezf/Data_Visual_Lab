@@ -28,6 +28,8 @@ interface PermitInfo {
   readonly cond?: ConditionResult;
   /** El objetivo coincidía en todo salvo en las columnas. */
   readonly scopeMiss: boolean;
+  /** Alcance de la autorización que respalda el permiso (A.18, R1-3): el alcance efectivo es el de la regla ∩ este. */
+  readonly grantResources?: readonly ResourceSelector[];
 }
 
 const QUERY_OPS = ['read', 'read-aggregate', 'export'];
@@ -98,6 +100,13 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
     }
     const cond = evalCondition(rule.condition, env);
     const status: RuleStatus = cond.value === 'true' ? 'aplica' : cond.value === 'false' ? 'condicion-falsa' : 'indeterminada';
+    // A.18 (R1-3, I2): si el permiso aplica gracias a una autorización G, el alcance es el objetivo de la regla ∩ `G.scope.resources`.
+    const grant = status === 'aplica' && cond.grantId !== undefined ? ctx.grants.find((g) => g.id === cond.grantId) : undefined;
+    if (grant !== undefined) {
+      const effective = fit.effective.filter((c) => inScope(scopeOf(grant.scope.resources, c.asset), c.column));
+      permits.set(rule.id, { rule, status, fit: { ...fit, effective }, cond, scopeMiss: false, grantResources: grant.scope.resources });
+      continue;
+    }
     permits.set(rule.id, { rule, status, fit, cond, scopeMiss: false });
   }
   const permitList = [...permits.values()];
@@ -189,6 +198,8 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
     extra.push(leveled(unfulfillable));
   }
   const allDeferred = plan !== undefined && plan.deferred.length > 0 && plan.executed.length === 0;
+  // A.18 (R1-1): un DENY solo lleva `units` si la combinación HABRÍA permitido y lo único que falla es la conservación.
+  const holdOnly = permit && allDeferred;
   if (permit && allDeferred) {
     permit = false;
     extra.push(leveled({ code: 'legal-hold', ruleId: holdRule?.id, holdId: plan!.holdId }, LEVEL.structural));
@@ -218,6 +229,7 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
           if (i.status === 'condicion-falsa' && i.cond?.failure) {
             const f = i.cond.failure;
             rs.push(leveled({ code: f.code, ruleId: i.rule.id, ...(f.grantId !== undefined ? { grantId: f.grantId } : {}), ...(f.attribute !== undefined ? { attribute: f.attribute } : {}) }));
+            for (const gid of f.outOfScope ?? []) rs.push(leveled({ code: 'out-of-scope', ruleId: i.rule.id, grantId: gid }));
           } else if (i.status === 'indeterminada') {
             rs.push(leveled({ code: 'indeterminate', ruleId: i.rule.id, ...(i.cond?.missing !== undefined ? { attribute: i.cond.missing } : {}) }));
           }
@@ -234,7 +246,7 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
   const obligations: Obligation[] = permit ? canonicalObligations(synthetic ? [...sourced, synthetic] : sourced) : [];
   const pendingUnits = permit && plan !== undefined && plan.deferred.length > 0;
   const grantId = permit ? applicable.find((i) => i.cond?.grantId !== undefined)?.cond?.grantId : undefined;
-  const units: readonly DeletionUnit[] | undefined = plan !== undefined && (permit || allDeferred) ? plan.units : undefined;
+  const units: readonly DeletionUnit[] | undefined = plan !== undefined && (permit || holdOnly) ? plan.units : undefined;
   const touched = [...p.origins, ...(p.publishTo !== undefined ? [p.publishTo] : [])];
 
   return {
@@ -296,10 +308,16 @@ function evalDeny(rule: Extract<Rule, { effect: 'deny' }>, req: Request, ctx: De
     }
     case 'indirect-use': {
       if (!QUERY_OPS.includes(req.operation) || p.uses.length === 0) return [];
-      const scopes: (readonly ResourceSelector[])[] = [...v.applicable.map((i) => i.rule.target.resources), ...v.covering.map((f) => f.exception.scope.resources)];
       // A.15: el alcance sale solo de permisos y excepciones con condición verdadera; si no queda ninguno, la regla no aplica.
+      // A.18 (R1-3): el de un permiso respaldado por una autorización es la intersección del objetivo de la regla con la de la autorización.
+      const scopes: ((asset: string, column: string) => boolean)[] = [
+        ...v.applicable.map((i) => (asset: string, column: string): boolean =>
+          inScope(scopeOf(i.rule.target.resources, asset), column) && (i.grantResources === undefined || inScope(scopeOf(i.grantResources, asset), column)),
+        ),
+        ...v.covering.map((f) => (asset: string, column: string): boolean => inScope(scopeOf(f.exception.scope.resources, asset), column)),
+      ];
       if (scopes.length === 0) return [];
-      return p.uses.filter((u) => !scopes.some((sel) => inScope(scopeOf(sel, u.col.asset), u.col.column))).map((u) => ({ code: 'indirect-use' as const, ruleId: rule.id, usage: u.usage, column: u.col.column }));
+      return p.uses.filter((u) => !scopes.some((inside) => inside(u.col.asset, u.col.column))).map((u) => ({ code: 'indirect-use' as const, ruleId: rule.id, usage: u.usage, column: u.col.column }));
     }
     case 'segregation-of-duties':
       return req.operation === 'grant-approve' && req.target.draft.requestedBy === req.subject ? [{ code: 'sod-violation', ruleId: rule.id }] : [];

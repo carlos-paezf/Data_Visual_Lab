@@ -107,9 +107,16 @@
   .dg-table th, .dg-table td { padding: 2px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
   .dg-table thead th { color: var(--text-2); font-size: max(0.85em, 12px); font-weight: 600; white-space: nowrap; }
 
+  /* Vistas que no se derivan de la fase (A.18, R4-M3) y solicitud de la variante (R4-M4): texto y forma, nunca solo color. */
+  .dg-instant-note { margin: 0 0 6px; padding: 4px 8px; border: 1px dashed var(--border-strong); border-radius: 6px; background: var(--panel-2); color: var(--text-2); }
+  .dg-current-request { margin: 0 0 6px; padding: 4px 8px; border-left: 4px double var(--done); background: var(--panel-2); }
+  .dg-perm-here, .dg-cat-here { display: inline-block; margin-left: 6px; font-weight: 700; }
+  .dg-cat-instant { font-weight: 600; }
+  .dg-perm-cell.is-current, .dg-table tr.is-current > th, .dg-table tr.is-current > td { outline: 2px double var(--done); outline-offset: -2px; }
   /* Cierre */
   .dg-closing { display: block; }
 }
 
 /* Aparición de una fase: animación finita, desactivada con movimiento reducido. */
 @keyframes dg-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+

@@ -71,6 +71,8 @@ interface Case {
   answers: readonly string[];
   /** Modos que ofrece la sesión del módulo. */
   offered: readonly Mode[];
+  /** Modos esperados, escritos a mano (A.18, R4-M6): si un módulo pierde «laboratorio» (o gana uno) esta lista deja de coincidir. No sale del módulo. */
+  modes: readonly Mode[];
   /** Estado real del modo, leído sin pasar por el enlace. */
   raw: () => { mode: Mode; answersUnlocked: boolean };
   /** Acción pública de modo CON código (para montar una evaluación protegida y para restaurar). */
@@ -88,6 +90,7 @@ const CASES: Case[] = [
     canon: BATCH_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: all(c.variants) })),
     answers: BATCH_CHAPTERS.flatMap((c) => c.questions.map((q) => q.answer)),
     offered: MODES.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => ({ mode: usePlayer.getState().mode, answersUnlocked: usePlayer.getState().answersUnlocked }),
     setMode: (mode, code) => usePlayer.getState().setMode(mode, code),
     reset: () => { usePlayer.getState().setMode('exploration', 'abc'); usePlayer.getState().setChapter(1); },
@@ -97,6 +100,7 @@ const CASES: Case[] = [
     canon: CDC_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(cdcVariants(c)) })),
     answers: CDC_QUESTIONS.map((q) => q.answer),
     offered: cdcModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => cdcModes.getState(), setMode: (m, c) => cdcModes.setMode(m, c),
     reset: () => { cdcModes.setMode('exploration', 'abc'); useCdc.getState().setChapter(1); },
   },
@@ -105,6 +109,7 @@ const CASES: Case[] = [
     canon: DQ_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: all(c.variants) })),
     answers: DQ_QUESTIONS.map((q) => q.answer),
     offered: dqModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => dqModes.getState(), setMode: (m, c) => dqModes.setMode(m, c),
     reset: () => { dqModes.setMode('exploration', 'abc'); useDq.getState().setChapter(1); },
   },
@@ -113,6 +118,7 @@ const CASES: Case[] = [
     canon: ETL_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: all(c.variants) })),
     answers: ETL_QUESTIONS.map((q) => q.answer),
     offered: etlModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => etlModes.getState(), setMode: (m, c) => etlModes.setMode(m, c),
     reset: () => { etlModes.setMode('exploration', 'abc'); useEtl.getState().setChapter(1); },
   },
@@ -121,6 +127,7 @@ const CASES: Case[] = [
     canon: IVF_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(ivfVariants(c)) })),
     answers: IVF_QUESTIONS.map((q) => q.answer),
     offered: ivfModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => ivfModes.getState(), setMode: (m, c) => ivfModes.setMode(m, c),
     reset: () => { ivfModes.setMode('exploration', 'abc'); useIvf.getState().setChapter(1); },
   },
@@ -129,6 +136,7 @@ const CASES: Case[] = [
     canon: MED_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(medVariants(c)) })),
     answers: MED_QUESTIONS.map((q) => q.answer),
     offered: medModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => medModes.getState(), setMode: (m, c) => medModes.setMode(m, c),
     reset: () => { medModes.setMode('exploration', 'abc'); useMed.getState().setChapter(1); },
   },
@@ -137,6 +145,7 @@ const CASES: Case[] = [
     canon: WLL_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(wllVariants(c)) })),
     answers: WLL_QUESTIONS.map((q) => q.answer),
     offered: wllModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'lab', 'evaluation'],
     raw: () => wllModes.getState(), setMode: (m, c) => wllModes.setMode(m, c),
     reset: () => { wllModes.setMode('exploration', 'abc'); useWll.getState().setChapter(1); },
   },
@@ -146,6 +155,7 @@ const CASES: Case[] = [
     canon: DL_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(dlVariants(c)) })),
     answers: DL_QUESTIONS.map((q) => q.answer),
     offered: dlModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'evaluation'],
     raw: () => dlModes.getState(), setMode: (m, c) => dlModes.setMode(m, c),
     reset: () => { dlModes.setMode('exploration', 'abc'); useDl.getState().setChapter(1); },
   },
@@ -154,6 +164,7 @@ const CASES: Case[] = [
     canon: DG_CHAPTERS.map((c) => ({ id: c.id, title: c.title, objective: c.objective, variants: selectable(dgVariants(c)) })),
     answers: DG_QUESTIONS.map((q) => q.answer),
     offered: dgModes.modes.map((m) => m.id),
+    modes: ['presentation', 'exploration', 'evaluation'],
     raw: () => dgModes.getState(), setMode: (m, c) => dgModes.setMode(m, c),
     reset: () => { dgModes.setMode('exploration', 'abc'); useDg.getState().setChapter(1); },
   },
@@ -208,6 +219,9 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
       expect(ch.variants).toEqual(canon.variants.map((v) => ({ id: v.id, title: v.label })));
     });
     expect(m.modes).toEqual(c.offered.map(toLinkMode));
+    // Los modos publicados son exactamente los esperados (literal por módulo), no solo los que el módulo dice ofrecer.
+    expect(c.offered).toEqual(c.modes);
+    expect(m.modes).toEqual(c.modes.map(toLinkMode));
     // Cada módulo ofrece un subconjunto de LINK_MODES con «exploración» y «evaluación»; Data Lineage no ofrece «laboratorio».
     expect(m.modes.every((x) => LINK_MODES.includes(x))).toBe(true);
     expect(m.modes).toEqual(expect.arrayContaining(['exploration', 'evaluation']));

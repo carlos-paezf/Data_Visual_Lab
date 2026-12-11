@@ -38,7 +38,7 @@ import type {
 } from '../types';
 import { generalizeCompatible, generalizeValue } from './generalize';
 import { maskCompatible, maskValue } from './mask';
-import { catalogView } from './metadata';
+import { catalogView, groupThreshold } from './metadata';
 import { resolvePlan, winningK, type Plan } from './obligations';
 import { pseudonymize } from './pseudonym';
 import { createRedactor, secretBookOf, type Redactor, type SecretBook } from './redact';
@@ -49,7 +49,7 @@ import type { EnforceHooks } from './hooks';
 /** Dependencias inyectadas por el integrador (el PEP no importa el PDP). */
 export interface EnforceDeps {
   /** Columnas de `asset` que `subject` recibe EN CLARO por algún permiso (M22, M22b). */
-  clearColumnsFor(subject: SubjectId, asset: AssetId): readonly ColumnId[];
+  clearColumnsFor(subject: SubjectId, asset: AssetId, purpose?: Purpose | null): readonly ColumnId[];
 }
 
 export interface EnforceOutcome {
@@ -323,7 +323,7 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
 
   // 8. Diferenciación (v2)
   const diff = ctx.policy.differencing;
-  if (diff.enabled && plan.k !== null && isBlockedByDifferencing({ subject: req.subject, purpose: req.purpose, t: req.t, seq: req.seq, population, k: plan.k, history: ctx.history, windowTicks: diff.windowTicks, maxHistory: diff.maxHistory })) {
+  if (diff.enabled && plan.k !== null && isBlockedByDifferencing({ requestId: req.id, subject: req.subject, purpose: req.purpose, t: req.t, seq: req.seq, population, k: plan.k, history: ctx.history, windowTicks: diff.windowTicks, maxHistory: diff.maxHistory })) {
     return fail('differencing-blocked', 'la población difiere de una respuesta previa en menos de k titulares');
   }
 
@@ -378,8 +378,21 @@ function runCatalog(decision: Decision, req: Extract<Request, { operation: 'cata
   const planned = resolvePlan(applied(decision, hooks));
   if (!planned.ok) return fail(planned.code, planned.detail, planned.column);
   const redact = planned.plan.redactMetadata;
-  const clear = new Set<ColumnId>(redact ? deps.clearColumnsFor(req.subject, asset.id) : []);
-  const catalog = catalogView(asset, tables.find((t) => t.asset === asset.id)?.rows ?? [], (c) => !redact || clear.has(c));
+  // A.18 (R1-7): además de lo que no recibe en claro, se oculta lo que D-FINALIDAD veta para la finalidad de la solicitud.
+  const clear = new Set<ColumnId>(redact ? deps.clearColumnsFor(req.subject, asset.id, req.purpose) : []);
+  const stored = tables.find((t) => t.asset === asset.id)?.rows ?? [];
+  // A.18 (R1-5, A.17): las estadísticas de un activo agregado salen del linaje sobre las tablas vigentes (no del valor almacenado) y solo de
+  // los grupos con al menos k titulares distintos; la cuarentena excluye a los titulares igual que en una consulta.
+  let rows: readonly Row[] = stored;
+  if (asset.dataSubjectColumn === null) {
+    const excluded = new Set<string>(ctx.quarantined.length > 0 && req.purpose !== null && QUARANTINE_PURPOSES.includes(req.purpose) ? ctx.quarantined : []);
+    const lineage = lineageOf(asset, stored, ctx.assets, tables, excluded);
+    if (lineage !== null) {
+      const k = groupThreshold(ctx.policy, asset.id);
+      rows = lineage.rows.filter((_, i) => lineage.holders[i].length >= k);
+    }
+  }
+  const catalog = catalogView(asset, rows, (c) => !redact || clear.has(c));
   const hidden = catalog.filter((c) => c.stats === null).length;
   const effects: ObligationEffect[] = redact ? [{ kind: 'redact-metadata', count: hidden }] : [];
   const result: EnforcedResult = { requestId: req.id, columns: asset.columns.map((c) => c.id), rows: [], suppressedGroups: 0, columnsDropped: [], effects, population: [], catalog };

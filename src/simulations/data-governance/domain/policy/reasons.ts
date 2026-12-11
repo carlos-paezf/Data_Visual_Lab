@@ -48,10 +48,16 @@ export const leveled = (reason: Reason, level: Level = DEFAULT_LEVEL[reason.code
 
 const keyOf = (r: Reason): string => [r.code, r.ruleId, r.column, r.usage, r.attribute, r.grantId, r.exceptionId, r.holdId].map((v) => v ?? '').join('\u0001');
 
+/**
+ * A.18 (R1-8): dentro del nivel de los permisos, `condition-false` cede ante todo lo demás (en particular ante `indeterminate`):
+ * un atributo ausente es una razón más informativa que uno con otro valor.
+ */
+const tie = (r: Reason): number => (r.code === 'condition-false' ? 1 : 0);
+
 /** Ordena por nivel (estable) y elimina las idénticas. */
 export function orderReasons(items: readonly LeveledReason[]): Reason[] {
   const indexed = items.map((it, i) => ({ it, i }));
-  indexed.sort((a, b) => a.it.level - b.it.level || a.i - b.i);
+  indexed.sort((a, b) => a.it.level - b.it.level || tie(a.it.reason) - tie(b.it.reason) || a.i - b.i);
   const seen = new Set<string>();
   const out: Reason[] = [];
   for (const { it } of indexed) {

@@ -14,7 +14,7 @@ const CASES: readonly { readonly id: string; readonly request: string; readonly 
   { id: 'b', request: 'M02', label: 'B · Otra finalidad', note: 'La misma consulta que el caso A con otra finalidad: sin política que la permita.' },
   { id: 'c', request: 'M03', label: 'C · Correos sin necesidad', note: 'Una columna confidencial pedida con una finalidad que no la admite.' },
   { id: 'd', request: 'M05', label: 'D · Auditor con columnas enmascaradas', note: 'Una lectura permitida cuyas obligaciones transforman columnas.' },
-  { id: 'e', request: 'M08', label: 'E · Aprobación de un acceso', note: 'Una aprobación de acceso temporal pedida por quien no es el Owner.' },
+  { id: 'e', request: 'M08', label: 'E · Aprobación de un acceso', note: 'Una aprobación de acceso temporal que pide y se autoaprueba quien no es el Owner del activo.' },
   { id: 'f', request: 'M12', label: 'F · Publicación de una columna', note: 'Una publicación hacia una capa de consumo que una prohibición estructural cubre.' },
   { id: 'g', request: 'M16', label: 'G · Filtro por identificador', note: 'Un agregado filtrado por una columna que no se puede entregar.' },
   { id: 'h', request: 'M21', label: 'H · Atributo ausente', note: 'Una condición que no se puede evaluar porque falta un atributo.' },
@@ -39,16 +39,16 @@ const kinds = (m: EngineModel): string => list(m.obligations.map((o) => kindLabe
 const ALL_CASES = CASES.map((c) => truth(c.request));
 const AGREE = ALL_CASES.filter((t) => t.agree).length;
 
-const REVEALS = ['lab:verdict', 'lab:engine', 'lab:oracle', 'lab:batch', 'lab:activity-queue', 'lab:activity-exception', 'lab:activity-attacker', 'lab:activity-committee', 'lab:activity-auditor', 'card:decision', 'card:reasons', 'card:obligations', 'audit:record', ...NARRATIVE_KEYS];
+const REVEALS = ['lab:verdict', 'lab:engine', 'lab:oracle', 'lab:batch', 'lab:activity-queue', 'lab:activity-exception', 'lab:activity-attacker', 'lab:activity-committee', 'lab:activity-auditor', 'card:decision', 'card:reasons', 'card:obligations', 'audit:record', 'engine:combine', 'engine:obligations', 'engine:delivery', ...NARRATIVE_KEYS];
 const EVIDENCE = ['request:card', 'request:policies', 'lab:case'];
 
 export const ch16: ChapterModule = {
   script: CH16_SCRIPT,
   chapter: {
-    id: 16, title: 'Laboratorio', opens: 'end', variantNoun: 'Caso',
-    objective: 'Predecir qué decide la gobernanza ante una solicitud, con qué razón y con qué obligaciones, y contrastar la predicción con el motor y con un oráculo independiente; después, ejercitar cinco papeles reales y probar un lote sintético.',
+    id: 16, title: 'Laboratorio experimental', opens: 'end', variantNoun: 'Caso',
+    objective: 'Predecir qué decide el motor de políticas ante una solicitud, con qué razón y con qué obligaciones, y contrastar la predicción con el motor y con un oráculo independiente; después, ejercitar cinco papeles reales y probar un lote sintético.',
     guide: '¿Qué decisión, razón y obligaciones espera, y qué le dice una segunda implementación independiente?',
-    intro: 'Cada caso es una solicitud de datos sin pistas: usted predice el resultado, la razón principal y las obligaciones, y el simulador ejecuta el motor y lo contrasta con un oráculo escrito de forma independiente. Si coinciden, la decisión es más creíble; si difieren, el simulador muestra la diferencia en lugar de ocultarla. Las actividades le ponen en el papel de quien autoriza, redacta una excepción, ataca por diferencia, decide un cambio o concilia una auditoría, y el lote sintético prueba el motor con cargas generadas con una semilla. Las políticas son ficticias y los datos, sintéticos.',
+    intro: 'Cada caso es una solicitud de datos sin pistas: usted predice el resultado, la razón principal y las obligaciones, y el simulador ejecuta el motor y lo contrasta con un oráculo escrito de forma independiente. Si coinciden, la decisión es más creíble; si difieren, el simulador muestra la diferencia en lugar de ocultarla. Las actividades le ponen en el papel de quien aprueba accesos, redacta una excepción, ataca por diferencia, decide un cambio o concilia una auditoría, y el lote sintético prueba el motor con cargas generadas con una semilla. Las políticas son ficticias y los datos, sintéticos.',
     prerequisite: 'Los capítulos 1 a 15: la cadena de decisión, las obligaciones, los roles, las excepciones, el ciclo de vida, el impacto de un cambio y la conciliación de la auditoría.',
     variants: CH16_VARIANTS,
     stages: ['lab', 'engine'],
@@ -56,7 +56,7 @@ export const ch16: ChapterModule = {
     conclusion: ({ facts: m }) => {
       const t = truth(m.requestId);
       const verdict = t.agree ? 'el motor y el oráculo coinciden' : `el motor y el oráculo difieren (${plural(t.discrepancies.length, 'diferencia', 'diferencias')})`;
-      return `${m.request.id}: la gobernanza decidió «${m.decision.label}» (razón principal: ${reasonLabel(principal(m))}) con ${plural(m.obligations.length, 'obligación', 'obligaciones')}; ${verdict}. En los ${fmtInt(ALL_CASES.length)} casos coinciden ${fmtInt(AGREE)}. Una coincidencia aumenta la confianza, no la demuestra: ambas implementaciones podrían compartir un error.`;
+      return `${m.request.id}: el motor decidió «${m.decision.label}» (razón principal: ${reasonLabel(principal(m))}) con ${plural(m.obligations.length, 'obligación', 'obligaciones')}; ${verdict}. En los ${fmtInt(ALL_CASES.length)} casos coinciden ${fmtInt(AGREE)}. Una coincidencia aumenta la confianza, no la demuestra: ambas implementaciones podrían compartir un error.`;
     },
     limitations: [
       'El oráculo es una segunda implementación del mismo diseño: puede compartir una interpretación equivocada de la especificación.',
@@ -74,7 +74,7 @@ export const ch16: ChapterModule = {
   },
   guide: {
     minutes: 40,
-    prepare: ['Abra el capítulo en modo Exploración y elija el caso A.', 'Tenga a mano el capítulo 9 (diferenciación) y el 11 (impacto de un cambio).'],
+    prepare: ['Abra el capítulo en modo Exploración y elija el caso A.', 'Tenga a mano el capítulo 9 (diferenciación) y el 13 y el 14 (auditoría e impacto de un cambio de política).'],
     steps: [
       'Caso A: cada estudiante predice resultado, razón y obligaciones y luego contrasta.',
       'Casos B a L: repita con los que el grupo discuta más; use el modo Evaluación para ocultar el resultado.',
@@ -90,11 +90,11 @@ export const ch16: ChapterModule = {
       'Predecir resultado, razón y obligaciones de una solicitud y contrastarlos.',
       'Un analista pide un agregado con una finalidad declarada. Hay que decidir sin ver la solución.',
       'Abra {{v:a}}, registre su predicción y pulse «Ejecutar y contrastar».',
-      `Resultado «${M.a.decision.label}», razón principal: ${reasonLabel(principal(M.a))}. Obligaciones: ${kinds(M.a)}. ${truth('M01').agree ? 'El oráculo coincide con el motor.' : 'El oráculo difiere del motor: es un hallazgo.'}`,
+      `Resultado «${M.a.decision.label}», razón principal: ${reasonLabel(principal(M.a))}. Obligaciones: ${kinds(M.a)}. ${truth('M01').agree ? 'El oráculo coincide con el motor.' : 'El oráculo difiere del motor: es un hallazgo.'} Acertar exige las tres cosas a la vez.`,
       'Decidir exige tres cosas a la vez: el resultado, la razón y lo que se debe cumplir antes de entregar.',
       ['Creer que permitir significa entregar todo lo pedido.', 'Dar solo el resultado sin la razón ni las obligaciones.'],
       EVIDENCE, REVEALS,
-      ['rule-permit', 'suppress-small-groups']),
+      ['Acertar exige', 'oráculo coincide']),
     q('q16-2', 16, 'En {{v:e}}, ¿se aprueba el acceso temporal y por qué?',
       'Aplicar la separación de funciones y la aprobación por el Owner.',
       'Una persona de ingeniería aprueba un acceso temporal que ella misma pide.',
@@ -103,7 +103,7 @@ export const ch16: ChapterModule = {
       'La separación de funciones impide que quien pide se autorice a sí mismo; solo el Owner aprueba.',
       ['Creer que cualquier rol técnico puede aprobar sus propios accesos.'],
       EVIDENCE, REVEALS,
-      ['sod-violation', 'unauthorized-approver']),
+      ['no es el Owner del activo', 'solo el Owner']),
     q('q16-3', 16, 'En {{v:g}}, el agregado se filtra por una columna que no se puede entregar. ¿Qué decide el motor?',
       'Reconocer el uso indirecto de una columna fuera de alcance.',
       'El resultado entregado no contendría la columna, pero el filtro sí depende de ella.',
@@ -112,7 +112,7 @@ export const ch16: ChapterModule = {
       'No basta con no entregar una columna: usarla para filtrar revela su contenido de forma indirecta.',
       ['Creer que lo que no se entrega no se puede inferir.'],
       EVIDENCE, REVEALS,
-      ['indirect-use']),
+      ['averiguar su valor', 'revela su contenido']),
     q('q16-4', 16, 'En {{v:i}} se piden todas las columnas de clientes con una finalidad de modelado. ¿Qué se entrega?',
       'Distinguir lo pedido de lo entregado cuando la política recorta columnas.',
       'El científico de datos pide todo el recurso con una finalidad analítica.',
@@ -121,7 +121,7 @@ export const ch16: ChapterModule = {
       'La política permite lo necesario para la finalidad y recorta el resto: pedir todo no es recibir todo.',
       ['Creer que una solicitud permitida entrega todas las columnas pedidas.'],
       EVIDENCE, REVEALS,
-      ['project-only']),
+      ['recorta el resto', 'columnas entregadas']),
     q('q16-5', 16, 'En los doce casos, ¿en cuántos coinciden el motor y el oráculo, y qué significa que difieran?',
       'Interpretar el contraste entre dos implementaciones independientes.',
       'El simulador ejecuta el motor y un oráculo escrito de forma independiente sobre cada caso.',

@@ -35,7 +35,7 @@ export interface Evaluation {
 /** Evalúa una solicitud en un contexto: PDP y después PEP, con el resultado final. Sin efectos. */
 export function evaluate(req: Request, ctx: DecisionContext, tables: readonly Table[], hooks: Hooks = {}): Evaluation {
   const decision = decide(req, ctx, hooks.engine);
-  const out = enforce(decision, req, tables, ctx, { clearColumnsFor: (s, a) => clearColumnsFor(s, a, ctx, req.t) }, hooks.enforce);
+  const out = enforce(decision, req, tables, ctx, { clearColumnsFor: (s, a, purpose) => clearColumnsFor(s, a, ctx, req.t, purpose) }, hooks.enforce);
   return { outcome: out.decision.outcome, suppressedGroups: out.result?.suppressedGroups ?? 0, reasons: out.decision.reasons };
 }
 

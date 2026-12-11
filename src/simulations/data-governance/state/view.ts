@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { answersLocked } from '../../../shared/modes/modes';
 import { usePlaybackSnapshot } from '../../../shared/playback/usePlayback';
-import type { Chapter, ChapterFacts, Variant } from '../content/chapters';
+import type { Chapter, ChapterFacts, StageId, Variant } from '../content/chapters';
 import { chapterById, variantOf } from '../content/chapters';
 import { stepLine } from '../content/present';
 import { engineModel, PHASES, PHASE_COUNT, type EngineModel } from './model';
@@ -55,7 +55,22 @@ export function useView(): DgView {
   return useMemo(() => buildView(chapterId, variantId, snapshot.position), [chapterId, variantId, snapshot.position]);
 }
 
-/** Texto para el anuncio y la línea de progreso. */
-export function describe(view: DgView, hidden: ReadonlySet<string>): string {
+/**
+ * Vistas cuyo estado se deriva de la fase activa (A.18, R4-M3). Las demás muestran el estado en el instante de la variante y no se animan por fases.
+ */
+export const PHASE_STAGES: readonly StageId[] = ['engine', 'comparator'];
+export const isPhaseStage = (stage: StageId): boolean => PHASE_STAGES.includes(stage);
+
+/**
+ * Texto para el anuncio y la línea de progreso. Antes de la primera fase habla de las fases DEL MOTOR: con una vista que no se deriva de ellas
+ * (que ya muestra el estado de la variante) «sin fases aplicadas» contradiría lo que se ve.
+ */
+export function describe(view: DgView, hidden: ReadonlySet<string>, stage?: StageId): string {
+  if (view.position < 1) {
+    return stage !== undefined && !isPhaseStage(stage)
+      ? 'La vista muestra el estado en el instante de la variante. Fases del motor: ninguna aplicada todavía.'
+      : 'Fases del motor: ninguna aplicada todavía; la solicitud espera su primera fase.';
+  }
   return stepLine(view.model, view.position, hidden);
 }
+

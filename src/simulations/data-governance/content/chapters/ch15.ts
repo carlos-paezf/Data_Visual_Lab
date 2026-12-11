@@ -33,23 +33,26 @@ const val = (id: string): string => metric(id)?.display ?? 'sin dato';
 
 const EVIDENCE = ['request:card'];
 const DECISION_KEYS = ['card:decision', 'card:reasons', 'card:obligations', 'engine:combine', 'engine:obligations', 'engine:delivery', 'audit:record'];
-const GROUPS = ['indicators:catalog', 'indicators:requests', 'indicators:authorizations', 'indicators:lifecycle', 'indicators:privilege', 'indicators:maturity'];
+const GROUPS = ['indicators:catalog', 'indicators:requests', 'indicators:authorizations', 'indicators:lifecycle', 'indicators:privilege', 'indicators:maturity', 'quality:gate', 'quality:fitness'];
 
 export const ch15: ChapterModule = {
   script: CH15_SCRIPT,
   chapter: {
     id: 15, title: 'Indicadores y madurez', opens: 'end',
-    objective: 'Leer un panel de indicadores de gobierno del dato con su definición y sus límites, ver cómo un incidente (permisos excesivos) mueve el índice de mínimo privilegio, y situar la madurez como concepto sin puntuarla.',
+    objective: 'Leer un panel de indicadores de gobernanza de datos con su definición y sus límites, ver cómo un incidente (permisos excesivos) mueve el índice de mínimo privilegio, y situar la madurez como concepto sin puntuarla.',
     guide: '¿Qué dice un indicador y qué no dice?',
-    intro: 'Un panel de indicadores resume la operación del gobierno del dato: activos con Owner, decisiones por resultado, autorizaciones, cobertura de auditoría. Cada indicador viene con su definición y sus límites: un número sin ellos engaña. Cuando falta el dato para calcularlo, vale nulo y explica por qué; un nulo no es un cero. El incidente 1 (un rol asignado de más) permite ver un indicador moverse: el índice de mínimo privilegio cambia porque crece lo alcanzable, y conviene leer los dos términos del cociente y no solo el resultado. La madurez se cita como concepto: el simulador no la puntúa ni afirma alineación formal con ningún marco. Las políticas son ficticias.',
+    intro: 'Un panel de indicadores resume la operación de la gobernanza de datos: activos con Owner, decisiones por resultado, concesiones de acceso, cobertura de auditoría. Cada indicador viene con su definición y sus límites: un número sin ellos engaña. Cuando falta el dato para calcularlo, vale nulo y explica por qué; un nulo no es un cero. El incidente 1 (un rol asignado de más) permite ver un indicador moverse: el índice de mínimo privilegio cambia porque crece lo alcanzable y lo ejercido, y puede incluso subir porque el privilegio de más se ejerce; el exceso lo detecta la revisión de accesos, no el índice. Conviene leer los dos términos del cociente y no solo el resultado. La madurez se cita como concepto: el simulador no la puntúa ni afirma alineación formal con ningún marco. Las políticas son ficticias.',
     prerequisite: 'La auditoría y las autorizaciones de los capítulos anteriores; aquí solo se citan.',
     variants: CH15_VARIANTS,
     stages: ['indicators', 'engine'],
     terms: { core: ['governance-metric', 'least-privilege'], support: ['maturity-model', 'default-deny'] },
-    conclusion: ({ facts: m }) => {
+    conclusion: ({ facts: m, variant }) => {
       const i = I();
       const p = i.privilege;
-      return `${m.request.id}: ${m.decision.label}. El índice de mínimo privilegio es ${p.current.display}${p.baseline ? ` (sin el incidente 1: ${p.baseline.display})` : ''}; ${plural(i.nulls.length, 'indicador no tiene valor', 'indicadores no tienen valor')} y cada uno explica por qué. Un indicador es una señal para revisar, no un veredicto, y la madurez no se puntúa aquí.`;
+      const index = variant.id === 'm26sin' && p.baseline
+        ? `El índice de mínimo privilegio es ${p.baseline.display} (línea base, sin el incidente 1; con el incidente puede subir porque el privilegio se ejerce, y el exceso lo detecta la revisión de accesos)`
+        : `El índice de mínimo privilegio es ${p.current.display}${p.baseline ? ` (sin el incidente 1: ${p.baseline.display})` : ''}`;
+      return `${m.request.id}: ${m.decision.label}. ${index}; ${plural(i.nulls.length, 'indicador no tiene valor', 'indicadores no tienen valor')} y cada uno explica por qué. Un indicador es una señal para revisar, no un veredicto, y la madurez no se puntúa aquí.`;
     },
     limitations: [
       'El índice de mínimo privilegio depende de la longitud de la ejecución: pocas solicitudes dan un índice bajo sin que haya un problema.',
@@ -59,7 +62,7 @@ export const ch15: ChapterModule = {
       SYNTHETIC_LIMIT,
     ],
     notes: [
-      'Pida primero un pronóstico: ¿sube o baja el índice si se asigna un rol de más y se ejerce? El resultado puede sorprender.',
+      'Pida primero un pronóstico: ¿sube o baja el índice si se asigna un rol de más y se ejerce? Puede subir, porque el privilegio se ejerce; el exceso lo detecta la revisión de accesos, no el índice.',
       'M26: compare las dos variantes y el desglose de cuádruplas alcanzables y usadas.',
       'Recorra los nulos y lea la razón de cada uno.',
       'Cierre con la nota de madurez: concepto, no puntuación.',
@@ -69,7 +72,7 @@ export const ch15: ChapterModule = {
     minutes: 20,
     prepare: ['Abra el panel de indicadores: aparece la ejecución completa.', 'Tenga a mano la comparación con y sin el incidente 1.'],
     steps: [
-      'Pregunta inicial: «si todos los indicadores están verdes, ¿el gobierno del dato funciona?».',
+      'Pregunta inicial: «si todos los indicadores están verdes, ¿la gobernanza de datos funciona?».',
       'Recorra los grupos del panel y lea la definición y los límites de cada indicador.',
       'Compare M26 sin rol y con rol de más: el índice de mínimo privilegio y sus dos términos.',
       'Lea los nulos y la nota de madurez.',
@@ -83,17 +86,17 @@ export const ch15: ChapterModule = {
       'Leer el índice de mínimo privilegio como cociente de cuádruplas usadas y alcanzables.',
       'El índice relaciona lo que se ejerció con lo que era posible ejercer.',
       'Abra {{v:m26sin}}, vaya al bloque de mínimo privilegio y lea la ejecución de referencia.',
-      `En la ejecución de referencia (sin el incidente 1) hay ${I().privilege.baseline ? `${plural(I().privilege.baseline!.reachable, 'cuádrupla alcanzable', 'cuádruplas alcanzables')} y ${plural(I().privilege.baseline!.used, 'usada', 'usadas')}: índice ${I().privilege.baseline!.display}` : 'sin referencia'}. Dice cuánto de lo posible se usa; un valor bajo pide revisar, no prueba una falla.`,
+      `El valor actual en esta solicitud, antes del incidente 1 (línea base), es ${I().privilege.baseline ? `${I().privilege.baseline!.display}, con ${plural(I().privilege.baseline!.reachable, 'cuádrupla alcanzable', 'cuádruplas alcanzables')} y ${plural(I().privilege.baseline!.used, 'usada', 'usadas')}` : 'sin referencia'}. Dice cuánto de lo posible se usa; un valor bajo pide revisar, no prueba una falla.`,
       'El índice es un cociente: depende de lo alcanzable y de lo ejercido.',
       ['Creer que un índice bajo es siempre una falla.'],
       EVIDENCE, [...GROUPS, ...DECISION_KEYS, ...NARRATIVE_KEYS],
-      ['sin el incidente 1']),
+      ['línea base']),
     q('q15-2', 15, 'En {{v:m26con}} se asignó el rol de más. ¿Cómo cambia el índice de mínimo privilegio y qué crece más, lo alcanzable o lo ejercido?',
       'Ver el efecto del incidente 1 sobre el indicador.',
       'El rol añade lo que ese sujeto puede alcanzar, y la solicitud ejerce una parte.',
       'Abra {{v:m26con}} y compare el bloque de mínimo privilegio con y sin el incidente.',
       `El índice pasa de ${I().privilege.baseline?.display ?? 'sin referencia'} a ${I().privilege.current.display}: el incidente añade ${plural(I().privilege.addedReachable ?? 0, 'cuádrupla alcanzable', 'cuádruplas alcanzables')} y ${plural(I().privilege.addedUsed ?? 0, 'usada', 'usadas')}. La revisión de accesos señala ${list(I().privilege.excess.map((x) => `${x.subject} con ${x.role}`))}. El motor decide «${E('M26-con-rol').decision.label}» (${principal(E('M26-con-rol'))}).`,
-      'El indicador cambia porque crece lo alcanzable y lo ejercido; no dice si hubo un uso indebido.',
+      'El indicador cambia porque crece lo alcanzable y lo ejercido, y puede subir porque el privilegio se ejerce; no dice si hubo un uso indebido. El exceso lo detecta la revisión de accesos.',
       ['Creer que el índice siempre baja con permisos excesivos: depende de si el rol de más también se ejerce.', 'Creer que el índice prueba un acceso indebido.'],
       EVIDENCE, [...GROUPS, ...DECISION_KEYS, ...NARRATIVE_KEYS],
       ['custodian']),
@@ -112,7 +115,7 @@ export const ch15: ChapterModule = {
       'Abra {{v:m03}} y lea el indicador de solicitudes denegadas con su definición y sus límites.',
       `Hay ${val('requests-deny')} solicitudes denegadas en la ejecución. Un número de denegaciones no distingue si el control funciona bien (bloquea lo que debe) o mal (bloquea de más); eso lo dicen los límites del indicador. M03 se denegó por ${principal(E('M03'))}.`,
       'Un contador no es un veredicto: sin su definición y límites, el mismo número sirve para decir cosas opuestas.',
-      ['Creer que menos denegaciones es mejor gobierno.'],
+      ['Creer que menos denegaciones es mejor gobernanza.'],
       EVIDENCE, [...GROUPS, ...DECISION_KEYS, ...NARRATIVE_KEYS],
       ['sin veredicto', 'rule-deny']),
     q('q15-5', 15, '¿Qué puntuación de madurez da el panel y qué marcos cita?',

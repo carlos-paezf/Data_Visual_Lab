@@ -6,10 +6,11 @@
  * sobre el activo. No cuentan las columnas con `mask`, con seudónimo ni con `generalize`, ni las proyectadas fuera.
  * `t` es opcional: sin él no se puede saber qué excepción o autorización está vigente, así que no cuentan (se oculta más, nunca menos).
  */
+import type { Purpose } from '../contract';
 import type { ColumnId, DecisionContext, Obligation, ResourceSelector, SubjectId } from '../types';
 import { evalCondition } from './condition';
 import { grantStateAt, windowState } from './grantStatus';
-import { projectionOf } from './exposure';
+import { projectionOf, purposeViolations } from './exposure';
 import { inScope, scopeOf } from './target';
 
 function clearUnder(selectors: readonly ResourceSelector[], assetId: string, columns: readonly ColumnId[], obligations: readonly Obligation[]): ColumnId[] {
@@ -21,7 +22,7 @@ function clearUnder(selectors: readonly ResourceSelector[], assetId: string, col
   return columns.filter((c) => inScope(scope, c) && (projection === null || projection.has(c)) && !transformed.has(c));
 }
 
-export function clearColumnsFor(subjectId: SubjectId, assetId: string, ctx: DecisionContext, t?: number): ColumnId[] {
+export function clearColumnsFor(subjectId: SubjectId, assetId: string, ctx: DecisionContext, t?: number, purpose?: Purpose | null): ColumnId[] {
   const subject = ctx.subjects.find((s) => s.id === subjectId);
   const asset = ctx.assets.find((a) => a.id === assetId);
   if (!subject || !asset) return [];
@@ -49,7 +50,10 @@ export function clearColumnsFor(subjectId: SubjectId, assetId: string, ctx: Deci
       ownsAll: false,
     });
     if (cond.value !== 'true') continue;
-    for (const c of clearUnder(tg.resources, assetId, columns, rule.obligations)) clear.add(c);
+    // A.18 (R1-3, I2): con una autorización G, lo que se ve en claro es el objetivo de la regla ∩ `G.scope.resources`.
+    const grant = cond.grantId !== undefined ? ctx.grants.find((g) => g.id === cond.grantId) : undefined;
+    const bound = grant !== undefined ? scopeOf(grant.scope.resources, assetId) : 'all';
+    for (const c of clearUnder(tg.resources, assetId, columns, rule.obligations)) if (inScope(bound, c)) clear.add(c);
   }
   if (t !== undefined) {
     for (const ex of ctx.exceptions) {
@@ -57,6 +61,12 @@ export function clearColumnsFor(subjectId: SubjectId, assetId: string, ctx: Deci
       if (!ex.scope.subjects.includes(subjectId) || !ex.scope.operations.includes('read')) continue;
       for (const c of clearUnder(ex.scope.resources, assetId, columns, ex.obligations)) clear.add(c);
     }
+  }
+  // A.18 (R1-7): con finalidad (la de la solicitud, `null` si no tiene), D-FINALIDAD vigente veta las columnas que esa finalidad no admite:
+  // sus estadísticas tampoco se muestran. Sin `purpose` (undefined) no se aplica el veto.
+  if (purpose !== undefined && ctx.policy.rules.some((r) => r.effect === 'deny' && r.builtin === 'purpose-mismatch' && !disabled.has(r.id))) {
+    const vetoed = new Set(purposeViolations(columns.map((column) => ({ asset: assetId, column })), ctx.assets, purpose).map((r) => r.column));
+    for (const c of vetoed) clear.delete(c);
   }
   return columns.filter((c) => clear.has(c));
 }

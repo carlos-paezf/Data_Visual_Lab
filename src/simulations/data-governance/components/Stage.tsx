@@ -2,6 +2,7 @@ import { Tabs } from '../../../shared/ui/Tabs';
 import type { StageId } from '../content/chapters';
 import { STAGE_IDS, STAGE_REGISTRY } from '../content/stages';
 import { useDg } from '../state/store';
+import { isPhaseStage } from '../state/view';
 import { EngineView } from './views/EngineView';
 import { RaciView } from './views/RaciView';
 import { CatalogView } from './views/CatalogView';
@@ -47,6 +48,19 @@ export function resolveStage(offered: readonly StageId[], stored: string): Stage
   return offered.includes(stored as StageId) ? (stored as StageId) : offered[0];
 }
 
+/**
+ * Aviso de las vistas que NO se derivan de la fase (A.18, R4-M3): muestran el estado en el instante de la variante y las fases del motor se
+ * ven en su pestaña. Sin él, avanzar las fases parecería no hacer nada.
+ */
+function InstantNote({ offered }: { offered: readonly StageId[] }) {
+  return (
+    <p className="dg-instant-note" role="note" data-testid="instant-note">
+      <b aria-hidden="true">ⓘ</b> Esta vista muestra el estado en el instante de la variante; no avanza con las fases.
+      {offered.includes('engine') ? ' Las fases del motor se ven en la pestaña «Motor de políticas».' : ' Las fases del motor se narran en el panel inferior.'}
+    </p>
+  );
+}
+
 /** Escenario: la vista (o las pestañas de vista) que ofrece el capítulo. */
 export function Stage(props: StageViewProps) {
   const stored = useDg((s) => s.stage);
@@ -64,7 +78,10 @@ export function Stage(props: StageViewProps) {
           <Tabs items={items} value={current} onChange={(id) => set({ stage: id })} label="Vista del escenario" panelId="dg-view" className="tabs dg-view-tabs" />
         </div>
       )}
-      <div id="dg-view" role={offered.length > 1 ? 'tabpanel' : 'region'} className="dg-view-body" data-view={current} tabIndex={0} aria-label={def.label} aria-description={def.hint}><View {...props} /></div>
+      <div id="dg-view" role={offered.length > 1 ? 'tabpanel' : 'region'} className="dg-view-body" data-view={current} tabIndex={0} aria-label={def.label} aria-description={def.hint}>
+        {!isPhaseStage(current) && current !== 'lab' && <InstantNote offered={offered} />}
+        <View {...props} />
+      </div>
     </section>
   );
 }

@@ -7,18 +7,18 @@ import { ENGINE_REVEALS, REQUEST_EVIDENCE } from './ch02.shared';
 import { list, plural } from '../format';
 
 /**
- * Capítulo 5 · Políticas y estándares (agente D1, Incremento D). Casos M01, M03, M04 y M21 y una repetición de M01 bajo la versión 2
+ * Capítulo 5 · Políticas y estándares (agente D1, Incremento D). Casos M01, M12, M04 y M21 y una repetición de M01 bajo la versión 2
  * de la política (vigente desde t = 26). Todo se lee de la política y de la ejecución congelada.
  */
 type RequestEvent = Extract<ScenarioEvent, { kind: 'request' }>;
 const m01 = MATRIX.find((c) => c.id === 'M01')!.events[0] as RequestEvent;
 const cloneAt = (ev: RequestEvent, id: string, t: number): ScenarioEvent => ({ kind: 'request', t, seq: 0, request: { ...ev.request, id, t, seq: 0 } as Request });
 
-export const CH5_SCRIPT = defineScript({ cases: ['M01', 'M03', 'M04', 'M21'], extraEvents: [cloneAt(m01, 'M01-v2', 26)] });
+export const CH5_SCRIPT = defineScript({ cases: ['M01', 'M12', 'M04', 'M21'], extraEvents: [cloneAt(m01, 'M01-v2', 26)] });
 
 export const CH5_VARIANTS: readonly Variant[] = [
-  { id: 'm03', label: 'M03 · Una denegación explícita prevalece', scenario: 'ch5', request: 'M03',
-    note: 'Una regla de denegación aplica a la lectura: enseña la precedencia, porque ningún permiso la supera.' },
+  { id: 'm12', label: 'M12 · Un permiso y una prohibición estructural', scenario: 'ch5', request: 'M12',
+    note: 'Aplica un permiso (P-PUBLISH-GOLD) y también una prohibición estructural (D-GOLD-RESTRINGIDO): enseña la precedencia, porque ningún permiso supera una denegación.' },
   { id: 'm04', label: 'M04 · Sin permiso aplicable', scenario: 'ch5', request: 'M04',
     note: 'No aplica ninguna regla de permiso: enseña la denegación por defecto, que es la política cuando nadie concede.' },
   { id: 'm21', label: 'M21 · Condición indeterminada', scenario: 'ch5', request: 'M21',
@@ -31,7 +31,7 @@ export const CH5_VARIANTS: readonly Variant[] = [
 
 const run = runScript(CH5_SCRIPT);
 const M = (id: string): EngineModel => engineModel(run, id);
-const E = { m03: M('M03'), m04: M('M04'), m21: M('M21'), m01: M('M01'), v2: M('M01-v2') } as const;
+const E = { m12: M('M12'), m04: M('M04'), m21: M('M21'), m01: M('M01'), v2: M('M01-v2') } as const;
 const P1 = policyReading(run, 'v1');
 const principal = (m: EngineModel): string => m.decision.reasons[0]?.code ?? 'sin razón';
 const codes = (m: EngineModel): string => list(m.decision.reasons.map((r) => r.code));
@@ -59,7 +59,7 @@ export const ch05: ChapterModule = {
     ],
     notes: [
       'Empiece en la pestaña de la política: lea los niveles de precedencia antes de abrir ninguna variante.',
-      'M03 y M04 se deniegan por motivos distintos: la regla de denegación y la ausencia de permiso.',
+      'M12 y M04 se deniegan por motivos distintos: en M12 hay un permiso, pero la prohibición estructural prevalece; en M04 no hay ningún permiso.',
       'M21: la condición no se puede evaluar; la política no adivina.',
       'M01 frente a M01 bajo la versión 2: una misma petición recibe un resultado distinto con otro estándar.',
     ],
@@ -70,7 +70,7 @@ export const ch05: ChapterModule = {
     steps: [
       'Pregunta inicial: «si dos reglas se contradicen, ¿cuál debería ganar?». Recoja respuestas.',
       'Lea los cuatro niveles de precedencia y la regla de combinación.',
-      'Abra M03 y M04: pida explicar por qué ambas se deniegan y en qué se diferencian.',
+      'Abra M12 y M04: pida explicar por qué ambas se deniegan y en qué se diferencian (en M12 sí hay un permiso que aplica).',
       'Abra M21: ¿qué falta y por qué no se concede?',
       'Compare M01 con su repetición bajo la versión 2 y lea el bloque de cambios entre versiones.',
     ],
@@ -79,16 +79,16 @@ export const ch05: ChapterModule = {
     assess: ['El estudiante enumera el orden de precedencia.', 'Explica un cambio entre versiones con un ejemplo de la ejecución.'],
   },
   questions: [
-    q('q5-1', 5, 'En {{v:m03}} aplica una denegación. ¿Qué decide el motor y por qué un permiso no la supera?',
+    q('q5-1', 5, 'En {{v:m12}} aplican un permiso y una prohibición estructural. ¿Qué decide el motor y por qué el permiso no la supera?',
       'Aplicar «la denegación prevalece».',
-      'La lectura cumple lo que pide un permiso, pero además aplica una regla de denegación. La política tiene un orden de precedencia.',
-      'Abra {{v:m03}} y compare las reglas que apuntan a la solicitud en la política.',
-      `El motor decidió «${E.m03.decision.label}» (razones: ${codes(E.m03)}). La política ${E.m03.request.policyVersion} ordena ${P1.levels.map((l) => l.label).join(', ')}: la denegación se evalúa antes de cualquier permiso.`,
+      'La publicación cumple lo que pide un permiso, pero además aplica una prohibición estructural. La política tiene un orden de precedencia.',
+      'Abra {{v:m12}} y compare las reglas que apuntan a la solicitud en la política.',
+      `El motor decidió «${E.m12.decision.label}» (razones: ${codes(E.m12)}). La política ${E.m12.request.policyVersion} ordena ${P1.levels.map((l) => l.label).join(', ')}: la prohibición estructural (aquí D-GOLD-RESTRINGIDO) y las denegaciones se evalúan antes de cualquier permiso.`,
       'Cuando una denegación y un permiso aplican, gana la denegación. Es una decisión de seguridad por diseño.',
       ['Creer que el permiso más específico gana.', 'Creer que el orden de las reglas es irrelevante.'],
       [...REQUEST_EVIDENCE, 'perm:policy'],
       [...ENGINE_REVEALS, 'perm:outcome'],
-      ['rule-deny', 'DENY']),
+      ['structural-deny', 'DENY']),
     q('q5-2', 5, 'En {{v:m04}} no aplica ninguna regla de permiso. ¿Qué decide el motor y con qué razón?',
       'Reconocer la denegación por defecto.',
       'Ninguna regla de la política concede esta lectura. La política necesita una regla de cierre para el caso en que nadie concede.',

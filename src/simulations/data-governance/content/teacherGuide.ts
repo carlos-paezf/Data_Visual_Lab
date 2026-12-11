@@ -4,7 +4,7 @@ import type { TeacherGuide } from './chapters/common';
 export const GENERAL_NOTES: readonly string[] = [
   'Todo lo que se ve sale de una ejecución del motor de políticas: la interfaz lee la ejecución congelada y no recalcula nada.',
   'Las políticas, los usuarios y los datos son sintéticos y ficticios. El simulador no certifica, no afirma cumplimiento legal y no ofrece seguridad real.',
-  'Gobernanza decide, gestión ejecuta: las fases de objetivo, condición y combinación son de gobernanza; las de obligaciones y entrega, de gestión.',
+  'La gobernanza define, aprueba, versiona y responde por la política; el motor (PDP) y el punto de aplicación (PEP) son gestión. Las fases de objetivo, condición y combinación son la decisión; las de obligaciones y entrega, la aplicación.',
   'Los estados de tres valores se muestran siempre con un símbolo y un texto, nunca solo con color.',
   'Evaluación: el candado oculta la decisión, las razones, las obligaciones y lo entregado de las solicitudes preguntadas; la solicitud, la política y los datos siguen visibles. Es un control de aula, no de seguridad.',
   'Los 16 capítulos siguen el orden de la especificación; el 16 es el laboratorio, donde la predicción del estudiante se contrasta con el motor y con un oráculo independiente.',

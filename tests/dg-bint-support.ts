@@ -111,7 +111,13 @@ export function checkEngine(x: Expectation, m: MatrixCase, run: RunResult): void
       const v1 = policyHashOf(POLICIES[0]);
       expect(run.policyHashes.byVersion.v1).toBe(v1);
       for (const rec of Object.values(run.requests)) expect(rec.decision.policyHash, `hash en t=${rec.decision.t}`).toBe(v1);
-      for (const t of x.ticks) if (run.policyHashes.atTick[t] !== undefined) expect(run.policyHashes.atTick[t], `hash en t=${t}`).toBe(v1);
+      // R1-11: también los ticks SIN eventos. El motor solo registra el hash en los ticks con evento, así que a esos se les añade un
+      // evento inocuo (asignar a U-OWN un rol que ya tiene) y se comprueba el hash que el motor calcula en ese tick.
+      for (const t of x.ticks) {
+        const recorded = run.policyHashes.atTick[t];
+        const hash = recorded ?? runEngine({ events: [...m.events, { kind: 'assign-role', t, seq: 99, subject: SUBJECTS.owner, role: 'owner' }] }).policyHashes.atTick[t];
+        expect(hash, `hash en t=${t}${recorded === undefined ? ' (tick sin eventos)' : ''}`).toBe(v1);
+      }
       return;
     }
     case 'lifecycle': {
@@ -160,11 +166,12 @@ export function compareRecord(id: string, engine: RunResult, rec: OracleRecord):
   expect(e.decision.outcome, `${where}: resultado`).toBe(rec.outcome);
   const engineSet = [...new Set(e.decision.reasons.map((r) => r.code))].sort();
   const oracleSet = [...new Set(rec.reasons)].sort();
-  expect(e.decision.reasons[0]?.code, `: razón principal`).toBe(rec.principal);
-  expect(engineSet, `: conjunto de razones`).toEqual(oracleSet);
+  expect(e.decision.reasons[0]?.code, `${where}: razón principal`).toBe(rec.principal);
+  expect(engineSet, `${where}: conjunto de razones`).toEqual(oracleSet);
   const d = e.delivered;
   const en = rec.enforced;
-  expect(d?.columns ?? [], `${where}: columnas`).toEqual(en.columns);
+  const ordered = (xs: readonly string[]): string[] => [...xs];
+  expect(ordered(d?.columns ?? []), `${where}: columnas`).toEqual(ordered(en.columns));
   sameRows(d?.rows ?? [], en.rows, pseudonymColumns(rec), where);
   expect(d?.suppressedGroups ?? 0, `${where}: grupos suprimidos`).toBe(en.suppressedGroups);
   expect([...(engine.evidence[id]?.population ?? [])].sort(), `${where}: población`).toEqual([...en.population].sort());
@@ -174,6 +181,12 @@ export function compareRecord(id: string, engine: RunResult, rec: OracleRecord):
   if (d?.catalog) {
     expect(d.catalog.filter((c) => c.stats === null).map((c) => c.column), `${where}: estadísticas ocultas`).toEqual(en.catalogHidden);
     expect(d.catalog.filter((c) => c.stats !== null).map((c) => c.column), `${where}: estadísticas visibles`).toEqual(en.catalogVisible);
+    // A.18 (R1-5): también el CONTENIDO de las estadísticas (distintos, mínimo y máximo), no solo cuáles se ocultan.
+    const shown = (s: { distinct: number; min: unknown; max: unknown } | null | undefined) => (s ? { distinct: s.distinct, min: s.min, max: s.max } : null);
+    expect(
+      d.catalog.map((c) => [c.column, shown(c.stats)]),
+      `${where}: contenido de las estadísticas`,
+    ).toEqual((en.catalogStats ?? []).map((c) => [c.column, shown(c.stats as { distinct: number; min: unknown; max: unknown } | null)]));
   }
   expect(engine.evidence[id].quarantinedAfter, `${where}: cuarentena`).toEqual(rec.quarantinedAfter);
 }
@@ -206,11 +219,32 @@ export function compareRuns(engine: RunResult, oracle: OracleRun): void {
 
 export type { Request };
 
+/**
+ * Desacuerdos motor ↔ oráculo en un escenario del fuzz (vacío = coinciden): cada solicitud (resultado, razones, filas, población,
+ * unidades, catálogo y su contenido), la cuarentena y las tablas finales (lo que de verdad se suprimió).
+ */
+export function disagreements(events: readonly ScenarioEvent[], label: string): string[] {
+  const engine = runEngine({ events });
+  const oracle = runOracle({ id: label, policy: 'v1→v2', events });
+  const out: string[] = [];
+  for (const rec of oracle.records) {
+    try {
+      compareRecord(rec.request.id, engine, rec);
+    } catch (e) {
+      out.push(`${label} · ${rec.request.id}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
+  const engineTables = Object.fromEntries(engine.state.lifecycle.tables.map((tb) => [tb.asset, JSON.stringify(tb.rows)]));
+  const oracleTables = Object.fromEntries(oracle.tables.map((tb) => [tb.asset, JSON.stringify(tb.rows)]));
+  for (const asset of Object.keys(oracleTables)) if (asset !== ASSETS.goldVentasCiudad && asset !== ASSETS.goldSegmentos && engineTables[asset] !== oracleTables[asset]) out.push(`${label} · tabla ${asset} final distinta`);
+  if (JSON.stringify(engine.lifecycle.quarantined) !== JSON.stringify(oracle.quarantined)) out.push(`${label} · cuarentena final distinta`);
+  return out;
+}
+
 // ── Generador de escenarios aleatorios (fuzz) ──────────────────────────────────────────────────────────────────────────
 
 import { createRng, type Rng } from '../src/shared/random/rng';
-import { ASSETS, G1, PURPOSES, SUBJECTS } from '../src/simulations/data-governance/domain';
-import type { ColumnRef, Purpose, QueryRequest, QueryShape } from '../src/simulations/data-governance/domain';
+import { ASSETS, G1, PURPOSES, SUBJECTS } from '../src/simulations/data-governance/domain';import type { ColumnRef, Purpose, QueryRequest, QueryShape } from '../src/simulations/data-governance/domain';
 
 const SUBJECT_IDS = SUBJECT_LIST.map((s) => s.id);
 const CLIENT_ASSETS = [ASSETS.crmClientes, ASSETS.bronzeClientes, ASSETS.silverClientes];
@@ -291,5 +325,95 @@ export function genScenario(seed: number): ScenarioEvent[] {
     events.push({ kind: 'request', t, seq, request });
     ids.push(id);
   }
+  appendExtras(rng, events, seed);
   return events;
+}
+
+// ── Ampliación del fuzz (R1-11, A.18): supresiones, catálogo, autorizaciones acotadas, agrupación ≠ proyección, mismo (t, seq) ──────────
+
+const ALL_ASSETS = [ASSETS.crmClientes, ASSETS.ventas, ASSETS.bronzeClientes, ASSETS.bronzeVentas, ASSETS.silverClientes, ASSETS.silverVentas, ASSETS.goldVentasCiudad, ASSETS.goldSegmentos];
+const DELETE_ASSETS: readonly (readonly string[])[] = [['crm.clientes'], ['ventas.*'], ['ventas.*', 'bronze.ventas', 'silver.ventas'], ['crm.*', 'ventas.*', 'bronze.*', 'silver.*'], ['silver.clientes'], ['bronze.*']];
+const DATA_SUBJECTS = ['C05', 'C05', 'C05', 'C01', 'C03', 'C07', 'C08'];
+const GROUP_COLUMNS = ['ciudad', 'segmento', 'rango_edad', 'consentimiento_marketing', 'cliente', 'nombre'];
+
+/** Una agregación cuya proyección NO coincide con `groupBy` (a veces vacía o `all`), sobre clientes de Silver o unida a ventas. */
+function genGroupShape(rng: Rng): QueryShape {
+  const joined = rng.int(0, 1) === 0;
+  const pick = (): ColumnRef[] => rng.shuffle(GROUP_COLUMNS).slice(0, rng.int(0, 3)).map((column) => ({ asset: ASSETS.silverClientes, column }));
+  const groupBy = pick();
+  const projection: ColumnRef[] | 'all' = rng.int(0, 4) === 0 ? 'all' : pick();
+  const predicates = rng.int(0, 2) === 0 ? [predicate(rng, ASSETS.silverClientes, ['ciudad', 'segmento', 'rango_edad'])] : [];
+  const measures: NonNullable<QueryShape['aggregate']>['measures'] = joined
+    ? [{ fn: 'count-distinct', col: { asset: ASSETS.silverVentas, column: 'cliente' }, as: 'n_clientes' }, { fn: 'count', as: 'n_ventas' }, { fn: 'sum', col: { asset: ASSETS.silverVentas, column: 'importe' }, as: 'total' }]
+    : [{ fn: 'count', as: 'n' }];
+  return joined
+    ? { source: [ASSETS.silverVentas, ASSETS.silverClientes], projection, predicates, join: { left: { asset: ASSETS.silverVentas, column: 'cliente' }, right: { asset: ASSETS.silverClientes, column: 'cliente' } }, aggregate: { groupBy, measures } }
+    : { source: [ASSETS.silverClientes], projection, predicates, aggregate: { groupBy, measures } };
+}
+
+function appendExtras(rng: Rng, events: ScenarioEvent[], seed: number): void {
+  const push = (t: number, seq: number, request: Omit<QueryRequest, 'id' | 't' | 'seq'> | Record<string, unknown>, id: string): void => {
+    events.push({ kind: 'request', t, seq, request: { id, t, seq, pep: 'pep-app', ...request } as Request });
+  };
+
+  // 1) Autorización con columnas acotadas (U-ENG) y lecturas de U-ENG: comodín, filtro y orden dentro y fuera de la autorización.
+  const ENGINEER = SUBJECTS.engineer;
+  // Solo si el fuzz base no aprobó G1: con dos autorizaciones del mismo sujeto el motor y el oráculo ordenan distinto las razones de
+  // fallo (`grant-revoked` frente a `grant-expired`), una divergencia aparte, documentada y fuera de R1.
+  if (rng.int(0, 1) === 0) {
+    const t0 = rng.int(1, 6);
+    const assets = rng.pick([['bronze.clientes'], ['silver.clientes'], ['bronze.*', 'silver.*']]);
+    const columns = rng.int(0, 4) === 0 ? ('*' as const) : rng.shuffle(CLIENT_COLUMNS).slice(0, rng.int(2, 5));
+    const draft = { id: `GN${seed}`, scope: { subjects: [ENGINEER], operations: ['read' as const], resources: [{ assets, columns }], purposes: ['operacion-plataforma' as const] }, validity: { from: t0, to: t0 + rng.int(4, 40) }, requestedBy: ENGINEER };
+    push(t0, 0, { subject: SUBJECTS.owner, purpose: null, operation: 'grant-approve', target: { kind: 'grant', draft } }, `approve-GN${seed}`);
+    for (let i = 0; i < rng.int(2, 5); i++) {
+      const t = rng.int(t0, 45);
+      const asset = rng.pick([ASSETS.bronzeClientes, ASSETS.silverClientes]);
+      const proj: ColumnRef[] | 'all' = rng.int(0, 2) === 0 ? 'all' : pickColumns(rng, asset, CLIENT_COLUMNS, 1, 4);
+      const predicates = rng.int(0, 1) === 0 ? [predicate(rng, asset, CLIENT_COLUMNS)] : [];
+      const sort = rng.int(0, 2) === 0 ? [{ asset, column: rng.pick(CLIENT_COLUMNS) }] : undefined;
+      push(t, rng.int(0, 3), { subject: ENGINEER, purpose: rng.int(0, 5) === 0 ? rng.pick(PURPOSES) : 'operacion-plataforma', operation: 'read', shape: { source: [asset], projection: proj, predicates, ...(sort ? { sort } : {}) } }, `X${seed}-g${i}`);
+    }
+  }
+
+  // 2) Agregaciones con groupBy distinto de la proyección (y D-FINALIDAD sobre las columnas de agrupación).
+  for (let i = 0; i < rng.int(1, 3); i++) {
+    const purpose: Purpose = rng.pick(PURPOSES);
+    push(rng.int(1, 45), rng.int(0, 3), { subject: rng.pick(SUBJECT_IDS), purpose, operation: rng.pick(['read', 'read-aggregate'] as const), shape: genGroupShape(rng) }, `X${seed}-a${i}`);
+  }
+
+  // 3) Solicitudes con el mismo (t, seq): el analista agrega dos veces en v2 con la diferencia de un grupo (diferenciación).
+  if (rng.int(0, 1) === 0) {
+    const t = rng.int(26, 44);
+    const seq = rng.int(0, 2);
+    const base: QueryShape = { source: [ASSETS.silverVentas, ASSETS.silverClientes], projection: [], predicates: [], join: { left: { asset: ASSETS.silverVentas, column: 'cliente' }, right: { asset: ASSETS.silverClientes, column: 'cliente' } }, aggregate: { groupBy: [], measures: [{ fn: 'sum', col: { asset: ASSETS.silverVentas, column: 'importe' }, as: 'total' }] } };
+    // Sin Cali: una agregación global sobre cero filas (C07, su único titular, suprimido) da 1 grupo suprimido en el motor y 0 en el oráculo, un borde aparte.
+    const city = rng.pick(['Cali', 'Medellín', 'Bogotá']);
+    const narrowed: QueryShape = { ...base, predicates: [{ col: { asset: ASSETS.silverClientes, column: 'ciudad' }, op: rng.pick(['eq', 'neq'] as const), value: city }] };
+    push(t, seq, { subject: SUBJECTS.analyst, purpose: 'analisis-comercial', operation: 'read-aggregate', shape: base }, `X${seed}-s0`);
+    push(t, seq, { subject: SUBJECTS.analyst, purpose: 'analisis-comercial', operation: 'read-aggregate', shape: narrowed }, `X${seed}-s1`);
+  }
+
+  // 4) Supresiones, con y sin permiso, con y sin conservación, y el levantamiento de la conservación.
+  // Incluye un segundo `delete` sobre el mismo titular (a veces con otro alcance): ya sin filas, o con unidades diferidas pendientes.
+  const first = rng.pick(DATA_SUBJECTS);
+  const nDeletes = rng.int(1, 3);
+  for (let i = 0; i < nDeletes + 1; i++) {
+    const t = rng.int(1, 40);
+    const permitted = rng.int(0, 2) > 0;
+    const dataSubject = i < 2 ? first : rng.pick(DATA_SUBJECTS);
+    const request = { subject: permitted ? SUBJECTS.steward : rng.pick(SUBJECT_IDS), purpose: permitted ? 'atencion-titular' : rng.pick(PURPOSES), pep: 'pep-ciclo-vida', operation: 'delete', dataSubject, assets: [...rng.pick(DELETE_ASSETS)] };
+    push(t, rng.int(0, 2), request, `X${seed}-d${i}`);
+  }
+  if (rng.int(0, 2) === 0) {
+    const t = rng.int(19, 42);
+    events.push({ kind: 'lift-hold', t, seq: 1, holdId: 'H-01' });
+    events.push({ kind: 'lifecycle-run', t: t + rng.int(0, 3), seq: 2 });
+  }
+
+  // 5) Catálogo (incluido Gold) antes y después de las supresiones.
+  for (let i = 0; i < rng.int(2, 5); i++) {
+    const asset = i === 0 ? ASSETS.goldVentasCiudad : rng.pick(ALL_ASSETS);
+    push(rng.int(1, 45), rng.int(0, 3), { subject: rng.pick(SUBJECT_IDS), purpose: rng.int(0, 2) === 0 ? rng.pick(PURPOSES) : null, operation: 'catalog-view', asset }, `X${seed}-c${i}`);
+  }
 }

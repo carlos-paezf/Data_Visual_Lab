@@ -6,6 +6,7 @@ import { useReducedMotion } from '../../../shared/ui/motion';
 import { CHAPTERS } from '../content/chapters';
 import { modes, playback, useDg } from '../state/store';
 import { describe, type DgView } from '../state/view';
+import { resolveStage } from './Stage';
 
 /** Detalle de la fase junto a la línea de progreso: alto máximo y desplazamiento propio; enfocable solo cuando desborda. */
 function ProgressDetail({ text }: { text: string }) {
@@ -31,6 +32,7 @@ export function Controls({ view, mode, hidden, questions }: { view: DgView; mode
   const motion = useDg((s) => s.motion);
   const reducedMotion = useReducedMotion(motion);
   const set = useDg((s) => s.set);
+  const stage = resolveStage(view.chapter.stages, useDg((s) => s.stage));
   const setChapter = useDg((s) => s.setChapter);
   const index = CHAPTERS.findIndex((c) => c.id === view.chapter.id);
   const toggles: ToggleSpec[] = [
@@ -46,7 +48,7 @@ export function Controls({ view, mode, hidden, questions }: { view: DgView; mode
         onNext: () => setChapter(CHAPTERS[Math.min(CHAPTERS.length - 1, index + 1)].id),
       }}
       transportLabels={{ stepBack: 'Fase anterior', stepForward: 'Siguiente fase', restart: 'Volver al inicio de la solicitud' }}
-      timeline={{ ariaLabel: 'Progreso de la solicitud por fase', detail: <ProgressDetail text={describe(view, hidden)} /> }}
+      timeline={{ ariaLabel: 'Progreso de la solicitud por fase', detail: <ProgressDetail text={describe(view, hidden, stage)} /> }}
       modes={{
         available: modes.modes, state: mode, unlockAnswers: modes.unlockAnswers,
         questions, onShowQuestion: (id) => set({ question: { id, revealed: false } }),

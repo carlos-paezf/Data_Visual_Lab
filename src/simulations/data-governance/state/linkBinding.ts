@@ -6,6 +6,8 @@ import { modes, useDg } from './store';
 /** Enlace profundo: lee y escribe el almacén solo con sus acciones públicas (las mismas que la interfaz). */
 export const linkBinding: DeepLinkBinding = {
   manifest: linkManifest,
+  // Con el candado (o entrando en evaluación en el mismo enlace) la variante no se fija: su identificador nombra la respuesta (A.18, R2-M1).
+  hideVariantWhenLocked: true,
   read: () => {
     const s = useDg.getState();
     const m = modes.getState();

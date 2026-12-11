@@ -85,9 +85,10 @@ export function buildProfile(req: Request, subject: Subject, ctx: DecisionContex
       const rc = requestedColumns(req.shape, ctx.assets);
       let exposed: readonly ColumnRef[] = rc.columns;
       let wildcard = rc.wildcard;
-      // En una agregación con comodín, lo que se expone es la agrupación (las medidas no exponen valores de fila).
-      if (req.shape.aggregate && wildcard) {
-        exposed = req.shape.aggregate.groupBy;
+      // A.18 (R1-2): en una agregación la exposición es la proyección MÁS la agrupación (las medidas no exponen valores de fila).
+      // Con comodín solo cuenta la agrupación. Las columnas de `groupBy` son explícitas para D-FINALIDAD y `project-only`.
+      if (req.shape.aggregate) {
+        exposed = wildcard ? req.shape.aggregate.groupBy : [...rc.columns, ...req.shape.aggregate.groupBy];
         wildcard = false;
       }
       const explicit = dedupeRefs([...(wildcard ? [] : exposed), ...measuredColumns(req.shape)]);

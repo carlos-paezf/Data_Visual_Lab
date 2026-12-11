@@ -32,9 +32,9 @@ export const ch01: ChapterModule = {
   script: CH1_SCRIPT,
   chapter: {
     id: 1, title: 'Fundamentos de gobernanza', opens: 'end',
-    objective: 'Separar la decisión (gobernanza: qué política aplica y qué se decide) de la ejecución (gestión: qué hace el punto de aplicación antes de entregar), siguiendo una solicitud de datos desde que llega hasta la evidencia que deja.',
+    objective: 'Separar la gobernanza (quién define, aprueba, versiona y responde por la política) de la gestión (el motor que decide aplicando esa política y el punto de aplicación que ejecuta lo exigido), siguiendo una solicitud de datos desde que llega hasta la evidencia que deja.',
     guide: '¿Quién decidió lo que recibió el analista y quién hizo que lo recibiera así?',
-    intro: 'La gobernanza no es una lista de reglas: es una cadena que se puede verificar. Una persona pide un dato con una finalidad; el motor de políticas busca qué políticas apuntan a esa solicitud, evalúa sus condiciones con tres valores (verdadera, falsa, indeterminada) y combina el resultado en una decisión. Hasta aquí decide la gobernanza. Después, el punto de aplicación ejecuta lo que la política exigió antes de entregar, y el registro de auditoría deja la evidencia. Todo lo que ve en pantalla sale de una ejecución del motor. Avance fase a fase, o retroceda al inicio, y compare las cuatro solicitudes. Las políticas del simulador son ficticias.',
+    intro: 'La gobernanza no es una lista de reglas: es una cadena que se puede verificar. Una persona pide un dato con una finalidad; el motor de políticas busca qué políticas apuntan a esa solicitud, evalúa sus condiciones con tres valores (verdadera, falsa, indeterminada) y combina el resultado en una decisión. Ese motor (el punto de decisión) es gestión: aplica una política que la gobernanza definió, aprobó y versionó, y de la que responde. Después, el punto de aplicación ejecuta lo que la política exigió antes de entregar (otra tarea de gestión), y el registro de auditoría deja la evidencia. Todo lo que ve en pantalla sale de una ejecución del motor. Avance fase a fase, o retroceda al inicio, y compare las cuatro solicitudes. Las políticas del simulador son ficticias.',
     prerequisite: 'Idea general de las capas Bronze, Silver y Gold (Medallion), de la adecuación de un dato a su propósito (Data Quality) y de la procedencia de un dato (Data Lineage); aquí solo se citan.',
     variants: CH1_VARIANTS,
     stages: ['engine'],
@@ -45,7 +45,7 @@ export const ch01: ChapterModule = {
       const execution = m.obligations.length > 0
         ? `El punto de aplicación ejecutó ${plural(m.obligations.length, 'obligación', 'obligaciones')} antes de entregar (${list(m.obligations.map((o) => o.text))}) y entregó ${plural(m.delivery.rowCount, 'fila', 'filas')}.`
         : m.delivery.delivered ? 'No había obligaciones que ejecutar: el punto de aplicación entregó el resultado.' : 'No había nada que ejecutar: el punto de aplicación no entregó ningún dato.';
-      return `${m.request.id}: ${policies}; la gobernanza decidió «${m.decision.label}» (razón principal: ${principal(m)}). ${execution} El registro ${m.evidence.id} deja la evidencia. La política decide, el punto de aplicación ejecuta y el registro permite comprobar las dos cosas.`;
+      return `${m.request.id}: ${policies}; el motor, aplicando la política vigente, decidió «${m.decision.label}» (razón principal: ${principal(m)}). ${execution} El registro ${m.evidence.id} deja la evidencia. La gobernanza define la política, la gestión la aplica (decisión y aplicación) y el registro permite comprobar las dos cosas.`;
     },
     limitations: [
       'La cadena de este capítulo es de una sola solicitud: las demás vistas (roles, catálogo, comparador, auditoría, indicadores) llegan en los capítulos siguientes.',
@@ -55,10 +55,10 @@ export const ch01: ChapterModule = {
     ],
     notes: [
       'Antes de abrir M01, pida predecir si el analista recibe el agregado completo.',
-      'M01: recorra las seis fases y marque en voz alta el paso de la gobernanza (decide) a la gestión (ejecuta).',
+      'M01: recorra las seis fases y marque en voz alta el paso de la decisión del motor a la aplicación por el punto de aplicación; ambas son gestión de una política que la gobernanza definió.',
       'M02: la misma persona y la misma consulta con otra finalidad. Pregunte qué cambió en la solicitud antes de mirar la política.',
       'M21: una condición indeterminada no es una condición falsa; ambas dejan sin acceso, por razones distintas.',
-      'Cierre: la gobernanza decide, la gestión ejecuta y la evidencia permite comprobarlo.',
+      'Cierre: la gobernanza define y responde por la política, la gestión la aplica y la evidencia permite comprobarlo.',
     ],
   },
   guide: {
@@ -66,7 +66,7 @@ export const ch01: ChapterModule = {
     prepare: ['Abra el capítulo en modo Exploración: la cadena aparece completa. Use «Volver al inicio» para recorrerla fase a fase.', 'Tenga presente que las políticas del simulador son ficticias y los datos, sintéticos.'],
     steps: [
       'Pregunta inicial: «si un analista pide ventas por ciudad, ¿quién decide que las reciba y quién las prepara?». Deje que el grupo la responda antes de abrir la cadena.',
-      'Recorra M01 fase a fase. Las tres primeras fases son de gobernanza (decide) y las dos siguientes de gestión (ejecuta); la última deja la evidencia.',
+      'Recorra M01 fase a fase. Las primeras fases son la decisión (el motor aplica la política) y las dos siguientes la aplicación (el punto de aplicación ejecuta la obligación); la última deja la evidencia. La gobernanza no aparece en la ejecución: está en la política que se aplica.',
       'Cambie a M02: misma persona y misma consulta, otra finalidad. Pida predecir la decisión y luego compare.',
       'Cierre con M21 (condición indeterminada) y M03 (denegación expresa): en ambas la política protege aunque nadie ejecute nada.',
     ],
@@ -76,11 +76,11 @@ export const ch01: ChapterModule = {
   },
   questions: [
     q('q1-1', 1, 'En {{v:m01}}, ¿qué decidió la política y qué ejecutó el punto de aplicación antes de entregar?',
-      'Separar la decisión (gobernanza) de la ejecución (gestión) en una misma solicitud.',
-      'Un analista comercial pide el agregado de ventas por ciudad declarando su finalidad. Entre la solicitud y el resultado hay dos papeles distintos: quien decide y quien ejecuta.',
-      'Abra {{v:m01}} y recorra las fases: las tres primeras son de gobernanza y la cuarta y la quinta, de gestión. Anote qué produce cada una.',
+      'Separar la decisión del motor de la aplicación de la obligación en una misma solicitud, ambas como gestión de una política definida por la gobernanza.',
+      'Un analista comercial pide el agregado de ventas por ciudad declarando su finalidad. Entre la solicitud y el resultado hay dos papeles distintos: el motor que decide y el punto de aplicación que ejecuta.',
+      'Abra {{v:m01}} y recorra las fases: las primeras son la decisión y la cuarta y la quinta, la aplicación. Anote qué produce cada una.',
       `La política decidió «${M.m01.decision.label}» (razón principal: ${principal(M.m01)}) y declaró ${plural(M.m01.obligations.length, 'obligación', 'obligaciones')}: ${obligationList(M.m01)}. El punto de aplicación ejecutó ${effectList(M.m01)} y entregó ${plural(M.m01.delivery.rowCount, 'fila', 'filas')}; ${plural(M.m01.delivery.suppressedGroups, 'grupo no llegó', 'grupos no llegaron')} al resultado. Quien decide no es quien ejecuta.`,
-      'La gobernanza fija la regla y la gestión la cumple. Una política sin un punto de aplicación que la ejecute no protege nada, y un punto de aplicación sin política no sabe qué proteger.',
+      'La gobernanza define, aprueba y versiona la regla, y responde por ella; la gestión (el motor y el punto de aplicación) la cumple. Una política sin un punto de aplicación que la ejecute no protege nada, y un punto de aplicación sin política no sabe qué proteger.',
       ['Creer que la política «filtra» los datos: solo decide y declara la obligación; la aplica el punto de aplicación.', 'Creer que permitir significa entregar todo lo pedido.'],
       ['request:card', 'request:policies'],
       ['card:decision', 'card:reasons', 'card:obligations', 'engine:combine', 'engine:obligations', 'engine:delivery', 'audit:record', ...NARRATIVE_KEYS],

@@ -13,7 +13,7 @@ const KIND_LABEL: Readonly<Record<TemporalRow['kind'], string>> = { autorizacion
 function StateGrid({ model }: { model: GrantsModel }) {
   const nav = useGridNav();
   return (
-    <div className="dg-table-wrap" role="region" aria-label="Estado por tick" tabIndex={0}>
+    <div className="dg-table-wrap" role="region" aria-label="Estado por tick" tabIndex={-1}>
       <table className="dg-table dg-gr-grid" role="grid" aria-label="Estado de cada autorización y excepción en cada tick" data-testid="grants-states" ref={nav.ref} onKeyDown={nav.onKeyDown}>
         <thead><tr><th scope="col">Autorización o excepción</th>{model.ticks.map((t) => <th key={t} scope="col">t = {fmtInt(t)}</th>)}</tr></thead>
         <tbody>

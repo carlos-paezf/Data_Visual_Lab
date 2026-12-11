@@ -27,7 +27,7 @@ const execAt = (m: LifecycleModel): number | null => { const e = m.timeline.find
 export const ch10: ChapterModule = {
   script: CH10_SCRIPT,
   chapter: {
-    id: 10, title: 'Ciclo de vida del dato', opens: 'end',
+    id: 10, title: 'Ciclo de vida y retención', opens: 'end',
     objective: 'Seguir una supresión desde que se pide hasta que se completa: qué se ejecuta, qué se aplaza por una conservación justificada, quién queda en cuarentena y cómo se detectan las dos formas de fallar.',
     guide: '¿Cuándo se suprime de verdad un dato, y qué lo detiene?',
     intro: 'Suprimir no es un solo acto. La solicitud de un titular se divide en unidades (contacto, resto y fila) y cada una se ejecuta, se difiere o se programa. Una conservación justificada frena la supresión de lo que cubre, y el titular queda en cuarentena para no alimentar análisis mientras tanto. Cuando la conservación se levanta, el ciclo de vida completa lo diferido. Dos incidentes enseñan lo que sale mal: dejar vencer un plazo de retención (incidente 7) y suprimir lo que una conservación obligaba a conservar (incidente 8). Un detector los encuentra en la ejecución. Las políticas del simulador son ficticias.',
@@ -38,11 +38,11 @@ export const ch10: ChapterModule = {
     conclusion: ({ variant }) => {
       const m = LC(variant.id);
       if (variant.id === 'inc7') {
-        return `Con el plazo de retención de ${fmtInt(m.retention.ticksAfterExit)} ticks, ${plural(m.overdue.length, 'registro quedó', 'registros quedaron')} fuera de retención (${list(m.overdue.map((o) => `${o.dataSubject} en ${o.asset}`))}) con ${plural(m.overdue[0]?.overdueBy ?? 0, 'tick', 'ticks')} de retraso. El detector lo marca; evitarlo exige ejecutar el ciclo de vida a tiempo.`;
+        return `Con el plazo de retención de ${plural(m.retention.ticksAfterExit, 'instante', 'instantes')}, ${plural(m.overdue.length, 'registro quedó', 'registros quedaron')} fuera de retención (${list(m.overdue.map((o) => `${o.dataSubject} en ${o.asset}`))}) con ${plural(m.overdue[0]?.overdueBy ?? 0, 'instante', 'instantes')} de retraso. El detector lo marca; evitarlo exige ejecutar el ciclo de vida a tiempo.`;
       }
       if (variant.id === 'inc8') {
         const c = m.contradictions[0];
-        return `${plural(m.contradictions.length, 'unidad se suprimió', 'unidades se suprimieron')} ignorando una conservación${c && c.kind === 'suppressed-and-held' ? ` (${c.holdId}, ejecutada en t = ${fmtInt(c.executedAt)})` : ''}. El detector de contradicciones lo encuentra; recuperar lo suprimido es otra historia, porque no se puede deshacer.`;
+        return `${plural(m.contradictions.length, 'unidad se suprimió', 'unidades se suprimieron')} ignorando una conservación${c && c.kind === 'suppressed-and-held' ? ` (${c.holdId}, ejecutada en t = ${fmtInt(c.executedAt)})` : ''}. El detector de contradicciones lo encuentra; la recuperación consiste en restaurar lo suprimido desde la copia de conservación.`;
       }
       return `M14: ${plural(m.counts.executed, 'unidad', 'unidades')} ejecutadas (la primera, en t = ${execAt(m) ?? '—'}), ${m.holds[0] ? `con la conservación ${m.holds[0].id} levantada en t = ${m.holds[0].liftedAt ?? '—'}` : 'sin conservaciones'}. El titular pasó por cuarentena y, al levantarse la conservación, el ciclo de vida completó la supresión. Nada se suprimió de forma indebida.`;
     },
@@ -79,7 +79,7 @@ export const ch10: ChapterModule = {
       'Ver que una conservación justificada divide la supresión en unidades.',
       'La solicitud pide suprimir todos los datos del titular. Una conservación cubre parte de ellos.',
       'Abra {{v:m14}} y recorra, en «Ciclo de vida», la matriz de unidades de un instante al siguiente.',
-      `En el primer instante se ejecutan ${plural(LC('m14').units.filter((u) => u.at[LC('m14').ticks[0]] === 'ejecutada').length, 'unidad', 'unidades')} y se difieren ${plural(LC('m14').units.filter((u) => u.at[LC('m14').ticks[0]] === 'diferida').length, 'unidad', 'unidades')}, que la conservación ${LC('m14').holds[0]?.id ?? ''} frena. Al levantarse en t = ${fmtInt(LC('m14').holds[0]?.liftedAt ?? 0)}, el ciclo de vida ejecuta las ${fmtInt(LC('m14').units.filter((u) => u.status === 'ejecutada').length)} unidades.`,
+      `En el primer instante se ejecutan ${plural(LC('m14').units.filter((u) => u.at[LC('m14').ticks[0]] === 'ejecutada').length, 'unidad', 'unidades')} y se difieren ${plural(LC('m14').units.filter((u) => u.at[LC('m14').ticks[0]] === 'diferida').length, 'unidad', 'unidades')}, que la conservación ${LC('m14').holds[0]?.id ?? ''} frena. Al levantarse en t = ${fmtInt(LC('m14').holds[0]?.liftedAt ?? 0)}, el ciclo de vida ejecuta las ${fmtInt(LC('m14').units.filter((u) => u.at[LC('m14').ticks[0]] === 'diferida').length)} diferidas (${fmtInt(LC('m14').units.filter((u) => u.status === 'ejecutada').length)} en total).`,
       'Suprimir se divide en unidades. Lo que una conservación cubre se difiere hasta que ella se levante; lo demás se ejecuta.',
       ['Creer que la supresión es un solo acto.', 'Creer que una conservación cancela la supresión en lugar de aplazarla.'],
       EVIDENCE,
@@ -99,7 +99,7 @@ export const ch10: ChapterModule = {
       'Leer el detector del incidente 7.',
       'La regla de retención da un plazo después de la baja. El ciclo de vida se ejecuta un instante después de ese plazo.',
       'Abra {{v:inc7}} y lea, en «Ciclo de vida», el detector de retención.',
-      `${plural(LC('inc7').overdue.length, 'registro', 'registros')} (${list(LC('inc7').overdue.map((o) => `${o.dataSubject} en ${o.asset}`))}), con ${plural(LC('inc7').overdue[0]?.overdueBy ?? 0, 'tick', 'ticks')} de retraso. El detector marca ${fmtInt(LC('inc7').outOfRetention ?? 0)} registros fuera de retención.`,
+      `${plural(LC('inc7').overdue.length, 'registro', 'registros')} (${list(LC('inc7').overdue.map((o) => `${o.dataSubject} en ${o.asset}`))}), con ${plural(LC('inc7').overdue[0]?.overdueBy ?? 0, 'instante', 'instantes')} de retraso. El detector marca ${fmtInt(LC('inc7').outOfRetention ?? 0)} registros fuera de retención.`,
       'La retención es un plazo que corre desde la baja. Si el ciclo de vida se ejecuta después, los datos se conservaron más de lo debido, y eso también es un incidente.',
       ['Creer que conservar de más es inocuo.', 'Creer que el detector evita el retraso.'],
       EVIDENCE,
@@ -110,7 +110,7 @@ export const ch10: ChapterModule = {
       'La supresión se ejecutó en el primer instante, sobre todas las unidades del titular, aunque una conservación las cubría.',
       'Abra {{v:inc8}} y compare, en «Ciclo de vida», sus unidades con las de {{v:m14}}.',
       `${plural(LC('inc8').contradictions.length, 'contradicción', 'contradicciones')}: unidades suprimidas y conservadas a la vez (se ejecutaron en t = ${fmtInt(heldAt(LC('inc8')))}, ${plural(LC('inc8').timeline.filter((e) => e.ignoredHold).length, 'evento', 'eventos')} con la conservación ignorada). En M14 sano, ${plural(LC('m14').contradictions.length, 'contradicción', 'contradicciones')}.`,
-      'Una unidad no puede estar suprimida y conservada a la vez. El detector contrasta lo ejecutado con lo conservado, pero lo suprimido no se recupera.',
+      'Una unidad no puede estar suprimida y conservada a la vez. El detector contrasta lo ejecutado con lo conservado, pero no deshace la supresión: lo suprimido se recupera restaurándolo desde la copia de conservación.',
       ['Creer que el detector deshace la supresión.', 'Creer que basta con anotar la conservación sin respetarla.'],
       EVIDENCE,
       REVEALS,

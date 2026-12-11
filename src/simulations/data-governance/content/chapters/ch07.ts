@@ -9,7 +9,7 @@ export const CH7_VARIANTS: readonly Variant[] = [
   { id: 'm01', label: 'M01 · Finalidad compatible: permitida con obligación', scenario: 'ch7', request: 'M01',
     note: 'La solicitud de referencia: el analista pide el agregado con una finalidad que la política admite. Es el punto de comparación de las demás variantes.' },
   { id: 'm02', label: 'M02 · Misma persona, finalidad incompatible', scenario: 'ch7', request: 'M02',
-    note: 'Misma persona y mismo recurso que M01 con otra finalidad: enseña que una autorización sin finalidad compatible se deniega por defecto.' },
+    note: 'Misma persona y mismo recurso que M01 con otra finalidad: enseña que un permiso sin finalidad compatible se deniega por defecto.' },
   { id: 'm03', label: 'M03 · Finalidad no admitida por la columna', scenario: 'ch7', request: 'M03',
     note: 'La columna pedida solo admite ciertas finalidades: enseña que la finalidad se compara con la de cada columna, no solo con la del rol.' },
   { id: 'm13a', label: 'M13a · Excepción con alcance y vigencia', scenario: 'ch7', request: 'M13a',
@@ -29,13 +29,13 @@ const deviation = () => runScript(CH7_SCRIPT).findings.purposeDeviations[0];
 const exception = () => grantsModel(runScript(CH7_SCRIPT)).rows.find((r) => r.kind === 'excepcion');
 
 /** Lo que el candado oculta: resultado, razones y obligaciones en el motor, las decisiones de la línea temporal y el comparador. */
-const REVEALS = ['card:decision', 'card:reasons', 'card:obligations', 'engine:combine', 'engine:obligations', 'engine:delivery', 'audit:record', 'grants:evaluations', 'comparator:view', ...NARRATIVE_KEYS];
+const REVEALS = ['card:decision', 'card:reasons', 'card:obligations', 'engine:combine', 'engine:obligations', 'engine:delivery', 'audit:record', 'grants:scope', 'grants:evaluations', 'grants:states', 'comparator:view', ...NARRATIVE_KEYS];
 
 export const ch07: ChapterModule = {
   script: CH7_SCRIPT,
   chapter: {
     id: 7, title: 'Privacidad y finalidad', opens: 'end',
-    objective: 'Reconocer que la finalidad declarada es parte de la solicitud: una autorización sin finalidad compatible se deniega, y una finalidad decidida puede no ser la que luego se usa.',
+    objective: 'Reconocer que la finalidad declarada es parte de la solicitud: un permiso sin finalidad compatible se deniega, y una finalidad decidida puede no ser la que luego se usa.',
     guide: '¿Para qué se pidió el dato, y para qué se usó?',
     intro: 'Tener permiso sobre un dato no basta: el permiso es para un propósito. El motor compara la finalidad de la solicitud con la que admite cada política y cada columna; si ninguna coincide, deniega por defecto. Una excepción aprobada también tiene finalidad y vigencia, y no cambia la política. Y la finalidad decidida al pedir puede no ser la que se usa después: el incidente 3 lo muestra con una campaña que lee con un propósito y usa el dato con otro. Compare las cinco variantes. Las políticas del simulador son ficticias y no afirman cumplimiento de ninguna norma.',
     prerequisite: 'Capítulo 1: la cadena solicitud, decisión, obligación y evidencia.',
@@ -56,6 +56,7 @@ export const ch07: ChapterModule = {
     limitations: [
       'El simulador compara la finalidad declarada con la admitida; no verifica el uso real de los datos fuera de lo que registra el punto de aplicación.',
       'Las finalidades son una lista cerrada y ficticia. Una base legal real tiene matices que aquí no se modelan.',
+      'Analogía pedagógica; no implementa la ley. La Ley 1581 de 2012 (art. 4) recoge, en el literal b, el principio de finalidad (el tratamiento obedece a una finalidad legítima, informada al Titular) y, en el literal f, el de acceso y circulación restringida. Fuente: http://www.secretariasenado.gov.co/senado/basedoc/ley_1581_2012.html',
       FICTITIOUS_LIMIT,
       ENGINE_LIMIT,
       SYNTHETIC_LIMIT,
@@ -63,7 +64,7 @@ export const ch07: ChapterModule = {
     notes: [
       'Antes de abrir M02, pida predecir qué cambia respecto de M01 si es la misma persona.',
       'M03: la finalidad se compara también con la de cada columna. Pregunte qué columna lo impide.',
-      'M13a: una excepción no es una política nueva. Marque su alcance, su finalidad y su vigencia en la vista de autorizaciones.',
+      'M13a: una excepción no es una política nueva. Marque su alcance, su finalidad y su vigencia en la vista de concesiones de acceso («Autorizaciones»).',
       'Incidente 3: la decisión fue correcta y el uso no. Pregunte qué control lo habría detectado.',
     ],
   },
@@ -83,22 +84,22 @@ export const ch07: ChapterModule = {
   },
   questions: [
     q('q7-1', 7, '¿Por qué {{v:m02}} se deniega si lo pide la misma persona que en {{v:m01}} y sobre el mismo recurso?',
-      'Reconocer que una autorización sin finalidad compatible se deniega.',
+      'Reconocer que un permiso sin finalidad compatible se deniega.',
       'Dos solicitudes de la misma persona sobre el mismo recurso reciben decisiones opuestas. Cambia un solo dato de la solicitud.',
       'Abra {{v:m02}} y compare su tarjeta de solicitud con la de {{v:m01}}; después mire qué políticas apuntan a cada una.',
-      `Cambió la finalidad (${M.m02.request.purpose}, frente a ${M.m01.request.purpose}). ${M.m02.targeted.length === 0 ? `Ninguna de las ${M.m02.totalPolicies} políticas` : 'Ninguna política'} admite esa finalidad para ese analista y, sin una autorización con finalidad compatible, el motor deniega por defecto (razón principal: ${principal(M.m02)}).`,
+      `Cambió la finalidad (${M.m02.request.purpose}, frente a ${M.m01.request.purpose}). ${M.m02.targeted.length === 0 ? `Ninguna de las ${M.m02.totalPolicies} políticas` : 'Ninguna política'} admite esa finalidad para ese analista y, sin un permiso con finalidad compatible, el motor deniega por defecto (razón principal: ${principal(M.m02)}).`,
       'La finalidad es parte de la solicitud: el permiso se concede para un propósito, no para una persona en abstracto.',
       ['Creer que el rol del analista basta para cualquier lectura.', 'Creer que toda denegación necesita una regla que la prohíba.'],
       ['request:card', 'request:policies'],
       REVEALS,
       ['default-deny', 'denegación por defecto']),
-    q('q7-2', 7, 'En {{v:m03}} el analista tiene permiso sobre la tabla, pero se le deniega. ¿Qué compara el motor además de la persona y la tabla?',
+    q('q7-2', 7, 'En {{v:m03}} el analista pide columnas de la tabla de clientes con una finalidad comercial. ¿Qué compara el motor además de la persona y la tabla?',
       'Entender que la finalidad se compara con la de cada columna pedida.',
-      'La solicitud incluye una columna sensible entre las pedidas. El resto de las columnas sí estaría permitido.',
+      'La solicitud incluye una columna sensible entre las pedidas. Ningún permiso aplica a esta lectura con esa finalidad.',
       'Abra {{v:m03}} y compare las columnas pedidas con la política que aplica en la tarjeta de solicitud.',
-      `Decide ${M.m03.targeted.find((p) => p.effect === 'deny')?.id ?? 'una política de denegación'}: la columna pedida solo admite ciertas finalidades y ${M.m03.request.purpose} no figura entre ellas. La denegación prevalece (razón principal: ${principal(M.m03)}) y no se entrega nada.`,
+      `Decide ${M.m03.targeted.find((p) => p.effect === 'deny')?.id ?? 'una política de denegación'}: la columna pedida solo admite ciertas finalidades y ${M.m03.request.purpose} no figura entre ellas. Ningún permiso aplica a la tabla con esta finalidad (el motor también deniega por defecto) y, aunque existiera uno, D-FINALIDAD prevalecería (razón principal: ${principal(M.m03)}). No se entrega nada.`,
       'La finalidad se compara con la de cada columna. Una columna que no admite la finalidad de la solicitud basta para negar toda la lectura.',
-      ['Creer que el permiso sobre la tabla cubre todas sus columnas.', 'Creer que se entregan las columnas permitidas y se omite la otra.'],
+      ['Creer que un permiso sobre la tabla cubriría todas sus columnas.', 'Creer que se entregan las columnas permitidas y se omite la otra.'],
       ['request:card', 'request:policies'],
       REVEALS,
       ['rule-deny']),
@@ -109,7 +110,7 @@ export const ch07: ChapterModule = {
       `La decisión fue «${M.m13a.decision.label}» (razón principal: ${principal(M.m13a)}). La excepción ${exception()?.id ?? ''} está acotada a ${list(exception()?.scope.purposes ?? [])} y a la vigencia entre t = ${exception()?.from} y t = ${exception()?.to}, y la aprobó ${exception()?.approvedBy ?? ''}. La política no cambió.`,
       'Una excepción tiene aprobador, alcance, finalidad y vigencia, y no modifica la política: cuando vence, la política vuelve a decidir sola.',
       ['Creer que una excepción reescribe la política.', 'Creer que una excepción no caduca.'],
-      ['request:card', 'request:policies', 'grants:scope'],
+      ['request:card', 'request:policies'],
       REVEALS,
       ['exception-permit']),
     q('q7-4', 7, 'En {{v:inc3}} la decisión se tomó para una finalidad. ¿Qué dice el registro de uso que no dice la decisión?',
@@ -124,9 +125,9 @@ export const ch07: ChapterModule = {
       ['uso registrado']),
   ],
   elementKeys: {
-    'grants:scope': 'Evidencia · alcance de cada autorización y excepción: quién, qué, sobre qué y para qué finalidad',
-    'grants:states': 'Evidencia · estado de cada autorización y excepción en cada instante',
-    'grants:evaluations': 'Conclusión · decisión de las solicitudes que dependieron de una autorización o excepción',
+    'grants:scope': 'Conclusión · alcance de cada concesión de acceso y excepción: quién, qué, sobre qué y para qué finalidad',
+    'grants:states': 'Conclusión · estado de cada concesión de acceso y excepción en cada instante',
+    'grants:evaluations': 'Conclusión · decisión de las solicitudes que dependieron de una concesión de acceso o excepción',
     'comparator:view': 'Evidencia · vista del gobierno del dato: valores originales y protegidos',
   },
 };

@@ -5,7 +5,7 @@
  * (`P' ⊂ Q` o `Q ⊂ P'`) y `1 ≤ |P' △ Q| ≤ k − 1`.
  *
  * Interpretaciones (documentadas en el informe de B2):
- *  - Ventana: se consideran las respuestas con `0 ≤ t − h.t < windowTicks` y que preceden a la solicitud en `(t, seq)`.
+ *  - Ventana: se consideran las respuestas ya procesadas con `0 ≤ t − h.t < windowTicks` y otro `requestId` (A.18: `(t, seq)` ya no cuenta).
  *  - Cota: del historial elegible, en orden `(t, seq)`, se recorren las `maxHistory` más recientes.
  *  - Una población vacía no se compara (no se entregó nada) y tampoco se añade al historial.
  * Limitación declarada: solo detecta pares; no cadenas de tres o más consultas ni colusión entre sujetos.
@@ -14,6 +14,8 @@ import type { Purpose } from '../contract';
 import type { AnsweredPopulation, DataSubjectId, EnforcedResult, Request, SubjectId } from '../types';
 
 export interface DifferencingInput {
+  /** Solicitud que se evalúa: su propia entrada (si ya estuviera) no cuenta. Ausente = ninguna. */
+  readonly requestId?: string;
   readonly subject: SubjectId;
   readonly purpose: Purpose | null;
   readonly t: number;
@@ -26,12 +28,16 @@ export interface DifferencingInput {
   readonly maxHistory: number;
 }
 
-const before = (h: AnsweredPopulation, t: number, seq: number): boolean => h.t < t || (h.t === t && h.seq < seq);
+/**
+ * A.18 (R1-6): el historial solo contiene respuestas ya procesadas, así que toda respuesta con OTRO `requestId` cuenta, aunque comparta
+ * `(t, seq)` con la solicitud (antes, dos consultas con el mismo `(t, seq)` esquivaban la diferenciación).
+ */
+const counts = (h: AnsweredPopulation, input: DifferencingInput): boolean => h.requestId !== input.requestId && input.t - h.t >= 0 && input.t - h.t < input.windowTicks;
 
 export function isBlockedByDifferencing(input: DifferencingInput): boolean {
   if (input.population.length === 0 || input.k < 2) return false;
   const eligible = input.history
-    .filter((h) => h.subject === input.subject && h.purpose === input.purpose && before(h, input.t, input.seq) && input.t - h.t < input.windowTicks)
+    .filter((h) => h.subject === input.subject && h.purpose === input.purpose && counts(h, input))
     .sort((a, b) => a.t - b.t || a.seq - b.seq);
   const recent = input.maxHistory > 0 ? eligible.slice(-input.maxHistory) : [];
   const mine = new Set(input.population);

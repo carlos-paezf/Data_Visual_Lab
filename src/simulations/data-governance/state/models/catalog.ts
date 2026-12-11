@@ -79,7 +79,7 @@ export function requestAsset(run: RunResult, requestId: string): string {
 }
 
 /** Ficha del activo de la solicitud `requestId`. Las estadísticas solo existen si la solicitud es una `catalog-view`. */
-export function fichaModel(run: RunResult, requestId: string): FichaModel | null {
+export function fichaModel(run: RunResult, requestId: string, at?: number): FichaModel | null {
   const ev = run.evidence[requestId];
   const out = run.requests[requestId];
   if (!ev || !out) return null;
@@ -93,19 +93,20 @@ export function fichaModel(run: RunResult, requestId: string): FichaModel | null
 
   const columns: ColumnRow[] = asset.columns.map((c) => {
     const view = delivered.find((d) => d.column === c.id);
-    return { id: c.id, type: c.type, classification: c.classification, tags: [...c.tags], purposes: [...c.purposes], stats: view?.stats ? statsRow(view.stats) : null };
+    return { id: c.id, type: c.type, classification: classificationAt(run, asset.id, c.id, c.classification, at), tags: [...c.tags], purposes: [...c.purposes], stats: view?.stats ? statsRow(view.stats) : null };
   });
 
   const reveals: Reveal[] = [];
   for (const c of columns) {
-    if (!c.stats) continue;
-    if (c.tags.includes('cuasi-identificador')) reveals.push({ column: c.id, text: `Cuasi-identificador: el catálogo nombra ${c.stats.distinct} valores distintos (${c.stats.examples.join(', ')}); combinado con otras columnas puede singularizar a un titular.` });
-    if (c.id.startsWith('n_') && c.type === 'integer') {
-      const min = c.stats.minValue;
-      if (min !== null && min < K_V1) reveals.push({ column: c.id, text: `El mínimo de ${c.id} es ${c.stats.min}, menor que el umbral de grupo pequeño (${K_V1} titulares): el catálogo delata un grupo que la lectura agregada suprime.` });
+    const counts = c.id.startsWith('n_') && c.type === 'integer';
+    if (!c.stats) {
+      // A.18 (R1-5): en un activo agregado las estadísticas solo usan grupos de k o más titulares; si ninguno lo alcanza no hay estadística que mostrar.
+      if (isCatalog && counts) reveals.push({ column: c.id, text: `Sin grupos que alcancen el umbral de ${K_V1} titulares: el catálogo no calcula estadísticas de ${c.id}.` });
+      continue;
     }
-  }
-  if (isCatalog && columns.every((c) => c.stats === null)) reveals.push({ column: '*', text: 'Ninguna columna muestra estadísticas: el catálogo describe la estructura pero no deja ver valores, rangos ni ejemplos.' });
+    if (c.tags.includes('cuasi-identificador')) reveals.push({ column: c.id, text: `Cuasi-identificador: el catálogo nombra ${c.stats.distinct} valores distintos (${c.stats.examples.join(', ')}); combinado con otras columnas puede singularizar a un titular.` });
+    if (counts) reveals.push({ column: c.id, text: `Estadísticas calculadas solo con grupos que alcanzan el umbral de ${K_V1} titulares: el mínimo de ${c.id} es ${c.stats.min}, así que el catálogo no delata un grupo que la lectura agregada suprime.` });
+  }  if (isCatalog && columns.every((c) => c.stats === null)) reveals.push({ column: '*', text: 'Ninguna columna muestra estadísticas: el catálogo describe la estructura pero no deja ver valores, rangos ni ejemplos.' });
 
   const first = out.decision.reasons[0];
   return {
@@ -175,8 +176,24 @@ export interface LatticeModel {
   /** Instantes en que hubo una reclasificación activa: `[desde, hasta)` con `hasta = null` si sigue activa al final. */
   readonly windows: readonly { readonly from: number; readonly to: number | null }[];
   readonly observed: readonly ObservedRow[];
+  /** Instante que muestra la retícula (el de la solicitud de la variante), o 
+ull si muestra el estado final de la ejecución. */
+  readonly at: number | null;
 }
 
+/**
+ * Clasificación de una columna en el instante `at` (A.18, R4-M4). La ejecución congelada guarda la clasificación FINAL; si hubo deriva, antes de
+ * que el incidente de clasificación se active (o después de que se recupere) rige la de la base. Sin instante (`undefined`) se devuelve la final.
+ */
+export function classificationAt(run: RunResult, asset: string, column: string, finalLevel: Classification, at: number | undefined): Classification {
+  if (at === undefined) return finalLevel;
+  const d = run.findings.classificationDrift.find((x) => x.asset === asset && x.column === column);
+  if (!d) return finalLevel;
+  return windowsOf(run).some((w) => at >= w.from && (w.to === null || at < w.to)) ? d.now : d.was;
+}
+
+/** Instante (t) de una solicitud de la ejecución, o `undefined` si no existe. */
+export const requestInstant = (run: RunResult, requestId: string): number | undefined => run.evidence[requestId]?.request.t;
 /** Ventanas en que un incidente de clasificación estuvo activo, según el registro de incidentes de la ejecución. */
 function windowsOf(run: RunResult): { from: number; to: number | null }[] {
   const out: { from: number; to: number | null }[] = [];
@@ -188,16 +205,17 @@ function windowsOf(run: RunResult): { from: number; to: number | null }[] {
 }
 
 /** Retícula del activo `asset` (columnas del activo; las clasificaciones de la base salen de la deriva de la ejecución). */
-export function latticeModel(run: RunResult, asset: string): LatticeModel {
+export function latticeModel(run: RunResult, asset: string, at?: number): LatticeModel {
   const target = run.state.context.assets.find((a) => a.id === asset) ?? run.state.context.assets[0];
   const drift: DriftRow[] = run.findings.classificationDrift.map((d) => ({ asset: d.asset, column: d.column, was: d.was, now: d.now }));
   const windows = windowsOf(run);
   const rows: LatticeRow[] = target.columns.map((c) => {
     const d = drift.find((x) => x.asset === target.id && x.column === c.id);
     const base = d ? d.was : c.classification;
+    const now = classificationAt(run, target.id, c.id, c.classification, at);
     return {
       column: c.id, assets: run.state.context.assets.filter((a) => a.columns.some((x) => x.id === c.id)).map((a) => a.id),
-      base, now: c.classification, drifted: d !== undefined, tags: [...c.tags], purposes: [...c.purposes], gated: gateApplies(c.classification), gatedBase: gateApplies(base),
+      base, now, drifted: d !== undefined && now !== base, tags: [...c.tags], purposes: [...c.purposes], gated: gateApplies(now), gatedBase: gateApplies(base),
     };
   });
 
@@ -220,7 +238,7 @@ export function latticeModel(run: RunResult, asset: string): LatticeModel {
       outcome: d.outcome, outcomeLabel: OUTCOME_LABEL[d.outcome], outcomeGlyph: OUTCOME_GLYPH[d.outcome], principal: first ? reasonCode(first) : '—',
     });
   }
-  return { asset: target.id, levels: CLASSIFICATIONS, rows, drift, windows, observed };
+  return { asset: target.id, levels: CLASSIFICATIONS, rows, drift, windows, observed, at: at ?? null };
 }
 
 

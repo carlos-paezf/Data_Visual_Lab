@@ -11,11 +11,12 @@ import type { StageViewProps } from './types';
 const DELIVERY_PHASE = 5;
 
 /** Lente por columna: lo que la columna admite, para qué finalidad se pidió y cómo se trató. Matriz con flechas. */
+/* Las rejillas con foco itinerante son UNA parada de tabulación: el contenedor desplazable no se enfoca (tabIndex -1), solo la celda activa. */
 function ColumnLens({ model }: { model: ComparatorModel }) {
   const nav = useGridNav();
   if (model.lens.length === 0) return <p className="muted" data-testid="comparator-columns-none">Esta solicitud no tiene columnas de origen que comparar.</p>;
   return (
-    <div className="dg-table-wrap" role="region" aria-label="Lente por columna" tabIndex={0}>
+    <div className="dg-table-wrap" role="region" aria-label="Lente por columna" tabIndex={-1}>
       <table className="dg-table dg-cmp-grid" role="grid" aria-label="Columnas pedidas, finalidad y tratamiento" data-testid="comparator-columns" ref={nav.ref} onKeyDown={nav.onKeyDown}>
         <thead><tr><th scope="col">Columna</th><th scope="col">Clasificación</th><th scope="col">Finalidad {model.purpose ? <code>{model.purpose}</code> : null}</th><th scope="col">Tratamiento aplicado</th></tr></thead>
         <tbody>
@@ -43,7 +44,7 @@ function CellGrid({ model }: { model: ComparatorModel }) {
         <span><b aria-hidden="true">=</b> sin cambio</span> · <span><b aria-hidden="true">≠</b> transformada</span> · <span><b aria-hidden="true">✗</b> eliminada</span>.
         {' '}Alineación por {model.aligned === 'cliente' ? 'identificador de titular' : 'posición de la fila'}.
       </p>
-      <div className="dg-table-wrap" role="region" aria-label="Celdas: original frente a protegido" tabIndex={0}>
+      <div className="dg-table-wrap" role="region" aria-label="Celdas: original frente a protegido" tabIndex={-1}>
         <table className="dg-table dg-cmp-grid dg-cmp-cells" role="grid" aria-label="Original frente a protegido, por celda" data-testid="comparator-cells" ref={nav.ref} onKeyDown={nav.onKeyDown}>
           <thead><tr><th scope="col">Titular</th>{model.rowColumns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
           <tbody>
@@ -72,7 +73,7 @@ function CellGrid({ model }: { model: ComparatorModel }) {
 function GroupGrid({ model }: { model: ComparatorModel }) {
   const nav = useGridNav();
   return (
-    <div className="dg-table-wrap" role="region" aria-label="Grupos originales y entregados" tabIndex={0}>
+    <div className="dg-table-wrap" role="region" aria-label="Grupos originales y entregados" tabIndex={-1}>
       <table className="dg-table dg-cmp-grid" role="grid" aria-label="Grupos: original frente a entregado" data-testid="comparator-groups" ref={nav.ref} onKeyDown={nav.onKeyDown}>
         <thead><tr><th scope="col">Grupo</th><th scope="col">Titulares</th><th scope="col">Ventas</th><th scope="col">Total</th><th scope="col">Entrega</th></tr></thead>
         <tbody>

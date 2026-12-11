@@ -166,7 +166,7 @@ describe('B2 · redact.ts', () => {
 describe('B2 · diferenciación', () => {
   const base = { subject: 'U-ANA', purpose: 'analisis-comercial' as const, t: 26, seq: 1, k: 5, windowTicks: 30, maxHistory: 64 };
   const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => `C0${i + 1}`);
-  const prev = (population: string[], over: Partial<{ t: number; seq: number; subject: string; purpose: 'analisis-comercial' | 'marketing-directo' }> = {}) => ({ requestId: 'h', subject: 'U-ANA', purpose: 'analisis-comercial' as const, t: 26, seq: 0, population, ...over });
+  const prev = (population: string[], over: Partial<{ t: number; seq: number; subject: string; purpose: 'analisis-comercial' | 'marketing-directo'; requestId: string }> = {}) => ({ requestId: 'h', subject: 'U-ANA', purpose: 'analisis-comercial' as const, t: 26, seq: 0, population, ...over });
 
   it('bloquea P′ ⊂ Q con 1 ≤ |P′ △ Q| ≤ k − 1, en ambos sentidos', () => {
     expect(isBlockedByDifferencing({ ...base, population: ids(7), history: [prev(ids(8))] })).toBe(true);
@@ -180,13 +180,16 @@ describe('B2 · diferenciación', () => {
     expect(isBlockedByDifferencing({ ...base, population: [], history: [prev(ids(3))] })).toBe(false);
   });
 
-  it('solo cuenta el mismo sujeto y finalidad, dentro de la ventana y anterior a la solicitud', () => {
+  it('solo cuenta el mismo sujeto y finalidad, dentro de la ventana y con otro requestId (A.18: el mismo (t, seq) también cuenta)', () => {
     const p = ids(7);
     expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { subject: 'U-MKT' })] })).toBe(false);
     expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { purpose: 'marketing-directo' })] })).toBe(false);
     expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { t: 26 - 30 })] })).toBe(false);
     expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { t: 26 - 29 })] })).toBe(true);
-    expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { seq: 2 })] })).toBe(false);
+    // R1-6: toda respuesta ya procesada con otro requestId cuenta, aunque comparta (t, seq) o lo supere.
+    expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { seq: 2 })] })).toBe(true);
+    expect(isBlockedByDifferencing({ ...base, population: p, history: [prev(ids(8), { seq: 1 })] })).toBe(true);
+    expect(isBlockedByDifferencing({ ...base, requestId: 'mismo', population: p, history: [prev(ids(8), { seq: 1, requestId: 'mismo' })] })).toBe(false);
   });
 
   it('maxHistory recorre las respuestas más recientes', () => {

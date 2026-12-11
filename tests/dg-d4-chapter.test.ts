@@ -39,7 +39,7 @@ const lab = (variant: string, hidden: ReadonlySet<string>, position = PHASE_COUN
 
 describe('capítulo 16', () => {
   it('está registrado, con doce casos neutros y la etiqueta «Caso»', () => {
-    expect(chapter.title).toBe('Laboratorio');
+    expect(chapter.title).toBe('Laboratorio experimental');
     expect(chapter.variants).toHaveLength(12);
     expect(chapter.variantNoun).toBe('Caso');
     expect(chapter.terms.core.length).toBeLessThanOrEqual(2);

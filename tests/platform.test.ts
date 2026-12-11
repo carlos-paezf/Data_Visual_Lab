@@ -13,7 +13,7 @@ import { narrate } from '../src/simulations/batch-vs-streaming/narrative';
 import { eventTimeConfig, introConfig, pressureConfig } from '../src/simulations/batch-vs-streaming/scenarios';
 
 describe('plataforma: catálogo y rutas', () => {
-  it('hay ocho módulos disponibles y tres planificados, con identificadores únicos', () => {
+  it('hay nueve módulos disponibles y dos planificados, con identificadores únicos', () => {
     expect(CATALOG.filter((e) => e.status === 'available').map((e) => metaOf(e).id)).toEqual(['batch-vs-streaming', 'etl-vs-elt', 'data-quality', 'integration-vs-federation', 'medallion', 'change-data-capture', 'warehouse-lake-lakehouse', 'data-lineage', 'data-governance']);
     expect(CATALOG.filter((e) => e.status === 'planned')).toHaveLength(2);
     const ids = CATALOG.map((e) => metaOf(e).id);

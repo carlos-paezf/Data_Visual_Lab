@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { MATRIX, type Expectation } from '../src/simulations/data-governance/domain';
-import { checkEngine, compareRuns, genScenario, runEngine, runOracle } from './dg-bint-support';
+import { checkEngine, compareRuns, disagreements, genScenario, runEngine, runOracle } from './dg-bint-support';
 
 const label = (x: Expectation): string => {
   switch (x.kind) {
@@ -71,6 +71,39 @@ describe('fuzz · 200 semillas: motor ↔ oráculo', () => {
     }
     expect(compared).toBeGreaterThan(900);
     expect(failures).toEqual([]);
+  });
+  it('200 semillas ampliadas (supresiones, catálogo, autorizaciones acotadas, agrupación ≠ proyección, mismo (t, seq)): filas, población, unidades, catálogo, cuarentena y tablas finales coinciden', () => {
+    const failures: string[] = [];
+    for (let seed = 1; seed <= 200; seed++) failures.push(...disagreements(genScenario(seed), `semilla ${seed}`));
+    expect(failures).toEqual([]);
+  });
+  it('el fuzz ampliado cubre cada clase de escenario nueva (R1-11)', () => {
+    const seen = { delete: 0, deleteDenied: 0, held: 0, catalog: 0, gold: 0, narrowGrant: 0, groupDiffers: 0, sameTick: 0 };
+    for (let seed = 1; seed <= 200; seed++) {
+      const events = genScenario(seed);
+      const run = runEngine({ events });
+      const ticks = new Map<string, number>();
+      for (const e of events) {
+        if (e.kind !== 'request') continue;
+        const r = e.request;
+        const key = `${r.subject}|${r.purpose}|${e.t}|${e.seq}`;
+        ticks.set(key, (ticks.get(key) ?? 0) + 1);
+        if (r.operation === 'delete') {
+          seen.delete++;
+          const d = run.requests[r.id].decision;
+          if (d.outcome === 'DENY') seen.deleteDenied++;
+          if (d.units?.some((u) => u.status === 'deferred')) seen.held++;
+        }
+        if (r.operation === 'catalog-view') {
+          seen.catalog++;
+          if (r.asset === 'gold.ventas_ciudad') seen.gold++;
+        }
+        if (r.operation === 'grant-approve' && r.id.startsWith('approve-GN')) seen.narrowGrant++;
+        if ((r.operation === 'read' || r.operation === 'read-aggregate') && r.shape.aggregate && r.shape.projection !== 'all' && JSON.stringify(r.shape.projection) !== JSON.stringify(r.shape.aggregate.groupBy)) seen.groupDiffers++;
+      }
+      if ([...ticks.values()].some((n) => n > 1)) seen.sameTick++;
+    }
+    for (const [k, n] of Object.entries(seen)) expect(n, `clase «${k}»`).toBeGreaterThan(10);
   });
   it('el escenario es determinista: la misma semilla da los mismos eventos', () => {
     expect(JSON.stringify(genScenario(7))).toBe(JSON.stringify(genScenario(7)));

@@ -142,6 +142,25 @@ Base `627a486`. Sin commits ni push; sin cambios en la configuración de GitHub.
 - El incidente 9 (`indirect-exposure`) no lo activa ninguna vista de la interfaz; solo lo ejercitan las pruebas del dominio.
 - `ImpactReport.exceptionsToReview` queda vacío con los datos canónicos en todos los capítulos y en el comité del laboratorio.
 
+### Incremento E2 — Revisiones independientes R1–R4 y correcciones
+
+Cuatro revisores independientes (sin acceso a las conclusiones del director) revisaron `b4561cb`:
+
+| Revisión | Dimensión | Crítico | Alto | Medio | Bajo |
+|---|---|---:|---:|---:|---:|
+| R1 | Motor y semántica | 1 | 4 | 2 | 4 |
+| R2 | Fugas, candado y seguridad | 1 | 1 | 1 | 4 |
+| R3 | Rigor pedagógico y normativo (Ley 1581 de 2012 verificada en secretariasenado.gov.co) | 1 | 6 | 9 | varios |
+| R4 | Accesibilidad, experiencia, integración y veracidad | 0 | 0 | 6 | 6 |
+
+Hallazgos principales: una supresión denegada que dejaba unidades programadas (R1); D-FINALIDAD esquivable con `groupBy` (R1); alcance de la autorización sin efecto en columnas y usos, contra I2 (R1); la vista del motor revelaba la solución del capítulo 16 bajo el candado (R2); el capítulo 4 presentaba como camino gobernado una excepción que solo funcionaba por el incidente 4 (R3); el motor rotulado como «gobernanza» (R3); tres preguntas con respuestas falsas (R3).
+
+Resolución normativa en A.18. Correcciones en tres líneas con archivos disjuntos: motor y oráculo (F1), contenido y glosario (F2), interfaz y pruebas E2E (F3). El fuzz tripartito pasó de generar solo lecturas a cubrir supresiones, catálogo, autorizaciones acotadas, agrupaciones y empates de `(t, seq)`; F1 lo relajó durante la corrección y el director exigió restaurar la comparación estricta, lo que destapó seis divergencias más (cinco del oráculo, una del motor), ya resueltas. 600 semillas sin diferencias. Huellas: 24 de 106 cambiaron, todas explicadas (catálogo de Gold, auditoría del ciclo de vida seudonimizada y textos de los capítulos 4 y 5); ningún resultado, razón ni unidad de la matriz cambió.
+
+Desviación aceptada: las vistas distintas del motor y del comparador no se animan por fases (A.18, `limitaciones.md`).
+
+Validación tras integrar: `tsc` 0; Vitest completo 208 archivos, 5141 pasadas y 2 `todo`.
+
 ## Reparto efectivo de trabajo
 
 | Modelo | Trabajo |

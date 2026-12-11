@@ -2,7 +2,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, type Ref
 import { createPortal } from 'react-dom';
 import { MASKED_TEXT, presentPhase } from '../content/present';
 import type { DgView } from '../state/view';
+import { useDg } from '../state/store';
 import { Field } from './bits';
+import { resolveStage } from './Stage';
+import { isPhaseStage } from '../state/view';
 
 /** Hueco fuera del área desplazable del escenario donde se dibuja la narrativa. Sin hueco (marcado estático) se dibuja en línea. */
 export const NarrativeSlotContext = createContext<HTMLElement | null>(null);
@@ -32,11 +35,14 @@ export function NarrativeCard(props: { view: DgView; hidden: ReadonlySet<string>
 
 function NarrativeBody({ view, hidden, locked, innerRef }: { view: DgView; hidden: ReadonlySet<string>; locked: boolean; innerRef: Ref<HTMLElement> }) {
   const p = presentPhase(view.model, view.position, hidden);
+  const stage = resolveStage(view.chapter.stages, useDg((s) => s.stage));
   if (!p) {
     return (
       <section ref={innerRef} className="dg-narr idle" aria-label="Narrativa de la fase" data-testid="narrative-idle">
         <p><b>Capítulo {view.chapter.id} · {view.chapter.title}.</b> {locked ? 'Pulse Siguiente o Espacio para aplicar la primera fase.' : view.chapter.guide}</p>
-        <p className="muted">Sin fases aplicadas: pulse «Siguiente fase» o Espacio para avanzar una.</p>
+        {isPhaseStage(stage)
+          ? <p className="muted">Sin fases aplicadas: pulse «Siguiente fase» o Espacio para avanzar una.</p>
+          : <p className="muted">La vista ya muestra el estado en el instante de la variante. Las fases del motor no se han aplicado: pulse «Siguiente fase» o Espacio para avanzar una.</p>}
       </section>
     );
   }

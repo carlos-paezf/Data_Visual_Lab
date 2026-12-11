@@ -25,11 +25,15 @@ Estados: **Limitación aceptada**, **Riesgo aceptado** o **Corregida**.
 - **El oráculo no cubre los incidentes** (A.6). Reimplementa la decisión y la entrega, no el comportamiento defectuoso de un PEP. Los incidentes se comprueban con la evidencia de activación y de recuperación ([incidentes.md](incidentes.md)). **[Limitación aceptada]**
 - **La cuarentena** del titular con una supresión pendiente (A.3) solo afecta a las configuraciones que incluyen M14; es una decisión de modelado, no una regla universal. **[Limitación aceptada]**
 - **Gold es un derivado recalculado**, no almacenado, tras una supresión (A.17). El simulador no modela almacenamiento físico ni copias de seguridad. **[Limitación aceptada]**
+- **El catálogo de Gold solo resume grupos que alcanzan el umbral k** (A.18). Con la política v2 (k = 5) ningún grupo de Gold llega al umbral, así que sus estadísticas quedan vacías y la interfaz lo dice. Es una protección, no un fallo, pero empobrece la vista del catálogo en v2. **[Limitación aceptada]**
+- **Las vistas no se animan por fases** (A.18). Solo el motor de políticas y el comparador cambian con la línea de tiempo. Las demás vistas muestran el estado en el instante de la variante y lo avisan. Es una desviación aceptada de §9–17. **[Desviación aceptada]**
+- **El incidente 9 (exposición indirecta) no se activa desde ninguna vista.** Está en el dominio, en el detector y en las pruebas, pero quien use la interfaz no puede provocarlo. **[Limitación aceptada]**
+- **La comprobación de I18 reevalúa todas las decisiones pasadas** en cada análisis de impacto, así que su coste crece con el número de solicitudes. **[Limitación aceptada]**
 
 ## De las pruebas
 
 - **El mutante `sortOriginal` solo lo cubre I19.** Sobrevive a la matriz tripartita porque M25 ordena por una columna cuyo orden original coincide con el orden estable de las filas empatadas, y ordenar por una columna seudonimizada no es comparable con el oráculo. Lo mata la prueba metamórfica I19 de `tests/dg-b2-mutants.test.ts`. **[Riesgo aceptado]** Origen: A.15; `tests/dg-bint-mutants.test.ts` fija la supervivencia y deja un `it.todo` para retirarla.
-- **Cobertura diferencial acotada.** El fuzz motor ↔ oráculo usa 200 semillas con vocabulario reducido; no es exhaustivo. **[Limitación aceptada]**
+- **Cobertura diferencial acotada.** El fuzz motor ↔ oráculo usa 200 semillas (600 verificadas a mano en E) con vocabulario reducido; no es exhaustivo. Desde A.18 genera lecturas, agregaciones con `groupBy` distinto de la proyección, consultas de catálogo, supresiones repetidas con y sin permiso y con y sin conservación, autorizaciones con columnas acotadas y solicitudes con el mismo `(t, seq)`, y compara razones completas y orden de columnas. Antes de A.18 solo generaba lecturas, y por eso no detectó los defectos que encontró la revisión R1. **[Limitación aceptada]**
 
 ## Del rendimiento (§18)
 

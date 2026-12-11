@@ -415,7 +415,8 @@ function buildView(req: Request, fr: Frame): Built {
       ];
       if (refs.some((r) => !checkRef(r, sh.source))) return { ok: false, why: 'columna desconocida' };
       const aggregated = sh.aggregate !== undefined;
-      const exposedRefs: readonly ColumnRef[] = aggregated ? (sh.aggregate?.groupBy ?? []) : sh.projection === 'all' ? [] : sh.projection;
+      // A.18 (R1-2): en una agregación la exposición es la proyección MÁS la agrupación (con comodín, solo la agrupación).
+      const exposedRefs: readonly ColumnRef[] = aggregated ? [...(sh.projection === 'all' ? [] : sh.projection), ...(sh.aggregate?.groupBy ?? [])] : sh.projection === 'all' ? [] : sh.projection;
       for (const r of exposedRefs) exposed.set(r.asset, [...(exposed.get(r.asset) ?? []), r.column]);
       if (sh.projection !== 'all') for (const r of sh.projection) addExplicit(r.asset, r.column);
       for (const r of exposedRefs) addExplicit(r.asset, r.column);
@@ -501,23 +502,25 @@ function evalCond(c: Condition | undefined, ruleId: string, rv: ReqView, fr: Fra
       return ok ? { v: 'T', diag: [] } : { v: 'F', diag: [{ code: 'condition-false', ruleId }] };
     }
     case 'grant-active': {
-      let covering = 0;
-      const diag: Reason[] = [];
+      const fails: Reason[] = [];
+      const outside: Reason[] = [];
       for (const g of fr.ctx.grants) {
         if (g.approvedAt > t) continue;
         const { fit } = scopeFit(g.scope, rv, fr);
         if (fit === 'irrelevant') continue;
         if (fit === 'out-of-scope') {
-          diag.push({ code: 'out-of-scope', ruleId, grantId: g.id });
+          outside.push({ code: 'out-of-scope', ruleId, grantId: g.id });
           continue;
         }
-        covering++;
         const st = oracleGrantState(g, t);
         if (st === 'active') return { v: 'T', grant: g, diag: [] };
-        diag.push({ code: st === 'revoked' ? 'grant-revoked' : st === 'expired' ? 'grant-expired' : 'grant-not-yet-valid', ruleId, grantId: g.id });
+        fails.push({ code: st === 'revoked' ? 'grant-revoked' : st === 'expired' ? 'grant-expired' : 'grant-not-yet-valid', ruleId, grantId: g.id });
       }
-      if (covering === 0) diag.unshift({ code: 'missing-grant', ruleId });
-      return { v: 'F', diag };
+      // A.18 (propuesta, F1): con varias autorizaciones cubridoras que fallan se informa UNA sola razón, la más relevante:
+      // revocada, luego vencida, luego aún no vigente; sin ninguna cubridora, `missing-grant`. Las que quedan fuera del alcance
+      // en columnas añaden `out-of-scope` (secundaria, A.15).
+      const best = (['grant-revoked', 'grant-expired', 'grant-not-yet-valid'] as const).map((c) => fails.find((f) => f.code === c)).find((f) => f !== undefined);
+      return { v: 'F', diag: [best ?? { code: 'missing-grant', ruleId }, ...outside] };
     }
     case 'all': {
       const parts = c.of.map((x) => evalCond(x, ruleId, rv, fr, t));
@@ -650,12 +653,25 @@ function computeView(rv: ReqView, fr: Frame, auth: readonly ScopeMap[] | null, o
   const dropped: ColumnRef[] = [];
   const blocked: ColumnRef[] = [];
   if (!rv.isQuery) return { columns, dropped, blocked };
-  for (const a of rv.sources) {
+  // A.18 (F1): las columnas entregadas siguen el orden de la proyección pedida (con `*`, el del activo).
+  const order: { a: string; col: string }[] = [];
+  const req = rv.req;
+  const explicit = !rv.wildcard && (req.operation === 'read' || req.operation === 'read-aggregate' || req.operation === 'export') && req.shape.projection !== 'all' && !rv.aggregated ? req.shape.projection : null;
+  if (explicit !== null) for (const r of explicit) order.push({ a: r.asset, col: r.column });
+  else {
+    for (const a of rv.sources) {
+      const asset = fr.assets.get(a);
+      if (!asset) continue;
+      const wanted = rv.wildcard ? asset.columns.map((c) => c.id) : (rv.exposed.get(a) ?? []);
+      for (const col of asset.columns.map((c) => c.id)) if (wanted.includes(col)) order.push({ a, col });
+    }
+  }
+  const seen = new Set<string>();
+  for (const { a, col } of order) {
     const asset = fr.assets.get(a);
-    if (!asset) continue;
-    const wanted = rv.wildcard ? asset.columns.map((c) => c.id) : (rv.exposed.get(a) ?? []);
-    for (const col of asset.columns.map((c) => c.id)) {
-      if (!wanted.includes(col)) continue;
+    if (!asset || !rv.sources.includes(a) || !asset.columns.some((c) => c.id === col) || seen.has(`${a}\u0001${col}`)) continue;
+    seen.add(`${a}\u0001${col}`);
+    {
       const ref = { asset: a, column: col };
       const inScope = auth === null || !rv.wildcard || auth.some((s) => ((s.get(a) ?? 0) & bitOfCol(fr, a, col)) !== 0);
       const inProj = po === undefined || po.columns.includes(col);
@@ -731,7 +747,8 @@ interface Entry {
   readonly reason: Reason;
 }
 
-const diagLevel = (c: ReasonCode): number => (c === 'out-of-scope' || c === 'exception-expired' || c.startsWith('grant-') || c === 'missing-grant' ? 3 : 4);
+/** A.18 (R1-8): `condition-false` (4,5) cede ante `indeterminate` y los demás motivos de permiso (4). */
+const diagLevel = (c: ReasonCode): number => (c === 'out-of-scope' || c === 'exception-expired' || c.startsWith('grant-') || c === 'missing-grant' ? 3 : c === 'condition-false' ? 4.5 : 4);
 
 function describeReason(r: Reason): string {
   const parts: string[] = [r.code];
@@ -893,7 +910,10 @@ export function oracleDecide(req: Request, ctx: DecisionContext): OracleDecision
   // A.16: `obligation-unfulfillable` solo se evalúa si la combinación habría permitido; si ya hay S o D no se añade.
   if (S || D) blockedReasons.length = 0;
   const blocked = blockedReasons.length > 0;
-  let permit = !S && !D && !blocked && authorized;
+  const preHold = !S && !D && !blocked && authorized;
+  let permit = preHold;
+  // A.18 (R1-1): un DENY solo lleva unidades si la combinación habría permitido y lo único que falla es la conservación.
+  if (!preHold) units = undefined;
 
   // ── Supresión: se difiere por unidades; si ninguna se ejecuta, no hay nada que conceder ─────────────────────────────
   const deferred = units?.filter((u) => u.status === 'deferred') ?? [];
@@ -963,7 +983,7 @@ export function oracleDecide(req: Request, ctx: DecisionContext): OracleDecision
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 /** Columnas del activo que el sujeto recibe EN CLARO por algún permiso o excepción de lectura por filas (§5.3, `redact-metadata`). */
-export function clearColumnsFor(subjectId: string, assetId: string, ctx: DecisionContext, t: number): string[] {
+export function clearColumnsFor(subjectId: string, assetId: string, ctx: DecisionContext, t: number, purposeOfRequest?: Purpose | null): string[] {
   const fr = makeFrame(ctx);
   const asset = fr.assets.get(assetId);
   const subject = ctx.subjects.find((s) => s.id === subjectId);
@@ -994,6 +1014,10 @@ export function clearColumnsFor(subjectId: string, assetId: string, ctx: Decisio
     if (!ex.scope.operations.includes('read') || ex.approvedAt > t || t < ex.validity.from || t >= ex.validity.to) continue;
     if (!ex.scope.subjects.includes(subjectId)) continue;
     take(selectorsToScope(fr, ex.scope.resources), ex.obligations);
+  }
+  // A.18 (R1-7): con D-FINALIDAD vigente, las columnas que la finalidad de la solicitud no admite tampoco muestran estadísticas.
+  if (purposeOfRequest !== undefined && ctx.policy.rules.some((r) => r.effect === 'deny' && r.builtin === 'purpose-mismatch' && !ctx.disabledRules.includes(r.id))) {
+    for (const c of asset.columns) if (purposeViolation(c.classification, c.purposes, purposeOfRequest)) clear.delete(c.id);
   }
   return asset.columns.map((c) => c.id).filter((c) => clear.has(c));
 }
@@ -1083,6 +1107,16 @@ function compareScalars(a: Scalar, b: Scalar): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** A.18 (R1-5): el mayor `k` de `suppress-small-groups` entre los permisos cuyo objetivo cubre el activo (0 si ninguno). */
+function catalogK(policy: PolicySet, asset: string): number {
+  let k = 0;
+  for (const rule of policy.rules) {
+    if (rule.effect !== 'permit' || !rule.target.resources.some((s) => s.assets.some((p) => patternMatches(p, asset)))) continue;
+    for (const o of rule.obligations) if (o.kind === 'suppress-small-groups') k = Math.max(k, o.k);
+  }
+  return k;
+}
+
 export function oracleEnforce(req: Request, decision: OracleDecision, tables: readonly Table[], ctx: DecisionContext, clearColumns: readonly string[] = []): OracleEnforced {
   const fr = makeFrame(ctx);
   const surfacesOf = (rows: readonly Row[], cols: readonly string[], extra: string): OracleEnforced['surfaces'] => {
@@ -1109,27 +1143,9 @@ export function oracleEnforce(req: Request, decision: OracleDecision, tables: re
   const obl = decision.obligations;
   if (obl.some((o) => !OBLIGATION_KINDS.includes((o as { kind: ObligationKind }).kind))) return empty('DENY', 'obligation-unfulfillable');
 
-  // ── Catálogo ───────────────────────────────────────────────────────────────────────────────────────────────────────
-  if (req.operation === 'catalog-view') {
-    const asset = fr.assets.get(req.asset);
-    const all = asset ? asset.columns.map((c) => c.id) : [];
-    const redact = obl.some((o) => o.kind === 'redact-metadata');
-    const hidden = redact ? all.filter((c) => !clearColumns.includes(c)) : [];
-    const visible = all.filter((c) => !hidden.includes(c));
-    const rows = tables.find((x) => x.asset === req.asset)?.rows ?? [];
-    const stats: Row[] = visible.map((c) => {
-      const vals = rows.map((r) => r[c]).filter((v) => v !== null && v !== undefined);
-      const sorted = [...vals].sort(compareScalars);
-      return { column: c, distinct: new Set(vals).size, min: sorted[0] ?? null, max: sorted[sorted.length - 1] ?? null };
-    });
-    // A.15: `columns` lista todas las columnas (metadatos visibles); lo oculto son las estadísticas (`stats: null`).
-    const catalogStats = all.map((c) => ({ column: c, stats: hidden.includes(c) ? null : (stats.find((s) => s.column === c) ?? null) }));
-    return { ...empty(decision.outcome), columns: all, catalogStats, catalogHidden: hidden, catalogVisible: visible, surfaces: surfacesOf(stats, all, `hidden=${hidden.join(',')}`) };
-  }
-  if (req.operation !== 'read' && req.operation !== 'read-aggregate' && req.operation !== 'export') return empty(decision.outcome);
+  if (req.operation !== 'catalog-view' && req.operation !== 'read' && req.operation !== 'read-aggregate' && req.operation !== 'export') return empty(decision.outcome);
 
-  // ── Consultas ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const shape = req.shape;
+  // ── Orígenes (consultas y catálogo) ────────────────────────────────────────────────────────────────────────────────
   const purpose = req.purpose;
   const quarantined = new Set(ctx.quarantined);
   const quarantineOn = purpose !== null && QUARANTINE_PURPOSES.includes(purpose);
@@ -1195,6 +1211,33 @@ export function oracleEnforce(req: Request, decision: OracleDecision, tables: re
     return out;
   }
 
+  // ── Catálogo ───────────────────────────────────────────────────────────────────────────────────────────────────────
+  if (req.operation === 'catalog-view') {
+    const asset = fr.assets.get(req.asset);
+    const all = asset ? asset.columns.map((c) => c.id) : [];
+    const redact = obl.some((o) => o.kind === 'redact-metadata');
+    const hidden = redact ? all.filter((c) => !clearColumns.includes(c)) : [];
+    const visible = all.filter((c) => !hidden.includes(c));
+    // A.18 (R1-5): un activo agregado se calcula por linaje desde las tablas vigentes y solo con los grupos de al menos k titulares distintos.
+    let rows: readonly Row[];
+    if (req.asset === ASSET_GOLD_CIUDAD) {
+      const k = catalogK(ctx.policy, req.asset);
+      rows = goldFromBase()
+        .filter((g) => (g.group?.count() ?? 0) >= k)
+        .map((g) => g.row);
+    } else rows = tables.find((x) => x.asset === req.asset)?.rows ?? [];
+    const stats: Row[] = visible.map((c) => {
+      const vals = rows.map((r) => r[c]).filter((v) => v !== null && v !== undefined);
+      const sorted = [...vals].sort(compareScalars);
+      return { column: c, distinct: new Set(vals).size, min: sorted[0] ?? null, max: sorted[sorted.length - 1] ?? null };
+    });
+    // A.15: `columns` lista todas las columnas (metadatos visibles); lo oculto son las estadísticas (`stats: null`).
+    const catalogStats = all.map((c) => ({ column: c, stats: hidden.includes(c) ? null : (stats.find((s) => s.column === c) ?? null) }));
+    return { ...empty(decision.outcome), columns: all, catalogStats, catalogHidden: hidden, catalogVisible: visible, surfaces: surfacesOf(stats, all, `hidden=${hidden.join(',')}`) };
+  }
+
+  // ── Consultas ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  const shape = req.shape;
   const specOf = (asset: string, col: string) => fr.assets.get(asset)?.columns.find((c) => c.id === col);
 
   /** Valor protegido de una celda: la transformación más fuerte que aplica a la columna. */
@@ -1317,6 +1360,9 @@ export function oracleEnforce(req: Request, decision: OracleDecision, tables: re
   if (shape.aggregate) {
     const agg = shape.aggregate;
     const groups = new Map<string, { keys: Scalar[]; rows: SrcRow[][] }>();
+    // A.18 (propuesta, F1): una agregación global (sin `groupBy`) tiene siempre un grupo, aun sobre cero filas (semántica SQL);
+    // con `suppress-small-groups` ese grupo vacío (0 titulares < k) cuenta como suprimido.
+    if (agg.groupBy.length === 0) groups.set('', { keys: [], rows: [] });
     for (const tp of ordered) {
       const keys = agg.groupBy.map((g) => valueOf(tp, g));
       const key = keys.map((x) => `${typeRank(x)}:${String(x)}`).join('\u0001');
@@ -1372,7 +1418,7 @@ export function oracleEnforce(req: Request, decision: OracleDecision, tables: re
   const diff = ctx.policy.differencing;
   if (diff.enabled && hasK && (shape.aggregate !== undefined || sourceIsGroupRows)) {
     const mine = ctx.history
-      .filter((h) => h.subject === req.subject && h.purpose === req.purpose)
+      .filter((h) => h.subject === req.subject && h.purpose === req.purpose && h.requestId !== req.id) // A.18 (R1-6): `(t, seq)` no excluye nada
       .sort((a, b) => a.t - b.t || a.seq - b.seq)
       .slice(-diff.maxHistory)
       .filter((h) => req.t - h.t >= 0 && req.t - h.t < diff.windowTicks);
@@ -1479,6 +1525,8 @@ interface State {
   history: AnsweredPopulation[];
   historyVersion: PolicyVersionId | null;
   pending: DeletionUnit[];
+  /** Claves de las unidades ya ejecutadas: una unidad ejecutada no se vuelve a diferir (A.18, R1-F1b). */
+  done: Set<string>;
   exits: Map<string, number>;
 }
 
@@ -1490,6 +1538,9 @@ function stubDecision(req: Request, version: PolicyVersionId, d: OracleDecision,
 
 /** Ejecuta una unidad: borra columnas de contacto, la fila del titular en clientes (`resto`) o sus filas de ventas (`fila`). */
 function executeUnit(st: State, u: DeletionUnit): void {
+  st.done.add(oracleUnitKey(u));
+  // Una unidad ejecutada por una solicitud nueva sustituye a la diferida con la misma clave (A.18, F1).
+  st.pending = st.pending.filter((p) => oracleUnitKey(p) !== oracleUnitKey(u));
   const asset = st.assets.find((a) => a.id === u.asset);
   const col = asset?.dataSubjectColumn;
   if (!asset || !col) return;
@@ -1514,6 +1565,7 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
     history: [],
     historyVersion: null,
     pending: [],
+    done: new Set(),
     exits: new Map(),
   };
   const available: PolicySet[] = base.policies.filter((p) => p.version === 'v1' || c.policy === 'v1→v2');
@@ -1546,7 +1598,7 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
   const evaluate = (req: Request, policy: PolicySet, history: readonly AnsweredPopulation[]): { decision: OracleDecision; enforced: OracleEnforced; ctx: DecisionContext } => {
     const ctx = ctxFor(policy, history);
     const decision = oracleDecide(req, ctx);
-    const clear = req.operation === 'catalog-view' ? clearColumnsFor(req.subject, req.asset, ctx, req.t) : [];
+    const clear = req.operation === 'catalog-view' ? clearColumnsFor(req.subject, req.asset, ctx, req.t, req.purpose) : [];
     return { decision, enforced: oracleEnforce(req, decision, st.tables, ctx, clear), ctx };
   };
 
@@ -1573,7 +1625,7 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
     if (req.operation === 'delete' && decision.units) {
       for (const u of decision.units) {
         if (u.status === 'executed' && outcome !== 'DENY') executeUnit(st, u);
-        else if (u.status === 'deferred' && !st.pending.some((p) => oracleUnitKey(p) === oracleUnitKey(u))) st.pending.push(u);
+        else if (u.status === 'deferred' && !st.done.has(oracleUnitKey(u)) && !st.pending.some((p) => oracleUnitKey(p) === oracleUnitKey(u))) st.pending.push(u);
       }
       if (outcome === 'DENY' && decision.units.every((u) => u.status === 'deferred')) outcome = 'DENY';
     }
@@ -1592,7 +1644,9 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
     const target = base.policies.find((p) => p.version === version);
     if (!target) return;
     const earlier = base.policies.filter((p) => p.validFrom < target.validFrom).sort((a, b) => b.validFrom - a.validFrom)[0] ?? target;
-    const snapshot = stable(records.map((r) => [r.request.id, r.outcome, r.reasons]));
+    // I18 (A.18): decisiones guardadas y REEVALUADAS (no el mismo arreglo consigo mismo).
+    const snap = (): string => stable(records.map((r) => [r.request.id, r.outcome, r.reasons, oracleDecide(r.request, ctxFor(policyAt(r.request.t), [])).reasons]));
+    const snapshot = snap();
     const entries = base.consumers.flatMap((cons) => {
       if (cons.event.kind !== 'request') return [];
       const req = { ...cons.event.request, t: at } as Request;
@@ -1602,7 +1656,7 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
     });
     const changed = new Set(target.rules.filter((r) => stable(r) !== stable(earlier.rules.find((x) => x.id === r.id))).map((r) => r.id));
     const review = st.exceptions.filter((ex) => ex.createdUnder !== version && ex.overrides.some((id) => changed.has(id))).map((ex) => ex.id);
-    impacts.push({ at, from: earlier.version, to: target.version, entries, exceptionsToReview: review, pastDecisionsUnchanged: snapshot === stable(records.map((r) => [r.request.id, r.outcome, r.reasons])) });
+    impacts.push({ at, from: earlier.version, to: target.version, entries, exceptionsToReview: review, pastDecisionsUnchanged: snapshot === snap() });
   };
 
   for (const ev of events) {
@@ -1644,7 +1698,7 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
             if (u.status === 'executed') {
               executeUnit(st, u);
               executed.push(oracleUnitKey(u));
-            } else if (!st.pending.some((p) => oracleUnitKey(p) === oracleUnitKey(u))) st.pending.push(u);
+            } else if (!st.done.has(oracleUnitKey(u)) && !st.pending.some((p) => oracleUnitKey(p) === oracleUnitKey(u))) st.pending.push(u);
           }
         }
         // Lo diferido se ejecuta cuando se levanta la conservación.

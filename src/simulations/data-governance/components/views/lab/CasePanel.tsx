@@ -5,6 +5,7 @@ import { useLab } from '../../../state/labStore';
 import { CH16_SCRIPT } from '../../../content/chapters/ch16';
 import { runScript } from '../../../state/script';
 import { EMPTY_PREDICTION, OBLIGATION_KINDS, OUTCOME_CHOICES, REASON_CHOICES, caseTruth, kindLabel, reasonLabel, scorePrediction } from '../../../state/models/lab';
+import { variantTag } from '../../../content/variants';
 import { Masked } from '../../bits';
 import { RequestCard } from '../EngineView';
 import type { StageViewProps } from '../types';
@@ -29,7 +30,7 @@ function VerdictBlock({ title, outcome, principal, kinds, hidden, keyName }: { t
 }
 
 /** Caso activo: tarjeta de solicitud sin la solución, predicción del estudiante y contraste motor-oráculo. */
-export function CasePanel({ view, hidden }: Pick<StageViewProps, 'view' | 'hidden'>) {
+export function CasePanel({ view, hidden, locked }: Pick<StageViewProps, 'view' | 'hidden' | 'locked'>) {
   const id = view.model.requestId;
   const pred = useLab((s) => s.predictions[id]) ?? EMPTY_PREDICTION;
   const done = useLab((s) => s.contrasted[id] === true);
@@ -42,7 +43,7 @@ export function CasePanel({ view, hidden }: Pick<StageViewProps, 'view' | 'hidde
   const toggle = (k: string) => predict(id, { kinds: pred.kinds.includes(k) ? pred.kinds.filter((x) => x !== k) : [...pred.kinds, k] });
   return (
     <div className="lab-case" data-testid="lab-case">
-      <RequestCard model={view.model} position={2} hidden={hidden} />
+      <RequestCard model={view.model} position={2} hidden={hidden} tag={locked ? variantTag(view.chapter, view.variant.id) : undefined} />
       <form className="lab-predict" aria-label="Su predicción" onSubmit={(e) => { e.preventDefault(); if (canRun) contrast(id); }}>
         <fieldset>
           <legend>1 · ¿Qué resultado espera?</legend>
@@ -81,7 +82,7 @@ export function CasePanel({ view, hidden }: Pick<StageViewProps, 'view' | 'hidde
             : (
               <div className="lab-diff" data-testid="lab-diff">
                 <p><b aria-hidden="true">!</b> El motor y el oráculo <b>difieren</b>: es un hallazgo, no se oculta.</p>
-                <ul>{truth.discrepancies.map((d, i) => <li key={i}>{d.field}: motor «{d.engine}» · oráculo «{d.oracle}»</li>)}</ul>
+                <ul>{truth.discrepancies.map((d, i) => <li key={i}>{d.field} ({d.severity === 'order' ? 'solo orden' : 'contenido'})</li>)}</ul>
               </div>
             )}
         </div>

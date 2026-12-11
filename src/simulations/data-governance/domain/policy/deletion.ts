@@ -43,7 +43,8 @@ export function planDeletion(patterns: readonly string[], dataSubject: DataSubje
   const matched = ctx.assets.filter((a) => a.dataSubjectColumn !== null && matchesAny(patterns, a.id));
   const holds = honorHolds ? activeHolds(ctx.holds, dataSubject, t) : [];
   const holdOf = (asset: AssetId): LegalHold | undefined => holds.find((h) => matchesAny(h.assets, asset));
-  const titularHold = matched.map((a) => holdOf(a.id)).find((h) => h !== undefined);
+  // A.18 (R1-4, I9): cualquier conservación en vigor sobre el titular, aunque la solicitud no nombre el activo retenido.
+  const titularHold = holds[0];
 
   const units: DeletionUnit[] = [];
   const defer = (asset: AssetId, columns: DeletionUnit['columns'], hold: LegalHold | undefined): DeletionUnit =>

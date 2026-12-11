@@ -31,10 +31,10 @@ const REVEALS = ['card:decision', 'card:reasons', 'card:obligations', 'engine:co
 export const ch09: ChapterModule = {
   script: CH9_SCRIPT,
   chapter: {
-    id: 9, title: 'Enmascarar, anonimizar y seudonimizar', opens: 'end',
+    id: 9, title: 'Enmascaramiento, anonimización y seudonimización', opens: 'end',
     objective: 'Distinguir tres cosas que suelen confundirse y reconocer el límite de cada una: ni el enmascaramiento ni el seudónimo son anonimización, y el umbral k no basta.',
     guide: '¿Se puede volver al dato original, o llegar a una persona, a partir de lo que se entregó?',
-    intro: 'Enmascarar oculta parte de un valor; seudonimizar lo reemplaza por otro que solo la clave permite relacionar con el original; anonimizar sería no poder identificar a nadie, ni siquiera combinando datos, y es mucho más difícil de lograr. Este capítulo no enseña una técnica salvadora: enseña su límite. Un seudónimo calculado sin clave se revierte con un diccionario. Dos totales que cumplen el umbral k se restan y aíslan a un titular. Y una columna enmascarada se puede usar para ordenar sin revelar su valor. Use la vista del gobierno del dato para comparar el original con lo entregado. Las políticas del simulador son ficticias.',
+    intro: 'Enmascarar oculta parte de un valor; seudonimizar lo reemplaza por otro que solo la clave permite relacionar con el original; anonimizar sería no poder identificar a nadie, ni siquiera combinando datos, y es mucho más difícil de lograr. Este capítulo no enseña una técnica salvadora: enseña su límite. Un seudónimo calculado sin clave se revierte con un diccionario. Dos totales que cumplen el umbral k se restan y aíslan a un titular. Y una columna enmascarada se puede usar para ordenar sin revelar su valor. Use la vista del comparador para comparar el original con lo entregado. Las políticas del simulador son ficticias.',
     prerequisite: 'Capítulo 8: la minimización y la proyección que ejecuta el punto de aplicación.',
     variants: CH9_VARIANTS,
     stages: ['comparator', 'engine'],
@@ -48,7 +48,7 @@ export const ch09: ChapterModule = {
       }
       if (variant.id === 'm24') {
         const p = c.pseudonyms[0];
-        return `${head} ${p ? `El seudónimo de «${p.column}» es ${p.mode === 'con-clave' ? 'con clave' : 'sin clave'}: un diccionario de ${plural(p.candidates, 'candidato', 'candidatos')} revierte ${fmtInt(p.reversed)} de ${fmtInt(p.distinctProtected)}; sin clave se revertirían ${fmtInt(p.reversedIfUnkeyed)}.` : ''} Seudonimizar no es anonimizar: la clave protege, pero quien la tenga puede volver al titular.`;
+        return `${head} ${p ? `El seudónimo de «${p.column}» es ${p.mode === 'con-clave' ? 'con clave' : 'sin clave'}: un diccionario de ${plural(p.candidates, 'candidato', 'candidatos')}, sin conocer la clave, revierte ${fmtInt(p.reversed)} de ${fmtInt(p.distinctProtected)}; sin clave se revertirían ${fmtInt(p.reversedIfUnkeyed)}.` : ''} Seudonimizar no es anonimizar: la clave protege, pero quien la tenga puede volver al titular.`;
       }
       if (variant.id === 'm19a' || variant.id === 'm19v2') {
         const r = c.reconstruction;
@@ -59,7 +59,9 @@ export const ch09: ChapterModule = {
     },
     limitations: [
       'El simulador no demuestra anonimización ni mide riesgo de reidentificación: muestra tres límites concretos sobre datos sintéticos.',
-      'El umbral k es un solo control, con un valor fijo y ficticio; no equivale a un modelo de privacidad formal.',
+      'El umbral k es un solo control, con un valor fijo y ficticio; no equivale a un modelo de privacidad formal. Es una frecuencia mínima por celda de la respuesta, análoga al k, y no el k-anonimato de una publicación completa.',
+      'La clave del seudónimo del simulador es pública (viaja en el paquete de la aplicación): lo que se enseña (la propiedad I15) solo vale dentro del modelo y no protege nada real.',
+      'El control de diferenciación solo detecta pares de consultas; combinaciones de tres o más no se vigilan.',
       FICTITIOUS_LIMIT,
       ENGINE_LIMIT,
       SYNTHETIC_LIMIT,
@@ -74,7 +76,7 @@ export const ch09: ChapterModule = {
   },
   guide: {
     minutes: 25,
-    prepare: ['Abra el capítulo en modo Exploración. «Comparador» es de la gobernanza del dato: quien solicita no la ve.', 'Recuerde que las políticas son ficticias y los datos, sintéticos.'],
+    prepare: ['Abra el capítulo en modo Exploración. «Comparador» es para quien gobierna el dato: quien solicita no la ve.', 'Recuerde que las políticas son ficticias y los datos, sintéticos.'],
     steps: [
       'Pregunta inicial: «si un campo está enmascarado, ¿el dato es anónimo?». Anote las respuestas.',
       'M05: compare original y protegido. Cuente los valores distintos antes y después.',
@@ -91,7 +93,7 @@ export const ch09: ChapterModule = {
       'Reconocer que enmascarar no es anonimizar.',
       'Dos columnas llegan con parte de su valor oculto. Otras columnas de la misma fila llegan en claro.',
       'Abra {{v:m05}} y cuente, en «Comparador», los valores distintos antes y después de la máscara.',
-      `Sí: ${list(CMP('M05').masks.map((m) => `«${m.column}» pasa de ${fmtInt(m.distinctOriginal)} valores originales a ${fmtInt(m.distinctProtected)} protegidos distintos`))}; además ${list(CMP('M05').identifiersInClear.map((x) => x.column))} siguen en claro. La máscara oculta parte del valor, pero cada titular sigue siendo distinguible.`,
+      `Sí: ${list(CMP('M05').masks.map((m) => `«${m.column}» pasa de ${plural(m.distinctOriginal, 'valor original', 'valores originales')} a ${plural(m.distinctProtected, 'valor protegido distinto', 'valores protegidos distintos')}`))}; además ${list(CMP('M05').identifiersInClear.map((x) => x.column))} siguen en claro. La máscara oculta parte del valor, pero cada titular sigue siendo distinguible.`,
       'Enmascarar reduce lo que se ve de un campo, no el vínculo entre filas y personas. Anonimizar exigiría que nadie pudiera ser reidentificado.',
       ['Creer que un campo enmascarado hace anónimo al titular.', 'Creer que lo que queda en claro no importa.'],
       ['request:card', 'request:policies'],
@@ -101,7 +103,7 @@ export const ch09: ChapterModule = {
       'Entender el límite de la seudonimización.',
       'El científico de datos recibe un valor que ya no es el identificador original, pero sigue siendo el mismo para el mismo cliente.',
       'Abra {{v:m24}} y, en «Comparador», lea la prueba de diccionario del seudónimo.',
-      `Lo protege la clave: un diccionario de ${plural(CMP('M24').pseudonyms[0]?.candidates ?? 0, 'candidato', 'candidatos')} revierte ${fmtInt(CMP('M24').pseudonyms[0]?.reversed ?? 0)} de ${fmtInt(CMP('M24').pseudonyms[0]?.distinctProtected ?? 0)} seudónimos con ella; sin clave revertiría ${fmtInt(CMP('M24').pseudonyms[0]?.reversedIfUnkeyed ?? 0)}. Y aun con clave, quien la tenga vuelve al titular: seudonimizar no es anonimizar.`,
+      `Lo protege la clave: un diccionario de ${plural(CMP('M24').pseudonyms[0]?.candidates ?? 0, 'candidato', 'candidatos')} revierte, sin conocer la clave, ${fmtInt(CMP('M24').pseudonyms[0]?.reversed ?? 0)} de ${fmtInt(CMP('M24').pseudonyms[0]?.distinctProtected ?? 0)} seudónimos; si el seudónimo se calculara sin clave revertiría ${fmtInt(CMP('M24').pseudonyms[0]?.reversedIfUnkeyed ?? 0)}. Y aun con clave, quien la tenga vuelve al titular: seudonimizar no es anonimizar.`,
       'Un seudónimo solo es tan fuerte como la clave que lo genera. Sin clave, un diccionario de identificadores posibles lo revierte.',
       ['Creer que cualquier seudónimo es irreversible.', 'Creer que el seudónimo anonimiza.'],
       ['request:card', 'request:policies'],
@@ -139,6 +141,6 @@ export const ch09: ChapterModule = {
       ['***@correo.test']),
   ],
   elementKeys: {
-    'comparator:view': 'Evidencia · vista del gobierno del dato: valores originales frente a protegidos y pruebas de límite',
+    'comparator:view': 'Evidencia · vista del comparador: valores originales frente a protegidos y pruebas de límite',
   },
 };

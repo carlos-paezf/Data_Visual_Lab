@@ -94,7 +94,9 @@ test.describe('DG D4: capítulo 16', () => {
     await expect(page.getByTestId('lab-timing')).toContainText('motor');
     await page.getByTestId('lab-dataSubjects').fill('500');
     await page.getByTestId('lab-requests').fill('2000');
-    await expect(page.getByTestId('lab-cost')).toHaveAttribute('data-level', 'reject');
+    // 500 titulares exceden la capacidad medida (400): el campo se marca y no hay estimación (A.18, R4-B1).
+    await expect(page.getByTestId('lab-cost')).toHaveAttribute('data-level', 'invalid');
+    await expect(page.getByTestId('lab-dataSubjects')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByTestId('lab-batch-run')).toBeDisabled();
   });
 
@@ -107,12 +109,15 @@ test.describe('DG D4: capítulo 16', () => {
     await page.getByTestId('lab-requests').fill('100');
     await expect(run).toBeEnabled();
     await expect(cost).not.toContainText('capacidad medida');
+    // Con un campo fuera de la capacidad no hay estimación: el campo concreto se marca y explica el motivo (A.18, R4-B1).
     await page.getByTestId('lab-dataSubjects').fill('401');
-    await expect(cost).toContainText('capacidad medida');
+    await expect(page.getByTestId('lab-dataSubjects')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('lab-err-dataSubjects')).toContainText('capacidad medida');
     await expect(run).toBeDisabled();
     await page.getByTestId('lab-dataSubjects').fill('100');
     await page.getByTestId('lab-requests').fill('501');
-    await expect(cost).toContainText('capacidad medida');
+    await expect(page.getByTestId('lab-requests')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('lab-err-requests')).toContainText('capacidad medida');
     await expect(run).toBeDisabled();
     await page.getByTestId('lab-requests').fill('100');
     await expect(run).toBeEnabled();
@@ -158,12 +163,32 @@ test.describe('DG D4: accesibilidad y diseño', () => {
     });
   }
 
-  test('con movimiento reducido no hay animaciones en curso y el foco es visible', async ({ page }) => {
+  test('con movimiento reducido ningún elemento animable declara una animación y el foco es visible', async ({ page }) => {
+    // Sin esperar a que terminen las animaciones: esperar y luego contar «0 en curso» pasa también cuando la animación solo ha acabado.
+    // Se comprueba el estilo calculado (`animationName === 'none'`) de los elementos que SÍ se animan con movimiento normal.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page);
+    // La vista del laboratorio no se anima: la comprobación se hace sobre la del motor (`.dg-phase`) del mismo capítulo, que sí lo hace.
+    await page.getByTestId('view-engine').click();
+    await page.locator('.dg-phase[data-state="done"], .dg-phase[data-state="active"]').first().waitFor();
+    const normal = await page.locator('.dg-phase').evaluateAll((els) => els.filter((e) => e.getAttribute('data-state') !== 'pending').map((e) => getComputedStyle(e).animationName));
+    expect(normal.length, 'hay fases animables').toBeGreaterThan(0);
+    expect(normal.every((n) => n !== 'none'), 'con movimiento normal las fases sí se animan (la prueba no es vacía)').toBe(true);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page);
-    await settleAnimations(page);
-    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
+    await page.getByTestId('view-engine').click();
+    await page.locator('.dg-phase').first().waitFor();
+    const reduced = await page.locator('.dg-phase').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+    expect(reduced.length).toBeGreaterThan(0);
+    expect(reduced.every((n) => n === 'none')).toBe(true);
+    // Y todo el laboratorio: ningún elemento de la vista declara una animación.
+    await page.getByTestId('view-lab').click();
+    const lab = await page.locator('[data-testid="lab-view"], [data-testid="lab-view"] *').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+    expect(lab.every((n) => n === 'none')).toBe(true);
+    // Tras un clic, `focus()` por script no activa :focus-visible; se llega con el teclado, como lo haría quien lo usa.
     await page.getByTestId('lab-outcome-DENY').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     const outline = await page.getByTestId('lab-outcome-DENY').evaluate((el) => getComputedStyle(el).outlineStyle);
     expect(outline).not.toBe('none');
   });

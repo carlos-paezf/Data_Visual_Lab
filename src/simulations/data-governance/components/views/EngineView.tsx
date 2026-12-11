@@ -1,5 +1,6 @@
 import { fmtInt, list, plural } from '../../content/format';
 import { ACTOR_LABEL, MAX_ROWS_SHOWN, PHASES, type EngineModel, type PolicyRow } from '../../state/model';
+import { variantTag } from '../../content/variants';
 import { Masked, OutcomeChip, StatusChip, TruthChip } from '../bits';
 import type { StageViewProps } from './types';
 
@@ -29,8 +30,10 @@ function PolicyList({ model, withStatus }: { model: EngineModel; withStatus: boo
 }
 
 /** Tarjeta de solicitud (§9–17): sujeto, recurso, finalidad, contexto, políticas con su estado, decisión, obligaciones y evidencia. */
-export function RequestCard({ model, position, hidden }: { model: EngineModel; position: number; hidden: ReadonlySet<string> }) {
+/** 	ag sustituye al código del caso (Mxx) con el candado: el código aparece junto a la respuesta en los rótulos de exploración (A.18, R2). */
+export function RequestCard({ model, position, hidden, tag }: { model: EngineModel; position: number; hidden: ReadonlySet<string>; tag?: string }) {
   const r = model.request;
+  const shownId = tag ?? r.id;
   const subjectAttrs = r.subject.attributes.length === 0 ? 'sin atributos registrados' : r.subject.attributes.map((a) => `${a.label} = ${a.value}`).join(' · ');
   const decision = hidden.has('card:decision') ? <Masked /> : <OutcomeChip outcome={model.decision.outcome} testId="card-decision" />;
   const reasons = hidden.has('card:reasons') ? <Masked /> : (
@@ -41,9 +44,9 @@ export function RequestCard({ model, position, hidden }: { model: EngineModel; p
     : <ul className="dg-reasons" data-testid="card-obligations">{model.obligations.map((o, i) => <li key={`${o.kind}-${i}`}>{o.text}</li>)}</ul>;
   const pending = <span className="muted">Pendiente</span>;
   return (
-    <article className="dg-card" data-testid="request-card" aria-label={`Tarjeta de solicitud ${r.id}`}>
+    <article className="dg-card" data-testid="request-card" aria-label={`Tarjeta de solicitud ${shownId}`}>
       <header>
-        <h2>Tarjeta de solicitud <code>{r.id}</code></h2>
+        <h2>Tarjeta de solicitud <code>{shownId}</code></h2>
         <span className="dg-fict" title="Las políticas, los usuarios y los datos de este simulador son ficticios">Políticas ficticias · datos sintéticos</span>
       </header>
       <dl className="dg-card-grid">
@@ -130,10 +133,10 @@ function PhaseBody({ id, model, hidden }: { id: (typeof PHASES)[number]['id']; m
 }
 
 /** Fases del motor: objetivo → condición → combinación → obligaciones → entrega → evidencia. Una fase futura queda pendiente. */
-export function EngineBody({ model, position, hidden, reducedMotion }: { model: EngineModel; position: number; hidden: ReadonlySet<string>; reducedMotion: boolean }) {
+export function EngineBody({ model, position, hidden, reducedMotion, tag }: { model: EngineModel; position: number; hidden: ReadonlySet<string>; reducedMotion: boolean; tag?: string }) {
   return (
     <div className="dg-engine" data-testid="engine-view" data-reduced={reducedMotion ? 'true' : 'false'}>
-      <RequestCard model={model} position={position} hidden={hidden} />
+      <RequestCard model={model} position={position} hidden={hidden} tag={tag} />
       <ol className="dg-phases" aria-label="Fases del motor de políticas" data-testid="phases">
         {PHASES.map((p, i) => {
           const index = i + 1;
@@ -156,6 +159,6 @@ export function EngineBody({ model, position, hidden, reducedMotion }: { model: 
 }
 
 /** Vista `engine`: lee el modelo de la ejecución congelada; no calcula nada. */
-export function EngineView({ view, hidden, reducedMotion }: StageViewProps) {
-  return <EngineBody model={view.model} position={view.position} hidden={hidden} reducedMotion={reducedMotion} />;
+export function EngineView({ view, hidden, locked, reducedMotion }: StageViewProps) {
+  return <EngineBody model={view.model} position={view.position} hidden={hidden} reducedMotion={reducedMotion} tag={locked ? variantTag(view.chapter, view.variant.id) : undefined} />;
 }

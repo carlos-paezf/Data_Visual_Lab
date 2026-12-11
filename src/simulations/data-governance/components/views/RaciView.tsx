@@ -22,13 +22,13 @@ function Matrix({ model }: { model: RaciModel }) {
     <section className="dg-raci-block" aria-labelledby="raci-matrix-h">
       <h3 id="raci-matrix-h">Matriz RACI de la actividad sobre el dato <span className="dg-fict">ejemplo ficticio</span></h3>
       <div className="dg-table-wrap" role="region" aria-label="Matriz RACI" tabIndex={-1}>
-        <table className="dg-raci" data-testid="raci-matrix">
+        <table className="dg-raci" data-testid="raci-matrix" role="grid" aria-label="Matriz RACI">
           <caption className="sr-only">Matriz RACI: una fila por actividad y una columna por rol. R es Responsable, A es Aprobador, C es Consultado e I es Informado. Use las flechas para recorrer las celdas.</caption>
           <thead>
-            <tr>
-              <th scope="col">Actividad</th>
+            <tr role="row">
+              <th scope="col" role="columnheader">Actividad</th>
               {model.roles.map((r) => (
-                <th scope="col" key={r.id} data-role={r.id}>
+                <th scope="col" role="columnheader" key={r.id} data-role={r.id}>
                   {r.label}
                   <span className="dg-raci-holder muted">{r.holders.length > 0 ? r.holders.join(', ') : 'sin sujeto en esta solicitud'}</span>
                 </th>
@@ -37,19 +37,20 @@ function Matrix({ model }: { model: RaciModel }) {
           </thead>
           <tbody ref={nav.ref} onKeyDown={nav.onKeyDown}>
             {model.activities.map((a, r) => (
-              <tr key={a.id} data-activity={a.id}>
-                <th scope="row">{a.label}<span className="dg-raci-detail muted">{a.detail}</span></th>
+              <tr key={a.id} data-activity={a.id} role="row">
+                <th scope="row" role="rowheader">{a.label}<span className="dg-raci-detail muted">{a.detail}</span></th>
                 {model.roles.map((role, c) => {
                   const v = a.cells[role.id];
                   const who = acting(a.id, role.id);
                   const token = RACI_VALUE[v];
                   return (
-                    <td key={role.id} className={who.length > 0 ? 'dg-raci-acted' : undefined}>
+                    <td key={role.id} role="gridcell" className={who.length > 0 ? 'dg-raci-acted' : undefined}>
                       <button type="button" {...nav.cell(r, c)} className="dg-raci-cell" aria-pressed={selected?.activity === a.id && selected.role === role.id}
                         data-testid={`raci-cell-${a.id}-${role.id}`} data-value={v}
                         onClick={() => setSelected(selected?.activity === a.id && selected.role === role.id ? null : { activity: a.id, role: role.id })}>
+                        <span className="sr-only">{role.label}, {a.label}: </span>
                         <b aria-hidden="true" className="dg-raci-glyph">{token.glyph}</b>
-                        <span className="dg-raci-v">{v === 'AR' ? 'A/R' : v}</span>
+                        <span className="dg-raci-v" aria-hidden="true">{v === 'AR' ? 'A/R' : v}</span>
                         <span className="dg-raci-l">{token.label}</span>
                         {who.length > 0 && <span className="dg-raci-who" data-testid="raci-acted"><span aria-hidden="true">◀</span> actuó {who.map((x) => x.subject).join(', ')}</span>}
                       </button>

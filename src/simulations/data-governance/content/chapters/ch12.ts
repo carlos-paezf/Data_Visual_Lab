@@ -112,7 +112,7 @@ export const ch12: ChapterModule = {
       `El motor decide «${E('M12').decision.label}» (razón principal: ${principal(E('M12'))}; razones: ${codes(E('M12'))}). La política de publicación sí aplica (calidad aprobada), pero una prohibición estructural sobre columnas confidenciales prevalece.`,
       'La calidad es necesaria para publicar, no suficiente. La denegación prevalece sobre el permiso y una prohibición estructural no se exceptúa: ninguna calidad la levanta.',
       ['Creer que con calidad aprobada se puede publicar cualquier columna.', 'Creer que una excepción podría levantar la prohibición estructural: no se puede.'],
-      EVIDENCE, [...DECISION_KEYS, 'indicators:requests', ...NARRATIVE_KEYS],
+      EVIDENCE, [...DECISION_KEYS, 'indicators:requests', 'indicators:catalog', 'indicators:authorizations', 'indicators:lifecycle', 'indicators:privilege', 'indicators:maturity', ...NARRATIVE_KEYS],
       ['structural-deny', 'DENY']),
     q('q12-4', 12, 'gold.ventas_ciudad tiene calidad técnica aprobada y alimenta un tablero. En {{v:m02}} se pide con otra finalidad. ¿Qué dice la adecuación al propósito y qué criterio no se cumple?',
       'Distinguir la calidad técnica de la adecuación al propósito.',

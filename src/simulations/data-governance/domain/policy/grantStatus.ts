@@ -32,7 +32,7 @@ export interface GrantCheck {
   /** Primera autorización activa que cubre la solicitud. */
   readonly active?: Grant;
   /** Si no hay ninguna activa: la razón concreta. */
-  readonly failure?: { readonly code: GrantFailureCode; readonly grantId?: GrantId };
+  readonly failure?: { readonly code: GrantFailureCode; readonly grantId?: GrantId; readonly outOfScope?: readonly GrantId[] };
 }
 
 const FAILURE_PRIORITY: readonly GrantState[] = ['revoked', 'expired', 'not-yet-valid'];
@@ -48,9 +48,12 @@ export function checkGrants(grants: readonly Grant[], p: Profile, ignoreRevocati
   const states = covering.map((g) => ({ g, state: grantStateAt(g, p.t, ignoreRevocation) }));
   const active = states.find((s) => s.state === 'active');
   if (active) return { active: active.g };
+  // A.18: las autorizaciones que coinciden en todo salvo en las columnas explícitas añaden la razón secundaria `out-of-scope`.
+  const outside = grants.filter((g) => g.approvedAt <= p.t && fitScope(g.scope, p).base && !fitScope(g.scope, p).columns).map((g) => g.id);
+  const extra = outside.length > 0 ? { outOfScope: outside } : {};
   for (const wanted of FAILURE_PRIORITY) {
     const hit = states.find((s) => s.state === wanted);
-    if (hit) return { failure: { code: FAILURE_CODE[wanted], grantId: hit.g.id } };
+    if (hit) return { failure: { code: FAILURE_CODE[wanted], grantId: hit.g.id, ...extra } };
   }
-  return { failure: { code: 'missing-grant' } };
+  return { failure: { code: 'missing-grant', ...extra } };
 }

@@ -23,7 +23,7 @@ export interface ConditionResult {
   /** Con `unknown`: atributo ausente. */
   readonly missing?: Attribute;
   /** Con `false`: razón concreta. */
-  readonly failure?: { readonly code: ReasonCode; readonly grantId?: GrantId; readonly attribute?: Attribute };
+  readonly failure?: { readonly code: ReasonCode; readonly grantId?: GrantId; readonly attribute?: Attribute; readonly outOfScope?: readonly GrantId[] };
   /** Con `true` y `grant-active`: autorización que respalda la condición. */
   readonly grantId?: GrantId;
 }
@@ -42,7 +42,7 @@ export function evalCondition(c: Condition | undefined, env: ConditionEnv): Cond
       const g = env.grants();
       if (g.active) return { value: 'true', grantId: g.active.id };
       const f: NonNullable<GrantCheck['failure']> = g.failure ?? { code: 'missing-grant' };
-      return { value: 'false', failure: { code: f.code, ...(f.grantId !== undefined ? { grantId: f.grantId } : {}) } };
+      return { value: 'false', failure: { code: f.code, ...(f.grantId !== undefined ? { grantId: f.grantId } : {}), ...(f.outOfScope !== undefined ? { outOfScope: f.outOfScope } : {}) } };
     }
     case 'source-quality':
       return env.sourceQuality === c.value ? TRUE : { value: 'false', failure: { code: 'condition-false' } };

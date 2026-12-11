@@ -23,6 +23,7 @@ import { applyDeletion, initialLifecycle, liftHold, restoreUnits, runLifecycle, 
 import { PEPS, matchesAsset } from './ids';
 import { clearColumnsFor, decide, policyHashOf } from './policy';
 import { answeredPopulation, enforce, type EnforceDeps } from './enforce';
+import { pseudonymize } from './enforce/pseudonym';
 import { registerApproval, revoke, isRevokeFailure } from './grants';
 import { canonicalStringify } from './util/canonical';
 import { fingerprintOf } from './util/hash';
@@ -205,19 +206,21 @@ export function createEngine(input: EngineInput = {}, startT = 0): Engine {
     quarantined: lifecycle.quarantined,
   });
 
-  const depsFor = (ctx: DecisionContext, t: number): EnforceDeps => ({ clearColumnsFor: (s, a) => clearColumnsFor(s, a, ctx, t) });
+  const depsFor = (ctx: DecisionContext, t: number): EnforceDeps => ({ clearColumnsFor: (s, a, purpose) => clearColumnsFor(s, a, ctx, t, purpose) });
 
   // ── Ciclo de vida y auditoría ────────────────────────────────────────────────────────────────────────────────────────
   const auditDigest = (decisionDigest: string, ctx: DecisionContext): string => fingerprintOf(canonicalStringify({ decision: decisionDigest, history: ctx.history, quarantined: ctx.quarantined }));
 
   const lifecycleDraft = (ev: LifecycleEvent): AuditDraft => {
     const policy = policyAt(ev.t);
-    const text = `lifecycle ${ev.action} cause=${ev.cause}${ev.unit !== undefined ? ` unit=${ev.unit}` : ''}${ev.holdId !== undefined ? ` hold=${ev.holdId}` : ''}${ev.ignoredHold ? ' ignored-hold' : ''}`;
+    // A.18 (R1-10): el identificador del titular no llega en claro al registro; se usa su seudónimo (como la clase del literal en `decision`).
+    const unit = ev.unit !== undefined && ev.dataSubject !== undefined ? ev.unit.split(ev.dataSubject).join(pseudonymize('con-clave', ev.dataSubject, null)) : ev.unit;
+    const text = `lifecycle ${ev.action} cause=${ev.cause}${unit !== undefined ? ` unit=${unit}` : ''}${ev.holdId !== undefined ? ` hold=${ev.holdId}` : ''}${ev.ignoredHold ? ' ignored-hold' : ''}`;
     return {
       pep: PEPS.lifecycle,
       kind: 'lifecycle',
       t: ev.t,
-      requestId: ev.requestId ?? `lifecycle:${ev.action}:${ev.t}${ev.unit !== undefined ? `:${ev.unit}` : ''}`,
+      requestId: ev.requestId ?? `lifecycle:${ev.action}:${ev.t}${unit !== undefined ? `:${unit}` : ''}`,
       requestShape: text,
       policyVersion: policy.version,
       policyHash: policyHashOf(policy),
@@ -347,8 +350,10 @@ export function createEngine(input: EngineInput = {}, startT = 0): Engine {
       if (approval?.exception) exceptions = [...exceptions, approval.exception];
     }
     if (req.operation === 'delete' && final.units !== undefined) {
-      const allDeferred = final.units.length > 0 && final.units.every((u) => u.status === 'deferred');
-      if (final.outcome !== 'DENY' || allDeferred) {
+      // A.18 (R1-1): un DENY programa lo diferido solo si lo único que falla es la conservación (razón principal `legal-hold`).
+      // Sin permiso de supresión no se planifica ninguna unidad.
+      const holdOnly = final.units.length > 0 && final.units.every((u) => u.status === 'deferred') && final.reasons[0]?.code === 'legal-hold';
+      if (final.outcome !== 'DENY' || holdOnly) {
         const opts = lifecycleOptions(active);
         const effective: Decision = final.outcome === 'DENY' ? { ...final, outcome: 'PERMIT+O' } : final;
         // Unidad por unidad: la copia de conservación (incidente 8) debe tomarse justo antes de cada unidad que se ejecuta.
@@ -479,7 +484,14 @@ export function createEngine(input: EngineInput = {}, startT = 0): Engine {
         toggle(ev.incident, ev.active, ev.t);
         break;
       case 'impact-analysis': {
-        const snapshot = (): string => canonicalStringify(records.map((r) => [r.request.id, r.decision.outcome, r.decision.reasons.map((x) => x.code)]));
+        // I18 (A.18): se comparan las decisiones REEVALUADAS antes y después del informe (no el mismo arreglo consigo mismo), además de las guardadas.
+        const snapshot = (): string =>
+          canonicalStringify(
+            records.map((r) => {
+              const again = decide(r.request, context(policyAt(r.request.t)), hooks.engine);
+              return [r.request.id, r.decision.outcome, r.decision.reasons.map((x) => x.code), again.outcome, again.reasons.map((x) => x.code)];
+            }),
+          );
         const before = snapshot();
         const rep = impactReport({ at: ev.t, to: ev.version, policies: base.policies, ctx: context(policyAt(ev.t)), tables: lifecycle.tables, consumers: base.consumers, hooks });
         if (rep) impacts.push({ ...rep, pastDecisionsUnchanged: snapshot() === before });

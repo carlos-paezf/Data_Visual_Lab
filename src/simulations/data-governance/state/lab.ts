@@ -357,7 +357,8 @@ export function contrastRequest(engine: RunResult, oracle: OracleRun, id: string
   const colsE = d?.columns ?? [];
   push('columnas entregadas', colsE, en.columns, sameSet(colsE, en.columns) ? 'order' : 'semantic');
   push('grupos suprimidos', d?.suppressedGroups ?? 0, en.suppressedGroups);
-  push('población', [...(engine.evidence[id]?.population ?? [])].sort(), [...en.population].sort());
+  // Solo el campo que difiere: los valores de la población (titulares) no se imprimen nunca (A.18, R2-B2).
+  if (show([...(engine.evidence[id]?.population ?? [])].sort()) !== show([...en.population].sort())) out.push({ requestId: id, field: 'población', engine: 'población del motor', oracle: 'población del oráculo', severity: 'semantic' });
   push('columnas eliminadas', (d?.columnsDropped ?? []).map((c) => c.column), en.columnsDropped);
   push('marca de agua', d?.watermark !== undefined, en.watermarkPresent);
   const pseudo = new Set(o.decision.obligations.filter((x) => x.kind === 'pseudonymize').map((x) => (x as { column: string }).column));
@@ -445,7 +446,7 @@ export function summarizeLab(run: RunResult, ruleCount: number): LabSummary {
  *   oráculo ≈ R · (d + e · S²)                 (el oráculo recalcula desde cero: crece con el cuadrado de los titulares)
  *   total  = (motor + oráculo) · (1 + r · reglas) / (1 + r · 24) · (1,5 si hay control de diferenciación) · browser (1,5: margen para un equipo cargado o más lento)
  * El factor `browser` (1,5) es margen para un equipo cargado o más lento, no un coste medido: con la máquina libre el modelo sin factor
- * acertó entre 0,9 y 1,05 veces el tiempo hasta el pintado.
+ * acertó entre 0,9 y 1,05 veces el tiempo hasta el pintado en los lotes de calibración (0,76 a 1,39 en los de producción; el factor ×1,5 los cubre).
  * Los coeficientes se ajustaron con las mediciones de este equipo (`bench-results/dg-engine.txt` y la nota `source`); NO son teóricos y son una
  * estimación gruesa: el tiempo real se mide y se muestra al ejecutar.
  */
@@ -455,7 +456,7 @@ export interface CostCoefficients {
 
 export const LAB_COST_COEFFICIENTS: CostCoefficients = Object.freeze({
   a: 0.4, b: 0.0005, c: 0, d: 0.6, e: 0.000063, r: 0.008, diff: 1.5, browser: 1.5,
-  source: 'recalibrado tras la optimización del motor (A.17, 627a486) con bench-results/dg-engine.txt y bench-results/dg-ui-calibracion*.json (bench-dg-ui con el estimador desactivado a propósito, Chromium y WebKit, 24 reglas salvo indicación): el motor pasó de 1,4 a 0,4 ms por solicitud con 50 titulares y de 4,7 a 0,5 con 200; el oráculo no cambió y domina (1,2 s en 200x500; 2,4 a 2,9 s en 400x300; e ≈ 6,3e-5 ms por titular al cuadrado y solicitud). Total medido hasta el pintado en el peor navegador: 1,0 s en 200x300, 1,6 s en 200x500, 2,0 s en 300x300, 2,8 s en 400x300 y 4,5 s en 400x500, es decir 0,9 a 1,05 veces el modelo sin factor; ×1,5 deja margen para un equipo cargado o más lento (con la máquina ocupada las mediciones de Node llegaron a triplicarse). Reglas: 8 cuesta mucho menos que 24 y 50 cuesta entre 0,85 y 1,25 veces 24; diferenciación: entre 1,3 y 1,7 veces. La caída del costo por solicitud con muchas solicitudes (200x1000 cuesta menos que el doble de 200x500) hace que el modelo sobrestime los lotes largos',
+  source: 'recalibrado tras la optimización del motor (A.17, 627a486) con bench-results/dg-engine.txt y bench-results/dg-ui-calibracion*.json (bench-dg-ui con el estimador desactivado a propósito, Chromium y WebKit, 24 reglas salvo indicación): el motor pasó de 1,4 a 0,4 ms por solicitud con 50 titulares y de 4,7 a 0,5 con 200; el oráculo no cambió y domina (1,2 s en 200x500; 2,4 a 2,9 s en 400x300; e ≈ 6,3e-5 ms por titular al cuadrado y solicitud). Total medido hasta el pintado en WebKit (Chromium fue algo más lento en los lotes grandes: 3,1 s en 400x300 y 5,2 s en 400x500): 1,0 s en 200x300, 1,6 s en 200x500, 2,0 s en 300x300, 2,8 s en 400x300 y 4,5 s en 400x500, es decir 0,9 a 1,05 veces el modelo sin factor en los lotes de calibración (en los lotes de producción la razón fue de 0,76 a 1,39); ×1,5 deja margen para un equipo cargado o más lento (con la máquina ocupada las mediciones de Node llegaron a triplicarse). Reglas: 8 cuesta mucho menos que 24 y 50 cuesta entre 0,85 y 1,25 veces 24; diferenciación: entre 1,3 y 1,7 veces. La caída del costo por solicitud con muchas solicitudes (200x1000 cuesta menos que el doble de 200x500) hace que el modelo sobrestime los lotes largos',
 });
 
 /**

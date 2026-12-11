@@ -3,7 +3,7 @@ import { Tabs } from '../../../../shared/ui/Tabs';
 import { list, plural } from '../../content/format';
 import { runFor } from '../../state/run';
 import {
-  CLASSIFICATION_LABEL, PURPOSE_GATE, fichaModel, gateApplies, latticeModel, requestAsset,
+  CLASSIFICATION_LABEL, PURPOSE_GATE, fichaModel, gateApplies, latticeModel, requestAsset, requestInstant,
   type FichaModel, type LatticeModel, type LatticeRow,
 } from '../../state/models/catalog';
 import type { Classification } from '../../domain';
@@ -100,7 +100,7 @@ function Ficha({ model, hidden }: { model: FichaModel; hidden: ReadonlySet<strin
 const GATE_TEXT = `D-FINALIDAD vigila la finalidad desde «${CLASSIFICATION_LABEL[PURPOSE_GATE]}»`;
 
 /** Retícula: una fila por columna, una columna por nivel. Las flechas recorren las celdas; elegir un nivel muestra la predicción. */
-function Lattice({ model, hidden }: { model: LatticeModel; hidden: ReadonlySet<string> }) {
+function Lattice({ model, hidden, current }: { model: LatticeModel; hidden: ReadonlySet<string>; current?: string }) {
   const nav = useGridNav(model.rows.length, model.levels.length);
   const [pick, setPick] = useState<{ column: string; level: Classification } | null>(null);
   const driftHidden = hidden.has('catalog:drift');
@@ -112,16 +112,17 @@ function Lattice({ model, hidden }: { model: LatticeModel; hidden: ReadonlySet<s
       <header className="dg-cat-head">
         <h3>Retícula de clasificación de <code>{model.asset}</code></h3>
         <span className="muted">público &lt; interno &lt; confidencial &lt; restringido</span>
+        {model.at !== null && <span className="dg-cat-instant" data-testid="lattice-instant">Estado en t = {model.at} (instante de la solicitud de la variante)</span>}
         <span className="dg-fict" title="Las clasificaciones son ficticias">Políticas ficticias · datos sintéticos</span>
       </header>
       <div className="dg-table-wrap" role="region" aria-label="Retícula de clasificación" tabIndex={-1}>
-        <table className="dg-lattice" data-testid="lattice-matrix">
+        <table className="dg-lattice" data-testid="lattice-matrix" role="grid" aria-label="Retícula de clasificación">
           <caption className="sr-only">Retícula: una fila por columna y una columna por nivel de clasificación. Use las flechas para recorrer las celdas y Intro para ver qué cambiaría con ese nivel.</caption>
           <thead>
-            <tr>
-              <th scope="col">Columna</th>
+            <tr role="row">
+              <th scope="col" role="columnheader">Columna</th>
               {model.levels.map((l) => (
-                <th scope="col" key={l} data-level={l}>
+                <th scope="col" role="columnheader" key={l} data-level={l}>
                   {CLASSIFICATION_LABEL[l]}
                   {gateApplies(l) ? <span className="dg-lat-gate" data-gate="true"><b aria-hidden="true">⚑</b> {GATE_TEXT}</span> : null}
                 </th>
@@ -130,17 +131,19 @@ function Lattice({ model, hidden }: { model: LatticeModel; hidden: ReadonlySet<s
           </thead>
           <tbody ref={nav.ref} onKeyDown={nav.onKeyDown}>
             {model.rows.map((row, r) => (
-              <tr key={row.column} data-column={row.column}>
-                <th scope="row"><code>{row.column}</code><span className="dg-lat-tags muted">{row.tags.length > 0 ? row.tags.join(', ') : 'sin etiquetas'}</span></th>
+              <tr key={row.column} data-column={row.column} role="row">
+                <th scope="row" role="rowheader"><code>{row.column}</code><span className="dg-lat-tags muted">{row.tags.length > 0 ? row.tags.join(', ') : 'sin etiquetas'}</span></th>
                 {model.levels.map((l, c) => {
                   const isNow = row.now === l;
                   const isBase = !driftHidden && row.base === l;
                   const sel = pick?.column === row.column && pick.level === l;
                   return (
-                    <td key={l}>
+                    <td key={l} role="gridcell">
                       <button type="button" {...nav.cell(r, c)} className={`dg-lat-cell${isNow ? ' now' : ''}${isBase && !isNow ? ' base' : ''}${row.drifted && !driftHidden && (isNow || isBase) ? ' drift' : ''}`}
                         aria-pressed={sel} data-testid={`lat-${row.column}-${l}`} data-now={isNow ? 'true' : 'false'}
                         onClick={() => setPick(sel ? null : { column: row.column, level: l })}>
+                        <span className="sr-only">{row.column}, {CLASSIFICATION_LABEL[l]}: </span>
+                        <span className="sr-only">{row.column}, {CLASSIFICATION_LABEL[l]}: </span>
                         {isNow && <span><b aria-hidden="true">●</b> ahora</span>}
                         {isBase && <span><b aria-hidden="true">◇</b> base{isNow ? '' : ' (antes)'}</span>}
                         {!isNow && !isBase && <span className="muted"><span aria-hidden="true">·</span><span className="sr-only">no es este nivel</span></span>}
@@ -180,8 +183,8 @@ function Lattice({ model, hidden }: { model: LatticeModel; hidden: ReadonlySet<s
             <thead><tr><th scope="col">Solicitud</th><th scope="col">t</th><th scope="col">Columnas pedidas</th><th scope="col">Clasificación en ese instante</th><th scope="col">Decisión</th><th scope="col">Razón principal</th></tr></thead>
             <tbody>
               {model.observed.map((o) => (
-                <tr key={o.requestId} data-request={o.requestId}>
-                  <th scope="row"><code>{o.requestId}</code></th>
+                <tr key={o.requestId} data-request={o.requestId} aria-current={o.requestId === current ? 'true' : undefined} className={o.requestId === current ? 'is-current' : undefined}>
+                  <th scope="row"><code>{o.requestId}</code>{o.requestId === current ? <span className="dg-cat-here"> <b aria-hidden="true">◀</b> solicitud de la variante</span> : null}</th>
                   <td>{o.t}</td>
                   <td>{o.columns.join(', ')}</td>
                   <td>{driftHidden ? <Masked /> : o.classified.length > 0 ? o.classified.map((x) => <span key={x.column}><code>{x.column}</code>: {CLASSIFICATION_LABEL[x.level]} </span>) : <span className="muted">ninguna reclasificada</span>}</td>
@@ -202,7 +205,7 @@ function Lattice({ model, hidden }: { model: LatticeModel; hidden: ReadonlySet<s
 }
 
 /** Cuerpo de la vista, sin el almacén: lo usan la vista y las pruebas. */
-export function CatalogBody({ ficha, lattice, hidden, reducedMotion, initialTab = 'ficha' }: { ficha: FichaModel | null; lattice: LatticeModel; hidden: ReadonlySet<string>; reducedMotion: boolean; initialTab?: CatalogTab }) {
+export function CatalogBody({ ficha, lattice, hidden, reducedMotion, initialTab = 'ficha', current }: { ficha: FichaModel | null; lattice: LatticeModel; hidden: ReadonlySet<string>; reducedMotion: boolean; initialTab?: CatalogTab; current?: string }) {
   const [tab, setTab] = useState<CatalogTab>(initialTab);
   return (
     <div className="dg-cat-view" data-testid="catalog-view" data-reduced={reducedMotion ? 'true' : 'false'} data-tab={tab}>
@@ -210,7 +213,7 @@ export function CatalogBody({ ficha, lattice, hidden, reducedMotion, initialTab 
       <div id="dg-catalog-panel" role="tabpanel">
         {tab === 'ficha'
           ? (ficha ? <Ficha model={ficha} hidden={hidden} /> : <p className="muted" data-testid="catalog-none">La solicitud activa no apunta a un activo del catálogo.</p>)
-          : <Lattice model={lattice} hidden={hidden} />}
+          : <Lattice model={lattice} hidden={hidden} current={current} />}
       </div>
     </div>
   );
@@ -220,9 +223,11 @@ export function CatalogBody({ ficha, lattice, hidden, reducedMotion, initialTab 
 export function CatalogView({ view, hidden, reducedMotion }: StageViewProps) {
   const run = runFor(view.variant.scenario);
   const request = view.variant.request;
-  const ficha = useMemo(() => fichaModel(run, request), [run, request]);
-  const lattice = useMemo(() => latticeModel(run, requestAsset(run, request)), [run, request]);
-  return <CatalogBody key={view.chapter.id} ficha={ficha} lattice={lattice} hidden={hidden} reducedMotion={reducedMotion} initialTab={view.chapter.id === 4 ? 'clasificacion' : 'ficha'} />;
+  // El estado de clasificación es el del INSTANTE de la solicitud de la variante, no el final de la ejecución (A.18, R4-M4).
+  const at = requestInstant(run, request);
+  const ficha = useMemo(() => fichaModel(run, request, at), [run, request, at]);
+  const lattice = useMemo(() => latticeModel(run, requestAsset(run, request), at), [run, request, at]);
+  return <CatalogBody key={view.chapter.id} current={request} ficha={ficha} lattice={lattice} hidden={hidden} reducedMotion={reducedMotion} initialTab={view.chapter.id === 4 ? 'clasificacion' : 'ficha'} />;
 }
 
 

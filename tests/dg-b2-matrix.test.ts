@@ -193,7 +193,9 @@ describe('B2 · M22, M22b y M23: metadatos del catálogo', () => {
     const out = run('M23', []);
     expect(out.decision.outcome).toBe('PERMIT');
     expect(out.result?.catalog?.every((c) => c.stats !== null)).toBe(true);
-    expect(out.result?.catalog?.find((c) => c.column === 'total')?.stats).toMatchObject({ distinct: 3, min: 485_000, max: 1_525_000 });
+    // A.18 (R1-5): solo cuentan los grupos con al menos k = 3 titulares (Bogotá 4, Medellín 3); Cali (1) no aparece en las estadísticas.
+    expect(out.result?.catalog?.find((c) => c.column === 'total')?.stats).toMatchObject({ distinct: 2, min: 485_000, max: 1_525_000 });
+    expect(out.result?.catalog?.find((c) => c.column === 'n_clientes')?.stats).toMatchObject({ distinct: 2, min: 3, max: 4 });
     expect(out.result?.effects).toEqual([]);
   });
 });

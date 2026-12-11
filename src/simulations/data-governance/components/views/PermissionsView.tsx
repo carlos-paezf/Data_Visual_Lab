@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Tabs } from '../../../../shared/ui/Tabs';
 import type { RunResult } from '../../domain';
 import { STATUS_GLYPH, STATUS_LABEL, list } from '../../content/format';
@@ -24,19 +24,21 @@ const outcomeClass = (o: PermEntry['outcome']): string => (o === 'DENY' ? 'deny'
 const GLYPH: Readonly<Record<PermEntry['outcome'], string>> = { PERMIT: '✓', 'PERMIT+O': '✓+', DENY: '✗' };
 
 /** Una entrada de la celda en la lente elegida. Bajo el candado, la lente ABAC oculta la decisión. */
-function EntryLine({ entry, lens, hidden }: { entry: PermEntry; lens: Lens; hidden: ReadonlySet<string> }) {
+function EntryLine({ entry, lens, hidden, current }: { entry: PermEntry; lens: Lens; hidden: ReadonlySet<string>; current?: boolean }) {
+  const mark = current ? <span className="dg-perm-here"><b aria-hidden="true">◀</b> solicitud de la variante</span> : null;
   if (lens === 'rbac') {
     return (
-      <span className="dg-perm-line" data-lens="rbac" data-version={entry.version}>
+      <span className="dg-perm-line" data-lens="rbac" data-version={entry.version} data-current={current ? 'true' : undefined}>
         <span className="dg-perm-v">{entry.version}</span>
         {entry.roleRules.length > 0
           ? <><b aria-hidden="true">●</b> El rol alcanza <code>{entry.roleRules.join(', ')}</code></>
           : <><b aria-hidden="true">○</b> Ningún permiso alcanza al rol</>}
+        {mark}
       </span>
     );
   }
   return (
-    <span className="dg-perm-line" data-lens="abac" data-version={entry.version}>
+    <span className="dg-perm-line" data-lens="abac" data-version={entry.version} data-current={current ? 'true' : undefined}>
       <span className="dg-perm-v">{entry.version}</span>
       {entry.conditions.length > 0 && entry.conditions.map((c) => (
         <span key={c.rule} className="dg-perm-cond">{hidden.has('perm:conditions') ? <Masked /> : <><code>{c.rule}</code> <TruthChip truth={c.truth ?? 'indeterminada'} /></>}</span>
@@ -44,11 +46,12 @@ function EntryLine({ entry, lens, hidden }: { entry: PermEntry; lens: Lens; hidd
       {hidden.has('perm:outcome') ? <Masked /> : (
         <span className={`dg-chip o-${outcomeClass(entry.outcome)}`} data-outcome={entry.outcome}><b aria-hidden="true">{GLYPH[entry.outcome]}</b> {entry.outcomeLabel}</span>
       )}
+      {mark}
     </span>
   );
 }
 
-function Detail({ cell, model, hidden }: { cell: PermCell | undefined; model: PermissionsModel; hidden: ReadonlySet<string> }) {
+function Detail({ cell, model, hidden, requestId }: { cell: PermCell | undefined; model: PermissionsModel; hidden: ReadonlySet<string>; requestId: string }) {
   if (!cell) return <p className="muted" role="status" data-testid="perm-detail">Elija una celda para ver la solicitud, los atributos del sujeto y lo que la política evaluó.</p>;
   const subject = model.subjects.find((s) => s.id === cell.subject)!;
   const column = model.columns.find((c) => c.key === cell.column)!;
@@ -58,7 +61,7 @@ function Detail({ cell, model, hidden }: { cell: PermCell | undefined; model: Pe
       <p className="muted">Atributos: {subject.attributes.map((a) => `${a.label} = ${a.value ?? 'sin registrar'}`).join(' · ')}</p>
       <ul>
         {cell.entries.map((e) => (
-          <li key={e.requestId} data-request={e.requestId}>
+          <li key={e.requestId} data-request={e.requestId} aria-current={e.requestId === requestId ? 'true' : undefined}>
             <code>{e.requestId}</code> · {e.operation} · t = {e.t} · política {e.version}:{' '}
             {hidden.has('perm:conditions') ? <Masked /> : e.conditions.length === 0 ? 'ningún permiso apunta a la solicitud' : e.conditions.map((c) => <span key={c.rule}><code>{c.rule}</code> {c.truth === 'indeterminada' && c.missing ? `(falta ${c.missing}) ` : ''}</span>)}
             {' '}
@@ -70,9 +73,15 @@ function Detail({ cell, model, hidden }: { cell: PermCell | undefined; model: Pe
   );
 }
 
-function Matrix({ model, hidden, lens, setLens }: { model: PermissionsModel; hidden: ReadonlySet<string>; lens: Lens; setLens: (l: Lens) => void }) {
+function Matrix({ model, hidden, lens, setLens, requestId }: { model: PermissionsModel; hidden: ReadonlySet<string>; lens: Lens; setLens: (l: Lens) => void; requestId: string }) {
   const nav = useGridNav(model.subjects.length, model.columns.length);
-  const [pick, setPick] = useState<{ subject: string; column: string } | null>(null);
+  // La celda de la solicitud de la variante: se resalta y su detalle se abre al cambiar de variante (A.18, R4-M4).
+  const here = useMemo(() => {
+    for (const s of model.subjects) for (const c of model.columns) if (cellOf(model, s.id, c.key)?.entries.some((e) => e.requestId === requestId)) return { subject: s.id, column: c.key };
+    return null;
+  }, [model, requestId]);
+  const [pick, setPick] = useState<{ subject: string; column: string } | null>(here);
+  useEffect(() => { setPick(here); }, [here]);
   return (
     <div className="dg-perm-matrix" data-testid="perm-matrix-wrap">
       <div className="dg-perm-bar">
@@ -84,18 +93,18 @@ function Matrix({ model, hidden, lens, setLens }: { model: PermissionsModel; hid
         {model.sharedRoles.length > 0 && <span className="muted" data-testid="perm-shared">Mismo rol, distintos sujetos: {model.sharedRoles.map((s) => `${s.role} (${s.subjects.join(' y ')})`).join('; ')}.</span>}
       </div>
       <div className="dg-table-wrap" role="region" aria-label="Matriz de permisos" tabIndex={-1}>
-        <table className="dg-perm" data-testid="perm-matrix" data-lens={lens}>
+        <table className="dg-perm" data-testid="perm-matrix" data-lens={lens} role="grid" aria-label="Matriz de permisos">
           <caption className="sr-only">Matriz de permisos: una fila por sujeto y una columna por recurso y finalidad. Use las flechas para recorrer las celdas e Intro para ver el detalle.</caption>
           <thead>
-            <tr>
-              <th scope="col">Sujeto</th>
-              {model.columns.map((c) => <th scope="col" key={c.key}><code>{c.resource}</code><span className="dg-perm-purpose">{c.purpose}</span></th>)}
+            <tr role="row">
+              <th scope="col" role="columnheader">Sujeto</th>
+              {model.columns.map((c) => <th scope="col" role="columnheader" key={c.key}><code>{c.resource}</code><span className="dg-perm-purpose">{c.purpose}</span></th>)}
             </tr>
           </thead>
           <tbody ref={nav.ref} onKeyDown={nav.onKeyDown}>
             {model.subjects.map((s, r) => (
-              <tr key={s.id} data-subject={s.id}>
-                <th scope="row">
+              <tr key={s.id} data-subject={s.id} role="row">
+                <th scope="row" role="rowheader">
                   <b>{s.id}</b> <span className="muted">{list(s.roles)}</span>
                   <span className="dg-perm-attrs">{s.attributes.map((a) => <span key={a.key} className={a.value === null ? 'missing' : undefined}>{a.label}: {a.value ?? 'sin registrar'}</span>)}</span>
                 </th>
@@ -103,10 +112,11 @@ function Matrix({ model, hidden, lens, setLens }: { model: PermissionsModel; hid
                   const cell = cellOf(model, s.id, c.key);
                   const sel = pick?.subject === s.id && pick.column === c.key;
                   return (
-                    <td key={c.key}>
-                      <button type="button" {...nav.cell(r, col)} className={`dg-perm-cell${cell ? '' : ' empty'}`} aria-pressed={sel} aria-disabled={cell ? undefined : true}
+                    <td key={c.key} role="gridcell">
+                      <button type="button" {...nav.cell(r, col)} className={`dg-perm-cell${cell ? '' : ' empty'}${cell?.entries.some((e) => e.requestId === requestId) ? ' is-current' : ''}`} aria-pressed={sel} aria-disabled={cell ? undefined : true}
                         data-testid={`perm-${s.id}-${col}`} onClick={() => { if (cell) setPick(sel ? null : { subject: s.id, column: c.key }); }}>
-                        {cell ? cell.entries.map((e) => <EntryLine key={e.requestId} entry={e} lens={lens} hidden={hidden} />) : <span className="muted"><span aria-hidden="true">—</span> sin solicitud</span>}
+                        <span className="sr-only">{s.id}, {c.resource} con finalidad {c.purpose}: </span>
+                        {cell ? cell.entries.map((e) => <EntryLine key={e.requestId} entry={e} lens={lens} hidden={hidden} current={e.requestId === requestId} />) : <span className="muted"><span aria-hidden="true">—</span> sin solicitud</span>}
                       </button>
                     </td>
                   );
@@ -116,7 +126,7 @@ function Matrix({ model, hidden, lens, setLens }: { model: PermissionsModel; hid
           </tbody>
         </table>
       </div>
-      <Detail cell={pick ? cellOf(model, pick.subject, pick.column) : undefined} model={model} hidden={hidden} />
+      <Detail cell={pick ? cellOf(model, pick.subject, pick.column) : undefined} model={model} hidden={hidden} requestId={requestId} />
     </div>
   );
 }
@@ -191,7 +201,7 @@ export function PermissionsBody({ run, requestId, hidden, reducedMotion, initial
       <Tabs items={TABS} value={tab} onChange={setTab} label="Secciones de la matriz de permisos" panelId="dg-perm-panel" className="tabs dg-perm-tabs" />
       <div id="dg-perm-panel" role="tabpanel">
         {tab === 'matriz'
-          ? <Matrix model={model} hidden={hidden} lens={lens} setLens={setLens} />
+          ? <Matrix model={model} hidden={hidden} lens={lens} setLens={setLens} requestId={requestId} />
           : <Policy key={requestId} run={run} requestVersion={engine.request.policyVersion} statuses={statuses} />}
       </div>
     </div>

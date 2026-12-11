@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { fmtInt, plural } from '../../content/format';
+import { variantTag } from '../../content/variants';
 import { CH15_BASELINE } from '../../content/chapters/ch15.script';
 import { STAGE_REGISTRY } from '../../content/stages';
 import { GENERAL_LIMITS, MATURITY_NOTE, indicatorsModel, type IndicatorsModel, type MetricGroupModel, type MetricModel } from '../../state/models/indicators';
@@ -67,19 +68,27 @@ function PrivilegePanel({ model, hidden }: { model: IndicatorsModel; hidden: Rea
 }
 
 /** Vista `indicators`: el panel de métricas de §9–17, con definición y límites de cada una y el motivo cuando no hay valor. */
-export function IndicatorsView({ view, hidden }: StageViewProps) {
+export function IndicatorsView({ view, hidden, locked }: StageViewProps) {
   const run = runFor(view.variant.scenario);
   const chapterId = view.chapter.id;
   const baseline = chapterId in BASELINES ? runScript(BASELINES[chapterId as keyof typeof BASELINES]) : null;
   const model = useMemo(() => indicatorsModel(run, baseline), [run, baseline]);
   const quality = useMemo(() => (chapterId === 12 ? qualityModel(run, scenarioEvents(view.variant.scenario), view.variant.request) : null), [chapterId, run, view.variant.scenario, view.variant.request]);
   const { label } = STAGE_REGISTRY.indicators;
+  // Los indicadores son de toda la ejecución: lo que cambia con la variante es la solicitud (A.18, R4-M4). Con el candado no se nombra su código.
+  const request = run.evidence[view.variant.request]?.request;
+  const nth = run.order.indexOf(view.variant.request) + 1;
   return (
     <div className="dg-indicators" data-testid="indicators-view">
       <header className="dg-view-head">
         <h2>{label}</h2>
         <span className="dg-fict" title="Las políticas, los usuarios y los datos de este simulador son ficticios">Políticas ficticias · datos sintéticos</span>
       </header>
+      {request && (
+        <p className="dg-current-request" data-testid="indicators-current">
+          <b aria-hidden="true">◆</b> <b>Solicitud de la variante</b>: {locked ? variantTag(view.chapter, view.variant.id) : <code>{request.id}</code>} · t = {request.t} · {nth} de {plural(run.order.length, 'solicitud', 'solicitudes')} de la ejecución. Las métricas de abajo cubren toda la ejecución, no solo esta solicitud.
+        </p>
+      )}
       {quality && <QualityPanel model={quality} hidden={hidden} />}
       <PrivilegePanel model={model} hidden={hidden} />
       <section className="dg-sec" aria-labelledby="ind-h-limits" data-testid="indicators-limits">
