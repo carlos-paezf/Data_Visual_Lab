@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './helpers';
+import { saveShot, settleAnimations } from './helpers';
 
 /**
  * Data Quality & Integrity (Incremento B): recorrido de las siete reglas, granularidad por celda, referencia caída,
@@ -904,6 +904,7 @@ for (const [width, height, states] of [[1280, 720, AXE_STATES], [1920, 1080, AXE
       await page.setViewportSize({ width, height });
       await open(page, state.setup);
       await page.waitForTimeout(250);
+      await settleAnimations(page);
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       const summary = violations.map((v) => `${v.id} [${v.impact}] ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} — ${(n.failureSummary ?? '').split('\n')[1]?.trim() ?? ''}`).join(' | ')}`);
       expect(summary).toEqual([]);

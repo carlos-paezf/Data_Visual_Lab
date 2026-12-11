@@ -43,3 +43,13 @@ export const tabSkipsLinks = (browserName: string): boolean => browserName === '
  * termine produce carreras que no existen para una persona.
  */
 export const simReady = (page: Page) => page.locator('.app[data-ready="true"]').waitFor();
+
+/**
+ * Espera a que terminen las animaciones y transiciones finitas del documento (las infinitas, p. ej. un indicador de carga, se ignoran).
+ * Antes de un análisis de contraste con axe: la tarjeta de pregunta entra con un fundido de opacidad (`shell-rise`, 0,2 s) y axe mezcla
+ * el color con la opacidad en ese instante. En WebKit a 3840×2160 un fotograma tarda cientos de ms, así que una espera fija no basta
+ * (medido: 11 falsos positivos de color-contrast con opacidad 0,36; en reposo, 0).
+ */
+export async function settleAnimations(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity));
+}

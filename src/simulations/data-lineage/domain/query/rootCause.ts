@@ -8,7 +8,7 @@
  * lo dejaría en un entero ≥ 0.
  */
 import { DATASET_KIND_OF, RECORD_VALUE_ROLE } from '../contract';
-import type { Scalar } from '../contract';
+import type { DatasetId, Scalar } from '../contract';
 import { formatRecordId, formatTableId, parseOpId } from '../ids';
 import { getGraphIndex } from '../graph/adjacency';
 import { nodeFor } from '../graph/nodes';
@@ -22,8 +22,10 @@ import type { VersionPlan } from './asOf';
 import { resolveAsOf } from './asOf';
 import { invalid, truncationOf } from './graphQueries';
 import type { ResolvedContext } from './policy';
+import { physicalAlignment } from './physicalAlign';
 
-const MAX_CANDIDATES = 20;
+/** Tope de candidatas devueltas; el resultado informa `totalCandidates` y `truncated` cuando recorta. */
+export const MAX_CANDIDATES = 20;
 const PROPAGATE_TOP = 5;
 
 interface Cand {
@@ -50,12 +52,17 @@ function ordinalOfIdentity(ids: readonly string[], identityKey: string): number 
 }
 
 const alignMemo = new WeakMap<PipelineRun, Map<string, Int32Array>>();
+/** Alineaciones obtenidas por identidad física (el resto, o las de la misma versión, no lo son o son triviales). */
+const physicalMaps = new WeakSet<Int32Array>();
 /**
  * Alineación de las filas de una fuente entre dos versiones: `result[i]` = ordinal (1-based) en `cur` de la fila `i + 1` de `old`
- * (0 si ya no existe). Se compara por POSICIÓN y contenido de la fila de origen, no por `clave#ocurrencia`: cuando una clave cambia,
- * las ocurrencias de esa clave y de la nueva se desplazan y la identidad dejaría de identificar a la misma fila.
- *   1. misma posición y mismo contenido; 2. misma identidad y mismo contenido; 3. mismo contenido (la fila se desplazó);
- *   4. misma posición con contenido distinto (la fila se editó en el sitio: clave, importe…). El resto fue borrado.
+ * (0 si ya no existe).
+ *
+ * PRIMERA opción: identidad FÍSICA derivada del registro de operaciones de las épocas (`physicalAlignment`): cada fila se sigue por
+ * las operaciones (borrar, duplicar, editar, cambiar de clave), resueltas como las resuelve el motor. Si las versiones no se derivan
+ * de ese registro, RESPALDO heurístico (`alignment: 'heuristic'` en el resultado), que no recupera siempre la fila física:
+ *   1. misma identidad y mismo contenido; 2. mismo contenido (la fila se desplazó); 3. misma identidad con contenido editado;
+ *   4. misma posición, SOLO para filas viejas cuya identidad ya no existe en la versión vigente (cambio de clave en el sitio). El resto fue borrado.
  */
 function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): Int32Array {
   const cacheable = Object.isFrozen(run);
@@ -64,9 +71,13 @@ function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): 
   if (hit) return hit;
   const rowsOld = tableOf(run, old.dataset, old.version) ?? [];
   const rowsCur = tableOf(run, cur.dataset, cur.version) ?? [];
-  const out = new Int32Array(rowsOld.length);
+  let out: Int32Array = new Int32Array(rowsOld.length);
+  const physical = old.version === cur.version ? null : physicalAlignment(run, old, cur);
   if (old.version === cur.version) {
     for (let i = 0; i < out.length; i++) out[i] = i + 1;
+  } else if (physical !== null && physical.length === out.length) {
+    out = physical;
+    physicalMaps.add(out);
   } else if (old.schema.join('|') !== cur.schema.join('|')) {
     // Esquema distinto (renombre): sin contenido comparable, se cae a la identidad clave#ocurrencia.
     const idsOld = versionIdentities(run, old);
@@ -79,16 +90,10 @@ function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): 
     const used = new Uint8Array(rowsCur.length);
     const idsOld = versionIdentities(run, old);
     const idsCur = versionIdentities(run, cur);
-    for (let i = 0; i < rowsOld.length && i < rowsCur.length; i++) {
-      if (sigOld[i] === sigCur[i]) {
-        out[i] = i + 1;
-        used[i] = 1;
-      }
-    }
     const posCur = new Map<string, number>();
     idsCur.forEach((id, j) => posCur.set(id, j));
+    // 1. misma identidad (clave#ocurrencia) e igual contenido.
     for (let i = 0; i < rowsOld.length; i++) {
-      if (out[i] !== 0) continue;
       const j = posCur.get(idsOld[i]);
       if (j !== undefined && used[j] === 0 && sigCur[j] === sigOld[i]) {
         out[i] = j + 1;
@@ -110,8 +115,19 @@ function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): 
         used[j] = 1;
       }
     }
+    // 3. misma identidad con contenido EDITADO (la ocurrencia ya tomada por otra pareja de igual contenido no se reutiliza).
+    for (let i = 0; i < rowsOld.length; i++) {
+      if (out[i] !== 0) continue;
+      const j = posCur.get(idsOld[i]);
+      if (j !== undefined && used[j] === 0) {
+        out[i] = j + 1;
+        used[j] = 1;
+      }
+    }
+    // 4. por posición SOLO si la identidad vieja ya no existe en la versión vigente (cambio de clave en el sitio). Una fila vieja
+    //    cuya identidad sigue existiendo (ya emparejada por otra) es una ocurrencia desplazada por un borrado: queda como borrada.
     for (let i = 0; i < rowsOld.length && i < rowsCur.length; i++) {
-      if (out[i] === 0 && used[i] === 0) {
+      if (out[i] === 0 && used[i] === 0 && !posCur.has(idsOld[i])) {
         out[i] = i + 1;
         used[i] = 1;
       }
@@ -123,6 +139,23 @@ function alignRows(run: PipelineRun, old: DatasetVersion, cur: DatasetVersion): 
     m.set(k, out);
   }
   return out;
+}
+
+/** `'physical'` si todas las fuentes de la línea base se alinearon por identidad física; `'heuristic'` si alguna cayó al respaldo. */
+function alignmentOf(run: PipelineRun, plan: VersionPlan, sources: readonly SourceAgg[]): 'physical' | 'heuristic' {
+  const lk = lookupOf(run);
+  const seen = new Set<string>();
+  for (const s of sources) {
+    const key = `${s.dataset}@${s.version}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const old = lk.versionByKey.get(key);
+    const curVersion = plan.versionOf.get(s.dataset);
+    const cur = curVersion === undefined ? undefined : lk.versionByKey.get(`${s.dataset}@${curVersion}`);
+    if (!old || !cur || old.version === cur.version) continue;
+    if (!physicalMaps.has(alignRows(run, old, cur))) return 'heuristic';
+  }
+  return 'physical';
 }
 
 /** Ordinal actual (en la versión vigente del plan) de una fuente de la línea base; 0 si la fila ya no existe en la fuente. */
@@ -296,14 +329,24 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
   const chainOut = buildChain(run, cell.cell, 'source', cur.plan, { naive, includeInformative: ctx.hooks.includeInformativeInContributions === true });
   if (!chainOut.ok) return { status: 'not-evaluable', reason: `la cadena hasta el origen no es reconstruible: ${chainOut.reason}` };
   const chain = chainOut.chain;
+  // Plan COHERENTE con la cadena: la versión de cada dataset que la cadena usa realmente (el camino via de cada fuente, de la fila de origen a la celda). Puede ser anterior a la última si una época posterior no cambió el valor; mezclarla con cur.plan descartaba la procedencia correcta.
+  const chainVersions = new Map<DatasetId, number>();
+  for (const x of chain.sources) {
+    chainVersions.set(x.dataset, x.version);
+    for (const id of x.via) {
+      const m = /^rec:(.+)@(\d+)#\d+$/.exec(id);
+      if (m) chainVersions.set(m[1] as DatasetId, Number(m[2]));
+    }
+  }
+  const srcPlan: VersionPlan = { ...cur.plan, versionOf: new Map([...cur.plan.versionOf, ...chainVersions]) };
   const emptyProp: GraphResult = { nodes: [], edges: [], reached: [], truncation: { totalNodes: 0, shownNodes: 0, hiddenNodes: 0, totalEdges: 0, shownEdges: 0, hiddenEdges: 0, atDepth: null }, cycles: [] };
-  if (delta === 0) return { status: 'ok', query: q, data: { candidates: [], propagation: emptyProp } };
+  if (delta === 0) return { status: 'ok', query: q, data: { candidates: [], totalCandidates: 0, truncated: false, alignment: 'none', propagation: emptyProp } };
 
   // Cada fuente de la línea base se identifica por su POSICIÓN ACTUAL en la fuente (alineación de filas entre versiones), no por
   // clave#ocurrencia: si una clave cambia, las ocurrencias se desplazan y la identidad ya no designa a la misma fila.
   const posKey = (s: SourceAgg, ordinal: number): string => (ordinal > 0 ? `${s.dataset}|${ordinal}` : `${s.dataset}|gone:${s.version}#${s.ordinal}`);
   const before = new Map<string, { s: SourceAgg; value: number }>();
-  if (baseChain) for (const s of baseChain.sources) before.set(posKey(s, currentOrdinal(run, cur.plan, s)), { s, value: sourceValue(run, baseChain, s) ?? 0 });
+  if (baseChain) for (const s of baseChain.sources) before.set(posKey(s, currentOrdinal(run, srcPlan, s)), { s, value: sourceValue(run, baseChain, s) ?? 0 });
   const raw: Cand[] = [];
   const present = new Set<string>();
   for (const s of chain.sources) {
@@ -338,7 +381,7 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
   const top: RootCauseCandidate[] = raw.slice(0, MAX_CANDIDATES).map((c) => {
     const v = lookupOf(run).versionByKey.get(`${c.s.dataset}@${c.s.version}`);
     // La disposición (avance por la procedencia) solo se resuelve para las candidatas que se informan, no para todas las retiradas.
-    const disposition = c.missing ? dispositionOf(run, cur.plan, c.s) : c.disposition;
+    const disposition = c.missing ? dispositionOf(run, srcPlan, c.s) : c.disposition;
     return { source: { dataset: c.s.dataset, version: c.s.version, ordinal: c.s.ordinal, key: v ? (versionKeys(run, v)[c.s.ordinal - 1] ?? '') : '' }, column: chain.srcColumn, before: c.before, after: c.after, explainsDelta: c.explains, propagatedTo: [], ...(disposition ? { disposition } : {}) };
   });
   let propagation: GraphResult = emptyProp;
@@ -350,5 +393,5 @@ export function runRootCause(run: PipelineRun, q: Extract<LineageQuery, { kind: 
     return { ...c, propagatedTo: g.reached.map((r) => r.node.id) };
   });
   void nodeFor;
-  return { status: 'ok', query: q, data: { candidates: withProp, propagation } };
+  return { status: 'ok', query: q, data: { candidates: withProp, totalCandidates: raw.length, truncated: raw.length > withProp.length, alignment: baseChain ? alignmentOf(run, srcPlan, baseChain.sources) : 'none', propagation } };
 }

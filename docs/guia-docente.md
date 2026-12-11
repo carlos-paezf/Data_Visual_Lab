@@ -1,7 +1,7 @@
 # Guía del docente
 
 Simulación «Batch vs. Stream Processing» de Data Visual Lab.
-Las guías de los otros cuatro simuladores disponibles (los cinco del catálogo tienen guía):
+Las guías de los otros siete simuladores disponibles (los ocho del catálogo tienen guía):
 
 - «ETL vs. ELT»: [etl-vs-elt/guia-docente.md](etl-vs-elt/guia-docente.md).
 - «Data Quality & Integrity»: [data-quality/guia-docente.md](data-quality/guia-docente.md).
@@ -10,8 +10,11 @@ Las guías de los otros cuatro simuladores disponibles (los cinco del catálogo 
 - «Arquitectura Medallion»: [medallion/guia-docente.md](medallion/guia-docente.md), con su
   [banco de preguntas](medallion/preguntas.md) (63 preguntas) y la [secuencia de cinco sesiones](medallion/cobertura-academica.md).
   La guía por capítulo y el banco de preguntas se generan desde el código y `tests/medallion-docs.test.ts` los mantiene al día (F7-G02, DOC-10). Ver también la [guía general](medallion/guia-general.md).
+- «Carga completa, carga incremental y CDC»: [change-data-capture/guia-docente.md](change-data-capture/guia-docente.md), con su [banco de preguntas](change-data-capture/preguntas.md).
+- «Data Warehouse vs. Data Lake vs. Lakehouse»: [warehouse-lake-lakehouse/guia-docente.md](warehouse-lake-lakehouse/guia-docente.md), con su [banco de preguntas](warehouse-lake-lakehouse/banco-preguntas.md).
+- «Data Lineage»: [data-lineage/guia-docente.md](data-lineage/guia-docente.md), con su [banco de preguntas](data-lineage/banco-preguntas.md). No ofrece el modo «laboratorio» (es su capítulo 16).
 
-Común a los cinco: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
+Común a los ocho: la preferencia de **movimiento** (automática, sin animación o con animación) está en los controles
 de visualización. La automática sigue la configuración del sistema operativo, y ninguna cambia cifras ni resultados.
 
 ## Antes de la clase

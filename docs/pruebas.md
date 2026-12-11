@@ -118,9 +118,23 @@ La Fase 7 añade el simulador Carga completa, carga incremental y captura de cam
 Qué añade la fase a la estrategia de pruebas: **oráculo independiente** escrito por otro agente que no vio el motor (`reference.ts`) y pruebas diferenciales motor-oráculo; **propiedades con 320 secuencias aleatorias con semilla**; **pruebas de mutación** (`MutationHooks`) que rompen a propósito `versioned-upsert`, `commit-only` y la detección de huecos;
 **pruebas de fugas** del candado (capítulo × variante × posición); **regresiones por hallazgo** de las revisiones R1–R4 (`cdc-review-fixes.test.ts`) y **pruebas geométricas** de maquetación (`e2e/cdc-r3-layout.spec.ts`). Los ganchos `window.__dvl_cdc` y `window.__dvl_cdc_lab` solo existen con `DEV` o `VITE_DVL_BENCH=1`.
 
+## Estado vigente tras integrar GitHub Pages (2026-12-10)
+
+Cifras sobre `b66b6c0`, el commit desplegado por el workflow «Publicar en GitHub Pages» (8 simuladores, 125 capítulos). Detalle de la publicación: [github-pages.md](github-pages.md).
+
+| Ejecución | Resultado |
+|---|---|
+| `npm run typecheck` | Sin errores |
+| `npm test` (Vitest) | 163 archivos / 3.978 pruebas |
+| `npm run e2e:pages` (`e2e-pages/pages.spec.ts`; Chromium + WebKit; build local servido bajo `/Data_Visual_Lab/`) | 22 de 22 |
+| Regresión dirigida tras la fusión: `dl`, `app`, `shell` y `smoke` (Chromium + WebKit) | 271 de 271 |
+| Firefox | Está en `playwright.config.ts`, pero no arranca en este equipo (`spawn UNKNOWN`): limitación aceptada |
+
+No se repitió una N5 integral tras integrar Pages: la última es la de la Fase 9 sobre `68fd498` (siguiente sección). Fase 10 (Data Governance) en curso: sus pruebas no forman parte de estas cifras.
+
 ## Fase 9 (Data Lineage): octavo simulador
 
-La Fase 9 añade el simulador Data Lineage (`data-lineage`) y la regresión por niveles (`scripts/regresion.mjs`, N1–N5). Las cifras de la Fase 8 y anteriores son históricas; las vigentes son estas. Detalle, clasificación de fallos y entorno: [data-lineage/regresion.md](data-lineage/regresion.md).
+La Fase 9 añade el simulador Data Lineage (`data-lineage`) y la regresión por niveles (`scripts/regresion.mjs`, N1–N5). Las cifras de la Fase 8 y anteriores son históricas; la última regresión integral N5 es esta (sobre `68fd498`, antes de integrar Pages; las cifras vigentes tras Pages están en la sección anterior). Detalle, clasificación de fallos y entorno: [data-lineage/regresion.md](data-lineage/regresion.md).
 
 | Ejecución | Resultado |
 |---|---|

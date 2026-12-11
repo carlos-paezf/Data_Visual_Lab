@@ -423,6 +423,12 @@ export interface RootCauseCandidate {
 }
 export interface RootCauseResult {
   readonly candidates: readonly RootCauseCandidate[];
+  /** Candidatas totales antes del recorte (Gate F10 / G03). `candidates.length <= totalCandidates`. */
+  readonly totalCandidates: number;
+  /** `true` si el motor recortó la lista a `MAX_CANDIDATES` (`totalCandidates > candidates.length`). */
+  readonly truncated: boolean;
+  /** Cómo se alinearon las filas de la línea base con las vigentes: por identidad física (registro de operaciones), por heurística de respaldo, o sin línea base. */
+  readonly alignment: 'physical' | 'heuristic' | 'none';
   readonly propagation: GraphResult;
 }
 

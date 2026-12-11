@@ -26,6 +26,7 @@ import { RoleSelector } from '../src/simulations/data-lineage/components/Stage';
 import { SidePanel } from '../src/simulations/data-lineage/components/SidePanel';
 import { STAGE_VIEWS } from '../src/simulations/data-lineage/components/Stage';
 import { Header } from '../src/simulations/data-lineage/components/Header';
+import { RecordInspector } from '../src/simulations/data-lineage/components/views/RecordInspector';
 import { RootCauseView } from '../src/simulations/data-lineage/components/views/RootCauseView';
 import { CatalogDiscrepancyView } from '../src/simulations/data-lineage/components/views/CatalogDiscrepancyView';
 import { ContributionsView } from '../src/simulations/data-lineage/components/views/ContributionsView';
@@ -699,7 +700,7 @@ describe('Erratas, formato y metadatos (R3-BAJO)', () => {
 /* ------------------------------------------------------------------------------------------------------------------ */
 describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
   /** Compara sin mayúsculas ni tildes: un fragmento no puede esquivar la prueba cambiando de caja. */
-  const fold = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
   /** Variantes que muestra el estudiante al responder: las que la pregunta nombra (o todas si no nombra ninguna). */
   const variantsOf = (q: ReturnType<typeof question>) => {
@@ -835,7 +836,7 @@ describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
   it('ronda 3 · q5-3: pide el valor que decide la disposición (que solo da el inspector) y la vista no lo da hecho', () => {
     const q = question('q5-3');
     expect(q.prompt).toMatch(/qué valor/i);
-    expect(q.evidence).toEqual(['rec:values']);
+    expect(q.evidence).toEqual(['rec:values', 'rec:rule']);
     const view = viewOf(5, 's0');
     const html = textOf(renderLive(createElement(ContributionsView, { view, hidden: concealedKeys(5, true), locked: true, reducedMotion: true })));
     // La vista de contribuciones dice la regla y el estado, pero no el importe de T004 ni la conclusión «es negativo».
@@ -843,6 +844,18 @@ describe('Ronda 2 · fugas bajo el candado en las vistas renderizadas', () => {
     const amount = /es (-?[\d.]+):/.exec(q.answer)?.[1];
     expect(amount, 'el importe sale del motor y figura en la respuesta').toBeDefined();
     expect(html).not.toMatch(new RegExp(`T004[^.]*${amount!.replace(/[.-]/g, '\\$&')}`));
+  });
+
+  it('G03 r3 · q5-2/q5-3: bajo candado el inspector da la DEFINICIÓN de la regla y los valores, no el veredicto por fila', () => {
+    for (const id of ['q5-2', 'q5-3']) expect(question(id).evidence, id).toContain('rec:rule');
+    const hidden = concealedKeys(5, true);
+    expect(hidden.has('rec:rule')).toBe(false);
+    useDl.getState().setChapter(5);
+    useDl.getState().setVariant('s0');
+    const view = viewOf(5, 's0');
+    const html = textOf(renderLive(createElement(RecordInspector, { view, hidden, locked: true, reducedMotion: true })));
+    expect(fold(html)).toContain('regla de validacion importe-positivo@1: importe_cop > 0');
+    expect(fold(html)).not.toMatch(/rechazad|no cumple la regla|negativo/);
   });
 
   it('ronda 3 · q13-2: bajo candado la fila de discrepancia da el estado y quién la afirma, sin la frase que interpreta la evidencia', () => {

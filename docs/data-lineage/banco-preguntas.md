@@ -4,7 +4,7 @@ Generado desde `content/chapters/*.ts` y `content/questions.ts`. No lo edite a m
 
 Política del candado: `evidence` son los elementos que la pregunta necesita visibles; `reveals`, los que contienen su respuesta y se ocultan en Evaluación mientras no se autoricen las respuestas. Si una clave es evidencia de otra pregunta del capítulo, la evidencia gana.
 
-Total: 49 preguntas (55 claves de elemento).
+Total: 49 preguntas (56 claves de elemento).
 
 ## Capítulo 1 · Fundamentos de Data Lineage
 
@@ -327,22 +327,22 @@ Total: 49 preguntas (55 claves de elemento).
 
 **Por qué:** Una arista informativa dice «esta fila existió y se apartó por esta razón»; no transporta valor, pero es lo que permite explicar por qué un total no incluye todas las transacciones.
 
-**Cómo comprobarlo:** En «S0 · la celda de Bogotá y las filas de origen»: en Contribuciones, lea la sección «Reconstrucción» y la lista de filas relacionadas que no aportan.
+**Cómo comprobarlo:** En «S0 · la celda de Bogotá y las filas de origen»: en Contribuciones, tome la lista de contribuyentes de la celda de Bogotá; en el «Inspector de registros», abra ventas.transacciones y busque las filas de la misma ciudad que no figuran entre ellos y compare sus valores con la regla de validación que el inspector muestra.
 
 **Errores frecuentes:**
 
 - Creer que una fila apartada desapareció del linaje.
 - Creer que la fila duplicada se descarta sin dejar rastro.
 
-**Evidencia:** `contrib:reconstruction`
+**Evidencia:** `rec:values`, `rec:rule`, `contrib:list`
 
-**Oculta bajo el candado:** `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
+**Oculta bajo el candado:** `contrib:reconstruction`, `rec:disposition`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 
 ### q5-3
 
 **Objetivo:** Seguir una fila concreta hasta el valor que decide su disposición.
 
-**Contexto:** La disposición de una fila la decide una regla aplicada a sus valores; la vista de contribuciones dice la regla, el inspector da el valor.
+**Contexto:** La disposición de una fila la decide una regla aplicada a sus valores; el inspector muestra la definición de la regla (su condición) y el valor de la fila; decidir si la cumple es el razonamiento.
 
 **Pregunta:** Abra T004 en el inspector de registros. ¿Qué valor de la fila decide que se aparte y por qué ese valor la deja fuera de toda celda de Gold?
 
@@ -350,14 +350,14 @@ Total: 49 preguntas (55 claves de elemento).
 
 **Por qué:** La regla se aplica al valor de la fila: un importe negativo la deja fuera, y lo que decide es la disposición registrada por la ejecución, no una interpretación del valor.
 
-**Cómo comprobarlo:** En «S0 · la celda de Bogotá y las filas de origen»: pestaña «Inspector de registros»; el dataset ventas.transacciones abre en T004 (fila 4). Lea sus valores y compárelos con la regla que la apartó.
+**Cómo comprobarlo:** En «S0 · la celda de Bogotá y las filas de origen»: pestaña «Inspector de registros»; el dataset ventas.transacciones abre en T004 (fila 4). Lea sus valores y compárelos con la regla de validación que el inspector muestra sobre la disposición.
 
 **Errores frecuentes:**
 
 - Creer que una fila rechazada llega a Silver y se filtra después.
 - Creer que la evidencia informativa cuenta en la suma.
 
-**Evidencia:** `rec:values`
+**Evidencia:** `rec:values`, `rec:rule`
 
 **Oculta bajo el candado:** `rec:disposition`, `narrative:result`, `narrative:explanation`, `history:results`, `chapter:conclusion`, `chapter:limitations`
 

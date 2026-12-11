@@ -61,9 +61,10 @@ npm run e2e:pages
 `npm run pages:serve` sirve `dist/` en `http://127.0.0.1:4180/Data_Visual_Lab/` imitando GitHub Pages: 404 fuera
 del prefijo y la cabecera `Access-Control-Allow-Origin: *`.
 
-**Aislamiento.** El `main` local puede contener trabajo de una fase en curso, por ejemplo Data Lineage. Publicar es
-empujar `main`, así que no se empuja `main` con una fase incompleta. Los cambios de publicación se desarrollaron en la
-rama `feat/gh-pages-deeplink`, a partir del último commit estable.
+**Aislamiento.** El `main` local puede contener trabajo de una fase en curso (hoy, la Fase 10, Data Governance, que no
+está disponible). Publicar es empujar `main`, así que no se empuja `main` con una fase incompleta. Los cambios de
+publicación se desarrollaron en la rama `feat/gh-pages-deeplink`, a partir del último commit estable; Data Lineage (Fase 9)
+se integró después y ya está publicado.
 
 ## 3. Contrato de URL
 
@@ -79,7 +80,7 @@ Todas las rutas van en el fragmento, relativas al documento publicado:
 | `#/sim/<simulación>?chapter=<capítulo>&variant=<variante>&mode=<modo>` | Todo lo anterior |
 
 - **Identificadores estables.** `<simulación>` es el `id` del catálogo, que coincide con la carpeta de `src/simulations/`. `<capítulo>` es el `id` declarado en el contenido del capítulo, no su posición en el selector. `<variante>` es el `id` de la variante dentro de ese capítulo. `catalog.json` publica todos los valores válidos.
-- **Modos:** `presentation`, `exploration`, `laboratory` (se acepta el alias `lab`) y `evaluation`.
+- **Modos:** `presentation`, `exploration`, `laboratory` (se acepta el alias `lab`) y `evaluation`. El campo `modes` del catálogo es **por simulador** y puede ser un subconjunto ordenado de esos cuatro: Data Lineage es el primer módulo sin «laboratorio» (`presentation`, `exploration`, `evaluation`; su laboratorio es el capítulo 16). Un enlace a un modo que el simulador no ofrece se rechaza sin cambiar el estado (`tests/links-modules.test.ts`, `e2e-pages/pages.spec.ts`).
 - **Codificación:** los valores se codifican como componentes de URL. Por ejemplo, la variante `R05|INT-01` se escribe `R05%7CINT-01`. Valores admitidos: `[A-Za-z0-9._|:-]`, de 1 a 64 caracteres.
 - **Compatibilidad:** los enlaces existentes `#/sim/<id>` y `#/sim/<id>/` siguen funcionando igual.
 - **Parámetros inválidos:** un parámetro desconocido, repetido o mal formado, un capítulo o una variante inexistentes o un modo no admitido se ignoran uno a uno. El simulador se abre y un aviso explica qué se ignoró, con un botón para volver a la biblioteca. Una ruta que no existe (`#/otra-cosa`, `#/sim/<id inexistente>`) muestra la biblioteca con un mensaje.
@@ -119,12 +120,14 @@ copiarla a mano. Las URL no contienen respuestas, códigos ni estado interno: so
 | Arquitectura Medallion | `#/sim/medallion` | `#/sim/medallion?chapter=7` |
 | Carga completa, incremental y CDC | `#/sim/change-data-capture` | `#/sim/change-data-capture?chapter=10&variant=reorder` |
 | Data Warehouse vs. Data Lake vs. Lakehouse | `#/sim/warehouse-lake-lakehouse` | `#/sim/warehouse-lake-lakehouse?chapter=16&mode=laboratory` |
+| Data Lineage | `#/sim/data-lineage` | `#/sim/data-lineage?chapter=2&mode=exploration` (sin `mode=laboratory`: no se ofrece) |
 
 URL completa = `https://carlos-paezf.github.io/Data_Visual_Lab/` + fragmento, por ejemplo
 `https://carlos-paezf.github.io/Data_Visual_Lab/#/sim/etl-vs-elt?chapter=8`.
 
-Las simulaciones planificadas (Data Lineage, Data Governance, MDM, DataOps) aparecen en la biblioteca y en
-`catalog.json` como `planned`, sin enlace ni capítulos.
+Hay ocho simulaciones disponibles, con 125 capítulos (13 en Batch vs. Stream y 16 en cada uno de los otros siete).
+Las planificadas (Data Governance, MDM, DataOps) aparecen en la biblioteca y en `catalog.json` como `planned`, sin
+enlace ni capítulos. Data Governance está en desarrollo (Fase 10) y no figura como disponible.
 
 ## 5. Esquema de `catalog.json`
 
@@ -144,7 +147,7 @@ Tipos y validador: `src/platform/public-catalog.ts`.
     "variant": "./#/sim/{simulation}?chapter={chapter}&variant={variant}",
     "mode": "./#/sim/{simulation}?chapter={chapter}&mode={mode}"
   },
-  "modes": ["presentation", "exploration", "laboratory", "evaluation"],
+  "modes": ["presentation", "exploration", "laboratory", "evaluation"],   // conjunto global; cada simulador publica el suyo
   "simulations": [
     {
       "id": "etl-vs-elt", "title": "ETL frente a ELT", "term": "ETL vs. ELT",
@@ -161,7 +164,7 @@ Tipos y validador: `src/platform/public-catalog.ts`.
         }
       ]
     },
-    { "id": "data-lineage", "title": "Linaje de datos", "term": "Data Lineage", "summary": "…", "topics": ["…"], "status": "planned" }
+    { "id": "data-governance", "title": "…", "term": "Data Governance", "summary": "…", "topics": ["…"], "status": "planned" }
   ]
 }
 ```
@@ -171,6 +174,7 @@ Reglas que garantiza el validador (en el build, en `pages:check` y en las prueba
 - `schemaVersion` = 1. Los `id` de simulación son únicos, los de capítulo únicos dentro de su simulación y los de variante únicos dentro de su capítulo.
 - Cada `href` corresponde exactamente a su simulación, capítulo o variante. Los capítulos y variantes son los reales del contenido: las pruebas `tests/links-modules.test.ts` comparan cada manifiesto con los capítulos canónicos y aplican cada enlace al almacén del simulador.
 - Las simulaciones `planned` no publican `href`, `modes` ni `chapters`.
+- `modes` de una simulación disponible es un subconjunto ordenado, sin repetidos, de los modos globales: no todos los simuladores ofrecen todos (Data Lineage publica `presentation`, `exploration` y `evaluation`). Quien consuma el catálogo debe construir los enlaces de modo solo con los modos que cada simulación declara.
 - No hay claves de evaluación (`answer`, `why`, `misconceptions`, `questions`, `evalCode`…). Los manifiestos tampoco contienen el texto de ninguna respuesta.
 - Los `href` son **relativos al directorio del sitio**. La URL absoluta se obtiene con `new URL(href, urlDeCatalogJson)`. No se resuelven contra la página que consume el catálogo.
 - Sin fecha de generación: el archivo es reproducible para un mismo commit.
@@ -207,7 +211,7 @@ Reglas que garantiza el validador (en el build, en `pages:check` y en las prueba
 ## 7. Compatibilidad de navegadores
 
 Verificado con Playwright sobre el build servido bajo `/Data_Visual_Lab/` en **Chromium** y **WebKit** (motor de
-Safari), en local y en el workflow de publicación. La cabecera con «Copiar enlace» se comprueba también a 1280×720. Las suites de regresión de cada simulador cubren además Firefox (`npm run e2e:firefox`). Requisitos:
+Safari), en local y en el workflow de publicación. La cabecera con «Copiar enlace» se comprueba también a 1280×720. Firefox figura en `playwright.config.ts` (`npm run e2e:firefox`), pero el navegador de pruebas no arranca en el equipo de desarrollo (`spawn UNKNOWN`): no está verificado, limitación aceptada. Requisitos:
 navegador de escritorio actual con módulos ES, `history.replaceState` y CSS `color-mix`. El portapapeles necesita
 contexto seguro (HTTPS o localhost). Si no lo hay, «Copiar enlace» muestra la URL para copiarla a mano.
 
@@ -256,4 +260,18 @@ Pruebas:
 | N4 (todos los grupos por cambio compartido) | `ffc5d22` | Vitest 3241/3241; Playwright 4101 aprobadas, 3 omitidas, 0 fallidas, 0 flaky |
 | Despliegue real (`dd76520`, workflow «Publicar en GitHub Pages» run 48685459062: `build` y `deploy` en verde) | `dd76520` | Suite de publicación contra https://carlos-paezf.github.io/Data_Visual_Lab/ en Chromium + WebKit: 22/22. `catalog.json` publicado con `commit` `dd76520…`, `Access-Control-Allow-Origin: *` y `max-age=600` |
 
-Pendiente tras la primera publicación: la fuente de Pages seguía en «Deploy from a branch» y el despliegue heredado se ejecutó en el mismo push (terminó antes que el del workflow, por eso el sitio quedó bien). Hasta cambiar la fuente a «GitHub Actions» (§2, paso 0) cada push corre los dos y el orden no está garantizado.
+### Estado de publicación vigente (2026-12-10)
+
+Tras integrar Data Lineage y las correcciones de publicación en `main`, el workflow «Publicar en GitHub Pages» (`.github/workflows/pages.yml`) desplegó el commit `b66b6c0` con éxito. `https://carlos-paezf.github.io/Data_Visual_Lab/catalog.json` declara `app.commit` `b66b6c0…`, `schemaVersion` 1 y 8 simulaciones `available`; Data Lineage figura `available` con 16 capítulos, los modos `presentation`, `exploration` y `evaluation`, y variantes en sus 16 capítulos (125 capítulos en total).
+
+| Ejecución | Commit | Resultado |
+| --- | --- | --- |
+| `tsc` | `b66b6c0` | Sin errores |
+| Vitest | `b66b6c0` | 163 archivos / 3.978 pruebas |
+| `npm run e2e:pages` (Chromium + WebKit, build local bajo `/Data_Visual_Lab/`) | `b66b6c0` | 22/22 |
+| Regresión dirigida tras la fusión (Data Lineage, plataforma, armazón y smoke; Chromium + WebKit) | `b66b6c0` | 271/271 |
+| Firefox | — | No arranca en este equipo (`spawn UNKNOWN`); limitación aceptada |
+
+La última regresión integral N5 de los ocho simuladores es anterior a Pages (`68fd498`): ver [data-lineage/regresion.md](data-lineage/regresion.md).
+
+Pendiente tras la primera publicación (`dd76520`, histórico): la fuente de Pages seguía en «Deploy from a branch» y el despliegue heredado se ejecutó en el mismo push (terminó antes que el del workflow, por eso el sitio quedó bien). Hasta cambiar la fuente a «GitHub Actions» (§2, paso 0) cada push corre los dos y el orden no está garantizado.

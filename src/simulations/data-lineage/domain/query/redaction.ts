@@ -124,7 +124,7 @@ function redactImpact(run: PipelineRun, d: ImpactResult, role: Role): ImpactResu
 function redactRootCause(run: PipelineRun, d: RootCauseResult, role: Role, query: LineageQuery): RootCauseResult {
   if (query.kind !== 'rootCause') return d;
   const visible = visibilityOfColumn(run, query.cell.dataset, query.cell.column, role) === 'visible';
-  return visible ? d : { ...d, candidates: [] };
+  return visible ? d : { ...d, candidates: [], totalCandidates: 0, truncated: false, alignment: 'none' };
 }
 
 function redactData(run: PipelineRun, data: LineageData, query: LineageQuery, role: Role): LineageData {

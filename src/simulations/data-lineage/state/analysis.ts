@@ -306,6 +306,9 @@ export interface RootCauseModel {
   readonly expected: string;
   readonly delta: number | null;
   readonly candidates: readonly RootCandidate[];
+  /** Candidatas totales según el motor (antes del recorte) y si se recortó la lista. */
+  readonly totalCandidates: number;
+  readonly truncated: boolean;
   /** Recorrido ascendente por niveles de profundidad: de la celda anómala hacia las filas de origen. */
   readonly ascent: readonly { readonly depth: number; readonly labels: readonly string[] }[];
   readonly consumers: readonly string[];
@@ -322,7 +325,7 @@ function cellNode(t: TraceRun, cell: CellSelection): NodeId | null {
 export function rootCauseModel(t: TraceRun, variant: Variant, role: Role): RootCauseModel {
   const cell = variant.cell;
   const reference = variant.analysis?.reference ?? 'clean';
-  const blank = (reason: string): RootCauseModel => ({ status: 'invalid', reason, cell, observed: '—', reference: { kind: reference, text: '' }, expected: '—', delta: null, candidates: [], ascent: [], consumers: [], propagatedNodes: 0 });
+  const blank = (reason: string): RootCauseModel => ({ status: 'invalid', reason, cell, observed: '—', reference: { kind: reference, text: '' }, expected: '—', delta: null, candidates: [], totalCandidates: 0, truncated: false, ascent: [], consumers: [], propagatedNodes: 0 });
   const observed = readCell(t.run, cell);
   const clean = traceRunFor('S0');
   const expectedCell: CellState = reference === 'clean' ? readCell(clean.run, cell) : readCell(t.run, { ...cell, version: 1 });
@@ -354,6 +357,8 @@ export function rootCauseModel(t: TraceRun, variant: Variant, role: Role): RootC
       identity: c.source.key, where: `${c.source.dataset} v${c.source.version}, fila ${c.source.ordinal}`, column: c.column,
       before: c.before === null ? 'sin referencia' : fmtInt(c.before), after: fmtInt(c.after), explains: c.explainsDelta, reaches: c.propagatedTo.length,
     })),
+    totalCandidates: r.data.totalCandidates,
+    truncated: r.data.truncated,
     ascent: [...byDepth.entries()].sort((a, b) => a[0] - b[0]).map(([depth, labels]) => ({ depth, labels })),
     consumers: prop.filter((x) => x.node.dataset?.startsWith('consumer.') === true).map((x) => x.node.dataset as string),
     propagatedNodes: prop.length,

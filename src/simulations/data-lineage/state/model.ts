@@ -278,6 +278,9 @@ export interface RecordModel {
   readonly nodeId: string | null;
   readonly columns: readonly RecordColumn[];
   readonly fate: Fate;
+  /** Definición de la regla de validación que se aplica a esta fuente (evidencia: dice la condición, no qué filas rechaza), o 
+ull. */
+  readonly rule: string | null;
   readonly evidence: readonly EvidenceLine[];
   /** Filas de las fuentes de las que procede una fila derivada (procedencia por justificación). */
   readonly sources: readonly { readonly dataset: DatasetId; readonly ordinal: number; readonly identity: string }[];
@@ -306,7 +309,7 @@ const FATE_ROLES: Readonly<Record<string, Fate>> = { 'rejected-by': 'rejected', 
 export function recordModel(t: TraceRun, selection: RecordSelection, role: Role, position: number): RecordModel {
   const at = Math.max(0, Math.min(t.steps.length, Math.trunc(position)));
   const choices = recordChoices(t);
-  const base = { selection, position: at, choices, version: null, identity: null, nodeId: null, columns: [], fate: 'pending' as Fate, evidence: [], sources: [], reachesSilver: false };
+  const base = { selection, position: at, choices, version: null, identity: null, nodeId: null, columns: [], fate: 'pending' as Fate, rule: null as string | null, evidence: [], sources: [], reachesSilver: false };
   const choice = choices.find((c) => c.dataset === selection.dataset);
   const row = choice?.rows.find((r) => r.ordinal === selection.ordinal);
   const v = lookupOf(t.run).latest.get(selection.dataset);
@@ -342,7 +345,10 @@ export function recordModel(t: TraceRun, selection: RecordSelection, role: Role,
     const identity = sv ? identitiesOf(rowKeys(t.run, sv))[n.ordinal - 1] : undefined;
     return identity === undefined ? [] : [{ dataset: ds, ordinal: n.ordinal, identity }];
   }).sort((a, b) => (a.dataset < b.dataset ? -1 : a.dataset > b.dataset ? 1 : a.ordinal - b.ordinal));
-  return { ...base, status: 'ok', reason: null, version: v.version, identity: row.identity, nodeId: node, columns, fate, evidence, sources, reachesSilver };
+  // Regla vigente al final de la ejecución: la última set-rule de las épocas (o la inicial). El inspector muestra la última versión de cada dataset.
+  const r = t.run.config.epochs.flatMap((e) => e.changes).reduce((acc, c) => (c.kind === 'set-rule' ? c.rule : acc), t.run.config.rule);
+  const rule = selection.dataset === 'ventas.transacciones' ? `Regla de validación ${r.id}@${r.version}: ${r.column} ${r.inclusive ? '≥' : '>'} ${r.min}.` : null;
+  return { ...base, status: 'ok', reason: null, version: v.version, identity: row.identity, nodeId: node, columns, fate, rule, evidence, sources, reachesSilver };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */

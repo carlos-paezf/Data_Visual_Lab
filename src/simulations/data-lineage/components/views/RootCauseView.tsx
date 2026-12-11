@@ -14,7 +14,7 @@ export function RootCauseView({ view, hidden }: StageViewProps) {
       </p>
       {hidden.has('rootcause:summary') ? <p className="dl-summary" data-testid="rootcause-summary"><Masked what="Diferencia" /></p> : (
         <p className="dl-summary" data-testid="rootcause-summary">
-          Diferencia: <b>{m.delta === null ? '—' : fmtInt(m.delta)}</b>. {m.candidates.length === 0 ? 'No hay filas candidatas: el valor coincide con la referencia.' : <>{m.candidates.length === 1 ? 'Hay una fila candidata' : `Hay ${m.candidates.length} filas candidatas`}; {m.candidates.filter((c) => c.explains).length === 1 ? 'una explica' : `${m.candidates.filter((c) => c.explains).length} explican`} exactamente la diferencia.</>}
+          Diferencia: <b>{m.delta === null ? '—' : fmtInt(m.delta)}</b>. {m.candidates.length === 0 ? 'No hay filas candidatas: el valor coincide con la referencia.' : <>{m.candidates.length === 1 ? 'Hay una fila candidata' : `Hay ${fmtInt(m.totalCandidates)} filas candidatas${m.truncated ? ` (se muestran ${m.candidates.length})` : ''}`}; {m.candidates.filter((c) => c.explains).length === 1 ? 'una explica' : `${m.candidates.filter((c) => c.explains).length} explican`} exactamente la diferencia{m.truncated ? ' entre las mostradas' : ''}.</>}
         </p>
       )}
       <div className="dl-an-grid">
@@ -32,6 +32,8 @@ export function RootCauseView({ view, hidden }: StageViewProps) {
           <h4>Filas de origen candidatas</h4>
           {hidden.has('rootcause:candidates') ? <Masked what="Candidatas" /> : (
             m.candidates.length === 0 ? <p className="muted" data-testid="rootcause-none">Ninguna.</p> : (
+              <>
+              {m.truncated && <p className="muted" role="note" data-testid="rootcause-truncated">Se muestran {m.candidates.length} de {fmtInt(m.totalCandidates)} candidatas; el resto aporta menos al desvío.</p>}
               <table className="dl-table">
                 <thead><tr><th scope="col">Fila</th><th scope="col">Columna</th><th scope="col">Antes</th><th scope="col">Ahora</th><th scope="col">¿Explica la diferencia?</th></tr></thead>
                 <tbody>
@@ -40,6 +42,7 @@ export function RootCauseView({ view, hidden }: StageViewProps) {
                   ))}
                 </tbody>
               </table>
+              </>
             )
           )}
         </section>

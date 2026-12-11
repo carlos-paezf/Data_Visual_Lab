@@ -48,6 +48,7 @@ export function RecordInspector({ view, hidden }: StageViewProps) {
               </table>
             )}
           </section>
+          {m.rule !== null && !hidden.has('rec:rule') && <p className="muted" data-testid="record-rule">{m.rule}</p>}
           <section className="dl-box" aria-label="Disposición de la fila" data-testid="record-disposition">
             <h4>Disposición</h4>
             {hidden.has('rec:disposition') ? <Masked what="Disposición" /> : <p>{FATE_TEXT[m.fate]}</p>}
