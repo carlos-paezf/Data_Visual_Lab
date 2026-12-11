@@ -153,44 +153,18 @@ export function sameRows(engine: readonly Row[], oracle: readonly Row[], pseudon
 const unitList = (units: readonly { asset: string; dataSubject: string; columns: readonly string[] | 'row'; status: string }[] | undefined, key: (u: never) => string): string[] =>
   (units ?? []).map((u) => `${key(u as never)}:${u.status}`);
 
-/**
- * Discrepancias entre motor y oráculo que NI la matriz NI la especificación deciden (informe «Discrepancias para Opus»).
- * Clave: `caso/solicitud`. Cada una excluye SOLO su dimensión de la comparación y se fija con un `it.todo`; una prueba comprueba que
- * la discrepancia sigue existiendo (si alguien la resuelve, esa prueba falla y obliga a retirar la excepción).
- *   reasons-set      el oráculo lista además `rule-permit` / `exception-permit` en una denegación; el motor, solo las razones de denegación.
- *   principal        el orden de las razones difiere (nivel de `exception-expired` y de `legal-hold` parcial); el conjunto es el mismo.
- *   catalog-columns  `columns` de un `catalog-view`: el motor lista las columnas del activo; el oráculo, ninguna.
- */
-export type Dimension = 'reasons-set' | 'principal' | 'catalog-columns';
-export const DISCREPANCIES: Readonly<Record<string, { readonly dimension: Dimension; readonly note: string }>> = {
-  'M12/M12': { dimension: 'reasons-set', note: 'rule-permit junto a structural-deny' },
-  'M12b/M12b': { dimension: 'reasons-set', note: 'rule-permit junto a exception-rejected' },
-  'M16/M16': { dimension: 'reasons-set', note: 'rule-permit(P-ANA-AGG-SILVER) junto a indirect-use' },
-  'M17a/M17a': { dimension: 'reasons-set', note: 'rule-permit(P-ANA-AGG-SILVER) junto a indirect-use' },
-  'M18/M18': { dimension: 'reasons-set', note: 'exception-permit(EX-01) junto a indirect-use' },
-  'M13/M13b': { dimension: 'principal', note: 'default-deny (motor) frente a exception-expired (oráculo)' },
-  'M14/M14': { dimension: 'principal', note: 'rule-permit (motor) frente a legal-hold (oráculo) en una supresión parcial' },
-  'M22/M22': { dimension: 'catalog-columns', note: 'columns de un catálogo' },
-  'M22b/M22b': { dimension: 'catalog-columns', note: 'columns de un catálogo' },
-  'M23/M23': { dimension: 'catalog-columns', note: 'columns de un catálogo' },
-};
-
-export function compareRecord(id: string, engine: RunResult, rec: OracleRecord, skip: Dimension | null = null): void {
+export function compareRecord(id: string, engine: RunResult, rec: OracleRecord): void {
   const e = engine.requests[id];
   expect(e, `${id}: el motor no decidió`).toBeDefined();
   const where = id;
   expect(e.decision.outcome, `${where}: resultado`).toBe(rec.outcome);
   const engineSet = [...new Set(e.decision.reasons.map((r) => r.code))].sort();
   const oracleSet = [...new Set(rec.reasons)].sort();
-  if (skip !== 'principal') expect(e.decision.reasons[0]?.code, `${where}: razón principal`).toBe(rec.principal);
-  if (skip !== 'reasons-set') expect(engineSet, `${where}: conjunto de razones`).toEqual(oracleSet);
-  else {
-    expect(engineSet.every((c) => oracleSet.includes(c)), `${where}: el motor solo lista razones que el oráculo también lista`).toBe(true);
-    expect(oracleSet.filter((c) => !engineSet.includes(c)).every((c) => c === 'rule-permit' || c === 'exception-permit'), `${where}: lo que falta en el motor son permisos`).toBe(true);
-  }
+  expect(e.decision.reasons[0]?.code, `: razón principal`).toBe(rec.principal);
+  expect(engineSet, `: conjunto de razones`).toEqual(oracleSet);
   const d = e.delivered;
   const en = rec.enforced;
-  if (skip !== 'catalog-columns') expect(d?.columns ?? [], `${where}: columnas`).toEqual(en.columns);
+  expect(d?.columns ?? [], `${where}: columnas`).toEqual(en.columns);
   sameRows(d?.rows ?? [], en.rows, pseudonymColumns(rec), where);
   expect(d?.suppressedGroups ?? 0, `${where}: grupos suprimidos`).toBe(en.suppressedGroups);
   expect([...(engine.evidence[id]?.population ?? [])].sort(), `${where}: población`).toEqual([...en.population].sort());
@@ -205,8 +179,8 @@ export function compareRecord(id: string, engine: RunResult, rec: OracleRecord, 
 }
 
 /** Todo lo que motor y oráculo deben compartir en una ejecución: devuelve la lista de desacuerdos (vacía = coinciden). */
-export function compareRuns(engine: RunResult, oracle: OracleRun, caseId = ''): void {
-  for (const rec of oracle.records) compareRecord(rec.request.id, engine, rec, DISCREPANCIES[`${caseId}/${rec.request.id}`]?.dimension ?? null);
+export function compareRuns(engine: RunResult, oracle: OracleRun): void {
+  for (const rec of oracle.records) compareRecord(rec.request.id, engine, rec);
   expect(engine.order.length, 'mismo número de solicitudes').toBe(oracle.records.length);
   for (const imp of oracle.impacts) {
     const got = engine.impact.find((i) => i.t === imp.at);
@@ -232,26 +206,6 @@ export function compareRuns(engine: RunResult, oracle: OracleRun, caseId = ''): 
 
 export type { Request };
 
-/**
- * Clases de discrepancia del fuzz que ni la matriz ni la especificación deciden (informe «Discrepancias para Opus»):
- *   note-level-principal           el motor pone `default-deny` primero y el oráculo `out-of-scope` / `exception-expired` / `legal-hold`.
- *   structural-over-indeterminate  con el permiso indeterminado (atributo ausente), el motor aplica D-USO-INDIRECTO (principal
- *                                  `indirect-use`) y el oráculo no (principal `indeterminate`).
- *   eliminated-column-use          una columna usada en un filtro (u orden) que `project-only` elimina: el motor deniega con
- *                                  `obligation-unfulfillable`; el oráculo la evalúa como ausente (sin filas) y permite.
- */
-export type FuzzClass = 'note-level-principal' | 'structural-over-indeterminate' | 'eliminated-column-use';
-export const FUZZ_CLASSES: readonly FuzzClass[] = ['note-level-principal', 'structural-over-indeterminate', 'eliminated-column-use'];
-
-export function classifyMismatch(engine: { outcome: string; reasons: readonly { code: string }[] }, oracle: { outcome: string; principal: string }): FuzzClass | null {
-  const code = engine.reasons[0]?.code;
-  if (engine.outcome === oracle.outcome) {
-    if (code === 'default-deny' && ['out-of-scope', 'exception-expired', 'legal-hold'].includes(oracle.principal)) return 'note-level-principal';
-    if (code === 'indirect-use' && oracle.principal === 'indeterminate') return 'structural-over-indeterminate';
-    return null;
-  }
-  return engine.outcome === 'DENY' && code === 'obligation-unfulfillable' && oracle.outcome !== 'DENY' ? 'eliminated-column-use' : null;
-}
 // ── Generador de escenarios aleatorios (fuzz) ──────────────────────────────────────────────────────────────────────────
 
 import { createRng, type Rng } from '../src/shared/random/rng';

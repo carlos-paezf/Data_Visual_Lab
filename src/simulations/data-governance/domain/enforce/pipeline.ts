@@ -172,7 +172,15 @@ function runQuery(decision: Decision, req: QueryRequest, tables: readonly Table[
     for (const s of sources) for (const c of s.columns) (dropped(c.id) ? columnsDropped : exposure).push({ asset: s.id, column: c.id });
   }
   for (const ref of exposure) if (dropped(ref.column)) return fail('obligation-unfulfillable', 'project-only deja fuera una columna solicitada', ref.column);
-  for (const ref of used) if (dropped(ref.column)) return fail('obligation-unfulfillable', 'uso de una columna eliminada por project-only', ref.column);
+  // A.16: el project-only sintético de D-FINALIDAD no limita los usos; solo cuentan los que vienen de reglas o excepciones.
+  let useProjection = plan.projection;
+  if (decision.derivedProjection !== undefined) {
+    const derived = [...decision.derivedProjection].sort().join('\u0001');
+    const rest = applied(decision, hooks).filter((o) => !(o.kind === 'project-only' && [...o.columns].sort().join('\u0001') === derived));
+    const restPlan = resolvePlan(rest);
+    useProjection = restPlan.ok ? restPlan.plan.projection : plan.projection;
+  }
+  for (const ref of used) if (useProjection !== null && !useProjection.has(ref.column)) return fail('obligation-unfulfillable', 'uso de una columna eliminada por project-only', ref.column);
   const needed: ColumnRef[] = [];
   const seenKeys = new Set<string>();
   for (const ref of [...exposure, ...used]) {

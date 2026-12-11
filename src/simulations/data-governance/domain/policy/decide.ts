@@ -201,6 +201,9 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
     for (const i of applicable) rs.push(leveled({ code: 'rule-permit', ruleId: i.rule.id, ...(i.cond?.grantId !== undefined ? { grantId: i.cond.grantId } : {}) }));
     if (plan && plan.deferred.length > 0) rs.push(leveled({ code: 'legal-hold', ruleId: holdRule?.id, holdId: plan.holdId }));
   } else {
+    // A.15: un DENY también muestra los permisos y las excepciones que aplicaban (la denegación prevaleció).
+    for (const f of covering) rs.push(leveled({ code: 'exception-permit', exceptionId: f.exception.id }));
+    for (const i of applicable) rs.push(leveled({ code: 'rule-permit', ruleId: i.rule.id, ...(i.cond?.grantId !== undefined ? { grantId: i.cond.grantId } : {}) }));
     for (const rule of rules) {
       if (rule.effect !== 'deny') continue;
       const o = outcomes.find((x) => x.ruleId === rule.id)!;
@@ -247,6 +250,7 @@ function run(req: Request, ctx: DecisionContext, hooks: ResolvedHooks): Decision
     ...(grantId !== undefined ? { grantId } : {}),
     ...(permit && covering.length > 0 ? { exceptionId: covering[0].exception.id } : {}),
     ...(units !== undefined ? { units } : {}),
+    ...(permit && synthetic !== undefined && synthetic.obligation.kind === 'project-only' ? { derivedProjection: synthetic.obligation.columns } : {}),
     contextDigest: contextDigestOf(req, ctx, touched),
   };
 }
@@ -292,9 +296,8 @@ function evalDeny(rule: Extract<Rule, { effect: 'deny' }>, req: Request, ctx: De
     }
     case 'indirect-use': {
       if (!QUERY_OPS.includes(req.operation) || p.uses.length === 0) return [];
-      let scopes: (readonly ResourceSelector[])[] = [...v.applicable.map((i) => i.rule.target.resources), ...v.covering.map((f) => f.exception.scope.resources)];
-      // Sin permiso ni excepción que cubra: el alcance de los permisos aplicables por objetivo, sin mirar columnas.
-      if (scopes.length === 0) scopes = v.permitList.filter((i) => i.fit.base).map((i) => i.rule.target.resources);
+      const scopes: (readonly ResourceSelector[])[] = [...v.applicable.map((i) => i.rule.target.resources), ...v.covering.map((f) => f.exception.scope.resources)];
+      // A.15: el alcance sale solo de permisos y excepciones con condición verdadera; si no queda ninguno, la regla no aplica.
       if (scopes.length === 0) return [];
       return p.uses.filter((u) => !scopes.some((sel) => inScope(scopeOf(sel, u.col.asset), u.col.column))).map((u) => ({ code: 'indirect-use' as const, ruleId: rule.id, usage: u.usage, column: u.col.column }));
     }

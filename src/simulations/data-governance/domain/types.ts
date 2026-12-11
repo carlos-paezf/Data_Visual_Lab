@@ -436,6 +436,8 @@ export interface Decision {
   readonly grantId?: GrantId;
   readonly exceptionId?: ExceptionId;
   readonly units?: readonly DeletionUnit[];
+  /** A.16: columnas del project-only sintético de D-FINALIDAD (comodín); solo restringe la exposición, no los usos. */
+  readonly derivedProjection?: readonly ColumnId[];
   readonly contextDigest: string;
 }
 

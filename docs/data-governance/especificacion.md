@@ -691,6 +691,21 @@ B1 y el oráculo B3 detectaron cada uno por su cuenta la incoherencia de M09 y M
 - **`population`.** Es evidencia interna para la diferenciación y la auditoría. La interfaz no la muestra al solicitante (I3). B5 la separa del resultado entregado.
 - **`clearColumnsFor(subject, asset, ctx, t)`.** Con el tick, solo cuentan las autorizaciones y las excepciones vigentes.
 
+**A.15 Resoluciones de la prueba tripartita (B-int)**
+
+Opus resolvió las discrepancias entre el motor y el oráculo:
+- **Razones de un DENY.** Las razones de un DENY incluyen también los permisos y las excepciones que aplicaban. Así se ve que la denegación prevaleció (deny-overrides). Se ordenan por nivel, y la principal es siempre la de mayor nivel. **Se corrige el motor.**
+- **Razón principal.** Las razones `exception-expired`, `out-of-scope` y `legal-hold`, cuando acompañan a una decisión con otra razón de decisión, son secundarias. En M13b la principal es `default-deny`, y en M14 (PERMIT+O) es `rule-permit`. Si no se ejecuta ninguna unidad de supresión, la principal es `legal-hold` (A.14). **Se corrige el oráculo.**
+- **`catalog-view`.** `columns` lista las columnas del activo: los nombres son metadatos visibles. Lo que se oculta son las estadísticas (`stats: null`). **Se corrige el oráculo.**
+- **D-USO-INDIRECTO con permisos indeterminados.** El alcance de comparación sale solo de permisos y excepciones cuya condición es verdadera. Un permiso indeterminado o con la condición falsa no aporta alcance. Si ninguno aplica, D-USO-INDIRECTO no aplica, y la principal es `indeterminate` o `default-deny`. **Se corrige el motor.**
+- **Filtro, unión, orden, agrupación o medida sobre una columna que `project-only` elimina.** El resultado es DENY con `obligation-unfulfillable`, por coherencia con A.14: no se puede cumplir la proyección y usar la columna a la vez. **Se corrige el oráculo.**
+- **Historial de diferenciación.** Se añade toda respuesta entregada con el control activo y con una población no vacía (§5.4), tenga o no `suppress-small-groups`. **Se corrige el oráculo.**
+- **Mutante `sortOriginal`.** Sobrevive en la prueba tripartita, pero lo mata la prueba metamórfica I19. Es un riesgo aceptado.
+
+**A.16 Precisiones finales de la prueba tripartita**
+- **`obligation-unfulfillable` solo se evalúa si la combinación habría permitido.** Esta razón describe que no se pueden cumplir las obligaciones de un permiso concedido. En una solicitud que ya está denegada no se añade. Por eso M18 tiene `[exception-permit, indirect-use]`. **Corrección en el oráculo.**
+- **La proyección sintética de D-FINALIDAD solo limita la exposición.** Cuando la proyección es comodín, las columnas que D-FINALIDAD veta se quitan de la salida. Aun así, siguen disponibles para filtrar, unir, ordenar o agrupar, sujetas a D-USO-INDIRECTO. Así el comodín se comporta igual que una proyección explícita que no las incluye. A.15 dice que un uso sobre una columna eliminada es `obligation-unfulfillable`, pero eso aplica solo a un `project-only` que venga de una regla o una excepción. No aplica a la proyección sintética (`ruleId: D-FINALIDAD`). **Corrección en el motor.**
+
 **A.12 Riesgos aceptados.** Son los de la tabla §6 de la revisión, cada uno con su mitigación. Entre ellos:
 - la carga pedagógica de los capítulos 5 y 9;
 - que una excepción sobre D-FINALIDAD equivale a cambiar la finalidad (se enseña en el capítulo 14);

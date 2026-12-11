@@ -142,6 +142,63 @@ describe('oráculo · matriz normativa §4.3 (cada fila en su propia configuraci
   }
 });
 
+describe('A.16: obligation-unfulfillable solo si la combinación habría permitido', () => {
+  it('M18: las razones son exactamente {exception-permit, indirect-use}, con indirect-use principal', () => {
+    const rec = recOf(oracleRun(MATRIX.find((m) => m.id === 'M18')!, BASE), 'M18');
+    expect(rec.outcome).toBe('DENY');
+    expect(rec.principal).toBe('indirect-use');
+    expect([...rec.reasons].sort()).toEqual(['exception-permit', 'indirect-use']);
+  });
+});
+
+describe('A.15: resoluciones de la prueba tripartita', () => {
+  const caseOf = (id: string) => MATRIX.find((m) => m.id === id)!;
+  const SV = 'silver.ventas';
+  const ana = (id: string, t: number, seq: number, shape: Extract<ScenarioEvent, { kind: 'request' }>['request'] extends infer R ? (R extends { shape: infer S } ? S : never) : never, op: 'read' | 'read-aggregate'): ScenarioEvent => ({
+    kind: 'request', t, seq, request: { id, t, seq, subject: 'U-ANA', purpose: 'analisis-comercial', pep: 'p', operation: op, shape },
+  });
+
+  it('1. razones secundarias: M13b principal default-deny; M14 principal rule-permit; todo diferido: legal-hold', () => {
+    const m13 = oracleRun(caseOf('M13'), BASE);
+    expect(recOf(m13, 'M13b').reasons).toEqual(expect.arrayContaining(['exception-expired', 'default-deny']));
+    expect(recOf(m13, 'M13b').principal).toBe('default-deny');
+    const m14 = recOf(oracleRun(caseOf('M14'), BASE), 'M14');
+    expect(m14.reasons).toContain('legal-hold');
+    expect(m14.principal).toBe('rule-permit');
+    expect(recOf(oracleRun(caseOf('M13'), BASE), 'M13c').principal).toBe('rule-deny');
+  });
+
+  it('2. catalog-view: `columns` lista todas las del activo y las estadísticas ocultas van como `stats: null`', () => {
+    const e = recOf(oracleRun(caseOf('M22'), BASE), 'M22').enforced;
+    expect(e.columns).toHaveLength(8);
+    expect(e.catalogStats?.every((s) => s.stats === null)).toBe(true);
+    const e2 = recOf(oracleRun(caseOf('M22b'), BASE), 'M22b').enforced;
+    expect(e2.columns).toHaveLength(8);
+    expect(e2.catalogStats?.filter((s) => s.stats !== null).map((s) => s.column)).toEqual(['ciudad', 'rango_edad', 'segmento']);
+  });
+
+  it('3. usar una columna que project-only elimina (filtro o medida) da DENY con obligation-unfulfillable', () => {
+    const filtered = ana('X', 1, 0, { source: [SV], projection: 'all', predicates: [{ col: { asset: SV, column: 'cliente' }, op: 'eq', value: 'C01' }] }, 'read');
+    const rec = recOf(oracleRun({ id: 'X', policy: 'v1', events: [filtered] }, BASE), 'X');
+    expect(rec.outcome).toBe('DENY');
+    expect(rec.reasons).toContain('obligation-unfulfillable');
+    // control: sin el filtro, la misma lectura se permite
+    const ok = ana('X', 1, 0, { source: [SV], projection: 'all', predicates: [] }, 'read');
+    expect(recOf(oracleRun({ id: 'X', policy: 'v1', events: [ok] }, BASE), 'X').outcome).toBe('PERMIT+O');
+  });
+
+  it('4. el historial recibe respuestas sin suppress-small-groups: una lectura previa habilita el bloqueo posterior', () => {
+    const cali = [{ col: { asset: 'silver.clientes', column: 'ciudad' }, op: 'neq' as const, value: 'Cali' }];
+    const agg = { source: [SV, 'silver.clientes'], projection: [], predicates: cali, join: { left: { asset: SV, column: 'cliente' }, right: { asset: 'silver.clientes', column: 'cliente' } }, aggregate: { groupBy: [], measures: [{ fn: 'sum' as const, col: { asset: SV, column: 'importe' }, as: 'total' }] } };
+    const first = ana('A', 26, 0, { source: [SV], projection: 'all', predicates: [] }, 'read'); // P-ANA-VENTAS: sin supresión
+    const run = oracleRun({ id: 'X', policy: 'v1→v2', events: [first, ana('B', 26, 1, agg, 'read-aggregate')] }, BASE);
+    expect(recOf(run, 'A').outcome).toBe('PERMIT+O');
+    expect(recOf(run, 'A').enforced.population).toHaveLength(8);
+    expect(recOf(run, 'B').outcome).toBe('DENY');
+    expect(recOf(run, 'B').principal).toBe('differencing-blocked');
+  });
+});
+
 describe('A.14: resoluciones', () => {
   const m09 = MATRIX.find((m) => m.id === 'M09')!;
   const read = (cols: 'all' | string[], purpose: 'operacion-plataforma' | 'analisis-comercial' = 'operacion-plataforma'): ScenarioEvent => ({

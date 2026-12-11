@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { MATRIX, type EngineHooks, type EnforceHooks } from '../src/simulations/data-governance/domain';
-import { DISCREPANCIES, checkEngine, compareRuns, runEngine, runOracle } from './dg-bint-support';
+import { checkEngine, compareRuns, runEngine, runOracle } from './dg-bint-support';
 
 const throws = (f: () => void): boolean => {
   try {
@@ -21,7 +21,7 @@ function killedBy(hooks: { engine?: EngineHooks; enforce?: EnforceHooks }): stri
   for (const m of MATRIX) {
     const run = runEngine(m, { hooks });
     const failsMatrix = m.expect.some((x) => throws(() => checkEngine(x, m, run)));
-    const failsOracle = throws(() => compareRuns(run, runOracle(m), m.id));
+    const failsOracle = throws(() => compareRuns(run, runOracle(m)));
     if (failsMatrix || failsOracle) out.push(m.id);
   }
   return out;
@@ -40,7 +40,7 @@ const MUTANTS: readonly { name: string; hooks: { engine?: EngineHooks; enforce?:
 ];
 
 describe('mutantes del motor y del PEP: la prueba tripartita los mata', () => {
-  it('sin ganchos no falla ningún caso (salvo las discrepancias abiertas, ya excluidas)', () => {
+  it('sin ganchos no falla ningún caso ', () => {
     expect(killedBy({})).toEqual([]);
   });
   for (const mu of MUTANTS) {
@@ -56,7 +56,4 @@ describe('mutantes del motor y del PEP: la prueba tripartita los mata', () => {
     expect(killedBy({ enforce: { sortOriginal: true } })).toEqual([]);
   });
   it.todo('Opus: añadir a la matriz un caso que ordene por una columna enmascarada cuyo orden original difiera del de las filas');
-  it('las discrepancias abiertas no ocultan a ningún mutante: sin excepciones también se mata', () => {
-    expect(Object.keys(DISCREPANCIES).length).toBeGreaterThan(0);
-  });
 });

@@ -541,7 +541,9 @@ describe('decide · comportamiento del motor', () => {
     // U-ANX: P-ANA-AGG-SILVER queda indeterminado (sin `area`) pero su objetivo coincide: filtrar por documento está fuera de alcance.
     const shape = shapeOf([SV, SC], [], { join: { left: cref(SV, 'cliente'), right: cref(SC, 'cliente') }, predicates: [{ col: cref(SC, 'documento'), op: 'eq', value: 'x' }], aggregate: { groupBy: [], measures: [{ fn: 'count', as: 'n' }] } });
     const d = run(queryReq('x', 1, 'U-ANX', 'analisis-comercial', 'read-aggregate', shape));
-    expect(d.reasons[0].code).toBe('indirect-use');
+    // A.15: un permiso indeterminado no aporta alcance; D-USO-INDIRECTO no aplica y la principal es `indeterminate`.
+    expect(d.reasons[0].code).toBe('indeterminate');
+    expect(d.reasons.map((r) => r.code)).not.toContain('indirect-use');
     // Sin ningún permiso por objetivo no hay alcance contra el cual comparar: solo `default-deny`.
     const none = run(queryReq('x', 1, 'U-MKT', 'analisis-comercial', 'read-aggregate', shape));
     expect(none.reasons.map((r) => r.code)).toEqual(['default-deny']);
@@ -576,7 +578,7 @@ describe('decide · comportamiento del motor', () => {
       target: kind === 'grant' ? { kind, draft: { ...G1, requestedBy } } : { kind, draft: { ...EX01, validity: { from: 2, to: 9 }, requestedBy, overrides } },
     });
     expect(run(appr('U-OWN', 'U-ENG')).outcome).toBe('PERMIT');
-    expect(run(appr('U-OWN', 'U-OWN')).reasons.map((r) => r.code)).toEqual(['sod-violation']);
+    expect(run(appr('U-OWN', 'U-OWN')).reasons.map((r) => r.code)).toEqual(['sod-violation', 'rule-permit']); // A.15: el permiso que aplicaba también consta
     expect(run(appr('U-ENG', 'U-ENG')).reasons.map((r) => r.code)).toEqual(['sod-violation', 'unauthorized-approver']);
     expect(run(appr('U-STW', 'U-ENG')).reasons.map((r) => r.code)).toEqual(['unauthorized-approver']);
     // Owner por rol pero no Owner de TODOS los activos que alcanza el borrador.

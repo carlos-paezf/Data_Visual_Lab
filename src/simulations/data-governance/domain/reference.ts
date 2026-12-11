@@ -378,6 +378,8 @@ interface ReqView {
   readonly isQuery: boolean;
   readonly aggregated: boolean;
   readonly uses: readonly UseRef[];
+  /** Columnas de las medidas del agregado. */
+  readonly measureCols: readonly { readonly asset: string; readonly col: string }[];
   readonly qualityAssets: readonly string[];
   readonly publishTo?: string;
 }
@@ -390,7 +392,7 @@ function buildView(req: Request, fr: Frame): Built {
   const opBit = maskOf(OPERATIONS, [req.operation]);
   if (opBit === 0) return { ok: false, why: 'operación desconocida' };
   const purposeBit = req.purpose === null ? NO_PURPOSE_BIT : maskOf(PURPOSES, [req.purpose]);
-  const base = { req, subject, roleMask: maskOf(ROLES, subject.roles), opBit, purposeBit };
+  const base = { req, subject, roleMask: maskOf(ROLES, subject.roles), opBit, purposeBit, measureCols: [] as { asset: string; col: string }[] };
   const explicit = new Map<string, number>();
   const exposed = new Map<string, string[]>();
   const addExplicit = (a: string, c: string): void => {
@@ -423,7 +425,7 @@ function buildView(req: Request, fr: Frame): Built {
       if (sh.join) for (const r of [sh.join.left, sh.join.right]) uses.push({ usage: 'join', asset: r.asset, col: r.column });
       for (const r of sh.sort ?? []) uses.push({ usage: 'sort', asset: r.asset, col: r.column });
       for (const r of sh.aggregate?.groupBy ?? []) uses.push({ usage: 'groupBy', asset: r.asset, col: r.column });
-      return { ok: true, v: { ...base, sources: sh.source, explicit, exposed, wildcard: sh.projection === 'all' && !aggregated, isQuery: true, aggregated, uses, qualityAssets: sh.source } };
+      return { ok: true, v: { ...base, sources: sh.source, explicit, exposed, wildcard: sh.projection === 'all' && !aggregated, isQuery: true, aggregated, uses, qualityAssets: sh.source, measureCols: (sh.aggregate?.measures ?? []).flatMap((m) => (m.col ? [{ asset: m.col.asset, col: m.col.column }] : [])) } };
     }
     case 'catalog-view':
       if (!fr.assets.has(req.asset)) return { ok: false, why: 'activo desconocido' };
@@ -879,9 +881,17 @@ export function oracleDecide(req: Request, ctx: DecisionContext): OracleDecision
 
   // Proyección: una columna explícita que la intersección de proyecciones deja fuera no se concede parcialmente.
   const blockedReasons: Reason[] = vw.blocked.map((b) => ({ code: 'obligation-unfulfillable' as const, column: b.column }));
+  // A.15: usar (filtro, unión, orden, agrupación o medida) una columna que `project-only` elimina no se puede cumplir.
+  if (authorized && rv.isQuery) {
+    for (const u of [...rv.uses, ...rv.measureCols.map((m) => ({ usage: undefined, asset: m.asset, col: m.col }))]) {
+      if (profileOf(merged, u.col).kind === 'eliminated') blockedReasons.push(u.usage ? { code: 'obligation-unfulfillable', column: u.col, usage: u.usage } : { code: 'obligation-unfulfillable', column: u.col });
+    }
+  }
 
   const S = sHits.length > 0;
   const D = activeD.length > 0;
+  // A.16: `obligation-unfulfillable` solo se evalúa si la combinación habría permitido; si ya hay S o D no se añade.
+  if (S || D) blockedReasons.length = 0;
   const blocked = blockedReasons.length > 0;
   let permit = !S && !D && !blocked && authorized;
 
@@ -906,7 +916,11 @@ export function oracleDecide(req: Request, ctx: DecisionContext): OracleDecision
     }
     add(5, 0, req.operation === 'grant-approve' ? { code: 'unauthorized-approver' } : { code: 'default-deny' });
   }
-  entries.sort((a, b) => a.level - b.level || a.order - b.order);
+  // A.15: `exception-expired`, `out-of-scope` y `legal-hold` son secundarias si hay otra razón de decisión
+  // (salvo `legal-hold` cuando no se ejecuta ninguna unidad: entonces es la principal, A.14).
+  const holdPrimary = units !== undefined && executed.length === 0 && deferred.length > 0;
+  const secondary = (r: Reason): number => (r.code === 'exception-expired' || r.code === 'out-of-scope' || (r.code === 'legal-hold' && !holdPrimary) ? 1 : 0);
+  entries.sort((a, b) => secondary(a.reason) - secondary(b.reason) || a.level - b.level || a.order - b.order);
   const detail: Reason[] = [];
   const seen = new Set<string>();
   for (const e of entries) {
@@ -1005,6 +1019,8 @@ export interface OracleEnforced {
   readonly watermark?: string;
   readonly catalogHidden: string[];
   readonly catalogVisible: string[];
+  /** Catálogo: una entrada por columna; `stats: null` cuando `redact-metadata` la oculta. */
+  readonly catalogStats?: { readonly column: string; readonly stats: Row | null }[];
   /** Superficies de salida, para el barrido de fugas (I8). */
   readonly surfaces: { readonly result: string; readonly trace: string; readonly messages: string; readonly audit: string; readonly export: string };
 }
@@ -1106,7 +1122,9 @@ export function oracleEnforce(req: Request, decision: OracleDecision, tables: re
       const sorted = [...vals].sort(compareScalars);
       return { column: c, distinct: new Set(vals).size, min: sorted[0] ?? null, max: sorted[sorted.length - 1] ?? null };
     });
-    return { ...empty(decision.outcome), catalogHidden: hidden, catalogVisible: visible, surfaces: surfacesOf(stats, all, `hidden=${hidden.join(',')}`) };
+    // A.15: `columns` lista todas las columnas (metadatos visibles); lo oculto son las estadísticas (`stats: null`).
+    const catalogStats = all.map((c) => ({ column: c, stats: hidden.includes(c) ? null : (stats.find((s) => s.column === c) ?? null) }));
+    return { ...empty(decision.outcome), columns: all, catalogStats, catalogHidden: hidden, catalogVisible: visible, surfaces: surfacesOf(stats, all, `hidden=${hidden.join(',')}`) };
   }
   if (req.operation !== 'read' && req.operation !== 'read-aggregate' && req.operation !== 'export') return empty(decision.outcome);
 
@@ -1559,7 +1577,8 @@ export function oracleRun(c: OracleCase, base: OracleBase): OracleRun {
       }
       if (outcome === 'DENY' && decision.units.every((u) => u.status === 'deferred')) outcome = 'DENY';
     }
-    if (outcome !== 'DENY' && policy.differencing.enabled && decision.obligations.some((o) => o.kind === 'suppress-small-groups') && (req.operation === 'read' || req.operation === 'read-aggregate' || req.operation === 'export')) {
+    // A.15: toda respuesta entregada con el control activo y población no vacía, con o sin `suppress-small-groups`.
+    if (outcome !== 'DENY' && policy.differencing.enabled && enforced.population.length > 0 && (req.operation === 'read' || req.operation === 'read-aggregate' || req.operation === 'export')) {
       st.history.push({ requestId: req.id, subject: req.subject, purpose: req.purpose, t: req.t, seq: req.seq, population: enforced.population });
       st.history = st.history.slice(-DIFF_HISTORY * 8);
     }
