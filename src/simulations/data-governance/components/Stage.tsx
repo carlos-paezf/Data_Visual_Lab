@@ -3,6 +3,17 @@ import type { StageId } from '../content/chapters';
 import { STAGE_IDS, STAGE_REGISTRY } from '../content/stages';
 import { useDg } from '../state/store';
 import { EngineView } from './views/EngineView';
+import { RaciView } from './views/RaciView';
+import { CatalogView } from './views/CatalogView';
+import { PermissionsView } from './views/PermissionsView';
+import { ComparatorView } from './views/ComparatorView';
+import { LifecycleView } from './views/LifecycleView';
+import { GrantsView } from './views/GrantsView';
+import { AuditView } from './views/AuditView';
+import { ImpactView } from './views/ImpactView';
+import { ContractView } from './views/ContractView';
+import { IndicatorsView } from './views/IndicatorsView';
+import { LabView } from './views/LabView';
 import type { StageViewProps } from './views/types';
 
 type StageComponent = (p: StageViewProps) => React.ReactNode;
@@ -13,6 +24,17 @@ type StageComponent = (p: StageViewProps) => React.ReactNode;
  */
 const STAGE_COMPONENTS: Record<StageId, StageComponent> = {
   engine: EngineView,
+  raci: RaciView,
+  catalog: CatalogView,
+  permissions: PermissionsView,
+  comparator: ComparatorView,
+  lifecycle: LifecycleView,
+  grants: GrantsView,
+  audit: AuditView,
+  impact: ImpactView,
+  contract: ContractView,
+  indicators: IndicatorsView,
+  lab: LabView,
 };
 
 interface StageDef { id: StageId; label: string; hint: string; Component: StageComponent }

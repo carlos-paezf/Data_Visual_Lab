@@ -1,35 +1,25 @@
 /**
- * Ejecuciones del módulo. Cada guion de capítulo es una configuración propia (§4.3: el guion del capítulo no es la ejecución
- * continua del escenario completo) y se ejecuta UNA sola vez: `runFor` memoiza el resultado congelado de `runScenario`.
- * Las vistas leen ese resultado y nunca recalculan (I16).
+ * Ejecuciones del módulo. Cada guion de capítulo es una configuración propia (§4.3) que declara el propio `ChapterModule`
+ * (`script`) y se ejecuta UNA sola vez (`state/script.ts` memoiza el resultado congelado de `runScenario`). Este archivo no
+ * necesita edición al añadir un capítulo: lo deriva todo de `CHAPTER_MODULES`. Las vistas leen el resultado y nunca recalculan (I16).
  */
-import { MATRIX, runScenario, type RunResult, type ScenarioEvent } from '../domain';
+import type { RunResult, ScenarioEvent } from '../domain';
+import { CHAPTER_MODULES } from '../content/chapters';
+import { eventsOf, runScript, scenarioKeyOf, type ChapterScript, type ScenarioKey } from './script';
 
-/** Un guion por capítulo (Incremento D añade los demás). */
-export type ScenarioKey = 'ch1';
+export { runExecutions } from './script';
+export type { ScenarioKey } from './script';
 
-/** Casos de la matriz (§4.3) cuyas solicitudes forman el guion de cada capítulo. Los eventos salen de `MATRIX`, nunca se copian. */
-const SCRIPT: Readonly<Record<ScenarioKey, readonly string[]>> = { ch1: ['M01', 'M02', 'M03', 'M21'] };
+/** Claves de guion de los capítulos con contenido. */
+export const scenarioKeys = (): ScenarioKey[] => CHAPTER_MODULES.map((m) => scenarioKeyOf(m.chapter.id));
 
-export const SCENARIO_KEYS = Object.keys(SCRIPT) as ScenarioKey[];
-
-export function scenarioEvents(key: ScenarioKey): readonly ScenarioEvent[] {
-  const wanted = SCRIPT[key];
-  return MATRIX.filter((c) => wanted.includes(c.id)).flatMap((c) => c.events);
+function scriptOf(key: ScenarioKey): ChapterScript {
+  const found = CHAPTER_MODULES.find((m) => scenarioKeyOf(m.chapter.id) === key);
+  if (!found) throw new Error(`Guion desconocido: ${key}`);
+  return found.script;
 }
 
-const cache = new Map<ScenarioKey, RunResult>();
-let executions = 0;
+export const scenarioEvents = (key: ScenarioKey): readonly ScenarioEvent[] => eventsOf(scriptOf(key));
 
-/** Ejecución congelada del guion: se calcula la primera vez y la misma referencia se devuelve después. */
-export function runFor(key: ScenarioKey): RunResult {
-  const hit = cache.get(key);
-  if (hit) return hit;
-  executions += 1;
-  const run = runScenario({ events: scenarioEvents(key) });
-  cache.set(key, run);
-  return run;
-}
-
-/** Cuántas veces se ejecutó `runScenario` desde este módulo (lo comprueban las pruebas: una vez por guion). */
-export const runExecutions = (): number => executions;
+/** Ejecución congelada del guion de un capítulo: se calcula la primera vez y la misma referencia se devuelve después. */
+export const runFor = (key: ScenarioKey): RunResult => runScript(scriptOf(key));

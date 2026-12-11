@@ -1,6 +1,6 @@
 import type { QuestionContent } from '../../../../shared/evaluation/contracts';
 import type { EngineModel } from '../../state/model';
-import type { ScenarioKey } from '../../state/run';
+import type { ChapterScript, ScenarioKey } from '../../state/script';
 import type { StageId } from '../stages';
 
 export type { StageId };
@@ -73,6 +73,11 @@ export interface TeacherGuide {
 
 export interface ChapterModule {
   readonly chapter: Chapter;
+  /**
+   * Guion del capítulo (`defineScript` de `state/script.ts`): casos de la matriz y, si hace falta, `incidents`, `extraEvents`,
+   * `base` y `hooks`. `state/run.ts` lo ejecuta una sola vez; `Variant.scenario` debe ser `ch<id del capítulo>`.
+   */
+  readonly script: ChapterScript;
   readonly guide: TeacherGuide;
   readonly questions: readonly DgQuestion[];
   readonly elementKeys?: Readonly<Record<string, string>>;

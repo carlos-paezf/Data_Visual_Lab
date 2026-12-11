@@ -1,6 +1,6 @@
 import { ASSET_LIST } from '../../domain';
 import { engineModel, type EngineModel } from '../../state/model';
-import { runFor } from '../../state/run';
+import { defineScript, runScript } from '../../state/script';
 import { ENGINE_LIMIT, FICTITIOUS_LIMIT, NARRATIVE_KEYS, SYNTHETIC_LIMIT, q, type ChapterModule, type Variant } from './common';
 import { fmtInt, list, plural } from '../format';
 
@@ -15,7 +15,10 @@ export const CH1_VARIANTS: readonly Variant[] = [
     note: 'La condición de la política no se puede evaluar porque falta un atributo: enseña los tres valores de la condición y que «no sé» nunca concede el acceso.' },
 ];
 
-const MODEL = (request: string): EngineModel => engineModel(runFor('ch1'), request);
+/** Guion del capítulo 1: los casos de la matriz que lo forman (los eventos salen de `MATRIX`). */
+export const CH1_SCRIPT = defineScript({ cases: ['M01', 'M02', 'M03', 'M21'] });
+
+const MODEL = (request: string): EngineModel => engineModel(runScript(CH1_SCRIPT), request);
 const M = { m01: MODEL('M01'), m02: MODEL('M02'), m03: MODEL('M03'), m21: MODEL('M21') } as const;
 
 /** Finalidades que admite exponer una columna de `silver.clientes` (dato del catálogo, no escrito a mano). */
@@ -26,6 +29,7 @@ const obligationList = (m: EngineModel): string => m.obligations.map((o) => o.te
 const effectList = (m: EngineModel): string => m.delivery.effects.map((e) => e.kind).join(', ');
 
 export const ch01: ChapterModule = {
+  script: CH1_SCRIPT,
   chapter: {
     id: 1, title: 'Fundamentos de gobernanza', opens: 'end',
     objective: 'Separar la decisión (gobernanza: qué política aplica y qué se decide) de la ejecución (gestión: qué hace el punto de aplicación antes de entregar), siguiendo una solicitud de datos desde que llega hasta la evidencia que deja.',

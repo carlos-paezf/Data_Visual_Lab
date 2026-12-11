@@ -311,6 +311,7 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
         tried++;
       }
     }
+    // TODO(Incremento D): eliminar esta relajación (y el `return` siguiente) cuando data-governance tenga varios capítulos.
     if (m.chapters.length < 2) {
       // Con un solo capítulo no hay variante ajena: se comprueba que una variante desconocida se rechaza sin mover el estado.
       const only = m.chapters[0];
@@ -369,6 +370,7 @@ describe.each(CASES)('Enlaces profundos: $name', (c) => {
     const off = c.binding.subscribe(() => { calls++; });
     const last = m.chapters[m.chapters.length - 1];
     applyLink(c.binding, { chapter: last.id });
+    // TODO(Incremento D): eliminar esta relajación (basta `applyLink(chapter: last.id)`) cuando data-governance tenga varios capítulos.
     // Con un solo capítulo, abrirlo de nuevo no cambia nada: el cambio de estado lo da una variante distinta de la inicial.
     if (calls === 0 && last.variants.length > 1) applyLink(c.binding, { variant: last.variants[1].id });
     const afterChapter = calls;

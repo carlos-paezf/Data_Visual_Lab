@@ -21,7 +21,7 @@ import { buildView } from '../src/simulations/data-governance/state/view';
 import { DG_MODES } from '../src/simulations/data-governance/links';
 import { renderLive, textOf } from './dg-c-render';
 
-const chapter = CHAPTERS[0];
+const chapter = CHAPTERS.find((c) => c.id === 1)!;
 const NONE: ReadonlySet<string> = new Set();
 const LOCKED = concealedKeys(chapter.id, true);
 
@@ -29,10 +29,11 @@ const LOCKED = concealedKeys(chapter.id, true);
 const visibleText = (q: (typeof QUESTIONS)[number]) => [q.prompt, q.context, q.demo].join('\n');
 
 describe('módulo', () => {
-  it('ofrece tres modos y solo el capítulo 1, con los demás como pendientes', () => {
+  it('ofrece tres modos y el capítulo 1; los capítulos con contenido y los pendientes reparten los 16 de la especificación', () => {
     expect(DG_MODES).toEqual(['presentation', 'exploration', 'evaluation']);
-    expect(CHAPTERS.map((c) => c.id)).toEqual([1]);
-    expect(PENDING_CHAPTERS.map((c) => c.id)).toEqual(Array.from({ length: 15 }, (_, i) => i + 2));
+    expect(CHAPTERS.map((c) => c.id)).toContain(1);
+    // Sin depender de cuántos capítulos hay ya escritos: cada número del 1 al 16 está en un grupo y solo en uno.
+    expect([...CHAPTERS.map((c) => c.id), ...PENDING_CHAPTERS.map((c) => c.id)].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     expect(chapter.variants.length).toBeGreaterThanOrEqual(3);
     expect(chapter.variants.length).toBeLessThanOrEqual(5);
     expect(chapter.terms.core.length).toBeLessThanOrEqual(2);
