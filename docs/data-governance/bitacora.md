@@ -168,3 +168,14 @@ Validación tras integrar: `tsc` 0; Vitest completo 208 archivos, 5141 pasadas y
 | Opus | G01, diagnóstico y dirección de G03, verificación independiente de G03 (4 rondas), especificación y decisiones del Apéndice A |
 | Sonnet | G02, correcciones de G03 (4 rondas), G04 y coplanificación |
 | Haiku | Inventario para la especificación |
+
+## Cierre — Regresión N5 e informe final
+
+- **Primer intento de N5 sobre `375192b`.** Falló con 2553 fallos de Playwright: 1934 timeouts y 538 «Could not connect to server», casi todos en specs de CDC, Medallion y WLL. Causa: `scripts/regresion.mjs` reutiliza el servidor de desarrollo del puerto 5173. Con `DVL_E2E_PORT=5183` los specs reejecutados pasaron.
+- **Defecto real que destapó ese intento.** El smoke N1 suponía que siempre se puede avanzar, y el capítulo 1 se abre en la última fase (`opens: 'end'`). Ahora retrocede en ese caso (`5cc9792`).
+- **N5 sobre `5cc9792`, con servidor aislado:**
+  - `tsc` limpio;
+  - Vitest 5141 aprobadas y 2 omitidas;
+  - Playwright 4520 aprobadas, 3 omitidas y 1 fallida. La fallida es de entorno (WebKit, `dl.spec.ts`, timeout) y su grupo pasó aislado (31/31).
+  - Data Governance: `e2e/dg*` 218/218 y `tests/dg-*` 1066 más 1 `todo`.
+- **Veredicto: GO CONDICIONAL**, por el objetivo de §18 no alcanzado y la animación por fases limitada a dos vistas. Detalle en [informe-final.md](informe-final.md).
