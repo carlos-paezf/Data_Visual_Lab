@@ -44,16 +44,20 @@ test.describe('N1 smoke por simulador', () => {
       expect(box && box.width > 50 && box.height > 50, 'el escenario tiene dimensiones').toBe(true);
       expect(await stage.evaluate((el) => el.childElementCount > 0 || (el.textContent ?? '').trim().length > 0), 'el escenario no está vacío').toBe(true);
 
-      // Avanzar 2–3 pasos con el control de reproducción (botón; si el módulo no lo ofrece, atajo →).
+      // Mover 2–3 pasos con el control de reproducción (botón; si el módulo no lo ofrece, atajo de teclado). Un capítulo
+      // puede abrirse ya al final (`opens: 'end'`, p. ej. Data Governance): entonces se retrocede en lugar de avanzar.
       const stepFwd = page.getByTestId('step-fwd');
+      const stepBack = page.getByTestId('step-back');
       const time = page.getByTestId('sim-time');
       await expect(time).toBeVisible();
       const before = await time.innerText();
+      const atEnd = (await stepFwd.count()) > 0 && !(await stepFwd.isEnabled()) && (await stepBack.count()) > 0 && (await stepBack.isEnabled());
+      const step = atEnd ? stepBack : stepFwd;
       for (let i = 0; i < 3; i++) {
-        if (await stepFwd.count() && await stepFwd.isEnabled()) await stepFwd.click();
-        else await page.keyboard.press('ArrowRight');
+        if (await step.count() && await step.isEnabled()) await step.click();
+        else await page.keyboard.press(atEnd ? 'ArrowLeft' : 'ArrowRight');
       }
-      await expect(time, 'la posición avanzó').not.toHaveText(before);
+      await expect(time, 'la posición cambió').not.toHaveText(before);
 
       // Cambiar a otro modo docente (nunca evaluación: pide confirmación) y volver al original.
       const radios = page.locator('.mode-select [role="radio"]');
